@@ -1,0 +1,65 @@
+// Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
+import { computeLevel } from "../../shared/math";
+import type { CurveData, MathResult, Settings } from "../../shared/types";
+import { api, app, player } from "../core";
+
+export const SR = 48000;
+export const SERIES = ["#7fb0ff", "#f0a868", "#63c58d", "#c792ea", "#ff7b9c", "#5fd1d1", "#e6d36a", "#9aa3c7"];
+
+export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+export const fmt = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.005 ? 0 : x).toFixed(d) : "-");
+export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
+
+/**
+ * The same computeLevel() the audio uses, but for another level at the ear.
+ * The level is moved by shifting the Windows volume input, so no formula is repeated here.
+ * Pure: nothing is written and no sound changes.
+ */
+export function atLevel(
+  levelDb: number,
+  opts: { settings?: Settings; override?: Record<string, number> | null } = {},
+): MathResult {
+  const settings = opts.settings ?? app.settings;
+  const base = computeLevel({ settings, windowsVolumeDb: 0, track: player.current, sampleRate: SR }).levelDb;
+  return computeLevel(
+    { settings, windowsVolumeDb: levelDb - base, track: player.current, sampleRate: SR },
+    opts.override ?? null,
+  );
+}
+
+/** Range shown by the level slider and the boost chart. */
+export function levelRange(): [number, number] {
+  const f = Number.isFinite(app.settings.gear.flatAtDb) ? app.settings.gear.flatAtDb : 80;
+  return [f - 40, f + 6];
+}
+
+const cache = new Map<string, Promise<CurveData>>();
+export function loadCurve(id: string): Promise<CurveData> {
+  let p = cache.get(id);
+  if (!p) {
+    p = api.getCurve(id);
+    cache.set(id, p);
+    p.catch(() => cache.delete(id));
+  }
+  return p;
+}
+
+export function logX(f: number, x0: number, w: number) {
+  return x0 + (Math.log(f / 20) / Math.log(1000)) * w;
+}
+
+export function path(xs: number[], ys: number[]): string {
+  let d = "";
+  for (let i = 0; i < xs.length; i++) {
+    if (!Number.isFinite(ys[i])) continue;
+    d += (d ? "L" : "M") + xs[i].toFixed(1) + " " + ys[i].toFixed(1);
+  }
+  return d;
+}
+
+export function niceStep(span: number, target = 5): number {
+  const raw = span / target;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw / mag;
+  return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag;
+}

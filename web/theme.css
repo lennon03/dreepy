@@ -1,0 +1,96 @@
+/* Colours follow Hummingbird's default theme (Apache 2.0, see THIRD_PARTY.md). */
+:root {
+  color-scheme: dark;
+  --frame-bg: #000000;
+  --bg-primary: #0d0e12;
+  --bg-secondary: #161720;
+  --bg-tertiary: #1a1d26;
+  --art-bg: #303246;
+  --border: #202233;
+  --text: #e8e9f2;
+  --text-2: #a0a1ad;
+  --text-disabled: #5f5f71;
+  --link: #5279d4;
+
+  --nav-hover: #1a1c28;
+  --nav-active: #151620;
+  --nav-pressed: #1f212d;
+  --btn-hover: #272b41;
+  --toggled: #688cf0;
+  --repeat-one: #63c58d;
+
+  --row-alt: #13151c;
+  --row-hover: #151621;
+  --row-current: #1b1c28;
+  --row-selected: #1a2040;
+
+  --primary: #5774e7;
+  --primary-border: #6d85e4;
+  --primary-hover: #6d92ff;
+  --primary-active: #495f9f;
+  --primary-text: #e0e7f7;
+  --secondary: #373b4e;
+  --secondary-border: #4f5267;
+  --secondary-hover: #494e67;
+  --secondary-active: #262636;
+  --danger: #650b0b;
+  --danger-border: #860808;
+  --danger-hover: #750c0c;
+  --danger-text: #e9d4d4;
+
+  --slider-fg: #688cf0;
+  --slider-bg: #38374e;
+  --elevated: #161820;
+  --elevated-border: #23253b;
+  --menu-hover: #1f2334;
+  --overlay: #00000088;
+  --scroll-bg: #252839;
+  --scroll-fg: #616794;
+  --input-bg: #373b4e;
+  --input-border: #4f5267;
+  --success: #63c58d;
+  --error: #e54d4d;
+  --warn: #f0a868;
+
+  --grid-line: #202233;
+  --grid-zero: #2b2f44;
+  --eq-curve: #688cf0;
+  --eq-curve-fill: #688cf02e;
+  --eq-band: #93acf2;
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --gap: 8px;
+  --font: Inter, "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--frame-bg); color: var(--text); font: 14px/1.4 var(--font); overflow: hidden; user-select: none; }
+input, textarea { user-select: text; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+h1, h2, h3 { margin: 0; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scroll-bg); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-fg); background-clip: padding-box; border: 2px solid transparent; }
+
+.panel { background: var(--bg-primary); border-radius: var(--radius); overflow: hidden; }
+.btn { background: var(--secondary); border: 1px solid var(--secondary-border); border-radius: var(--radius-sm); padding: 6px 12px; color: var(--text); }
+.btn:hover { background: var(--secondary-hover); }
+.btn:active { background: var(--secondary-active); }
+.btn.primary { background: var(--primary); border-color: var(--primary-border); color: var(--primary-text); }
+.btn.primary:hover { background: var(--primary-hover); }
+.btn.danger { background: var(--danger); border-color: var(--danger-border); color: var(--danger-text); }
+.btn.danger:hover { background: var(--danger-hover); }
+.btn:disabled { opacity: .5; cursor: default; }
+.icon-btn { background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); width: 32px; height: 32px; display: inline-grid; place-items: center; color: var(--text-2); padding: 0; }
+.icon-btn:hover { background: var(--btn-hover); color: var(--text); }
+.icon-btn.on { color: var(--toggled); }
+.icon-btn.one { color: var(--repeat-one); }
+.input { background: var(--input-bg); border: 1px solid var(--input-border); border-radius: var(--radius-sm); padding: 6px 10px; outline: none; width: 100%; }
+.input:focus { border-color: var(--primary-border); }
+.muted { color: var(--text-2); }
+.empty { color: var(--text-2); padding: 40px; text-align: center; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,0 +1,449 @@
+// Reactive client state: `app` (settings, library, Windows volume, live math) and `player` (queue + audio).
+import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "../../shared/defaults";
+import { computeLevel } from "../../shared/math";
+import type {
+  CurveInfo, Folder, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, WindowsVolume,
+} from "../../shared/types";
+import { Engine } from "./engine";
+import { artUrl, audioUrl, request } from "./http";
+
+const engine = new Engine();
+let sampleRate = $state(48000);
+
+/** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
+function startEngine() {
+  engine.start(app.live);
+  if (sampleRate !== engine.sampleRate) {
+    sampleRate = engine.sampleRate;
+    engine.applyDirect(app.live);
+  }
+}
+
+function normaliseSettings(s: Partial<Settings> | null | undefined): Settings {
+  const d = structuredClone(DEFAULT_SETTINGS);
+  const out: Settings = { ...d, ...(s ?? {}), gear: { ...d.gear, ...(s?.gear ?? {}) } };
+  if (!Number.isFinite(out.playerVolumeDb)) out.playerVolumeDb = DEFAULT_SETTINGS.playerVolumeDb;
+  out.playerVolumeDb = Math.min(0, Math.max(PLAYER_MIN_DB, out.playerVolumeDb));
+  return out;
+}
+
+class App {
+  ready = $state(false);
+  error = $state<string | null>(null);
+  settings = $state<Settings>(structuredClone(DEFAULT_SETTINGS));
+  windowsVolume = $state<WindowsVolume>({ available: false, db: 0, scalar: 0, muted: false, minDb: -60, maxDb: 0 });
+  scan = $state<ScanStatus>({ running: false, done: 0, total: 0, error: null });
+  folders = $state<Folder[]>([]);
+  tracks = $state<Track[]>([]);
+  playlists = $state<Playlist[]>([]);
+  curves = $state<CurveInfo[]>([]);
+
+  /** What the audio chain is using now. */
+  live: MathResult = $derived.by(() =>
+    computeLevel(
+      {
+        settings: this.settings,
+        // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
+        windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
+        track: player.current,
+        sampleRate,
+      },
+      player.boostOverride,
+    ),
+  );
+}
+
+export const app = new App();
+
+// ---------- Library refresh ----------
+export async function refreshFolders() { app.folders = await request<Folder[]>("GET", "/api/folders"); }
+export async function refreshTracks() { app.tracks = await request<Track[]>("GET", "/api/tracks"); }
+export async function refreshPlaylists() { app.playlists = await request<Playlist[]>("GET", "/api/playlists"); }
+export async function refreshCurves() { app.curves = await request<CurveInfo[]>("GET", "/api/curves"); }
+export async function refreshLibrary() {
+  const r = await Promise.allSettled([refreshFolders(), refreshTracks(), refreshPlaylists()]);
+  const bad = r.find((x) => x.status === "rejected") as PromiseRejectedResult | undefined;
+  if (bad) app.error = String(bad.reason?.message ?? bad.reason);
+}
+
+// ---------- Settings save ----------
+let settingsLoaded = false;
+let lastSaved = "";
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function saveNow(keepalive = false) {
+  if (!settingsLoaded) return;
+  const json = JSON.stringify(app.settings);
+  if (json === lastSaved) return;
+  lastSaved = json;
+  try {
+    await request<Settings>("PUT", "/api/settings", JSON.parse(json), keepalive);
+  } catch (e) {
+    lastSaved = ""; // try again on the next change
+    app.error = `Could not save settings: ${(e as Error).message}`;
+  }
+}
+function flushSettings() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  void saveNow(true);
+}
+
+async function loadSettings(): Promise<boolean> {
+  try {
+    const s = normaliseSettings(await request<Settings>("GET", "/api/settings"));
+    app.settings = s;
+    lastSaved = JSON.stringify(s);
+    settingsLoaded = true;
+    return true;
+  } catch (e) {
+    app.error = `Could not load settings: ${(e as Error).message}`;
+    return false;
+  }
+}
+
+// ---------- WebSocket ----------
+let ws: WebSocket | null = null;
+let wsDelay = 500;
+function connectWs() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const sock = new WebSocket(`${proto}//${location.host}/ws`);
+  ws = sock;
+  let opened = false;
+  sock.onopen = () => {
+    wsDelay = 500;
+    if (opened) return;
+    opened = true;
+    if (app.ready) { void refreshLibrary(); void refreshCurves().catch(() => {}); } // we may have missed changes
+  };
+  sock.onmessage = (ev) => {
+    let m: ServerMessage;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type === "windowsVolume") app.windowsVolume = m.volume;
+    else if (m.type === "scan") {
+      const was = app.scan.running;
+      app.scan = m.status;
+      if (was && !m.status.running) void refreshLibrary();
+    } else if (m.type === "curves") void refreshCurves().catch(() => {});
+  };
+  sock.onclose = () => {
+    if (ws === sock) ws = null;
+    // keep the last Windows volume while down
+    setTimeout(connectWs, wsDelay);
+    wsDelay = Math.min(wsDelay * 2, 5000);
+  };
+  sock.onerror = () => { try { sock.close(); } catch {} };
+}
+
+// ---------- Player ----------
+const loopOk = (l: { startSec: number; endSec: number } | null) =>
+  l && Number.isFinite(l.startSec) && Number.isFinite(l.endSec) && l.endSec > l.startSec;
+
+class Player {
+  queue = $state<Track[]>([]);
+  index = $state(-1);
+  current: Track | null = $derived(this.queue[this.index] ?? null);
+  playing = $state(false);
+  timeSec = $state(0);
+  durationSec = $state(0);
+  shuffle = $state(false);
+  repeat = $state<"off" | "all" | "one">("off");
+  loop = $state<{ startSec: number; endSec: number } | null>(null);
+  boostOverride = $state<Record<string, number> | null>(null);
+
+  private heard: boolean[] = []; // aligned with queue, for shuffle
+  private history: number[] = []; // positions played, for prev in shuffle
+  private token = 0; // bumped on every load, to drop stale async work
+  private fails = 0;
+  private failedToken = -1;
+  private loadedId: number | null = null;
+  private ownError = false;
+
+  playTracks(tracks: Track[], startIndex = 0) {
+    if (!tracks.length) return;
+    startEngine(); // inside the user gesture
+    this.queue = [...tracks];
+    this.heard = tracks.map(() => false);
+    this.history = [];
+    this.fails = 0;
+    void this.load(Math.min(Math.max(0, startIndex), tracks.length - 1), true);
+  }
+  playNext(t: Track[]) { this.insert(this.index + 1, t); }
+  addToQueue(t: Track[]) { this.insert(this.queue.length, t); }
+  private insert(at: number, t: Track[]) {
+    if (!t.length) return;
+    const pos = Math.min(Math.max(0, at), this.queue.length);
+    this.queue.splice(pos, 0, ...t);
+    this.heard.splice(pos, 0, ...t.map(() => false));
+    this.history = this.history.map((h) => (h >= pos ? h + t.length : h));
+    if (this.index >= pos) this.index += t.length;
+    if (this.index < 0) { this.index = 0; this.loadedId = null; this.syncMediaSession(); }
+  }
+  removeAt(i: number) {
+    if (i < 0 || i >= this.queue.length) return;
+    this.queue.splice(i, 1);
+    this.heard.splice(i, 1);
+    this.history = this.history.filter((h) => h !== i).map((h) => (h > i ? h - 1 : h));
+    if (!this.queue.length) return this.clear();
+    if (i < this.index) this.index--;
+    else if (i === this.index) {
+      const was = this.playing;
+      const next = Math.min(i, this.queue.length - 1);
+      this.index = next;
+      void this.load(next, was);
+    }
+  }
+  move(from: number, to: number) {
+    const n = this.queue.length;
+    if (from < 0 || from >= n || to < 0 || to >= n || from === to) return;
+    const remap = (p: number) => {
+      if (p === from) return to;
+      if (from < to && p > from && p <= to) return p - 1;
+      if (from > to && p >= to && p < from) return p + 1;
+      return p;
+    };
+    const [t] = this.queue.splice(from, 1);
+    this.queue.splice(to, 0, t);
+    const [h] = this.heard.splice(from, 1);
+    this.heard.splice(to, 0, h);
+    this.history = this.history.map(remap);
+    if (this.index >= 0) this.index = remap(this.index);
+  }
+  clear() {
+    this.token++;
+    void engine.hold();
+    engine.el.pause();
+    engine.el.removeAttribute("src");
+    engine.el.load();
+    this.queue = []; this.heard = []; this.history = [];
+    this.index = -1; this.playing = false; this.timeSec = 0; this.durationSec = 0;
+    this.loadedId = null; this.loop = null; this.fails = 0;
+    this.syncMediaSession();
+  }
+  jumpTo(i: number) {
+    if (i < 0 || i >= this.queue.length) return;
+    startEngine();
+    this.fails = 0;
+    void this.load(i, true);
+  }
+  toggle() {
+    if (!this.current) return;
+    startEngine();
+    if (this.playing) { void this.pause(); return; }
+    if (this.loadedId !== this.current.id) { void this.load(this.index, true); return; }
+    void this.resume();
+  }
+  next() { this.advance(false, false); }
+  prev() {
+    if (!this.current) return;
+    if (this.timeSec > 3) return this.seek(0);
+    let target: number | null = null;
+    if (this.shuffle && this.history.length) target = this.history.pop()!;
+    else if (this.index > 0) target = this.index - 1;
+    else if (this.repeat === "all") target = this.queue.length - 1;
+    if (target === null || target === this.index) return this.seek(0);
+    startEngine();
+    void this.load(target, true);
+  }
+  seek(sec: number) {
+    if (!this.current || !Number.isFinite(sec)) return;
+    const dur = Number.isFinite(engine.el.duration) ? engine.el.duration : this.current.durationSec;
+    const t = Math.min(Math.max(0, sec), dur > 0 ? dur : sec);
+    try { engine.el.currentTime = t; } catch {}
+    this.timeSec = t;
+  }
+
+  // ----- internals -----
+  private nextIndex(auto: boolean, skipping: boolean): number | null {
+    const n = this.queue.length;
+    if (!n) return null;
+    if (auto && !skipping && this.repeat === "one") return this.index;
+    if (this.shuffle) {
+      let cand = this.queue.map((_, i) => i).filter((i) => !this.heard[i] && i !== this.index);
+      if (!cand.length) {
+        if (this.repeat !== "all" && (auto || skipping)) return null;
+        this.heard = this.queue.map((_, i) => i === this.index);
+        cand = this.queue.map((_, i) => i).filter((i) => i !== this.index);
+        if (!cand.length) return this.repeat === "all" ? this.index : null;
+      }
+      return cand[Math.floor(Math.random() * cand.length)];
+    }
+    if (this.index + 1 < n) return this.index + 1;
+    return this.repeat === "all" ? 0 : null;
+  }
+
+  private advance(auto: boolean, skipping: boolean) {
+    const i = this.nextIndex(auto, skipping);
+    if (i === null) {
+      if (auto || skipping) this.stopAtEnd();
+      return;
+    }
+    if (this.shuffle && i !== this.index && this.index >= 0) this.history.push(this.index);
+    startEngine();
+    void this.load(i, true);
+  }
+
+  private stopAtEnd() {
+    void this.pause();
+    this.seek(0);
+  }
+
+  private async pause() {
+    this.playing = false;
+    await engine.hold();
+    if (!this.playing) engine.el.pause();
+    this.syncMediaSession();
+  }
+
+  private async resume() {
+    const token = this.token;
+    try {
+      await engine.el.play();
+    } catch (e) {
+      if ((e as Error)?.name !== "AbortError" && token === this.token) this.fail(token, e);
+      return;
+    }
+    if (token !== this.token) return;
+    this.playing = true;
+    engine.release(app.live);
+    this.syncMediaSession();
+  }
+
+  private async load(i: number, autoplay: boolean) {
+    const t = this.queue[i];
+    if (!t) return;
+    const token = ++this.token;
+    this.playing = false;
+    if (engine.ready) await engine.hold(); // the old song is silent before anything changes
+    if (token !== this.token) return;
+    engine.el.pause();
+    this.index = i;
+    this.heard[i] = true;
+    this.loadedId = t.id;
+    this.timeSec = 0;
+    this.durationSec = t.durationSec;
+    this.failedToken = -1;
+    engine.el.src = audioUrl(t.id);
+    engine.el.load();
+    // the new song's ReplayGain and clip cut are set while the output is still silent
+    if (engine.ready) engine.applyDirect(app.live);
+    this.syncMediaSession();
+    if (!autoplay) return;
+    await this.resume();
+  }
+
+  private fail(token: number, e?: unknown) {
+    if (token !== this.token || this.failedToken === token) return;
+    this.failedToken = token;
+    const t = this.current;
+    if (e && (e as Error).name === "NotAllowedError") {
+      app.error = "The browser blocked playback. Press play again.";
+      this.ownError = true;
+      this.playing = false;
+      return;
+    }
+    app.error = t ? `Cannot play "${t.title}"` : "Cannot play this file";
+    this.ownError = true;
+    this.fails++;
+    this.playing = false;
+    if (this.fails >= this.queue.length) { this.stopAtEnd(); return; }
+    this.advance(true, true);
+  }
+
+  syncMediaSession() {
+    if (!("mediaSession" in navigator)) return;
+    const t = this.current;
+    navigator.mediaSession.playbackState = t ? (this.playing ? "playing" : "paused") : "none";
+    if (!t) { navigator.mediaSession.metadata = null; return; }
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: t.title, artist: t.artist, album: t.album,
+        artwork: t.hasArt ? [{ src: new URL(artUrl(t.id), location.href).href }] : [],
+      });
+    } catch {}
+  }
+
+  /** Wires element events, the time poll and the media keys. Called once by init(). */
+  attach() {
+    const el = engine.el;
+    el.addEventListener("error", () => {
+      if (!el.getAttribute("src")) return;
+      this.fail(this.token);
+    });
+    el.addEventListener("playing", () => {
+      this.fails = 0;
+      if (this.ownError) { this.ownError = false; app.error = null; }
+    });
+    el.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(el.duration) && el.duration > 0) this.durationSec = el.duration;
+    });
+    el.addEventListener("ended", () => { if (this.playing) this.advanceOrRepeat(); });
+    setInterval(() => {
+      if (!this.current) return;
+      const t = el.currentTime;
+      if (this.loop && loopOk(this.loop) && this.playing && t >= this.loop.endSec) {
+        el.currentTime = this.loop.startSec;
+        this.timeSec = this.loop.startSec;
+      } else if (Math.abs(t - this.timeSec) > 0.04) this.timeSec = t;
+    }, 50);
+    const ms = "mediaSession" in navigator ? navigator.mediaSession : null;
+    if (ms) {
+      const set = (a: MediaSessionAction, f: MediaSessionActionHandler) => { try { ms.setActionHandler(a, f); } catch {} };
+      set("play", () => { if (!this.playing) this.toggle(); });
+      set("pause", () => { if (this.playing) this.toggle(); });
+      set("previoustrack", () => this.prev());
+      set("nexttrack", () => this.next());
+      set("seekto", (d) => { if (d.seekTime != null) this.seek(d.seekTime); });
+    }
+  }
+
+  private advanceOrRepeat() {
+    if (this.repeat === "one") {
+      engine.el.currentTime = 0;
+      void engine.el.play().catch(() => {});
+      return;
+    }
+    this.advance(true, false);
+  }
+}
+
+export const player = new Player();
+
+let started = false;
+/** Loads everything, opens the socket, wires the audio chain. Never starts playback. */
+export async function init(): Promise<void> {
+  if (started) return;
+  started = true;
+
+  player.attach();
+
+  $effect.root(() => {
+    // audio follows app.live and nothing else
+    $effect(() => {
+      const live = app.live;
+      untrackedUpdate(live);
+    });
+    // debounced settings save
+    $effect(() => {
+      const json = JSON.stringify(app.settings);
+      if (!settingsLoaded || json === lastSaved) return;
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => { saveTimer = null; void saveNow(); }, 300);
+    });
+  });
+
+  addEventListener("pagehide", flushSettings);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSettings(); });
+
+  connectWs();
+
+  while (!(await loadSettings())) await new Promise((r) => setTimeout(r, 2000));
+  await Promise.allSettled([refreshLibrary(), refreshCurves()]);
+  app.ready = true;
+  if (app.error?.startsWith("Could not load")) app.error = null;
+}
+
+function untrackedUpdate(live: MathResult) {
+  if (engine.ready) {
+    engine.update(live);
+  }
+}

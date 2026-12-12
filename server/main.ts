@@ -1,0 +1,248 @@
+import { readFileSync } from "node:fs";
+import type { ServerMessage } from "../shared/types";
+import { DATA_DIR, DEV, HOST, NO_WINDOW, PORT } from "./config";
+import { embedded } from "./embedded.gen";
+import { fail, isLocalHost, isLocalOrigin, json, parseRange } from "./http-util";
+import { openWindow, pickFolder } from "./window";
+
+const URL_BASE = `http://${HOST}:${PORT}/`;
+const IS_EXE = embedded !== null;
+
+// ---------- an instance is already running: just open a window to it ----------
+async function instanceRunning(): Promise<boolean> {
+  try {
+    const r = await fetch(`${URL_BASE}api/settings`, { signal: AbortSignal.timeout(1500) });
+    if (!r.ok) return false;
+    const s = (await r.json()) as { version?: number };
+    return s.version === 1;
+  } catch {
+    return false;
+  }
+}
+if (await instanceRunning()) {
+  if (!NO_WINDOW) openWindow(URL_BASE, DATA_DIR);
+  process.exit(0);
+}
+
+// Heavy modules are loaded only now, so a second launch exits quickly and never opens the database.
+const { loadSettings, getSettings, putSettings, validateSettings, errorMessage } = await import("./settings");
+const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt, MIME } = await import("./library");
+const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
+const { listCurves, getCurve, addCurve } = await import("./curves");
+const { startWindowsVolume, getWindowsVolume } = await import("./windows-volume");
+const { buildWeb } = await import("../build-web");
+
+loadSettings();
+
+// ---------- web assets ----------
+type Asset = { type: string; read: () => Promise<Uint8Array> };
+const assets = new Map<string, Asset>();
+if (embedded) {
+  for (const [url, e] of Object.entries(embedded.web)) {
+    assets.set(url, { type: e.type, read: async () => new Uint8Array(readFileSync(e.file)) });
+  }
+} else {
+  const files = await buildWeb({ minify: false, dev: DEV });
+  for (const [url, f] of files) assets.set(url, { type: f.type, read: async () => f.bytes });
+}
+assets.set("/index.html", assets.get("/")!);
+
+// ---------- websocket ----------
+let sockets = 0;
+let everConnected = false;
+let quitTimer: ReturnType<typeof setTimeout> | null = null;
+const autoQuit = IS_EXE && !NO_WINDOW;
+function armQuit(ms: number) {
+  if (!autoQuit) return;
+  if (quitTimer) clearTimeout(quitTimer);
+  quitTimer = setTimeout(() => { if (sockets === 0) process.exit(0); }, ms);
+}
+
+function publish(m: ServerMessage) { server.publish("all", JSON.stringify(m)); }
+
+// ---------- helpers ----------
+const idParam = (s: string | undefined): number | null => (s && /^\d{1,15}$/.test(s) ? Number(s) : null);
+async function body(req: Request): Promise<Record<string, unknown>> {
+  let b: unknown;
+  try { b = await req.json(); } catch { throw new HttpError(400, "body must be JSON"); }
+  if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "body must be an object");
+  return b as Record<string, unknown>;
+}
+class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+
+async function serveAudio(req: Request, id: number): Promise<Response> {
+  const t = resolveTrackFile(id);
+  if (!t) return fail(404, "not found");
+  const file = Bun.file(t.path);
+  const size = file.size;
+  const type = MIME[t.format] ?? "application/octet-stream";
+  const base = { "content-type": type, "accept-ranges": "bytes", "cache-control": "no-store" };
+  const range = parseRange(req.headers.get("range"), size);
+  if (range === "invalid") return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
+  const head = req.method === "HEAD";
+  if (!range) return new Response(head ? null : file, { status: 200, headers: { ...base, "content-length": String(size) } });
+  const len = range.end - range.start + 1;
+  return new Response(head ? null : file.slice(range.start, range.end + 1), {
+    status: 206,
+    headers: { ...base, "content-length": String(len), "content-range": `bytes ${range.start}-${range.end}/${size}` },
+  });
+}
+
+async function route(req: Request, url: URL): Promise<Response> {
+  const path = url.pathname;
+  const m = req.method;
+  const seg = path.split("/").filter(Boolean); // ["api", "tracks", "5", "audio"]
+
+  if (path === "/ws") {
+    if (server.upgrade(req, { data: {} })) return undefined as unknown as Response;
+    return fail(400, "websocket upgrade required");
+  }
+  if (seg[0] !== "api") {
+    if (m !== "GET" && m !== "HEAD") return fail(405, "method not allowed");
+    const a = assets.get(path);
+    if (!a) return fail(404, "not found");
+    return new Response(m === "HEAD" ? null : ((await a.read()) as Uint8Array<ArrayBuffer>), { headers: { "content-type": a.type, "cache-control": "no-store" } });
+  }
+
+  const [, res, p1, p2] = seg;
+  switch (res) {
+    case "settings":
+      if (m === "GET") return json(getSettings());
+      if (m === "PUT") {
+        let s;
+        try { s = validateSettings(await req.json()); } catch (e) { return fail(400, errorMessage(e)); }
+        putSettings(s);
+        return json(s);
+      }
+      break;
+    case "folders":
+      if (!p1) {
+        if (m === "GET") return json(listFolders());
+        if (m === "POST") {
+          const b = await body(req);
+          if (typeof b.path !== "string" || !b.path) return fail(400, "path required");
+          try { return json(addFolder(b.path)); } catch (e) { return fail(400, errorMessage(e)); }
+        }
+      } else if (p1 === "pick" && m === "POST") {
+        let picked: string | null;
+        try { picked = await pickFolder(); } catch (e) { return fail(409, errorMessage(e)); }
+        if (!picked) return json(null);
+        try { return json(addFolder(picked)); } catch (e) { return fail(400, errorMessage(e)); }
+      } else if (m === "DELETE") {
+        const id = idParam(p1);
+        if (id === null) return fail(400, "bad id");
+        if (!removeFolder(id)) return fail(404, "not found");
+        return json({ ok: true });
+      }
+      break;
+    case "scan":
+      if (m === "POST") { void startScan(); return json(getScanStatus()); }
+      break;
+    case "tracks":
+      if (!p1 && m === "GET") return json(listTracks());
+      if (p1 && (m === "GET" || m === "HEAD")) {
+        const id = idParam(p1);
+        if (id === null) return fail(400, "bad id");
+        if (p2 === "audio") return serveAudio(req, id);
+        if (p2 === "art") {
+          const art = await getArt(id);
+          if (!art) return fail(404, "no art");
+          const headers = { "content-type": art.type, "cache-control": "max-age=3600" };
+          if (art.file) return new Response(Bun.file(art.file), { headers });
+          return new Response(art.bytes as Uint8Array<ArrayBuffer>, { headers });
+        }
+      }
+      break;
+    case "playlists":
+      if (!p1) {
+        if (m === "GET") return json(listPlaylists());
+        if (m === "POST") {
+          const b = await body(req);
+          if (typeof b.name !== "string" || !b.name.trim() || b.name.length > 200) return fail(400, "name required");
+          return json(createPlaylist(b.name.trim()));
+        }
+      } else {
+        const id = idParam(p1);
+        if (id === null) return fail(400, "bad id");
+        if (m === "PUT") {
+          const b = await body(req);
+          const patch: { name?: string; trackIds?: number[] } = {};
+          if (b.name !== undefined) {
+            if (typeof b.name !== "string" || !b.name.trim() || b.name.length > 200) return fail(400, "bad name");
+            patch.name = b.name.trim();
+          }
+          if (b.trackIds !== undefined) {
+            if (!Array.isArray(b.trackIds) || b.trackIds.length > 100000 || !b.trackIds.every((x) => Number.isInteger(x))) return fail(400, "bad trackIds");
+            patch.trackIds = b.trackIds as number[];
+          }
+          const p = updatePlaylist(id, patch);
+          return p ? json(p) : fail(404, "not found");
+        }
+        if (m === "DELETE") return deletePlaylist(id) ? json({ ok: true }) : fail(404, "not found");
+      }
+      break;
+    case "curves":
+      if (!p1) {
+        if (m === "GET") return json(listCurves());
+        if (m === "POST") {
+          const b = await body(req);
+          if (typeof b.name !== "string" || !b.name.trim() || b.name.length > 200) return fail(400, "name required");
+          if (b.kind !== "iem" && b.kind !== "target") return fail(400, "kind must be iem or target");
+          if (typeof b.text !== "string" || b.text.length > 5_000_000) return fail(400, "text required");
+          try {
+            const info = addCurve(b.name.trim(), b.kind, b.text);
+            publish({ type: "curves" });
+            return json(info);
+          } catch (e) { return fail(400, errorMessage(e)); }
+        }
+      } else if (m === "GET") {
+        const c = getCurve(decodeURIComponent(p1));
+        return c ? json(c) : fail(404, "not found");
+      }
+      break;
+  }
+  return fail(res && ["settings", "folders", "scan", "tracks", "playlists", "curves"].includes(res) ? 405 : 404, "not found");
+}
+
+const server = Bun.serve<Record<string, never>>({
+  hostname: HOST,
+  port: PORT,
+  maxRequestBodySize: 16 * 1024 * 1024,
+  async fetch(req) {
+    const url = new URL(req.url);
+    // Keep other websites out: Host must be us (DNS rebinding) and Origin must be us (CSRF, cross-site websockets).
+    if (!isLocalHost(req.headers.get("host"), PORT) || !isLocalOrigin(req.headers.get("origin"), PORT) || req.headers.get("sec-fetch-site") === "cross-site") {
+      return fail(403, "forbidden");
+    }
+    try {
+      return await route(req, url);
+    } catch (e) {
+      if (e instanceof HttpError) return fail(e.status, e.message);
+      console.error(e);
+      return fail(500, "internal error");
+    }
+  },
+  websocket: {
+    open(ws) {
+      sockets++;
+      everConnected = true;
+      if (quitTimer) { clearTimeout(quitTimer); quitTimer = null; }
+      ws.subscribe("all");
+      ws.send(JSON.stringify({ type: "windowsVolume", volume: getWindowsVolume() } satisfies ServerMessage));
+      ws.send(JSON.stringify({ type: "scan", status: getScanStatus() } satisfies ServerMessage));
+    },
+    close() {
+      sockets = Math.max(0, sockets - 1);
+      if (sockets === 0) armQuit(10_000);
+    },
+    message() {},
+  },
+});
+
+console.log(`SoundEqualVolume on ${URL_BASE} (data: ${DATA_DIR})`);
+onScanStatus((status) => publish({ type: "scan", status }));
+startWindowsVolume((volume) => publish({ type: "windowsVolume", volume }));
+void startScan();
+if (!NO_WINDOW) openWindow(URL_BASE, DATA_DIR);
+armQuit(45_000); // the window has this long to connect for the first time
+void everConnected;

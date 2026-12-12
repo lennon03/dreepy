@@ -1,0 +1,21 @@
+{
+  "name": "sound-equal-volume",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --hot server/main.ts --dev",
+    "build": "bun build.ts",
+    "check": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "music-metadata": "^13.4.0",
+    "svelte": "5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "svelte-check": "^4.8.0",
+    "typescript": "^6"
+  }
+}

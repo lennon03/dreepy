@@ -2,7 +2,7 @@
 
 A local music player with volume-dependent EQ: as you turn down, bass and treble rise, like AirPods do. At the "flat" level it adds nothing.
 
-Svelte front end, Bun back end, shipped as one Windows `.exe`. Status: **planned, nothing implemented yet.**
+Svelte front end, Bun back end, shipped as one Windows `.exe`. Status: **version 1 built, not yet tested with sound.** Build with `bun install` and `bun run build`; the app is `dist/SoundEqualVolume.exe`.
 
 ## Scope
 
