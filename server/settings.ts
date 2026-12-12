@@ -49,6 +49,7 @@ function group(x: unknown, n: string): VolumeGroup {
     curve: oneOf(x.curve, `${n}.curve`, ["power", "steady", "fast"] as const),
     power: num(x.power, `${n}.power`, 0, 20, true),
     fullAtDb: num(x.fullAtDb, `${n}.fullAtDb`, 0, 200, true),
+    ...(x.fullAtLevelDb === undefined ? {} : { fullAtLevelDb: num(x.fullAtLevelDb, `${n}.fullAtLevelDb`, -200, 400, true) }),
     ...(typeof x.fullAtMarker === "string" && x.fullAtMarker.length <= 64 ? { fullAtMarker: x.fullAtMarker } : {}),
     filters: filters(x.filters, `${n}.filters`),
   };

@@ -5,10 +5,14 @@ import type { Settings } from "./types";
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
-/** Moves every marker and the custom flat at by delta dB. */
+/** Moves every marker, the custom flat at and the custom full-at levels by delta dB. */
 export function shiftLevels(s: Settings, delta: number) {
   for (const m of s.markers) m.db = r2(m.db + delta);
   s.gear.flatAtDb = r2(s.gear.flatAtDb + delta);
+  // the active groups can be the same objects as the active profile's: shift each once
+  for (const g of new Set([s.groups, ...s.profiles.map((p) => p.groups)].flat())) {
+    if (g.fullAtLevelDb !== undefined) g.fullAtLevelDb = r2(g.fullAtLevelDb + delta);
+  }
 }
 
 /** Switches the mode; the markers and the volume cap keep the same real loudness when the scale changes. */

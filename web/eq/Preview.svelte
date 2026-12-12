@@ -7,7 +7,7 @@
   import { tip } from "../player/ui/tip.svelte";
   import FreqGraph from "./FreqGraph.svelte";
   import VLevel from "./VLevel.svelte";
-  import { SR, atLevel, clamp, fmtLevel, loadCurve, marksOf, niceStep, normOffset, previewRange } from "./util";
+  import { SR, atLevel, clamp, fmtLevel, loadCurve, marksOf, normOffset, previewRange } from "./util";
 
   let { onsetup }: { onsetup: () => void } = $props();
 
@@ -49,15 +49,12 @@
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const respY = $derived(iemY ? iemY.map((v, i) => v + eq[i]!) : null);
   const fixedY = $derived(iemY ? iemY.map((v, i) => v + eqFixed[i]!) : null);
-  const diffY = $derived(respY && tgtY ? respY.map((v, i) => v - tgtY[i]!) : null);
   const nm = $derived(gearName(app.settings.gear.kind));
   const lines = $derived([
-    ...(iemY ? [{ key: "iem", name: nm, ys: iemY, color: "var(--warn)", dash: "" }] : []),
-    ...(fixedY ? [{ key: "fixed", name: `${nm} + EQ`, ys: fixedY, color: "color-mix(in srgb, var(--toggled) 65%, var(--bg1))", dash: "2 3" }] : []),
+    ...(fixedY ? [{ key: "fixed", name: `${nm} + EQ`, ys: fixedY, color: "var(--warn)", dash: "" }] : []),
     ...(respY ? [{ key: "eq", name: `${nm} + EQ + volume EQ`, ys: respY, color: "var(--toggled)", dash: "" }] : []),
     ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
   ]);
-  const rows = $derived([{ name: "EQ gain", ys: eq }, ...(diffY ? [{ name: "Difference", ys: diffY, color: "var(--eq-band)" }] : [])]);
 
   // The axes come from both ends of the level slider with all EQ on, so the graph stays put while the level or a toggle changes.
   const ends = $derived.by(() => {
@@ -69,18 +66,12 @@
       return iemY.map((v, i) => v + e[i]!);
     });
   });
-  const dr = $derived.by(() => {
-    const diffs = tgtY && iemY ? [...ends, iemY].flatMap((y) => y.map((v, i) => Math.abs(v - tgtY[i]!))) : [];
-    const m = diffs.length ? Math.max(3, ...diffs.filter(Number.isFinite)) : 6;
-    const step = niceStep(m * 2, 4);
-    return Math.ceil(m / step) * step;
-  });
 </script>
 
 {#if loadError}<p class="warn">{loadError}</p>{/if}
 
 <div class="main">
-  <div class="graph"><FreqGraph {freqs} {lines} {rows} yExtra={ends} plotHeight={300} diff={{ ys: diffY, limit: dr }} /></div>
+  <div class="graph"><FreqGraph {freqs} {lines} yExtra={ends} plotHeight={340} /></div>
   <div class="side">
     <div class="read num">{fmtLevel(level)}</div>
     <VLevel label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db), short: fmtLevel(m.db).replace(/\s*(%|dB)$/, "").replace(/^-?\d+(\.\d+)?/, (n) => String(Math.round(+n))) }))} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />

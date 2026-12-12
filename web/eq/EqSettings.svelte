@@ -13,6 +13,7 @@
   import Graph from "./Graph.svelte";
   import Groups from "./Groups.svelte";
   import ExportReset from "./ExportReset.svelte";
+  import FixedCard from "./FixedCard.svelte";
   import Markers from "./Markers.svelte";
   import ReplayGain from "./ReplayGain.svelte";
   import LiveMath from "./LiveMath.svelte";
@@ -103,9 +104,10 @@
           <section class="msec"><h3 class="sec-title">{mainSecs[3].title}</h3><LiveMath /></section>
           <section class="msec"><ExportReset /></section>
         {:else if nav.eq.tab === "preview"}
-          <section class="msec"><Preview onsetup={toRange} /></section>
-          <section class="msec"><h3 class="sec-title">Profile</h3><Groups onpeq={() => (nav.eq.tab = "peq")} /></section>
+          <section class="msec"><FixedCard onpeq={() => (nav.eq.tab = "peq")} /></section>
           <section class="msec"><h3 class="sec-title">Volume change preview</h3><BoostChart /></section>
+          <section class="msec"><h3 class="sec-title">Profile</h3><Groups /></section>
+          <section class="msec"><Preview onsetup={toRange} /></section>
         {:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}

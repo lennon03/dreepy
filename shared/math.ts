@@ -161,10 +161,10 @@ export function flatAt(s: { gear: Gear; markers: Marker[] }): number {
   return num(m?.db, num(s.gear.flatAtDb, 80));
 }
 
-/** dB below flat where the group's boost is full: at its marker when that is below flat, else fullAtDb. */
-export function fullAtDbOf(g: Pick<VolumeGroup, "fullAtDb" | "fullAtMarker">, s: { gear: Gear; markers: Marker[] }): number {
-  const m = g.fullAtMarker ? s.markers.find((x) => x.id === g.fullAtMarker) : undefined;
-  const d = m ? flatAt(s) - m.db : 0;
+/** dB below flat where the group's boost is full: at its marker or its own level when that is below flat, else fullAtDb. */
+export function fullAtDbOf(g: Pick<VolumeGroup, "fullAtDb" | "fullAtLevelDb" | "fullAtMarker">, s: { gear: Gear; markers: Marker[] }): number {
+  const at = g.fullAtMarker ? s.markers.find((x) => x.id === g.fullAtMarker)?.db : g.fullAtLevelDb;
+  const d = at === undefined ? 0 : flatAt(s) - at;
   return d > 0 ? d : num(g.fullAtDb, 18);
 }
 

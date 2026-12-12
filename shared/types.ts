@@ -56,8 +56,9 @@ export interface VolumeGroup {
   name: string;
   curve: CurveKind;
   power: number; // used by "power", and kept when another curve is picked
-  fullAtDb: number; // dB below flat where the boost is full; also the fallback for fullAtMarker
-  fullAtMarker?: string; // the boost is full at this marker (below flat); no marker, or not below flat = fullAtDb
+  fullAtDb: number; // dB below flat where the boost is full; the fallback for the two below
+  fullAtLevelDb?: number; // the boost is full at this level (below flat), typed by the user
+  fullAtMarker?: string; // the boost is full at this marker (below flat)
   filters: Filter[];
 }
 /** A saved EQ: its volume groups, fixed filters and Set by ear. */

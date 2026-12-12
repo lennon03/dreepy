@@ -26,6 +26,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
   - Real music: tags, cover art, large libraries, switching audio device
 - [ ] Test the Linux and macOS builds, and add their folder dialogs (see Platforms)
 - [ ] PWA (installable web version): basically the same app, plus a warning not to change the system volume (see Platforms)
+- [ ] **Restudy how AirPods Pro 3 (APP3) handle volume-dependent EQ**, and compare with what the app does
 - [ ] Reconsider the rsgain implementation
 - [ ] **Look again at the EQ preamp and Pre Gain logic.** It isn't clear to the user when the sound clips, or when the app turns it down to prevent that. Two similar names (Preamp is set by the user, Pre Gain is automatic), and the cut assumes every song peaks at full scale, so it can cut more than needed. See step 4 of the math.
 - [ ] **Two experimental ways to measure a song's loudness**, next to LUFS, which stays the default. Each still gives one gain for the whole song. Compare them by ear, starting with the songs where they disagree most:
@@ -133,7 +134,7 @@ Trim fixes the dB estimate; `flatAt` is a preference.
 
 ### 3. Boost
 
-For each group, `u = clamp(d / fullAt, 0, 1)`, where `fullAt` is a number of dB below flat, or the distance from flat down to a marker (a marker that is not below flat falls back to the number), then:
+For each group, `u = clamp(d / fullAt, 0, 1)`, where `fullAt` is the distance from flat down to a marker or to a level you type (in dB, such as 57). The default groups have a number of dB below flat instead, also used when the marker or level is not below flat. Then:
 
 - **Power:** `u^p`
 - **Steady:** `u`
@@ -180,12 +181,12 @@ Check values:
 
 It opens as a tab beside the library, as do the Library settings: the Library tab is one click away, and the x (or middle click) closes a tab.
 
-Two tabs that can both be open: **Main settings** (Gear, Volume markers, ReplayGain, Live math, then export and reset, one scrolling page). A third page, **Find my volume**, opens from the Gear settings only and **Equalizer** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens the Equalizer and the gear button opens Main settings; a button leaves its tab when it is already shown. The Preview tab holds the preview, the profile and the boost by volume, in that order.
+Two tabs that can both be open: **Main settings** (Gear, Volume markers, ReplayGain, Live math, then export and reset, one scrolling page). A third page, **Find my volume**, opens from the Gear settings only and **Equalizer** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens the Equalizer and the gear button opens Main settings; a button leaves its tab when it is already shown. The Preview tab holds the EQ summary, the volume change preview, the profile and the preview graph, in that order.
 
 - **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus the preamp (set only here; Main settings links to it), undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
-- **Preview:** the same graph as the EQ tab (shared component) with the dashed target on top, difference from target below, and a vertical volume slider on the right. Lines: the IEM, IEM + EQ (fixed filters, dotted) and IEM + EQ + volume EQ, following the real switches (volume EQ has no switch of its own: it is always on). The slider (loud is up, markers as names beside it) previews by default and can follow the live level.
+- **Preview:** the same graph as the EQ tab (shared component) with the dashed target on top and a vertical volume slider on the right. Lines: IEM + EQ (fixed filters, yellow) and IEM + EQ + volume EQ, following the real switches (volume EQ has no switch of its own: it is always on). The slider (loud is up, markers as names beside it) previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
-- **Boost by volume:** each group's boost against level, with a dot at the current level.
+- **Volume change preview:** each group's boost against level, from 5 dB under the quietest marker up to flat, with a dot at the current level.
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume. The app just calls them EQ.
 - **Pre Gain (auto):** the clip cut of step 4, shown in the EQ tab with the peak boost and the room left. It stays at 0 while the player volume leaves enough room for the boosts.

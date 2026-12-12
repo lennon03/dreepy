@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flatAt } from "../../shared/math";
   import { app } from "../core";
-  import { atLevel, groupColor, fmt, fmtLevel, levelRange, marksOf, niceStep, path, sgn } from "./util";
+  import { atLevel, chartRange, groupColor, fmt, fmtLevel, marksOf, niceStep, path, sgn } from "./util";
 
   // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card.
   const H = 280, X0 = 52, T = 12, PH = 220;
@@ -18,11 +18,8 @@
     return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
   });
   const marks = $derived(marksOf(app.settings.markers));
-  // the volume markers are always on the chart
-  const range = $derived.by<[number, number]>(() => {
-    const [lo, hi] = levelRange(), at = marks.map((m) => m.db);
-    return [Math.min(lo, ...at.map((v) => v - 3)), Math.max(hi, ...at.map((v) => v + 3))];
-  });
+  const range = $derived(chartRange());
+  const shown = $derived(marks.filter((m) => m.db >= range[0] && m.db <= range[1]));
   const yr = $derived.by(() => {
     const all = [0, ...curves.groups.flatMap((g) => g.ys)].filter(Number.isFinite);
     const lo = Math.min(...all), hi = Math.max(...all);
@@ -32,7 +29,11 @@
   const x = (l: number) => X0 + ((l - range[0]) / (range[1] - range[0])) * PW;
   const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
   const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
-  const xt = $derived.by(() => { const a: number[] = []; for (let v = Math.ceil(range[0] / 10) * 10; v <= range[1]; v += 10) a.push(v); return a; });
+  const xt = $derived.by(() => {
+    const a: number[] = [], step = niceStep(range[1] - range[0], 5);
+    for (let v = Math.ceil(range[0] / step) * step; v <= range[1]; v += step) a.push(v);
+    return a;
+  });
   const db = (v: number) => (v === 0 ? "0dB" : `${v > 0 ? "+" : ""}${+v.toFixed(1)}dB`);
   let hover = $state<number | null>(null);
   function move(e: PointerEvent) {
@@ -48,13 +49,13 @@
   // one half width for every marker: half the smallest gap, at most 1.2 dB, at least 12 px
   const half = $derived.by(() => {
     const px = PW / (range[1] - range[0]);
-    const gap = Math.min(Infinity, ...marks.slice(1).map((m, i) => m.db - marks[i]!.db)) / 2;
+    const gap = Math.min(Infinity, ...shown.slice(1).map((m, i) => m.db - shown[i]!.db)) / 2;
     return Math.max(12, Math.min(1.2, gap) * px);
   });
   // names at the top, on a lower line when they would run into each other
   const named = $derived.by(() => {
     const ends: number[] = [];
-    return marks.map((m) => {
+    return shown.map((m) => {
       const half = m.name.length * 3.3;
       const cx = Math.min(X0 + PW - half, Math.max(X0 + half, x(m.db)));
       let row = ends.findIndex((end) => end + 6 <= cx - half);
@@ -68,7 +69,7 @@
 <div class="plot" bind:clientWidth={W} style:height="{H}px">
   <svg width={W} height={H} role="img" aria-label="Boost by volume" onpointermove={move} onpointerleave={() => (hover = null)}>
     <defs>
-      {#each marks as m, i}
+      {#each shown as m, i}
         <linearGradient id="shade-{i}">
           {#each FADE as [o, a]}<stop offset={o} stop-color={m.color} stop-opacity={a} />{/each}
         </linearGradient>
@@ -84,7 +85,7 @@
     {/each}
     <text x={X0 + PW / 2} y={T + PH + 40} text-anchor="middle">Level at the ear</text>
     <svg x={X0} y={T} width={PW} height={PH}>
-      {#each marks as m, i}
+      {#each shown as m, i}
         {@const at = x(m.db) - X0}
         <rect x={at - half} width={2 * half} height={PH} fill="url(#shade-{i})" />
         <line x1={at} x2={at} y1="0" y2={PH} class="at" stroke={m.color} />

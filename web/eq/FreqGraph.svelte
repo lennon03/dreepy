@@ -1,26 +1,21 @@
 <script lang="ts">
   // The frequency response plot of the EQ tab and the preview: dashed grid, floating legend, hover dots and card.
-  // Curves come in already normalised. Optional: curves that only widen the y axis, and a strip of difference from target below.
-  import { fmt, logX, niceStep, path, sgn } from "./util";
+  // Curves come in already normalised. Optional: curves that only widen the y axis.
+  import { fmt, logX, niceStep, path } from "./util";
 
   interface Line { key: string; name: string; ys: number[]; color: string; dash: string }
-  interface Row { name: string; ys: number[]; color?: string } // extra values in the hover card, shown with a sign
-  let { freqs, lines, yExtra = [], plotHeight, diff, rows = [] }: {
+  let { freqs, lines, yExtra = [], plotHeight }: {
     freqs: number[]; lines: Line[]; yExtra?: number[][];
     /** A fixed height for the main plot; without it the graph fills its parent. */
     plotHeight?: number;
-    /** Difference from target, with the largest distance from 0 the strip has to hold. */
-    diff?: { ys: number[] | null; limit: number };
-    rows?: Row[];
   } = $props();
 
-  const X0 = 52, T = 12, XAXIS = 28, GAP = 30, H2 = 64;
+  const X0 = 52, T = 12, XAXIS = 28;
   let W = $state(700), measured = $state(300);
   const PW = $derived(Math.max(100, W - X0 - 24));
-  const H = $derived(plotHeight === undefined ? measured : T + plotHeight + (diff ? GAP + H2 : 0) + XAXIS);
+  const H = $derived(plotHeight === undefined ? measured : T + plotHeight + XAXIS);
   const PH = $derived(plotHeight ?? Math.max(60, H - T - XAXIS));
-  const T2 = $derived(T + PH + GAP); // top of the difference strip
-  const bottom = $derived(diff ? T2 + H2 : T + PH); // end of everything the grid covers
+  const bottom = $derived(T + PH);
   const xs = $derived(freqs.map((f) => logX(f, X0, PW)));
   const yr = $derived.by(() => {
     const all = [...lines.flatMap((l) => l.ys), ...yExtra.flat()].filter(Number.isFinite);
@@ -29,7 +24,6 @@
     return { lo: Math.floor((lo - 1) / step) * step, hi: Math.ceil((hi + 1) / step) * step, step };
   });
   const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
-  const y2 = (v: number) => T2 + H2 / 2 - (v / (diff?.limit || 1)) * (H2 / 2);
   const ticks = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
   const hz = (f: number) => (f >= 1000 ? `${+(f / 1000).toFixed(1)}kHz` : `${Math.round(f)}Hz`);
   const MINOR = [30, 40, 60, 70, 80, 90, 300, 400, 600, 700, 800, 900, 3000, 4000, 6000, 7000, 8000, 9000];
@@ -55,18 +49,9 @@
     {#each lines as l (l.key)}
       <path d={path(xs, l.ys.map(y))} class="line" stroke={l.color} stroke-dasharray={l.dash} />
     {/each}
-    {#if diff}
-      {#each [diff.limit, 0, -diff.limit] as v}
-        <line x1={X0} x2={X0 + PW} y1={y2(v)} y2={y2(v)} class="grid dash" />
-        <text x={X0 - 8} y={y2(v) + 4} text-anchor="end">{v > 0 ? "+" : v < 0 ? "-" : ""}{+Math.abs(v).toFixed(1)}dB</text>
-      {/each}
-      <text x={X0 + 4} y={T2 - 8}>Difference from target (dB)</text>
-      {#if diff.ys}<path d={path(xs, diff.ys.map(y2))} class="line" stroke="var(--eq-band)" stroke-width="1.5" />{/if}
-    {/if}
     {#if hover !== null}
       <line x1={xs[hover]} x2={xs[hover]} y1={T} y2={bottom} class="cross" />
       {#each lines as l (l.key)}<circle cx={xs[hover]} cy={y(l.ys[hover]!)} r="4" fill={l.color} />{/each}
-      {#if diff?.ys}<circle cx={xs[hover]} cy={y2(diff.ys[hover]!)} r="4" fill="var(--eq-band)" />{/if}
     {/if}
   </svg>
   <div class="elev legend" style:bottom="{H - T - PH + 8}px">
@@ -76,7 +61,6 @@
     <div class="elev tipcard" style:left="{xs[hover]! > W / 2 ? xs[hover]! - 200 : xs[hover]! + 12}px">
       <b>{hz(freqs[hover]!)}</b>
       {#each lines as l (l.key)}<span><i style:background={l.color}></i>{l.name}<em>{fmt(l.ys[hover]!, 1)} dB</em></span>{/each}
-      {#each rows as r (r.name)}<span><i style:background={r.color ?? "transparent"}></i>{r.name}<em>{sgn(r.ys[hover]!)} dB</em></span>{/each}
     </div>
   {/if}
 </div>

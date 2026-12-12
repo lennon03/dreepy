@@ -6,9 +6,13 @@ import { api, app, player } from "../core";
 
 export const SR = 48000;
 /** Volume groups, in order. Fixed filters are blue. */
-export const SERIES = ["#eceae6", "#a79bbd", "#f48fd0", "#ff7b9c", "#5fd1d1", "#e6d36a", "#d98f6c", "#9aa3c7"];
+export const SERIES = ["#ff9f43", "#3ddc97", "#f368e0", "#ff5c6c", "#38d6e8", "#ffe14d", "#a98bff", "#a3e048"];
 export const FIXED = "#507fc4";
 export const groupColor = (i: number) => SERIES[i % SERIES.length];
+
+/** Filter types and their 18x14 line drawings. */
+export const KINDS = [["pk", "Peaking"], ["lsq", "Low shelf"], ["hsq", "High shelf"]] as const;
+export const KIND_ICON = { pk: "M1 12C6 12 6 2 9 2s3 10 8 10", lsq: "M1 3H5C9 3 9 11 13 11H17", hsq: "M1 11H5C9 11 9 3 13 3H17" };
 
 /** What the server accepts. */
 export const MAX_GAIN = 20, MIN_Q = 0.1, MAX_Q = 20, MIN_FREQ = 20, MAX_FREQ = 20000, MAX_FILTERS = 32;
@@ -60,7 +64,7 @@ export function setMarkers(next: Marker[]) {
   const groups = [s.groups, ...s.profiles.map((p) => p.groups)].flat().filter((g) => gone(g.fullAtMarker)).map((g) => ({ g, db: clamp(fullAtDbOf(g, s), 0.01, 200) }));
   s.markers = next;
   if (gone(s.gear.flatAtMarker)) { s.gear.flatAtDb = clamp(flat, -100, 300); delete s.gear.flatAtMarker; }
-  for (const { g, db } of groups) { g.fullAtDb = db; delete g.fullAtMarker; }
+  for (const { g, db } of groups) { g.fullAtDb = db; g.fullAtLevelDb = flat - db; delete g.fullAtMarker; }
 }
 
 /**
@@ -88,10 +92,10 @@ export function previewRange(): [number, number] {
   return [percent ? Math.min(...at) : at.length ? Math.min(...at) - 5 : f - 40, cap ?? f + 6];
 }
 
-/** Range shown by the boost chart. */
-export function levelRange(): [number, number] {
-  const f = flatAt(app.settings);
-  return [f - 40, f + 6];
+/** Levels shown by the volume change preview: 5 dB under the quietest marker (flat - 40 with no markers) up to flat. */
+export function chartRange(): [number, number] {
+  const f = flatAt(app.settings), at = app.settings.markers.map((m) => m.db);
+  return [Math.min(f - 5, at.length ? Math.min(...at) - 5 : f - 40), f];
 }
 
 /** The frequency graphs draw the curves level with this: 60 dB at 500 Hz. */
