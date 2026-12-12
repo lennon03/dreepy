@@ -34,7 +34,7 @@
 <table>
   <tbody>
     <tr><td>Peak boost of all filters</td><td class="n">{fmt(live.peakBoostDb, 2)} dB</td></tr>
-    <tr><td>ReplayGain applied + player volume</td><td class="n">{sgn(live.replayGainDb + live.playerVolumeDb, 2)} dB</td></tr>
+    <tr><td>ReplayGain, preamp and player volume</td><td class="n">{sgn(live.replayGainDb + live.playerVolumeDb, 2)} dB</td></tr>
     <tr><td>Clip cut</td><td class="n">{sgn(live.clipCutDb, 2)} dB</td></tr>
     <tr class="sum"><td>Final level (level + clip cut)</td><td class="n">{fmt(live.finalLevelDb, 2)} dB</td></tr>
   </tbody>

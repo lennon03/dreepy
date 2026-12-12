@@ -67,6 +67,18 @@ describe("level rows and clip cut", () => {
     expect(song(null)).toBeCloseTo(-18, 9);
   });
 
+  test("the preamp applies in every ReplayGain mode", () => {
+    for (const mode of ["off", "track", "album"] as const) {
+      const s = clone();
+      s.replayGainMode = mode;
+      const run = () => computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 });
+      const before = run();
+      s.preampDb = -6;
+      expect(run().replayGainDb - before.replayGainDb).toBeCloseTo(-6, 9);
+      expect(run().levelDb - before.levelDb).toBeCloseTo(-6, 9);
+    }
+  });
+
   test("clip cut cancels boost above 0 dB headroom, never positive", () => {
     const s = clone();
     s.playerVolumeDb = 0;

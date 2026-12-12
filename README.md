@@ -107,7 +107,7 @@ All levels are in dB, so they add.
 | Windows volume | Live | e.g. -26.4 |
 | Player volume | Live | e.g. -18 |
 | Song loudness before gain | `-18 - track gain` from the tag | typical -10 if untagged |
-| ReplayGain applied | tag + preamp | makes the two song rows total -18 in track mode |
+| ReplayGain applied | tag + preamp; only the preamp when ReplayGain is off | makes the two song rows total -18 in track mode, with no preamp |
 | Clip cut | See step 4 | 0 or negative |
 | Trim | User correction of the estimate | 0 |
 

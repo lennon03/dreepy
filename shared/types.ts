@@ -140,7 +140,7 @@ export interface MathResult {
   belowFlatDb: number; // d
   groups: GroupResult[];
   fixed: Filter[]; // [] when switched off
-  replayGainDb: number; // applied
+  replayGainDb: number; // applied, preamp included (also when ReplayGain is off)
   playerVolumeDb: number;
   peakBoostDb: number; // highest point of the combined response, >= 0
   clipCutDb: number; // <= 0

@@ -88,7 +88,7 @@
   <hr />
   <div class="lab"><div class="t">ReplayGain<small>Plays songs at the same loudness.</small></div>
     <Seg label="ReplayGain" value={app.settings.replayGainMode} options={[{ id: "off", label: "Off" }, { id: "track", label: "Track" }, { id: "album", label: "Album" }]} onpick={(v) => (app.settings.replayGainMode = v)} /></div>
-  {@render num("Preamp", "dB, added to the ReplayGain of every song.", app.settings.preampDb, -20, 20, 0.5, (v) => (app.settings.preampDb = v))}
+  {@render num("Preamp", "dB, added to every song, also with ReplayGain off.", app.settings.preampDb, -20, 20, 0.5, (v) => (app.settings.preampDb = v))}
   {@render num("Untagged loudness", "Loudness assumed for songs without a tag.", app.settings.untaggedLoudnessDb, -40, 0, 0.5, (v) => (app.settings.untaggedLoudnessDb = v))}
   {@render num("Untagged gain", "dB, gain for songs without a tag.", app.settings.untaggedGainDb, -20, 20, 0.5, (v) => (app.settings.untaggedGainDb = v))}
   <hr />

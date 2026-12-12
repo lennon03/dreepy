@@ -170,10 +170,10 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   const albumGain = t && Number.isFinite(t.albumGainDb as number) ? (t.albumGainDb as number) : null;
   // A measured loudness wins: a capped gain does not say how loud the song is.
   const songLoudness = trackGain !== null ? num(t?.loudnessLufs, REFERENCE_LUFS - trackGain) : num(s.untaggedLoudnessDb, -10);
-  let replayGain = 0;
+  let replayGain = num(s.preampDb); // the preamp counts even when ReplayGain is off
   if (s.replayGainMode !== "off") {
     const tag = s.replayGainMode === "album" ? (albumGain ?? trackGain) : trackGain;
-    replayGain = (tag !== null ? tag : num(s.untaggedGainDb)) + num(s.preampDb);
+    replayGain += tag !== null ? tag : num(s.untaggedGainDb);
   }
 
   const playerVolumeDb = clamp(num(s.playerVolumeDb, PLAYER_MIN_DB), PLAYER_MIN_DB, 0);
@@ -186,7 +186,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     { id: "windows", label: "System volume", db: num(input.windowsVolumeDb) },
     { id: "player", label: "Player volume", db: playerVolumeDb },
     { id: "song", label: "Song loudness", db: songLoudness },
-    { id: "replayGain", label: "ReplayGain", db: replayGain },
+    { id: "replayGain", label: "ReplayGain + preamp", db: replayGain },
     { id: "trim", label: "Trim", db: num(gear.trimDb) },
   ];
   let levelDb = rows.reduce((a, r) => a + r.db, 0);
