@@ -1,4 +1,5 @@
 <script lang="ts">
+  // STALE: replaced by Peq.svelte and hidden by default (SHOW_STALE_GRAPH in EqSettings). Kept for later use.
   // equalizer/graph.rs and band_editor.rs. Handles show a filter's own gain (full boost for volume groups);
   // the blue curve is what is applied at the level now, from shared/math.ts.
   import { combinedResponseDb, logFreqs } from "../../shared/math";

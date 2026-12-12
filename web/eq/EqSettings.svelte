@@ -18,7 +18,9 @@
   import SetByEar from "./SetByEar.svelte";
   import { FIXED, fmt, groupColor } from "./util";
 
-  const tabs = [
+  // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
+  const SHOW_STALE_GRAPH: boolean = false;
+  const allTabs = [
     { id: "peq", label: "PEQ", sub: "" },
     { id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." },
     { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, at any level. Nothing here changes the sound." },
@@ -29,7 +31,8 @@
     { id: "range", label: "My range", sub: "Your quietest and loudest volume, so levels can be shown as a percentage." },
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
   ] as const;
-  type Tab = (typeof tabs)[number]["id"];
+  const tabs = allTabs.filter((t) => SHOW_STALE_GRAPH || t.id !== "graph");
+  type Tab = (typeof allTabs)[number]["id"];
   let tab = $state<Tab>("peq");
   let set = $state("fixed");
   const s = $derived(app.settings);

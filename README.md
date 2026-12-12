@@ -172,7 +172,7 @@ Check values:
 
 ## EQ page
 
-- **PEQ:** a second way to edit the same bands as the graph, as columns with gain, frequency, Q and an on/off switch, plus normalize, preamp, undo, stash, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
+- **PEQ:** the band editor (the older Graph tab is hidden, its code kept), with columns with gain, frequency, Q and an on/off switch, plus normalize, preamp, undo, stash, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
 - **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, fixed EQ and volume EQ. The slider previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
 - **Boost by volume:** each group's boost against level, with a dot at the current level.

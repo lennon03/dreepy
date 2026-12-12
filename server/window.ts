@@ -26,7 +26,7 @@ function findChromium(): string | null {
 export function openWindow(url: string, dataDir: string): void {
   const chromium = findChromium();
   const command = chromium
-    ? [chromium, `--app=${url}`, `--user-data-dir=${join(dataDir, "edge-profile")}`, "--no-first-run", "--no-default-browser-check"]
+    ? [chromium, `--app=${url}`, `--user-data-dir=${join(dataDir, "edge-profile")}`, "--no-first-run", "--no-default-browser-check", "--force-dark-mode"]
     : [process.platform === "darwin" ? "open" : "xdg-open", url];
   try {
     Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).unref();

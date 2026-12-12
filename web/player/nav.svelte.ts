@@ -4,7 +4,7 @@ import type { IconName } from "./ui/icons";
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
-export type SettingsTab = "library" | "playback" | "equalizer";
+export type SettingsTab = "library" | "equalizer";
 
 export interface MenuItem { label: string; icon?: IconName; run: () => void; confirm?: string; checked?: boolean }
 export type Menu = (MenuItem | "sep")[];

@@ -83,7 +83,7 @@
       <div class="vol" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={db} min={PLAYER_MIN_DB} max={0} step={0.5} oninput={setDb} />
       </div>
-      <button class="sq" onclick={() => (nav.settings = nav.settings === "library" || nav.settings === "playback" ? null : "library")} use:tip={"Library and playback settings"}><Icon name="books" size={14} /></button>
+      <button class="sq" onclick={() => (nav.settings = nav.settings === "library" ? null : "library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
       <button class="sq" class:on={app.settings.eqEnabled} onclick={() => (nav.settings = nav.settings === "equalizer" ? null : "equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
       <div class="div"></div>
       <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={14} /></button>
