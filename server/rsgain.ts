@@ -4,17 +4,18 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, 
 import { dirname, extname, join } from "node:path";
 import { parseFile } from "music-metadata";
 import type { ReplayGainStatus } from "../shared/types";
+import { bundledRsgain } from "./bundled-rsgain";
 import { DATA_DIR } from "./config";
 import { gainTag, reindexTrack, resolveTrackFile, untaggedTrackIds } from "./library";
 import { parseRsgainTable } from "./rsgain-table";
 
 const ARGS = ["custom", "-s", "i", "-l", "-18", "-c", "p", "-t", "-m", "0", "-q", "-O"];
 
-/** On PATH, next to the app, or in Program Files. Never a path sent by the page. */
+/** The bundled one, else on PATH, next to the app or in Program Files. Never a path sent by the page. */
 function findRsgain(): string | null {
   const exe = process.platform === "win32" ? "rsgain.exe" : "rsgain";
   const places = [join(dirname(process.execPath), exe), process.env.ProgramFiles ? join(process.env.ProgramFiles, "rsgain", exe) : ""];
-  return process.env.SEV_RSGAIN || Bun.which("rsgain") || places.find((p) => p && existsSync(p)) || null;
+  return process.env.SEV_RSGAIN || bundledRsgain() || Bun.which("rsgain") || places.find((p) => p && existsSync(p)) || null;
 }
 
 let status = { running: false, done: 0, total: 0, failed: [] as string[] };
@@ -37,7 +38,7 @@ async function tagOne(rsgain: string, id: number, work: string): Promise<void> {
     copyFileSync(track.path, copy);
     const table = join(work, "replaygain.csv");
     rmSync(table, { force: true });
-    const proc = Bun.spawn([rsgain, ...ARGS, copy], { cwd: work, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([rsgain, ...ARGS, copy], { cwd: work, stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true });
     const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
     if ((await proc.exited) !== 0) throw new Error(err.trim().split("\n").pop() || "rsgain failed");
 

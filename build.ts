@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { buildWeb } from "./build-web";
+import { fetchRsgain, RSGAIN_VERSION } from "./vendor-rsgain";
 
 const root = import.meta.dir;
 const dist = join(root, "dist");
@@ -59,11 +60,19 @@ for (const [id, p] of Object.entries(dataEntries)) {
   dataLines.push(`  ${JSON.stringify(id)}: d${n},`);
   n++;
 }
-writeFileSync(genPath, `${imports.join("\n")}\nexport const embedded: { web: Record<string, { type: string; file: string }>; data: Record<string, string> } | null = {\n web: {\n${webLines.join("\n")}\n },\n data: {\n${dataLines.join("\n")}\n },\n};\n`);
+// The embedded list differs per platform only in which rsgain it carries.
+async function writeGenerated(platform: string) {
+  const rsgain = await fetchRsgain(platform);
+  const files = Object.entries(rsgain ?? {});
+  const toolImports = files.map(([, path], i) => `import r${i} from ${JSON.stringify("../" + path.slice(root.length + 1).replace(/\\/g, "/"))} with { type: "file" };`);
+  const tool = rsgain ? `{ version: ${JSON.stringify(RSGAIN_VERSION)}, files: { ${files.map(([name], i) => `${JSON.stringify(name)}: r${i}`).join(", ")} } }` : "null";
+  writeFileSync(genPath, `${[...imports, ...toolImports].join("\n")}\nexport const embedded: { web: Record<string, { type: string; file: string }>; data: Record<string, string>; rsgain: { version: string; files: Record<string, string> } | null } | null = {\n web: {\n${webLines.join("\n")}\n },\n data: {\n${dataLines.join("\n")}\n },\n rsgain: ${tool},\n};\n`);
+}
 
 try {
   for (const { target, file } of wanted.flatMap((os) => TARGETS[os as Os])) {
     console.log(`compiling ${file}...`);
+    await writeGenerated(target.replace("bun-", ""));
     const flags = target.includes("windows") ? ["--windows-hide-console"] : [];
     const proc = Bun.spawnSync(
       ["bun", "build", "--compile", `--target=${target}`, ...flags, join(root, "server", "main.ts"), "--outfile", join(dist, file)],

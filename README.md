@@ -11,7 +11,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 - EQ page: preview, presets, volume groups, fixed filters, gear, live math, trim, Set by ear
 - Reads the system volume live
 
-**ReplayGain tagging:** Library settings can tag the songs that have no gain, using [rsgain](https://github.com/complexlogic/rsgain) (install it yourself: on your `PATH` or next to the app). It runs `rsgain custom -s i -l -18 -c p -t -m 0 -q` (plus `-O` to read the result), track gain only. Each file is tagged as a copy, checked, then swapped in; tagged files are never touched. Songs whose gain was held back by clipping protection are marked "capped".
+**ReplayGain tagging:** Library settings can tag the songs that have no gain, using [rsgain](https://github.com/complexlogic/rsgain) 3.8, which is built into the app (except Linux arm64, which has no official binary: put `rsgain` on your `PATH`). It runs `rsgain custom -s i -l -18 -c p -t -m 0 -q` (plus `-O` to read the result), track gain only. Each file is tagged as a copy, checked, then swapped in; tagged files are never touched. Songs whose gain was held back by clipping protection are marked "capped".
 
 **Not in version 1:** lyrics, Last.fm, Discord, EQ for YouTube or other apps, Equalizer APO.
 
@@ -36,7 +36,9 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 | macOS | Built, **never run** | `bun run build macos` | `SoundEqualVolume-macos-arm64`, `-x64` |
 | Web (hosted) | Possible, with limited features. Not built | | |
 
-`bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time.
+`bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time. The build also downloads the official rsgain release files into `vendor/` and checks their hashes.
+
+**Do not share these builds.** The bundled rsgain contains the FDK AAC decoder through a non-free FFmpeg build, which its own binaries mark as not redistributable. They are for personal use; see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ### Linux and macOS
 | Part | Linux | macOS |

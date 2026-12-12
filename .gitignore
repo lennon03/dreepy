@@ -3,3 +3,4 @@ dist/
 *.sqlite*
 *.log
 .dev-data/
+vendor/
