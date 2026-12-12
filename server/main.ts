@@ -259,5 +259,6 @@ onScanStatus((status) => publish({ type: "scan", status }));
 startSystemVolume((volume) => publish({ type: "windowsVolume", volume }));
 void startScan();
 if (!NO_WINDOW) openWindow(URL_BASE, DATA_DIR);
+if (autoQuit && process.platform === "win32") (await import("./window-icon")).keepWindowIcon("Dreepy");
 armQuit(45_000); // the window has this long to connect for the first time
 void everConnected;
