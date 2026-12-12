@@ -1,0 +1,23 @@
+on: { push: { branches: [update-test] } }
+jobs:
+  t:
+    strategy: { fail-fast: false, matrix: { include: [ { os: ubuntu-latest, b: linux, f: Dreepy-x86_64.AppImage }, { os: ubuntu-24.04-arm, b: linux, f: Dreepy-aarch64.AppImage }, { os: macos-latest, b: macos, f: Dreepy-macos-arm64 } ] } }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - run: bun install --frozen-lockfile
+      - if: matrix.b == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y squashfs-tools fuse3
+      - run: bun run build ${{ matrix.b }}
+      - run: |
+          mkdir app testdata; cp dist/${{ matrix.f }} app/; export SEV_DATA_DIR="$PWD/testdata" SEV_PORT=48231
+          ./app/${{ matrix.f }} --version
+          ./app/${{ matrix.f }} --no-window > log.txt 2>&1 &
+          B=http://127.0.0.1:48231/api/update
+          for i in $(seq 60); do sleep 2; s=$(curl -s $B || true); echo "$s" | grep -qE '"phase":"ready"|"error":"' && break; done; echo "$s"; ls -la app
+          curl -s -X POST $B/restart || true; echo
+          for i in $(seq 30); do sleep 1; s=$(curl -s $B || true); echo "$s" | grep -q '"version":"0.8.0"' && break; done; echo "$s"; ls -la app
+          echo "$s" | grep -q '"version":"0.8.0"'
