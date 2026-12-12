@@ -216,7 +216,8 @@
   .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding-bottom: 8px; }
   .band { flex: none; width: 88px; display: flex; flex-direction: column; gap: 10px; }
   .type { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px; border: 1px solid var(--elev-border); border-radius: 8px; }
-  .kind { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 26px; border-radius: 6px; color: var(--text); }
+  /* the left margin matches the remove button and the gap, so the type sits in the middle of the box */
+  .kind { margin-left: 22px; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 26px; border-radius: 6px; color: var(--text); }
   .kind:hover { background: var(--nav-hover); }
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
   .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; }
