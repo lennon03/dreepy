@@ -173,11 +173,12 @@ It opens as a tab beside the library, as do the Library settings: the Library ta
 Two pages: **Main settings** (Gear, My range, Live math, one scrolling page) and **Tweaking** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens Tweaking and the gear button opens Main settings. The Preview tab holds the preview, the profile and the boost by volume, in that order.
 
 - **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
-- **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, fixed EQ and volume EQ. The slider previews by default and can follow the live level.
+- **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, EQ (the fixed filters) and volume EQ. The slider previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
 - **Boost by volume:** each group's boost against level, with a dot at the current level.
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
-- **Fixed filters:** never change with volume.
+- **Fixed filters:** never change with volume. The app just calls them EQ.
+- **Pre Gain (auto):** the clip cut of step 4, shown in the EQ tab. It stays at 0 while the player volume leaves enough room for the boosts.
 - **Gear:** IEM file, target file, sensitivity, DAC volts, DAC volume, flat at, trim.
 - **Export all settings:** under Gear, saves one JSON file with all settings and profiles, library folders, imported curves and the window layout. Playlists and likes are not in it, and there is no import yet.
 - **Volume warning:** a red triangle at the top right when the system volume is at or above a set percent (60 by default, set under Gear).

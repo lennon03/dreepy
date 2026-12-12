@@ -9,7 +9,7 @@
 
   let { onsetup }: { onsetup: () => void } = $props();
 
-  const X0 = 36, T1 = 10, H1 = 270, T2 = 306, H2 = 90, H = T2 + H2 + 28;
+  const X0 = 36, T1 = 10, H1 = 190, T2 = 226, H2 = 60, H = T2 + H2 + 28;
   let W = $state(700);
   const PW = $derived(Math.max(100, W - X0 - 18));
   const freqs = logFreqs(260, 20, 20000);
@@ -95,7 +95,7 @@
   <span>Draw</span>
   <div class="tog" role="group" aria-label="Curves drawn">
     <button class="btn" class:primary={!showFixed && !showVolume} aria-pressed={!showFixed && !showVolume} onclick={() => { showFixed = false; showVolume = false; }}>No EQ</button>
-    <button class="btn" class:primary={showFixed} aria-pressed={showFixed} onclick={() => (showFixed = !showFixed)}>Fixed EQ</button>
+    <button class="btn" class:primary={showFixed} aria-pressed={showFixed} onclick={() => (showFixed = !showFixed)}>EQ</button>
     <button class="btn" class:primary={showVolume} aria-pressed={showVolume} onclick={() => (showVolume = !showVolume)}>Volume EQ</button>
   </div>
   <label><input class="check" type="checkbox" bind:checked={follow} />Follow live level</label>

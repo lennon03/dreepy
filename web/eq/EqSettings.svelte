@@ -96,7 +96,7 @@
           <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><p class="sec-sub">{mainSecs[2].sub}</p><LiveMath /></section>
         {:else if nav.eq.tab === "preview"}
           <section class="msec"><Preview onsetup={toRange} /></section>
-          <section class="msec"><h3 class="sec-title">Profile</h3><p class="sec-sub">Volume groups and fixed filters. Changes here are heard right away.</p><Groups onpeq={() => (nav.eq.tab = "peq")} /></section>
+          <section class="msec"><h3 class="sec-title">Profile</h3><p class="sec-sub">Volume groups and EQ. Changes here are heard right away.</p><Groups onpeq={() => (nav.eq.tab = "peq")} /></section>
           <section class="msec"><h3 class="sec-title">By volume</h3><p class="sec-sub">How much each group adds as the level drops below flat.</p><BoostChart /></section>
         {:else}<SetByEar />{/if}
       </div></Scroll>

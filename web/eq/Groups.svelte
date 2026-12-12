@@ -4,7 +4,7 @@
   import NumInput from "./NumInput.svelte";
   import ProfileBar from "./ProfileBar.svelte";
   import Icon from "../player/ui/Icon.svelte";
-  import { groupColor, MAX_FILTERS, MAX_GAIN } from "./util";
+  import { groupColor, MAX_FILTERS, MAX_GAIN, sgn } from "./util";
 
   let { onpeq }: { onpeq: () => void } = $props();
   const edit = (fn: () => void) => fn();
@@ -69,11 +69,11 @@
 {/each}
 <button class="btn" disabled={s.groups.length >= 20} onclick={addGroup}><Icon name="circle-plus" size={14} />Add group</button>
 
-<div class="sec"><span class="sec-title">Fixed filters</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.fixedEnabled} /></label></div>
-<p class="sec-sub note">These never change with volume.</p>
+<div class="sec"><span class="sec-title">EQ</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.fixedEnabled} /></label></div>
+<p class="sec-sub note">Your own bands, the same at every volume.</p>
 <button class="link" onclick={onpeq}>
-  <span><b>Edit fixed filters in EQ</b><small>{s.fixedFilters.length} {s.fixedFilters.length === 1 ? "filter" : "filters"}, with the frequency response</small></span>
-  <Icon name="arrow-forward-up" size={16} />
+  <span><b>{s.fixedFilters.length} {s.fixedFilters.length === 1 ? "band" : "bands"}</b><small>{s.fixedFilters.map((f) => `${f.freq} Hz ${sgn(f.gainDb)} dB${f.enabled === false ? " (off)" : ""}`).join(", ") || "None yet"}</small></span>
+  <span class="open">Edit in EQ<Icon name="chevron-right" size={16} /></span>
 </button>
 
 <style>
@@ -81,6 +81,8 @@
   .link { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; font-size: 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
   .link:hover { background: var(--nav-hover); }
   .link span { display: flex; flex-direction: column; }
+  .link .open { flex: none; flex-direction: row; align-items: center; gap: 4px; color: var(--text2); }
+  .link:hover .open { color: var(--text); }
   .link small { font-size: 12px; color: var(--text2); }
   .sec { display: flex; align-items: center; margin: 18px 0 8px; }
   .sec + .note { margin-top: -8px; }

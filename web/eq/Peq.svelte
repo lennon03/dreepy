@@ -13,6 +13,7 @@
   import { formatPeq, parsePeq } from "../../shared/peqtext";
   import type { CurveData, Filter, FilterType } from "../../shared/types";
   import { app } from "../core";
+  import { tip } from "../player/ui/tip.svelte";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import NumInput from "./NumInput.svelte";
@@ -74,14 +75,6 @@
   }
 
   // ----- bands -----
-  const region = (f: number) =>
-    f < 60 ? "Sub bass" : f < 250 ? "Mid bass" : f < 500 ? "Lower mids" : f < 2000 ? "Upper mids" : f < 4000 ? "Presence" : f < 10000 ? "Treble" : "Air";
-  const REGIONS = ["Sub bass", "Mid bass", "Lower mids", "Upper mids", "Presence", "Treble", "Air"];
-  let strip: HTMLDivElement;
-  function jump(name: string) {
-    const i = bands.findIndex((f) => region(f.freq) === name);
-    strip.querySelectorAll(".band")[i]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
-  }
   const edit = (i: number, fn: (f: Filter) => void) => change("fixed", (l) => { if (l[i]) fn(l[i]!); });
   const KINDS = [["pk", "Peaking"], ["lsq", "Low shelf"], ["hsq", "High shelf"]] as const;
   const setGain = (i: number, v: number) => edit(i, (f) => (f.gainDb = clamp(Math.round(v * 10) / 10, -MAX_GAIN, MAX_GAIN)));
@@ -137,6 +130,10 @@
     apply(next);
   }
 
+  // Worked out from the song, the boosts and the player volume; 0 while the player volume leaves enough room.
+  const room = $derived(-(app.live.peakBoostDb + app.live.replayGainDb + app.live.playerVolumeDb));
+  const preTip = $derived(room >= 0 ? `Not needed now: ${fmt(room, 1)} dB of room before clipping` : "Turned down just enough that the boosts cannot clip");
+
   // ----- reset, files -----
   function reset() {
     nav.confirm = {
@@ -174,7 +171,7 @@
     <div class="top">
       <ProfileBar />
       <span class="grow"></span>
-      <span title="Turned down automatically so the boosts cannot clip">Pre Gain</span>
+      <span class="pre" use:tip={preTip}>Pre Gain (auto)</span>
       <span class="ro">{fmt(app.live.clipCutDb, 1)}</span><span class="muted">dB</span>
       <button class="btn" onclick={() => eqFile.click()}>Import</button>
       <button class="btn" onclick={save}>Export</button>
@@ -213,13 +210,9 @@
       {/if}
     </div>
 
-    <div class="regions">
-      {#each REGIONS as r}<button class:has={bands.some((f) => region(f.freq) === r)} onclick={() => jump(r)}>{r}</button>{/each}
-    </div>
-
     <div class="editor">
       <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
-      <div class="bands" bind:this={strip}>
+      <div class="bands">
         {#each bands as f, i (i)}
           {@const cur = KINDS.find(([k]) => k === (f.type ?? "pk")) ?? KINDS[0]}
           <div class="band" class:off={f.enabled === false}>
@@ -264,7 +257,7 @@
   .ic:hover { background: var(--nav-hover); color: var(--text); }
   .ic:disabled { opacity: .35; pointer-events: none; }
 
-  .plot { position: relative; flex: 1 0 260px; width: 100%; max-width: 1100px; min-width: 0; align-self: center; overflow: hidden; }
+  .plot { position: relative; flex: 1 0 340px; width: 100%; max-width: 1100px; min-width: 0; align-self: center; overflow: hidden; }
   .plot svg { position: absolute; inset: 0; display: block; }
   .grid { stroke: var(--eq-grid); }
   .dash { stroke-dasharray: 5 5; }
@@ -278,12 +271,7 @@
   .legend { position: absolute; left: 64px; bottom: 36px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
   .legend i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
 
-  .regions { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-block: 1px solid var(--border); }
-  .regions button { flex: 1; min-width: 0; padding: 4px 2px; font-size: 13px; white-space: nowrap; overflow: hidden; border-radius: 4px; color: var(--text-off); }
-  .regions button:hover { background: var(--nav-hover); }
-  .regions button.has { color: var(--text); }
-
-  .editor { flex: none; display: flex; gap: 14px; padding: 16px; }
+  .editor { flex: none; display: flex; gap: 14px; padding: 16px; border-top: 1px solid var(--border); }
   .labels { flex: none; width: 70px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text2); }
   .lf { display: flex; align-items: center; height: 32px; }
   .lg { display: flex; align-items: center; height: 172px; }

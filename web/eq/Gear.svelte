@@ -36,7 +36,7 @@
     try { await exportSettings(); } catch (err) { exportError = `Export failed: ${(err as Error).message}`; }
   }
 
-  const ask = () => (nav.confirm = { title: "Reset to defaults", message: "Reset this profile's groups, fixed filters and Set by ear, plus your range, gear and gains?", label: "Reset", run: reset });
+  const ask = () => (nav.confirm = { title: "Reset to defaults", message: "Reset this profile's groups, EQ and Set by ear, plus your range, gear and gains?", label: "Reset", run: reset });
   function reset() {
     const d = structuredClone(DEFAULT_SETTINGS);
     const s = app.settings;

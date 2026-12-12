@@ -3,7 +3,7 @@
   import { app } from "../core";
   import { atLevel, groupColor, fmt, fmtLevel, levelRange, marksOf, niceStep, path } from "./util";
 
-  const H = 380, X0 = 36, T = 12, PH = 312;
+  const H = 250, X0 = 36, T = 12, PH = 182;
   let W = $state(700);
   const PW = $derived(Math.max(100, W - X0 - 14));
   const N = 61;
