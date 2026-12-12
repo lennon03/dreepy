@@ -53,7 +53,7 @@ test("forkBuiltin saves edits of the built-in in a new profile and keeps the edi
   expect(s.groups).toEqual(DEFAULT_GROUPS);
   s.fixedFilters = [];
   expect(forkBuiltin(s, "f2")).toBe(true);
-  expect(s.profiles.at(-1)!.name).toBe("Custom " + DEFAULT_PROFILE_NAME + " 2");
+  expect(s.profiles.at(-1)!.name).toBe("Custom " + DEFAULT_PROFILE_NAME + " (2)");
 });
 
 test("key order does not matter when comparing with the defaults", () => {
