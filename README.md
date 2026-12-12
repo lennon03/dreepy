@@ -16,6 +16,12 @@ Svelte front end, Bun back end, shipped as one Windows `.exe`. Status: **version
 **Roadmap**
 - [ ] Move the hearing-standard preset from ISO 226:2003 to **ISO 226:2023**. Needs the 2023 parameter tables from a trustworthy source; do not guess them. Refit the filters afterwards.
 - [ ] **Calculate ReplayGain for the library** (BS.1770 / EBU R128 loudness, -18 LUFS reference, track and album gain, true peak). Store results in our database first; writing tags into music files must be opt-in.
+- [ ] **Double-check version 1.** It was only checked lightly:
+  - UI against Hummingbird: sizes, colours, fonts and behaviour are a rough match, not compared in detail
+  - Everything with sound: playback, volume ramps, ReplayGain, song changes, clip cut, Set by ear
+  - Player features: search, playlists, queue editing, menus, shortcuts, folder picker
+  - Real music: tags, cover art, large libraries, switching audio device
+  - Hearing standard preset: 0.49 dB off at 25 Hz and 50 phon, so one test fails against the 0.4 dB limit
 - [ ] Optional third "Set by ear" point, to solve for the user's own power
 
 ## Design reference
