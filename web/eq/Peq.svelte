@@ -225,7 +225,7 @@
           <div class="band" class:off={f.enabled === false}>
             <div class="type" role="group" aria-label={`Band ${i + 1} type`}>
               <button class="kind" aria-haspopup="menu" aria-label={`Band ${i + 1} type: ${cur[1]}`} title={cur[1]}
-                onclick={(e) => nav.openMenuAt(e, KINDS.map(([kind, name]) => ({ label: name, checked: kind === cur[0], run: () => setType(i, kind) })))}>
+                onclick={(e) => nav.openMenuAt(e, KINDS.map(([kind, name]) => ({ label: name, curve: ICON[kind], checked: kind === cur[0], run: () => setType(i, kind) })))}>
                 <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={ICON[cur[0]]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
                 <Icon name="chevron-down" size={12} />
               </button>

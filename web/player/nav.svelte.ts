@@ -8,7 +8,7 @@ export type SettingsTab = "library" | "equalizer";
 export type EqPage = "main" | "tweak";
 export type EqTab = "preview" | "peq" | "ear" | "graph";
 
-export interface MenuItem { label: string; icon?: IconName; run: () => void; confirm?: string; checked?: boolean }
+export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
 export type Menu = (MenuItem | "sep")[];
 export interface Popover { x: number; y: number; id: number | null; value: string; add: number[] }
 export interface Confirm { title: string; message: string; label: string; run: () => void }

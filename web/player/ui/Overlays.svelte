@@ -40,6 +40,7 @@
       {:else}
         <button role="menuitem" onclick={() => run(i)} class:danger={armed === i}>
           <span class="mi">{#if i.checked}<Icon name="check" size={18} />{:else if i.icon}<Icon name={i.icon} size={18} />{/if}</span>
+          {#if i.curve}<svg class="cv" width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={i.curve} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>{/if}
           <span class="mt">{armed === i ? i.confirm : i.label}</span>
         </button>
       {/if}
@@ -80,6 +81,7 @@
   .menu .danger { color: var(--error); }
   .mi { width: 18px; height: 18px; margin-right: 7px; color: var(--text2); flex: none; }
   .danger .mi { color: inherit; }
+  .cv { flex: none; margin-right: 7px; }
   .mt { margin-left: 2px; padding-right: 8px; white-space: nowrap; }
   .sep { height: 1px; margin: 2px 0; background: var(--elev-border); }
   .pop { position: fixed; z-index: 71; min-width: 250px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
