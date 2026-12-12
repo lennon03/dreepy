@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { DEFAULT_SETTINGS, PRESETS } from "./defaults";
+import { DEFAULT_SETTINGS } from "./defaults";
 import type { Settings } from "./types";
 import {
   combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, setByEarBoost, targetShift, levelPercent, isGainCapped, shelfParts, flatAt,
@@ -113,8 +113,7 @@ describe("Set by ear", () => {
   });
   test("override replaces the curve and scales other filters", () => {
     const s = clone();
-    s.preset = "iso226-2003";
-    s.groups = structuredClone(PRESETS["iso226-2003"].groups);
+    s.groups = [{ id: "bass", name: "Bass", curve: "steady", power: 1, fullAtDb: 30, filters: [{ freq: 20, q: 0.52, gainDb: 12.8 }, { freq: 89, q: 0.32, gainDb: 7.2 }] }];
     const r = computeLevel({ settings: s, windowsVolumeDb: -20, track: tagged, sampleRate: 48000 }, { bass: 6.4 });
     const bass = r.groups.find((g) => g.id === "bass")!;
     expect(bass.boostDb).toBeCloseTo(6.4, 9);
@@ -146,36 +145,6 @@ describe("filters and helpers", () => {
     expect(f[2]).toBeCloseTo(100, 6);
     expect(interpolateCurve([[10, 0], [1000, 10]], [100])[0]).toBeCloseTo(5, 9);
   });
-});
-
-describe("Hearing standard vs ISO 226:2003 (80 phon reference)", () => {
-  // Tables copied from data/iso226-2003-reference.js
-  const f = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500];
-  const a = [.532, .506, .480, .455, .432, .409, .387, .367, .349, .330, .315, .301, .288, .276, .267, .259, .253, .250, .246, .244, .243, .243, .243, .242, .242, .245, .254, .271, .301];
-  const L = [-31.6, -27.2, -23, -19.1, -15.9, -13, -10.3, -8.1, -6.2, -4.5, -3.1, -2, -1.1, -.4, 0, .3, .5, 0, -2.7, -4.1, -1, 1.7, 2.5, 1.2, -2.1, -7.1, -11.2, -10.7, -3.1];
-  const T = [78.5, 68.7, 59.5, 51.1, 44, 37.5, 31.5, 26.5, 22.1, 17.9, 14.4, 11.4, 8.6, 6.2, 4.4, 3, 2.2, 2.4, 3.5, 1.7, -1.3, -4.2, -6, -5.4, -1.5, 6, 12.6, 13.9, 12.3];
-  const spl = (i: number, p: number) =>
-    (10 / a[i]) * Math.log10(4.47e-3 * (10 ** (0.025 * p) - 1.15) + (0.4 * 10 ** ((T[i] + L[i]) / 10 - 9)) ** a[i]) - L[i] + 94;
-  const k1 = f.indexOf(1000);
-
-  for (const phon of [70, 60, 50]) {
-    test(`${phon} phon within 0.4 dB`, () => {
-      const r = atD(80 - phon, (s) => {
-        s.preset = "iso226-2003";
-        s.groups = structuredClone(PRESETS["iso226-2003"].groups);
-        s.fixedEnabled = false;
-      });
-      const filters = r.groups.flatMap((g) => g.filters);
-      const resp = combinedResponseDb(filters, f, 48000);
-      let worst = 0;
-      f.forEach((_, i) => {
-        const want = spl(i, phon) - spl(i, 80) - (spl(k1, phon) - spl(k1, 80));
-        const got = resp[i] - resp[k1];
-        worst = Math.max(worst, Math.abs(got - want));
-      });
-      expect(worst).toBeLessThan(0.4);
-    });
-  }
 });
 
 test("level as a percentage of the user's range", () => {

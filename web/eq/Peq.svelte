@@ -2,12 +2,13 @@
   // Kept outside the component, so undo history survives switching tabs.
   const history: string[] = [];
   const undone: string[] = [];
+  let historyOf = ""; // the profile the history belongs to
 </script>
 
 <script lang="ts">
   // A second way to edit the same bands as the Graph tab, laid out like a hardware PEQ editor.
   import { untrack } from "svelte";
-  import { DEFAULT_FIXED, PRESETS } from "../../shared/defaults";
+  import { DEFAULT_FIXED, DEFAULT_GROUPS } from "../../shared/defaults";
   import { combinedResponseDb, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
   import { formatPeq, parsePeq } from "../../shared/peqtext";
   import type { CurveData, Filter, FilterType } from "../../shared/types";
@@ -15,6 +16,7 @@
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import NumInput from "./NumInput.svelte";
+  import ProfileBar from "./ProfileBar.svelte";
   import { change, clamp, filtersOf, FIXED, fmt, loadCurve, logX, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, niceStep, path, sgn, SR } from "./util";
 
   const s = $derived(app.settings);
@@ -86,6 +88,7 @@
     strip.querySelectorAll(".band")[i]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
   }
   const edit = (i: number, fn: (f: Filter) => void) => change(set, (l) => { if (l[i]) fn(l[i]!); });
+  const KINDS = [["pk", "Peaking"], ["lsq", "Low shelf"], ["hsq", "High shelf"]] as const;
   const setGain = (i: number, v: number) => edit(i, (f) => (f.gainDb = clamp(Math.round(v * 10) / 10, -MAX_GAIN, MAX_GAIN)));
   const setFreq = (i: number, v: number) => edit(i, (f) => (f.freq = clamp(v, MIN_FREQ, MAX_FREQ)));
   const setQ = (i: number, v: number) => edit(i, (f) => (f.q = clamp(Math.round(v * 100) / 100, MIN_Q, MAX_Q)));
@@ -96,7 +99,7 @@
   const removeBand = (i: number) => change(set, (l) => l.splice(i, 1));
 
   // ----- undo / redo -----
-  const snapshot = () => JSON.stringify({ preset: s.preset, groups: s.groups, fixedFilters: s.fixedFilters, preampDb: s.preampDb });
+  const snapshot = () => JSON.stringify({ groups: s.groups, fixedFilters: s.fixedFilters, preampDb: s.preampDb });
   let depth = $state({ undo: Math.max(0, history.length - 1), redo: undone.length });
   const sync = () => (depth = { undo: Math.max(0, history.length - 1), redo: undone.length });
   function record(now: string) {
@@ -106,7 +109,15 @@
     undone.length = 0;
     sync();
   }
-  untrack(() => record(snapshot()));
+  // another profile starts its own history
+  $effect(() => {
+    const id = s.profileId;
+    untrack(() => {
+      if (id !== historyOf) { history.length = 0; undone.length = 0; historyOf = id; }
+      record(snapshot());
+      sync();
+    });
+  });
   // Recorded after a short pause, so one drag is one step.
   $effect(() => {
     const now = snapshot();
@@ -115,7 +126,7 @@
   });
   function apply(json: string) {
     const v = JSON.parse(json);
-    s.preset = v.preset; s.groups = v.groups; s.fixedFilters = v.fixedFilters; s.preampDb = v.preampDb;
+    s.groups = v.groups; s.fixedFilters = v.fixedFilters; s.preampDb = v.preampDb;
     sync();
   }
   function undo() {
@@ -131,18 +142,14 @@
     apply(next);
   }
 
-  // ----- stash, reset, files -----
-  const STASH = "sev-peq-stash";
-  let stashed = $state(localStorage.getItem(STASH) !== null);
-  function stash() { localStorage.setItem(STASH, snapshot()); stashed = true; message = "Stashed. Restore brings this EQ back."; }
-  function restore() { const j = localStorage.getItem(STASH); if (j) { record(snapshot()); apply(j); message = "Restored the stashed EQ."; } }
+  // ----- reset, files -----
   const setName = $derived(set === "fixed" ? "Fixed" : (s.groups.find((g) => g.id === set)?.name ?? set));
   function reset() {
     const id = set;
     nav.confirm = {
       title: "Reset bands", message: `Reset the ${setName} bands to their defaults?`, label: "Reset",
       run: () => {
-        const preset = PRESETS["airpods-pro-3"].groups.find((g) => g.id === id);
+        const preset = DEFAULT_GROUPS.find((g) => g.id === id);
         change(id, (l) => {
           if (id === "fixed") l.splice(0, l.length, ...structuredClone(DEFAULT_FIXED));
           else if (preset) l.splice(0, l.length, ...structuredClone(preset.filters));
@@ -176,20 +183,16 @@
   let eqFile: HTMLInputElement;
 </script>
 
-{#snippet stepper(label: string, value: number, min: number, max: number, step: number, decimals: number, down: () => void, up: () => void, onchange: (v: number) => void, boxed: boolean)}
-  <div class="stepper" class:boxed role="group" aria-label={label}>
-    <button aria-label={`Lower ${label}`} onclick={down}>&minus;</button>
-    <NumInput {value} {min} {max} {step} {decimals} {onchange} width="100%" title={label} />
-    <button aria-label={`Raise ${label}`} onclick={up}>+</button>
-  </div>
-{/snippet}
-
 <div class="peq">
   <div class="panel work">
     <div class="top">
+      <ProfileBar />
+      <span class="grow"></span>
       <span title="Turned down automatically so the boosts cannot clip">Pre Gain</span>
       <span class="ro">{fmt(app.live.clipCutDb, 1)}</span><span class="muted">dB</span>
-      <span class="grow"></span>
+      <button class="btn" onclick={() => eqFile.click()}>Import</button>
+      <button class="btn" onclick={save}>Export</button>
+      <button class="btn" onclick={reset}>Reset</button>
       <button class="ic" aria-label="Undo" disabled={!depth.undo} onclick={undo}><Icon name="arrow-back-up" size={18} /></button>
       <button class="ic" aria-label="Redo" disabled={!depth.redo} onclick={redo}><Icon name="arrow-forward-up" size={18} /></button>
     </div>
@@ -233,35 +236,32 @@
     </div>
 
     <div class="editor">
-      <div class="labels"><span class="lf">Filter</span><span class="lg">Gain</span><span class="ln">Frequency</span><span class="ln">Q</span></div>
+      <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
       <div class="bands" bind:this={strip}>
         {#each bands as f, i (i)}
           <div class="band" class:off={f.enabled === false}>
-            <div class="type">
-              <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={ICON[f.type ?? "pk"]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-              <select class="kind" aria-label={`Band ${i + 1} type`} value={f.type ?? "pk"} onchange={(e) => setType(i, e.currentTarget.value)}>
-                <option value="pk">Peaking</option><option value="lsq">Low shelf</option><option value="hsq">High shelf</option>
-              </select>
+            <div class="type" role="group" aria-label={`Band ${i + 1} type`}>
+              {#each KINDS as [kind, name]}
+                <button class="kind" class:on={(f.type ?? "pk") === kind} aria-pressed={(f.type ?? "pk") === kind} aria-label={name} title={name} onclick={() => setType(i, kind)}>
+                  <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={ICON[kind]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+                </button>
+              {/each}
               <button class="ic" aria-label={`Remove band ${i + 1}`} onclick={() => removeBand(i)}><Icon name="x" size={12} /></button>
             </div>
             <div class="gain">
-              <button class="switch" class:on={f.enabled !== false} role="switch" aria-checked={f.enabled !== false} aria-label={`Band ${i + 1} on`} onclick={() => toggle(i)}></button>
               <input class="vert" type="range" min={-MAX_GAIN} max={MAX_GAIN} step="0.1" value={f.gainDb} style:--part={(f.gainDb + MAX_GAIN) / (2 * MAX_GAIN)} aria-label={`Band ${i + 1} gain`} oninput={(e) => setGain(i, +e.currentTarget.value)} />
-              {@render stepper(`band ${i + 1} gain in dB`, f.gainDb, -MAX_GAIN, MAX_GAIN, 0.5, 1, () => setGain(i, f.gainDb - 0.5), () => setGain(i, f.gainDb + 0.5), (v) => setGain(i, v), false)}
+              <div class="stepper">
+                <button aria-label={`Lower band ${i + 1} gain`} onclick={() => setGain(i, f.gainDb - 0.1)}><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" stroke="currentColor" stroke-width="1.5" /></svg></button>
+                <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title={`Band ${i + 1} gain in dB`} onchange={(v) => setGain(i, v)} />
+                <button aria-label={`Raise band ${i + 1} gain`} onclick={() => setGain(i, f.gainDb + 0.1)}><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8M5 1v8" stroke="currentColor" stroke-width="1.5" /></svg></button>
+              </div>
             </div>
-            {@render stepper(`band ${i + 1} frequency`, f.freq, MIN_FREQ, MAX_FREQ, 10, 0, () => setFreq(i, f.freq / 2 ** (1 / 12)), () => setFreq(i, f.freq * 2 ** (1 / 12)), (v) => setFreq(i, v), true)}
-            {@render stepper(`band ${i + 1} Q`, f.q, MIN_Q, MAX_Q, 0.1, 2, () => setQ(i, f.q - 0.1), () => setQ(i, f.q + 0.1), (v) => setQ(i, v), true)}
+            <div class="box"><NumInput value={f.freq} min={MIN_FREQ} max={MAX_FREQ} step={10} decimals={0} width="100%" title={`Band ${i + 1} frequency in Hz`} onchange={(v) => setFreq(i, v)} /></div>
+            <div class="box"><NumInput value={f.q} min={MIN_Q} max={MAX_Q} step={0.1} decimals={2} width="100%" title={`Band ${i + 1} Q`} onchange={(v) => setQ(i, v)} /></div>
+            <button class="switch" class:on={f.enabled !== false} role="switch" aria-checked={f.enabled !== false} aria-label={`Band ${i + 1} on`} onclick={() => toggle(i)}></button>
           </div>
         {/each}
         <button class="add" disabled={bands.length >= MAX_FILTERS} onclick={addBand}><Icon name="circle-plus" size={16} />Add band</button>
-      </div>
-
-      <div class="actions">
-        <button class="btn" onclick={reset}>Reset</button>
-        <button class="btn" onclick={stash}>Stash EQ</button>
-        <button class="btn" disabled={!stashed} onclick={restore}>Restore</button>
-        <button class="btn" onclick={() => eqFile.click()}>Import</button>
-        <button class="btn primary" onclick={save}>Export</button>
       </div>
     </div>
     {#if message}<p class="status muted small" role="status">{message}</p>{/if}
@@ -271,11 +271,9 @@
 <input bind:this={eqFile} hidden type="file" accept=".txt,text/plain" onchange={importEq} />
 
 <style>
-  .peq { flex: 1; min-height: 0; display: flex; gap: 6px; }
+  .peq { flex: 1; min-height: 0; width: 100%; max-width: 1100px; margin: 0 auto; display: flex; }
   .work { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
-  .kind { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
-  .kind option { background: var(--bg2); }
-  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; font-size: 14px; border-bottom: 1px solid var(--border); }
+  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; font-size: 14px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
   .ro { min-width: 4em; padding: 6px 8px; border-radius: 6px; background: var(--bg2); color: var(--text2); text-align: right; }
   .small { font-size: 12px; }
@@ -283,7 +281,7 @@
   .ic:hover { background: var(--nav-hover); color: var(--text); }
   .ic:disabled { opacity: .35; pointer-events: none; }
 
-  .plot { position: relative; flex: 1 0 200px; min-width: 0; overflow: hidden; }
+  .plot { position: relative; flex: 1 0 260px; min-width: 0; overflow: hidden; }
   .plot svg { position: absolute; inset: 0; display: block; }
   .grid { stroke: var(--eq-grid); }
   .dash { stroke-dasharray: 5 5; }
@@ -303,38 +301,37 @@
   .regions button.has { color: var(--text); }
   .regions select { flex: none; max-width: 170px; margin-left: 8px; }
 
-  .editor { flex: none; display: flex; gap: 12px; padding: 12px; }
-  .labels { flex: none; width: 76px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: var(--text2); }
-  .lf { display: flex; align-items: center; height: 36px; }
+  .editor { flex: none; display: flex; gap: 14px; padding: 16px; }
+  .labels { flex: none; width: 70px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text2); }
+  .lf { display: flex; align-items: center; height: 32px; }
   .lg { display: flex; align-items: center; height: 172px; }
-  .ln { display: flex; align-items: center; height: 36px; }
-  .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 24px; overflow-x: auto; padding-bottom: 8px; }
-  .band { flex: none; width: 180px; display: flex; flex-direction: column; gap: 10px; }
-  .type { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 12px; font-size: 14px; border: 1px solid var(--elev-border); border-radius: 8px; background: var(--bg2); }
-  .gain { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
-  .gain .switch { position: absolute; top: 2px; right: 0; }
-  .gain .stepper { width: 130px; }
-  .band.off .vert, .band.off .stepper { opacity: .45; }
+  .ln { display: flex; align-items: center; height: 32px; }
+  .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding-bottom: 8px; }
+  .band { flex: none; width: 116px; display: flex; flex-direction: column; gap: 10px; }
+  .type { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px; border: 1px solid var(--elev-border); border-radius: 8px; background: var(--bg2); }
+  .kind { flex: 1; display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px; color: var(--text-off); }
+  .kind:hover { background: var(--nav-hover); }
+  .kind.on { background: var(--secondary-hover); color: var(--text); }
+  .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
+  .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; background: var(--bg2); }
+  .stepper { width: 100%; }
+  .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 100%; border-radius: 7px; color: var(--text2); }
+  .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
+  .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
+  .band.off .vert, .band.off .stepper, .band.off .box { opacity: .45; }
 
   .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 20px; height: 136px; margin: 0; background: none; cursor: pointer; }
   .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--track) 0); }
   .vert::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-left: -6px; border: 2px solid var(--primary); border-radius: 6px; background: var(--text); }
   .vert:disabled { opacity: .45; cursor: default; }
 
-  .stepper { display: flex; align-items: center; height: 28px; }
-  .stepper.boxed { height: 36px; border: 1px solid var(--elev-border); border-radius: 8px; background: var(--bg2); }
-  .stepper button { flex: none; width: 32px; height: 100%; border-radius: 8px; font-size: 16px; color: var(--text2); }
-  .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
-  .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
-
-  .switch { position: relative; flex: none; width: 34px; height: 18px; border-radius: 9px; background: var(--secondary-hover); }
+  .switch { align-self: flex-end; position: relative; flex: none; width: 34px; height: 18px; border-radius: 9px; background: var(--secondary-hover); }
   .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }
   .switch.on { background: var(--primary); }
   .switch.on::after { left: 18px; }
   .add { flex: none; align-self: stretch; width: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
   .add:disabled { opacity: .5; pointer-events: none; }
-  .actions { flex: none; width: 110px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
   .status { flex: none; margin: 0; padding: 0 14px 10px; }
-  @media (max-width: 1000px) { .labels { display: none; } .actions { width: 84px; } }
+  @media (max-width: 700px) { .labels { display: none; } }
 </style>

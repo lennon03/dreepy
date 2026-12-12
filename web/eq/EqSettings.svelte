@@ -1,6 +1,6 @@
 <script lang="ts">
   // The equalizer: a home page with a link to each page, and one page at a time. PEQ is reached from the fixed filters.
-  import { DEFAULT_FIXED, PRESETS } from "../../shared/defaults";
+  import { DEFAULT_FIXED, DEFAULT_GROUPS } from "../../shared/defaults";
   import { app } from "../core";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -22,22 +22,23 @@
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
   const SHOW_STALE_GRAPH: boolean = false;
   const allTabs = [
-    { id: "peq", label: "Fixed filters (PEQ)", sub: "" },
+    { id: "peq", label: "EQ", sub: "The bands of your profile, with the frequency response." },
     { id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." },
     { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, at any level. Nothing here changes the sound." },
     { id: "volume", label: "By volume", sub: "How much each group adds as the level drops below flat." },
-    { id: "groups", label: "Presets", sub: "The volume presets, their groups, and the fixed filters." },
+    { id: "groups", label: "Profiles", sub: "Your EQ profiles: volume groups and fixed filters." },
     { id: "gear", label: "Gear", sub: "Used to estimate the level at your ear." },
     { id: "math", label: "Live math", sub: "Live from the same function the audio uses." },
     { id: "range", label: "My range", sub: "Your volume markers. The loudest one caps the volume." },
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
   ] as const;
   // the pages the home page links to, in the order they are usually set up
-  const ORDER = ["gear", "range", "groups", "ear", "preview", "volume", "math", "graph"];
+  const ORDER = ["peq", "gear", "range", "groups", "ear", "preview", "volume", "math", "graph"];
   const links = ORDER.filter((id) => SHOW_STALE_GRAPH || id !== "graph").map((id) => allTabs.find((t) => t.id === id)!);
   type Tab = (typeof allTabs)[number]["id"] | "home";
   let tab = $state<Tab>("home");
-  const up = $derived<Tab>(tab === "peq" ? "groups" : "home");
+  let peqFrom = $state<Tab>("home"); // the EQ is opened from home or from Profiles
+  const up = $derived<Tab>(tab === "peq" ? peqFrom : "home");
   const page = $derived(allTabs.find((t) => t.id === tab));
   let set = $state("fixed");
   const s = $derived(app.settings);
@@ -49,8 +50,7 @@
     clearTimeout(timer);
     if (!armed) { armed = true; timer = setTimeout(() => (armed = false), 3000); return; }
     armed = false;
-    s.preset = "airpods-pro-3";
-    s.groups = structuredClone(PRESETS["airpods-pro-3"].groups);
+    s.groups = structuredClone(DEFAULT_GROUPS);
     s.fixedFilters = structuredClone(DEFAULT_FIXED);
   }
 </script>
@@ -63,13 +63,13 @@
 <header class="panel hd">
   <div class="pill">
     <button class="home" onclick={() => (nav.settings = null)}><Icon name="arrow-back-up" size={16} />Back to home</button>
-    {#if tab !== "home"}<button class="home" onclick={() => (tab = up)}>&lsaquo; {tab === "peq" ? "Presets" : "Equalizer"}</button>{/if}
+    {#if tab !== "home"}<button class="home" onclick={() => (tab = up)}>&lsaquo; {up === "groups" ? "Profiles" : "Equalizer"}</button>{/if}
   </div>
   <h2>{page?.label ?? "Equalizer"}</h2>
   <div class="r">
     <span class="now">{app.live.belowFlatDb > 0 ? `${fmt(app.live.belowFlatDb, 1)} dB below flat` : "At or above flat"}</span>
     <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
-    <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups"}>{armed ? "Click to confirm reset" : "Reset"}</button>
+    <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups for this profile"}>{armed ? "Click to confirm reset" : "Reset"}</button>
   </div>
 </header>
 {#if tab === "peq"}
@@ -90,8 +90,8 @@
       <Graph {target} />
     {:else}
       <Scroll memo={"eq:" + tab}><div class="pad">
-        {#if tab === "home"}<Home {links} onopen={(id) => (tab = id as Tab)} />
-        {:else if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups onpeq={() => (tab = "peq")} />
+        {#if tab === "home"}<Home {links} onopen={(id) => { peqFrom = "home"; tab = id as Tab; }} />
+        {:else if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups onpeq={() => { peqFrom = "groups"; tab = "peq"; }} />
         {:else if tab === "gear"}<Gear />{:else if tab === "math"}<LiveMath />{:else if tab === "range"}<HearingRange />{:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}

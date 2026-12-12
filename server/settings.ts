@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { Filter, Settings, VolumeGroup, EarPoint, SetByEar, HearingRange } from "../shared/types";
+import type { Filter, Settings, VolumeGroup, EarPoint, SetByEar, HearingRange, EqProfile } from "../shared/types";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB } from "../shared/defaults";
+import { MAX_PROFILES } from "../shared/profiles";
 import { DATA_DIR } from "./config";
 
 class Bad extends Error {}
@@ -80,6 +81,17 @@ function setByEar(x: unknown): SetByEar | null {
   };
 }
 
+function profile(x: unknown, n: string): EqProfile {
+  if (!isObj(x)) throw new Bad(`${n} must be an object`);
+  return {
+    id: str(x.id, `${n}.id`, 64),
+    name: str(x.name, `${n}.name`, 100),
+    groups: arr(x.groups, `${n}.groups`, 20).map((v, i) => group(v, `${n}.groups[${i}]`)),
+    fixedFilters: filters(x.fixedFilters, `${n}.fixedFilters`),
+    setByEar: setByEar(x.setByEar),
+  };
+}
+
 function hearingRange(x: unknown): HearingRange | null {
   if (x === undefined || x === null) return null; // settings saved before this existed
   if (!isObj(x)) throw new Bad("hearingRange must be an object or null");
@@ -97,15 +109,23 @@ export function validateSettings(x: unknown): Settings {
   if (x.version !== 1) throw new Bad("version must be 1");
   const g = x.gear;
   if (!isObj(g)) throw new Bad("gear must be an object");
+  const groups = arr(x.groups, "groups", 20).map((v, i) => group(v, `groups[${i}]`));
+  const fixedFilters = filters(x.fixedFilters, "fixedFilters");
+  const ear = setByEar(x.setByEar);
+  let profiles = arr(x.profiles ?? [], "profiles", MAX_PROFILES).map((v, i) => profile(v, `profiles[${i}]`));
+  // settings saved before profiles: what they held becomes the Custom profile
+  if (!profiles.length) profiles = [{ id: "custom", name: "Custom", groups, fixedFilters, setByEar: ear }];
+  const profileId = profiles.find((p) => p.id === x.profileId)?.id ?? profiles[0]!.id;
   return {
     version: 1,
     eqEnabled: bool(x.eqEnabled, "eqEnabled"),
     fixedEnabled: bool(x.fixedEnabled, "fixedEnabled"),
     volumeEqEnabled: bool(x.volumeEqEnabled, "volumeEqEnabled"),
-    preset: oneOf(x.preset, "preset", ["airpods-pro-3", "iso226-2003", "custom"] as const),
-    groups: arr(x.groups, "groups", 20).map((v, i) => group(v, `groups[${i}]`)),
-    fixedFilters: filters(x.fixedFilters, "fixedFilters"),
-    setByEar: setByEar(x.setByEar),
+    profiles,
+    profileId,
+    groups,
+    fixedFilters,
+    setByEar: ear,
     hearingRange: hearingRange(x.hearingRange),
     levelUnit: oneOf(x.levelUnit ?? "percent", "levelUnit", ["percent", "db"] as const),
     gear: {

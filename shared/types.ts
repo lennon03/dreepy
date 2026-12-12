@@ -59,7 +59,8 @@ export interface VolumeGroup {
   fullAtDb: number; // dB below flat where the boost is full
   filters: Filter[];
 }
-export type PresetId = "airpods-pro-3" | "iso226-2003" | "custom";
+/** A saved EQ: its volume groups, fixed filters and Set by ear. */
+export interface EqProfile { id: string; name: string; groups: VolumeGroup[]; fixedFilters: Filter[]; setByEar: SetByEar | null }
 
 /** Set by ear. Boosts are per group id, in dB of the group's largest filter; the others scale with it. */
 export interface EarPoint { levelDb: number; boosts: Record<string, number> }
@@ -94,7 +95,8 @@ export interface Settings {
   eqEnabled: boolean; // master switch
   fixedEnabled: boolean;
   volumeEqEnabled: boolean;
-  preset: PresetId;
+  profiles: EqProfile[]; // the active one's saved entry may be behind; groups etc. below are what is used
+  profileId: string;
   groups: VolumeGroup[];
   fixedFilters: Filter[];
   setByEar: SetByEar | null;

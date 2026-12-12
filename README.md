@@ -8,7 +8,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 
 **Version 1**
 - Player: folder scan, albums, artists, search, queue, playlists, ReplayGain (tags only)
-- EQ page: preview, presets, volume groups, fixed filters, gear, live math, trim, Set by ear
+- EQ page: preview, profiles, volume groups, fixed filters, gear, live math, trim, Set by ear
 - Reads the system volume live
 
 **ReplayGain tagging:** Library settings can tag the songs that have no gain, using [rsgain](https://github.com/complexlogic/rsgain) 3.8, which is built into the app (except Linux arm64, which has no official binary: put `rsgain` on your `PATH`). It runs `rsgain custom -s i -l -18 -c p -t -m 0 -q` (plus `-O` to read the result), track gain only. Each file is tagged as a copy, checked, then swapped in; tagged files are never touched. Songs whose gain was held back by clipping protection are marked "capped".
@@ -16,13 +16,11 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 **Not in version 1:** lyrics, Last.fm, Discord, EQ for YouTube or other apps, Equalizer APO.
 
 **Roadmap**
-- [ ] Move the hearing-standard preset from ISO 226:2003 to **ISO 226:2023**. Needs the 2023 parameter tables from a trustworthy source; do not guess them. Refit the filters afterwards.
 - [ ] **Double-check version 1.** It was only checked lightly:
   - UI against Hummingbird: sizes, colours, fonts and behaviour are a rough match, not compared in detail
   - Everything with sound: playback, volume ramps, ReplayGain, song changes, clip cut, Set by ear
   - Player features: search, playlists, queue editing, menus, shortcuts, folder picker
   - Real music: tags, cover art, large libraries, switching audio device
-  - Hearing standard preset: 0.49 dB off at 25 Hz and 50 phon, so one test fails against the 0.4 dB limit
 - [ ] Test the Linux and macOS builds, and add their folder dialogs (see Platforms)
 - [ ] Web version with limited features (see Platforms)
 - [ ] Optional third "Set by ear" point, to solve for the user's own power
@@ -71,7 +69,7 @@ A static site with no server. It could not be the current server put online: tha
 
 | Feature | On the web |
 |---|---|
-| EQ page, presets, live math | Yes |
+| EQ page, profiles, live math | Yes |
 | Playback and EQ | Yes, for files picked in the browser. They stay on the device and are not uploaded |
 | System volume | No browser can read it: set it by hand, and update it when it changes |
 | Library | Re-picked on each visit; Chromium browsers may be able to remember a folder |
@@ -137,11 +135,12 @@ Each filter's gain is `maxGain × curve(u)`.
 
 Compute the boost without the cut first, then apply the cut. One pass is enough. Windows volume comes after the digital signal, so it does not create headroom.
 
-### Presets
+### Profiles
+The user's own EQs (groups, fixed filters, Set by ear); there are no built-in presets to pick from. The first one, Custom, starts with the values below.
 
-All filters are peaking (RBJ).
+Filters are RBJ peaking, or low and high shelves with Q.
 
-**AirPods Pro 3 (default).** The UI must say: "Apple's fitted powers: bass 1.41, treble 1.13".
+**Volume groups** (AirPods Pro 3 shape, Apple's fitted powers: bass 1.41, treble 1.13).
 
 | Group | Filter | Max gain | Curve | Full at |
 |---|---|---|---|---|
@@ -157,15 +156,6 @@ Check values:
 | 15 | 7.50 | 4.88 |
 | 18+ | 9.70 | 6.00 |
 
-**Hearing standard (ISO 226:2003, 80 phon reference).** Steady curve, full at 30 dB below flat. Within about 0.4 dB of the standard at 50, 60 and 70 phon.
-
-| Group | Filter | Max gain |
-|---|---|---|
-| Bass | 20 Hz, Q 0.52 | +12.8 dB |
-| Bass | 89 Hz, Q 0.32 | +7.2 dB |
-| Upper mids | 3749 Hz, Q 0.3 | -1.4 dB |
-| Treble | 12359 Hz, Q 1.44 | +5.3 dB |
-
 **Default fixed filters (Kasier):** 450 Hz Q 0.7 +2 dB; 2600 Hz Q 3 -1 dB; 7000 Hz Q 1.5 -3 dB.
 
 ### What is measured and what is assumed
@@ -180,7 +170,7 @@ Check values:
 - **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, fixed EQ and volume EQ. The slider previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
 - **Boost by volume:** each group's boost against level, with a dot at the current level.
-- **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Editing a preset makes it Custom.
+- **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume.
 - **Gear:** IEM file, target file, sensitivity, DAC volts, DAC volume, flat at, trim.
 - **Live math:** every row of step 1 with its current dB, adding up to the level, then `d`, `u`, `u^p` and the resulting bass and treble, then the clip cut. It must use the same function as the audio path, never a second copy.

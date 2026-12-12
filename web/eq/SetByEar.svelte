@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { PRESETS } from "../../shared/defaults";
+  import { DEFAULT_GROUPS } from "../../shared/defaults";
   import type { EarPoint, ReplayGainMode } from "../../shared/types";
   import { app, player } from "../core";
   import Slider from "../player/ui/Slider.svelte";
@@ -86,7 +86,7 @@
     if (!quiet || !loud) return;
     const powers: Record<string, number> = {};
     for (const g of app.settings.groups) {
-      const apple = PRESETS["airpods-pro-3"].groups.find((x) => x.id === g.id)?.power;
+      const apple = DEFAULT_GROUPS.find((x) => x.id === g.id)?.power;
       powers[g.id] = apple ?? (g.curve === "power" ? g.power : 1);
     }
     app.settings.setByEar = { enabled: true, quiet, loud, powers };

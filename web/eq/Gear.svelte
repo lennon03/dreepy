@@ -29,13 +29,13 @@
     }
   }
 
-  const ask = () => (nav.confirm = { title: "Reset to defaults", message: "Reset the preset, groups, fixed filters, Set by ear, your range, gear and gains?", label: "Reset", run: reset });
+  const ask = () => (nav.confirm = { title: "Reset to defaults", message: "Reset this profile's groups, fixed filters and Set by ear, plus your range, gear and gains?", label: "Reset", run: reset });
   function reset() {
     const d = structuredClone(DEFAULT_SETTINGS);
     const s = app.settings;
     player.boostOverride = null;
     s.eqEnabled = d.eqEnabled; s.fixedEnabled = d.fixedEnabled; s.volumeEqEnabled = d.volumeEqEnabled;
-    s.preset = d.preset; s.groups = d.groups; s.fixedFilters = d.fixedFilters; s.setByEar = null;
+    s.groups = d.groups; s.fixedFilters = d.fixedFilters; s.setByEar = null;
     s.hearingRange = null;
     s.gear = d.gear;
     s.preampDb = d.preampDb; s.untaggedLoudnessDb = d.untaggedLoudnessDb; s.untaggedGainDb = d.untaggedGainDb;

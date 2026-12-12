@@ -10,7 +10,7 @@
 <ol>
   <li>Check your earphones and DAC under <b>Gear</b>.</li>
   <li>Mark your volumes in <b>My range</b>. {app.settings.hearingRange ? "Done: the loudest one caps the volume." : "This also stops you from going too loud by accident."}</li>
-  <li>Pick how the boost grows under <b>Presets</b>, or tune it yourself with <b>Set by ear</b>.</li>
+  <li>Shape the sound under <b>EQ</b> and <b>Profiles</b>, or tune the boost yourself with <b>Set by ear</b>.</li>
 </ol>
 {#if !app.settings.eqEnabled}<p class="warn">The equalizer is off. Switch it on with the power button above.</p>{/if}
 

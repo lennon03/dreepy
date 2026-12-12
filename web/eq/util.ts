@@ -15,10 +15,8 @@ export const MAX_GAIN = 20, MIN_Q = 0.1, MAX_Q = 20, MIN_FREQ = 20, MAX_FREQ = 2
 /** "fixed" or the id of a volume group. */
 export type SetId = string;
 export const filtersOf = (set: SetId): Filter[] => (set === "fixed" ? app.settings.fixedFilters : (app.settings.groups.find((g) => g.id === set)?.filters ?? []));
-/** Run a change to one set; a change to a volume group makes the preset Custom. */
 export function change(set: SetId, fn: (f: Filter[]) => void) {
   fn(filtersOf(set));
-  if (set !== "fixed") app.settings.preset = "custom";
 }
 const trim = (x: number, d: number) => String(+x.toFixed(d));
 export const formatHz = (f: number) => (f >= 1000 ? `${trim(f / 1000, 2)} kHz` : `${Math.round(f)} Hz`);

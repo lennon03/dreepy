@@ -1,23 +1,13 @@
 <script lang="ts">
-  import { PRESETS } from "../../shared/defaults";
-  import type { CurveKind, Filter, FilterType, PresetId, VolumeGroup } from "../../shared/types";
+  import type { CurveKind, Filter, FilterType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
   import NumInput from "./NumInput.svelte";
+  import ProfileBar from "./ProfileBar.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import { groupColor, MAX_FILTERS, MAX_GAIN } from "./util";
 
   let { onpeq }: { onpeq: () => void } = $props();
-  const presetIds = ["airpods-pro-3", "iso226-2003"] as const;
-
-  function choose(id: Exclude<PresetId, "custom">) {
-    app.settings.preset = id;
-    app.settings.groups = structuredClone(PRESETS[id].groups);
-  }
-  /** Any edit to the groups makes the preset Custom. */
-  function edit(fn: () => void) {
-    fn();
-    app.settings.preset = "custom";
-  }
+  const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
   const newFilter = (): Filter => ({ freq: 1000, q: 1, gainDb: 3 });
   function addGroup() {
@@ -52,13 +42,7 @@
   </div>
 {/snippet}
 
-<div class="presets">
-  {#each presetIds as id}
-    <button class="card" class:on={s.preset === id} aria-pressed={s.preset === id} onclick={() => choose(id)}><b>{PRESETS[id].name}</b><span>{PRESETS[id].note}</span></button>
-  {/each}
-  <div class="card still" class:on={s.preset === "custom"}><b>Custom</b><span>Set when you edit a group.</span></div>
-</div>
-<p class="sec-sub note">The 18 dB assumes every volume step is the same size; the real dB per step is unknown.</p>
+<ProfileBar />
 
 <div class="sec"><span class="sec-title">Volume groups</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.volumeEqEnabled} /></label></div>
 {#each s.groups as g, gi (g.id)}
@@ -92,12 +76,6 @@
 </button>
 
 <style>
-  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .card { display: flex; flex-direction: column; padding: 8px 12px; font-size: 14px; border-radius: 6px; border: 1px solid transparent; background: var(--bg2); }
-  .card:not(.still):hover { background: var(--nav-hover); }
-  .card.on { background: var(--row-sel); border-color: var(--primary); }
-  .card b { font-weight: 600; }
-  .card span { font-size: 12px; color: var(--text2); line-height: 17px; }
   .note { margin: 6px 0 10px; }
   .link { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; font-size: 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
   .link:hover { background: var(--nav-hover); }
