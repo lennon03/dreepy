@@ -35,8 +35,8 @@
   const percent = $derived(mine !== null && mine.minDb !== null); // both ends are needed for %
   let slider = $state(untrack(() => app.live.levelDb));
   const level = $derived(follow ? app.live.levelDb : clamp(slider, range[0], range[1]));
-  // In percent one step is 1%.
-  const step = $derived(percent && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 100 : 0.5);
+  // In percent one step is half a percent; small steps keep the thumb under the mouse on a short range.
+  const step = $derived(percent && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 200 : 0.1);
 
   // Local only: picks what is drawn, never the real switches.
   let showFixed = $state(true);
@@ -50,15 +50,26 @@
   const respY = $derived(iemY ? iemY.map((v, i) => v + eq[i]) : null);
   const diffY = $derived(respY && tgtY ? respY.map((v, i) => v - tgtY[i]) : null);
 
+  // The axes come from both ends of the level slider with all EQ on, so the graph stays put while the level or a toggle changes.
+  const ends = $derived.by(() => {
+    if (!iemY) return [];
+    const settings = { ...app.settings, eqEnabled: true, fixedEnabled: true, volumeEqEnabled: true };
+    return range.map((db) => {
+      const r = atLevel(db, { settings, override: null });
+      const e = combinedResponseDb([...r.fixed, ...r.groups.flatMap((g) => g.filters)], freqs, SR);
+      return iemY.map((v, i) => v + e[i]);
+    });
+  });
   const yr = $derived.by(() => {
-    const all = [...(respY ?? []), ...(tgtY ?? []), ...(iemY ?? [])].filter(Number.isFinite);
+    const all = [...ends.flat(), ...(tgtY ?? []), ...(iemY ?? [])].filter(Number.isFinite);
     if (!all.length) return { lo: 0, hi: 10, step: 5 };
     const lo = Math.min(...all), hi = Math.max(...all);
     const step = niceStep(hi - lo || 10);
     return { lo: Math.floor((lo - 1) / step) * step, hi: Math.ceil((hi + 1) / step) * step, step };
   });
   const dr = $derived.by(() => {
-    const m = diffY ? Math.max(3, ...diffY.map((v) => Math.abs(v)).filter(Number.isFinite)) : 6;
+    const diffs = tgtY && iemY ? [...ends, iemY].flatMap((y) => y.map((v, i) => Math.abs(v - tgtY[i]))) : [];
+    const m = diffs.length ? Math.max(3, ...diffs.filter(Number.isFinite)) : 6;
     const step = niceStep(m * 2, 4);
     return Math.ceil(m / step) * step;
   });
@@ -123,21 +134,13 @@
 </div>
 
 <div class="level">
-  <LevelSlider label="Preview level" value={level} min={range[0]} max={range[1]} {step} {marks} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
+  <LevelSlider label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
   {#if percent}
     <div class="unit"><Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} /></div>
   {:else if !mine}
     <button class="btn" onclick={onsetup}>Set my range</button>
   {/if}
 </div>
-
-{#if marks.length}
-  <div class="marks" role="group" aria-label="Your markers">
-    {#each marks as m}
-      <button class="btn" class:primary={!follow && Math.abs(level - m.db) < 0.05} onclick={() => { follow = false; slider = m.db; }}>{m.name} <small>{fmtLevel(m.db)}</small></button>
-    {/each}
-  </div>
-{/if}
 
 <div class="foot">
   <span><i class="sw resp"></i>With EQ</span>
@@ -164,10 +167,8 @@
   .diff { stroke: var(--eq-band); stroke-width: 1.5; }
   .cross { stroke: var(--eq-off); stroke-width: 1; }
   .tip { fill: var(--text); font-size: 12px; }
-  .level { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .level { display: flex; align-items: flex-start; gap: 12px; margin-top: 10px; }
   .unit { flex: none; width: 90px; }
-  .marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .marks small { opacity: 0.7; }
   .foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--text2); margin-top: 8px; }
   .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: middle; }
   .sw.resp { border-color: var(--toggled); }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from "../core";
-  import { atLevel, groupColor, fmt, fmtLevel, levelRange, niceStep, path } from "./util";
+  import { atLevel, groupColor, fmt, fmtLevel, levelRange, marksOf, niceStep, path } from "./util";
 
   const H = 380, X0 = 36, T = 12, PH = 312;
   let W = $state(700);
@@ -15,7 +15,12 @@
     const results = levels.map((l) => atLevel(l, { settings: s }));
     return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
   });
-  const range = $derived(levelRange());
+  const marks = $derived(app.settings.hearingRange ? marksOf(app.settings.hearingRange) : []);
+  // the markers of "My range" are always on the chart
+  const range = $derived.by<[number, number]>(() => {
+    const [lo, hi] = levelRange(), at = marks.map((m) => m.db);
+    return [Math.min(lo, ...at.map((v) => v - 3)), Math.max(hi, ...at.map((v) => v + 3))];
+  });
   const yr = $derived.by(() => {
     const all = [0, ...curves.groups.flatMap((g) => g.ys)].filter(Number.isFinite);
     const lo = Math.min(...all), hi = Math.max(...all);
@@ -28,9 +33,41 @@
   const xt = $derived.by(() => { const a: number[] = []; for (let v = Math.ceil(range[0] / 10) * 10; v <= range[1]; v += 10) a.push(v); return a; });
   const flat = $derived(app.settings.gear.flatAtDb);
   const live = $derived(app.live);
+
+  const SHADE_DB = 4; // a marker's shade fades out this far to each side
+  const shade = $derived((SHADE_DB / (range[1] - range[0])) * PW);
+  // names at the top, on a lower line when they would run into each other
+  const named = $derived.by(() => {
+    const ends: number[] = [];
+    return marks.map((m) => {
+      const half = m.name.length * 3.3;
+      const cx = Math.min(X0 + PW - half, Math.max(X0 + half, x(m.db)));
+      let row = ends.findIndex((end) => end + 6 <= cx - half);
+      if (row < 0) row = ends.length;
+      ends[row] = cx + half;
+      return { ...m, cx, row };
+    });
+  });
 </script>
 
 <div class="plot" bind:clientWidth={W}><svg width={W} height={H} role="img" aria-label="Boost by volume">
+  <defs>
+    {#each marks as m}
+      <linearGradient id="shade-{m.key}">
+        <stop offset="0" stop-color={m.color} stop-opacity="0" />
+        <stop offset="0.3" stop-color={m.color} stop-opacity="0.08" />
+        <stop offset="0.5" stop-color={m.color} stop-opacity="0.45" />
+        <stop offset="0.7" stop-color={m.color} stop-opacity="0.08" />
+        <stop offset="1" stop-color={m.color} stop-opacity="0" />
+      </linearGradient>
+    {/each}
+  </defs>
+  <svg x={X0} y={T} width={PW} height={PH}>
+    {#each marks as m}
+      <rect x={x(m.db) - X0 - shade} width={shade * 2} height={PH} fill="url(#shade-{m.key})" />
+      <line x1={x(m.db) - X0} x2={x(m.db) - X0} y1="0" y2={PH} stroke={m.color} />
+    {/each}
+  </svg>
   {#each yt as v}
     <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class={v === 0 ? "zero" : "grid"} />
     <text x={X0 - 6} y={y(v) + 4} class="ax" text-anchor="end">{+v.toFixed(1)}</text>
@@ -42,6 +79,9 @@
   <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
   {#each curves.groups as g, i}
     <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(i)} />
+  {/each}
+  {#each named as m}
+    <text x={m.cx} y={T + 12 + m.row * 15} class="mk" fill={m.color} text-anchor="middle">{m.name}</text>
   {/each}
   {#each live.groups as g, i}
     {@const cx = Math.min(X0 + PW, Math.max(X0, x(live.levelDb)))}
@@ -64,6 +104,7 @@
   .flat { stroke: var(--eq-off); stroke-dasharray: 4 4; }
   .ax { fill: var(--text2); font-size: 12px; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+  .mk { font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--bg2); stroke-width: 3px; }
   .dot { stroke: var(--bg2); stroke-width: 2; }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--text2); }
   .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }

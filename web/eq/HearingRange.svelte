@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The user's volume markers, found with the built-in test song. Only the loudest is required: it caps the volume.
+  // The user's volume markers, found with their own music or the built-in test song. Only the loudest is required: it caps the volume.
   // With both ends, levels can be shown as a percentage.
   import { onDestroy } from "svelte";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
@@ -23,6 +23,7 @@
   const needed = $derived(Math.max(floor + 0.5, last && typeof got[0] === "number" ? got[0] + MIN_SPAN_DB : -Infinity));
   const win = $derived(app.windowsVolume);
   const vol = $derived(app.settings.playerVolumeDb);
+  const sounding = $derived(player.playing || player.testing); // nothing to mark in silence
 
   function start() {
     before = app.settings.playerVolumeDb;
@@ -30,7 +31,7 @@
     got = [];
     step = 1;
     player.measuring = true;
-    void player.startTest();
+    if (!player.playing) void player.startTest(); // music that is already playing is used as it is
   }
   function end() {
     void player.stopTest();
@@ -55,12 +56,12 @@
 </script>
 
 {#if step === 0}
-  <p class="muted">Play a test song and mark your volumes, from barely audible to dangerously high. Only the last one is required: the player never goes louder than it, so you cannot blast it by accident.
+  <p class="muted">Play your own music or the test song and mark your volumes, from barely audible to dangerously high. Only the last one is required: the player never goes louder than it, so you cannot blast it by accident.
     With barely audible marked too, levels are shown as a percentage between those two. The markers show in the preview.</p>
   {#if saved}
     <div class="box">
       <p>Volume capped at {fmt(saved.maxDb, 1)} dB. Now at {fmtLevel(live.levelDb)}.</p>
-      <p class="muted small">{marksOf(saved).map((m) => `${m.name}: ${fmtLevel(m.db)}`).join(" · ")}</p>
+      <p class="small">{#each marksOf(saved) as m}<span class="mk" style:color={m.color}>{m.name} {fmtLevel(m.db)}</span>{/each}</p>
       <div class="row">
         {#if saved.minDb !== null}
           <span>Show levels as</span>
@@ -78,9 +79,10 @@
     <LevelSlider label="Test volume" value={vol} min={PLAYER_MIN_DB} max={0} step={1} text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`}
       oninput={(v) => (app.settings.playerVolumeDb = v)} />
     <p class="muted small">This is the player volume. System volume also counts{win.available ? ` (now ${Math.round(win.scalar * 100)}%)` : ""}: change it if the slider runs out, and lower the slider first.</p>
-    {#if live.levelDb < needed && player.testing && step > 1}<p class="warn">Raise it {fmt(needed - live.levelDb, 1)} dB more: it has to be above the markers before it.</p>{/if}
+    {#if live.levelDb < needed && sounding && step > 1}<p class="warn">Raise it {fmt(needed - live.levelDb, 1)} dB more: it has to be above the markers before it.</p>{/if}
+    {#if !sounding}<p class="warn">Nothing is playing. Play your music from the bar below, or the test song.</p>{/if}
     <div class="row">
-      <button class="btn primary" onclick={() => (last ? saveMax() : record(app.live.levelDb))} disabled={!player.testing || vol <= PLAYER_MIN_DB || live.levelDb < needed}>This is {mark.name.toLowerCase()}</button>
+      <button class="btn primary" onclick={() => (last ? saveMax() : record(app.live.levelDb))} disabled={!sounding || vol <= PLAYER_MIN_DB || live.levelDb < needed}>This is {mark.name.toLowerCase()}</button>
       {#if !last}<button class="btn" onclick={() => record(null)}>Skip</button>{/if}
       {#if step > 1}<button class="btn" onclick={() => step--}>Back</button>{/if}
       <button class="btn" onclick={() => void (player.testing ? player.stopTest() : player.startTest())}>{player.testing ? "Stop test song" : "Play test song"}</button>
@@ -95,5 +97,6 @@
   .box { padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
   .unit { width: 120px; }
+  .mk { display: inline-block; margin-right: 12px; font-weight: 600; }
   .small { font-size: 12px; margin: 8px 0 0; }
 </style>

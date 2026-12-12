@@ -31,18 +31,18 @@ export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
 
 /** The markers of "My range", quietest first. */
 export const MARKS = [
-  { key: "minDb", name: "Barely audible", help: "Lower the volume until you can only just follow the song." },
-  { key: "lowDb", name: "Low", help: "Raise it to a quiet level that is still enjoyable." },
-  { key: "midDb", name: "Mid", help: "Raise it to your normal, enjoyable level." },
-  { key: "highDb", name: "High", help: "Raise it to a loud level that is still enjoyable." },
-  { key: "maxDb", name: "Dangerously high", help: "Raise it slowly to the loudest you still enjoy and will ever allow, not the loudest possible. The player never goes past this." },
+  { key: "minDb", name: "Barely audible", color: "#9aa3c7", help: "Lower the volume until you can only just follow the song." },
+  { key: "lowDb", name: "Low", color: "#63c58d", help: "Raise it to a quiet level that is still enjoyable." },
+  { key: "midDb", name: "Mid", color: "#62a8f0", help: "Raise it to your normal, enjoyable level." },
+  { key: "highDb", name: "High", color: "#e0a458", help: "Raise it to a loud level that is still enjoyable." },
+  { key: "maxDb", name: "Dangerously high", color: "#f26d6d", help: "Raise it slowly to the loudest you still enjoy and will ever allow, not the loudest possible. The player never goes past this." },
 ] as const;
 
 /** The markers the user has set. */
 export function marksOf(r: HearingRange) {
   return MARKS.flatMap((m) => {
     const db = r[m.key];
-    return typeof db === "number" ? [{ key: m.key, name: m.name, db }] : [];
+    return typeof db === "number" ? [{ key: m.key, name: m.name, color: m.color, db }] : [];
   });
 }
 
