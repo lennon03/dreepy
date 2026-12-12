@@ -23,5 +23,11 @@ export function fixExeIcon(path: string) {
   const full = groups.find((g) => !g.named);
   if (!full) throw new Error(`${path}: our icon group is missing, icon not fixed`);
   for (const g of groups) if (g.named) exe.copy(exe, g.data, full.data, full.data + 8);
-  writeFileSync(path, exe);
+  // a virus scanner holds a freshly built exe open for a moment
+  for (let tries = 1; ; tries++) {
+    try { return writeFileSync(path, exe); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EBUSY" || tries >= 40) throw e;
+      Bun.sleepSync(250);
+    }
+  }
 }
