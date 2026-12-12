@@ -35,12 +35,14 @@
   const flat = $derived(flatAt(app.settings));
   const live = $derived(app.live);
 
-  const SHADE_DB = 2.5; // how far to each side a marker's colour reaches, at most half way to the next marker
-  const shades = $derived(marks.map((m, i) => {
-    const reach = (other: number) => Math.min(SHADE_DB, Math.abs(m.db - (marks[other]?.db ?? Infinity)) / 2);
+  // Hann falloff: nothing at the edges, full only at the line.
+  const FADE = [[0, 0], [.125, .07], [.25, .22], [.375, .38], [.5, .45], [.625, .38], [.75, .22], [.875, .07], [1, 0]];
+  // one half width for every marker: half the smallest gap, at most 1.2 dB, at least 12 px
+  const half = $derived.by(() => {
     const px = PW / (range[1] - range[0]);
-    return { ...m, left: reach(i - 1) * px, right: reach(i + 1) * px };
-  }));
+    const gap = Math.min(Infinity, ...marks.slice(1).map((m, i) => m.db - marks[i]!.db)) / 2;
+    return Math.max(12, Math.min(1.2, gap) * px);
+  });
   // names at the top, on a lower line when they would run into each other
   const named = $derived.by(() => {
     const ends: number[] = [];
@@ -58,29 +60,22 @@
 <div class="plot" bind:clientWidth={W}><svg width={W} height={H} role="img" aria-label="Boost by volume">
   <defs>
     {#each marks as m}
-      <!-- solid next to the marker, then fading out sideways -->
-      <linearGradient id="left-{m.key}">
-        <stop offset="0" stop-color={m.color} stop-opacity="0" />
-        <stop offset=".6" stop-color={m.color} stop-opacity=".55" />
-        <stop offset="1" stop-color={m.color} stop-opacity=".55" />
-      </linearGradient>
-      <linearGradient id="right-{m.key}">
-        <stop offset="0" stop-color={m.color} stop-opacity=".55" />
-        <stop offset=".4" stop-color={m.color} stop-opacity=".55" />
-        <stop offset="1" stop-color={m.color} stop-opacity="0" />
+      <linearGradient id="shade-{m.key}">
+        {#each FADE as [o, a]}<stop offset={o} stop-color={m.color} stop-opacity={a} />{/each}
       </linearGradient>
     {/each}
   </defs>
+  {#each yt as v}
+    <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class={v === 0 ? "zero" : "grid"} />
+  {/each}
   <svg x={X0} y={T} width={PW} height={PH}>
-    {#each shades as m}
+    {#each marks as m}
       {@const at = x(m.db) - X0}
-      <rect x={at - m.left} width={m.left} height={PH} fill="url(#left-{m.key})" />
-      <rect x={at} width={m.right} height={PH} fill="url(#right-{m.key})" />
+      <rect x={at - half} width={2 * half} height={PH} fill="url(#shade-{m.key})" />
       <line x1={at} x2={at} y1="0" y2={PH} class="at" stroke={m.color} />
     {/each}
   </svg>
   {#each yt as v}
-    <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class={v === 0 ? "zero" : "grid"} />
     <text x={X0 - 6} y={y(v) + 4} class="ax" text-anchor="end">{+v.toFixed(1)}</text>
   {/each}
   {#each xt as v}

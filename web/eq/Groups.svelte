@@ -38,6 +38,7 @@
     <label>Freq (Hz)<NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} onchange={(v) => apply(() => (f.freq = v))} /></label>
     <label>Q<NumInput value={f.q} min={0.1} max={20} step={0.01} onchange={(v) => apply(() => (f.q = v))} /></label>
     <label>{gain}<NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} onchange={(v) => apply(() => (f.gainDb = v))} /></label>
+    <label class="sw">On<input class="check" type="checkbox" checked={f.enabled !== false} onchange={(e) => { const on = e.currentTarget.checked; apply(() => { if (on) delete f.enabled; else f.enabled = false; }); }} /></label>
     <button class="btn minimal end" aria-label="Remove filter" onclick={remove}><Icon name="trash" size={14} /></button>
   </div>
 {/snippet}
@@ -91,4 +92,6 @@
   i { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
   .name { width: 200px; font-weight: 600; }
   .end { margin-left: auto; }
+  .row .sw { align-self: flex-end; min-height: 30px; font-size: 12px; color: var(--text2); }
+  .sw + .end { margin-left: 0; }
 </style>
