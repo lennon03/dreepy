@@ -20,4 +20,4 @@ export async function request<T>(method: string, url: string, body?: unknown, ke
 }
 
 export const audioUrl = (id: number) => `/api/tracks/${id}/audio`;
-export const artUrl = (id: number) => `/api/tracks/${id}/art`;
+export const artUrl = (id: number) => `/api/tracks/${id}/art?size=512`;

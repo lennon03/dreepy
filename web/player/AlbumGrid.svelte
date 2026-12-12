@@ -11,8 +11,8 @@
   const cols = $derived(Math.max(1, Math.floor(w / MIN)));
   const rowH = $derived(w / cols + EXTRA);
   const rows = $derived(Math.ceil(albums.length / cols));
-  const first = $derived(plain || !w ? 0 : Math.max(0, Math.floor((top - 4) / rowH) - 1));
-  const last = $derived(!w ? 0 : plain ? rows : Math.min(rows, Math.ceil((top + (h || 900)) / rowH) + 1));
+  const first = $derived(plain || !w ? 0 : Math.max(0, Math.floor((top - 4) / rowH) - 2));
+  const last = $derived(!w ? 0 : plain ? rows : Math.min(rows, Math.ceil((top + (h || 900)) / rowH) + 2));
   const shown = $derived(albums.slice(first * cols, last * cols));
 </script>
 {#snippet grid()}

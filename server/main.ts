@@ -32,6 +32,7 @@ if (await instanceRunning()) {
 
 // Heavy modules are loaded only now, so a second launch exits quickly and never opens the database.
 const { loadSettings, getSettings, putSettings, validateSettings, errorMessage } = await import("./settings");
+const { thumb } = await import("./thumbs");
 const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt, MIME } = await import("./library");
 const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
 const { listCurves, getCurve, addCurve } = await import("./curves");
@@ -162,6 +163,13 @@ async function route(req: Request, url: URL): Promise<Response> {
         if (p2 === "art") {
           const art = await getArt(id);
           if (!art) return fail(404, "no art");
+          const size = Number(new URL(req.url).searchParams.get("size"));
+          if (size === 96 || size === 512) {
+            const t = await thumb(art, size);
+            const h = { "content-type": "image/webp", "cache-control": "max-age=3600" };
+            if (typeof t === "string") return new Response(Bun.file(t), { headers: h });
+            if (t) return new Response(t as Uint8Array<ArrayBuffer>, { headers: h });
+          }
           const headers = { "content-type": art.type, "cache-control": "max-age=3600" };
           if (art.file) return new Response(Bun.file(art.file), { headers });
           return new Response(art.bytes as Uint8Array<ArrayBuffer>, { headers });

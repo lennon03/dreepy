@@ -10,6 +10,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 - Player: folder scan, albums, artists, search, queue, playlists, ReplayGain (tags only)
 - EQ page: preview, profiles, volume groups, fixed filters, gear, live math, trim, Set by ear
 - Reads the system volume live
+- Covers are served as small WebP copies cached in the `covers` folder of the data folder; it is safe to delete
 
 **ReplayGain tagging:** Library settings can tag the songs that have no gain, using [rsgain](https://github.com/complexlogic/rsgain) 3.8, which is built into the app (except Linux arm64, which has no official binary: put `rsgain` on your `PATH`). It runs `rsgain custom -s i -l -18 -c p -t -m 0 -q` (plus `-O` to read the result), track gain only. Each file is tagged as a copy, checked, then swapped in; tagged files are never touched. Songs whose gain was held back by clipping protection are marked "capped".
 

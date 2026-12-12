@@ -1,10 +1,20 @@
 <script lang="ts">
   let { id, size, radius = 6 }: { id: number | null; size?: number; radius?: number } = $props();
   let failed = $state<number | null>(null);
+  let retry = $state<number | null>(null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const src = $derived(`/api/tracks/${id}/art?size=${size && size <= 48 ? 96 : 512}${retry === id ? "&retry=1" : ""}`);
+  function onerror() {
+    if (retry === id) { failed = id; return; }
+    const cur = id;
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (id === cur) retry = cur; }, 1000);
+  }
+  $effect(() => { id; return () => clearTimeout(timer); });
 </script>
 <div class="art" style:width={size ? `${size}px` : null} style:height={size ? `${size}px` : null} style:border-radius="{radius}px">
   {#if id !== null && failed !== id}
-    <img src={`/api/tracks/${id}/art`} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => (failed = id)} />
+    <img {src} alt="" decoding="async" draggable="false" {onerror} />
   {/if}
 </div>
 <style>
