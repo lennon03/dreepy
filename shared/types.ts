@@ -114,7 +114,7 @@ export interface Settings {
 export interface CurveInfo { id: string; name: string; kind: "iem" | "target"; builtIn: boolean }
 export interface CurveData extends CurveInfo { points: [freqHz: number, db: number][] }
 
-// ---------- The math (README "The math"), implemented once in shared/math.ts ----------
+// ---------- The math (roadmap.txt "The math"), implemented once in shared/math.ts ----------
 export interface LevelInput {
   settings: Settings;
   windowsVolumeDb: number;

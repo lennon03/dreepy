@@ -20,7 +20,7 @@ const IID_IMMDeviceEnumerator = guid("A95664D2-9614-4F35-A746-DE8DB63617E6");
 const IID_IAudioEndpointVolume = guid("5CDF2C82-841E-4546-9722-0CF74078229A");
 
 const CLSCTX_ALL = 23;
-// Vtable slots (README). Only read slots are used.
+// Vtable slots (roadmap.txt). Only read slots are used.
 const SLOT_RELEASE = 2;
 const SLOT_GET_DEFAULT_ENDPOINT = 4; // IMMDeviceEnumerator
 const SLOT_ACTIVATE = 3; // IMMDevice

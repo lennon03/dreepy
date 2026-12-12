@@ -1,6 +1,6 @@
 # Architecture contract
 
-`README.md` is the spec. This file says who owns what and how the parts talk.
+`roadmap.txt` is the spec. This file says who owns what and how the parts talk.
 
 | Path | Holds |
 |---|---|
@@ -72,7 +72,7 @@ export const player: {           // reactive
 export const api;                // typed wrappers for every route above; folder/playlist calls also refresh `app`
 ```
 
-## Decisions the README leaves open
+## Decisions the roadmap leaves open
 
 - **Clip cut, one pass:** `d` and the boosts use the level before the cut. The cut is applied and shown after them (`finalLevelDb`).
 - **Peak boost** is the highest point of the combined response of fixed and volume filters, at least 0.

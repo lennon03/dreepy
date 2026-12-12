@@ -108,9 +108,18 @@ async function download(f: typeof fetch, asset: GhAsset, dest: string, onProgres
   return hash.digest("hex");
 }
 
+/** A virus scanner holds a freshly written file for a moment: try again while it is locked, for 30 s at most. */
+async function whileLocked<T>(what: () => T): Promise<T> {
+  for (const end = Date.now() + 30_000; ; await Bun.sleep(250)) {
+    try { return what(); } catch (e) {
+      if (!["EBUSY", "EPERM", "EACCES", "ETXTBSY"].includes((e as { code?: string }).code ?? "") || Date.now() > end) throw e;
+    }
+  }
+}
+
 /** Runs `<file> --version` and reads the build it prints. */
 async function versionOf(file: string): Promise<BuildInfo> {
-  const p = Bun.spawn([file, "--version"], { stdin: "ignore", stdout: "pipe", stderr: "ignore", windowsHide: true, timeout: 30_000 });
+  const p = await whileLocked(() => Bun.spawn([file, "--version"], { stdin: "ignore", stdout: "pipe", stderr: "ignore", windowsHide: true, timeout: 30_000 }));
   const out = await new Response(p.stdout).text();
   if ((await p.exited) !== 0) throw new UpdateError("The downloaded file does not start");
   try {
@@ -158,7 +167,7 @@ export async function installUpdate(o: InstallOptions): Promise<BuildInfo> {
   try { rmSync(old, { force: true }); } catch { old = `${target}.old-${Date.now()}`; } // still locked by an earlier run
   try {
     renameSync(target, old);
-    try { renameSync(fresh, target); } catch (e) { renameSync(old, target); throw e; }
+    try { await whileLocked(() => renameSync(fresh, target)); } catch (e) { renameSync(old, target); throw e; }
   } catch {
     try { rmSync(fresh, { force: true }); } catch {}
     throw new UpdateError(`Cannot replace the app in ${dirname(target)}. Move it to a folder you can write to.`);

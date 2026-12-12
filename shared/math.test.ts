@@ -18,7 +18,7 @@ function atD(d: number, patch?: (s: Settings) => void) {
   return computeLevel({ settings: s, windowsVolumeDb: win, track: tagged, sampleRate: 48000 });
 }
 
-describe("README check values", () => {
+describe("roadmap.txt check values", () => {
   test("AirPods bass/treble at d 5/9/15/18/25", () => {
     const want: [number, number, number][] = [[5, 1.59, 1.41], [9, 3.65, 2.74], [15, 7.5, 4.88], [18, 9.7, 6], [25, 9.7, 6]];
     for (const [d, bass, treble] of want) {
