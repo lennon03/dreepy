@@ -183,7 +183,7 @@ export function validateSettings(x: unknown): Settings {
     version: 1,
     eqEnabled: bool(x.eqEnabled, "eqEnabled"),
     fixedEnabled: bool(x.fixedEnabled, "fixedEnabled"),
-    volumeEqEnabled: bool(x.volumeEqEnabled, "volumeEqEnabled"),
+    volumeEqEnabled: true, // older settings may have it off, and there is no switch any more
     profiles,
     profileId,
     groups,

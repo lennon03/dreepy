@@ -163,7 +163,7 @@
 
     <FreqGraph {freqs} {lines} />
 
-    <div class="editor">
+    <div class="editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
       <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
       <div class="bands">
         {#each bands as f, i (i)}
@@ -226,6 +226,8 @@
   .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; border-radius: 7px; color: var(--text2); }
   .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
   .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
+  .editor.dim { opacity: .5; } /* still editable */
+  .editor.dim .band.off :is(.vert, .stepper, .box) { opacity: .75; } /* off bands stay a little dimmer, without compounding */
   .band.off .vert, .band.off .stepper, .band.off .box { opacity: .45; }
 
   .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 20px; height: 136px; margin: 0; background: none; cursor: pointer; }

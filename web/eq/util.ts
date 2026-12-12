@@ -81,11 +81,11 @@ export function atLevel(
   );
 }
 
-/** Range of the preview's level slider: up to the cap, down to the quietest marker when levels are shown as percent. */
+/** Range of the preview's level slider: up to the cap. Down to the quietest marker in percent, else 5 dB under it (flat - 40 with no markers). */
 export function previewRange(): [number, number] {
   const s = app.settings, f = flatAt(s), cap = capDb(s.markers), at = s.markers.map((m) => m.db);
   const percent = percentRange(s.markers) !== null && s.levelUnit === "percent";
-  return [percent ? Math.min(...at) : Math.min(f - 40, ...(cap === null ? [] : [cap - 10]), ...at), cap ?? f + 6];
+  return [percent ? Math.min(...at) : at.length ? Math.min(...at) - 5 : f - 40, cap ?? f + 6];
 }
 
 /** Range shown by the boost chart. */

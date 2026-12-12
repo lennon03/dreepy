@@ -83,7 +83,7 @@
   <div class="graph"><FreqGraph {freqs} {lines} {rows} yExtra={ends} plotHeight={300} diff={{ ys: diffY, limit: dr }} /></div>
   <div class="side">
     <div class="read num">{fmtLevel(level)}</div>
-    <VLevel label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
+    <VLevel label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db), short: fmtLevel(m.db).replace(/\s*(%|dB)$/, "").replace(/^-?\d+(\.\d+)?/, (n) => String(Math.round(+n))) }))} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
     {#if percent}
       <Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} />
     {:else if !marks.length}
@@ -97,8 +97,8 @@
   .warn { font-size: 14px; }
   .main { display: flex; gap: 12px; align-items: stretch; }
   .graph { flex: 1; min-width: 0; display: flex; }
-  .side { flex: none; width: 150px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-  .read { flex: none; height: 28px; line-height: 28px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .side { flex: none; width: 124px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .read { flex: none; text-align: center; height: 28px; line-height: 28px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .side label { flex: none; display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 16px; color: var(--text2); }
   .side .check { margin-top: -2px; }
 </style>

@@ -102,3 +102,11 @@ test("an old settings file without writeTags gets false; removed keys are droppe
   expect("replayGainMode" in r).toBe(false);
   expect(() => validateSettings({ ...s, writeTags: "yes" })).toThrow();
 });
+
+test("volume EQ is always on, even when old settings have it off or lack it", () => {
+  const off: any = structuredClone(DEFAULT_SETTINGS);
+  off.volumeEqEnabled = false;
+  expect(validateSettings(off).volumeEqEnabled).toBe(true);
+  delete off.volumeEqEnabled;
+  expect(validateSettings(off).volumeEqEnabled).toBe(true);
+});
