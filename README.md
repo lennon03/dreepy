@@ -24,6 +24,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
   - Real music: tags, cover art, large libraries, switching audio device
 - [ ] Test the Linux and macOS builds, and add their folder dialogs (see Platforms)
 - [ ] Web version with limited features (see Platforms)
+- [ ] Reconsider the rsgain implementation
 - [ ] Optional third "Set by ear" point, to solve for the user's own power
 - [ ] **Nicer top bar** (later). Today: the browser's own title bar, forced dark. Options, smallest first:
   - Install as an Edge app and use window controls overlay: the content reaches the top, with only the window buttons in the corner. Needs a one-time install and a toggle in the title bar; try this first (untested)
@@ -169,15 +170,16 @@ Check values:
 
 It opens as a tab beside the library: the Library tab is one click away, and the x (or middle click) closes it.
 
-Two pages behind the equalizer home: **Main settings** (Gear, My range, Live math, one scrolling page) and **Tweaking** (tabs: EQ, Profiles, Set by ear, Preview, By volume).
+Two pages behind the equalizer home: **Main settings** (Gear, My range, Live math, one scrolling page) and **Tweaking** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens Tweaking and the gear button opens Main settings. The Preview tab holds the preview, the profile and the boost by volume, in that order.
 
-- **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Profiles), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
+- **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
 - **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, fixed EQ and volume EQ. The slider previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
 - **Boost by volume:** each group's boost against level, with a dot at the current level.
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume.
 - **Gear:** IEM file, target file, sensitivity, DAC volts, DAC volume, flat at, trim.
+- **Export all settings:** under Gear, saves one JSON file with all settings and profiles, library folders, imported curves and the window layout. Playlists and likes are not in it, and there is no import yet.
 - **Volume warning:** a red triangle at the top right when the system volume is at or above a set percent (60 by default, set under Gear).
 - **Live math:** every row of step 1 with its current dB, adding up to the level, then `d`, `u`, `u^p` and the resulting bass and treble, then the clip cut. It must use the same function as the audio path, never a second copy.
 - **Player volume slider:** evenly spread in dB (about -60 to 0, with mute at the bottom), not linear amplitude.

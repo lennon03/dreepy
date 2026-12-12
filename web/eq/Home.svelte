@@ -6,7 +6,7 @@
   let { onopen }: { onopen: (page: "main" | "tweak") => void } = $props();
   const links = [
     { id: "main", label: "Main settings", sub: "Your gear, your volume range and the live math." },
-    { id: "tweak", label: "Tweaking", sub: "EQ, profiles, Set by ear, and charts of what it does." },
+    { id: "tweak", label: "Tweaking", sub: "Preview with your profile, EQ and Set by ear." },
   ] as const;
 </script>
 
@@ -14,7 +14,7 @@
 <ol>
   <li>Check your earphones and DAC under <b>Main settings</b>.</li>
   <li>Mark your volumes in <b>My range</b>, also under <b>Main settings</b>. {app.settings.hearingRange ? "Done: the loudest one caps the volume." : "This also stops you from going too loud by accident."}</li>
-  <li>Under <b>Tweaking</b>, shape the sound in <b>EQ</b> and <b>Profiles</b>, or tune the boost yourself with <b>Set by ear</b>.</li>
+  <li>Under <b>Tweaking</b>, shape the sound in <b>Preview</b> and <b>EQ</b>, or tune the boost yourself with <b>Set by ear</b>.</li>
 </ol>
 {#if !app.settings.eqEnabled}<p class="warn">The equalizer is off. Switch it on with the power button above.</p>{/if}
 

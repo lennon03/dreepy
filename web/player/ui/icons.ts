@@ -40,6 +40,7 @@ import i_repeat_once from "../../assets/icons/repeat-once.svg" with { type: "tex
 import i_repeat from "../../assets/icons/repeat.svg" with { type: "text" };
 import i_search from "../../assets/icons/search.svg" with { type: "text" };
 import i_selector from "../../assets/icons/selector.svg" with { type: "text" };
+import i_settings from "../../assets/icons/settings.svg" with { type: "text" };
 import i_star_filled from "../../assets/icons/star-filled.svg" with { type: "text" };
 import i_star from "../../assets/icons/star.svg" with { type: "text" };
 import i_trash from "../../assets/icons/trash.svg" with { type: "text" };
@@ -91,6 +92,7 @@ export const icons = {
   "repeat": clean(i_repeat),
   "search": clean(i_search),
   "selector": clean(i_selector),
+  "settings": clean(i_settings),
   "star-filled": clean(i_star_filled),
   "star": clean(i_star),
   "trash": clean(i_trash),

@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  // Edits the profile's fixed filters, laid out like a hardware PEQ editor. Volume groups are edited under Profiles.
+  // Edits the profile's fixed filters, laid out like a hardware PEQ editor. Volume groups are edited under Preview.
   import { untrack } from "svelte";
   import { DEFAULT_FIXED } from "../../shared/defaults";
   import { combinedResponseDb, interpolateCurve, logFreqs, targetShift } from "../../shared/math";

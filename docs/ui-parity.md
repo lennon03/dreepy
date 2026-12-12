@@ -28,7 +28,7 @@ The app never sets a rem size, so gpui's default of 16 px applies: `text_xs` 12,
 | Font | src/ui/app.rs, assets/fonts | Inter, tabular digits (`tnum`) |
 | Frame | src/ui/components/window_chrome.rs:158, constants.rs:6-17 | padding 6, panel gap 6, panel radius 6 |
 | App layout | src/ui/app.rs:90 | main row, then 60 px controls row |
-| Widths | src/settings/storage.rs:12-17 | sidebar 225, queue 275, controls left 275, right 220 |
+| Widths | src/settings/storage.rs:12-17 | sidebar 225, queue 275, controls left 275, right 220 (250 here, for one more button) |
 | Sidebar | src/ui/library/sidebar.rs:109 | padding 6, gap 2, search wrapper #242425 radius 6, 6 below |
 | Sidebar item | src/ui/components/sidebar.rs:122 | 34 high, padding 7/9, border 1, radius 4, 14/18 px weight 600, icon 18, gap 6, active #242425 |
 | Sidebar separator | src/ui/components/sidebar.rs:255 | 1 px, margin 4 |
@@ -79,6 +79,6 @@ The app never sets a rem size, so gpui's default of 16 px applies: `text_xs` 12,
 - The window frame is drawn by Edge, so the page starts 6 px from the top and has no title row.
 - Compensate: the clip cut is always on here.
 - Double click on the volume slider does not reset it to 100 %: with the DAC at full output that would be dangerously loud.
-- The bottom bar's equalizer button opens the Equalizer settings instead of the ReplayGain popover, which is in Settings, Playback.
+- The bottom bar's equalizer button opens the equalizer on Tweaking, and a gear button next to it opens Main settings, instead of the ReplayGain popover, which is in Settings, Playback.
 - Rows are selected one at a time; there is no multi-selection.
 - EQ handles of volume groups use the group's colour. They show the gain at full boost, the curve shows what is applied now.

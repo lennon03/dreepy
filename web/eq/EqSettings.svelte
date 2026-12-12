@@ -23,11 +23,9 @@
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
   const SHOW_STALE_GRAPH: boolean = false;
   const tabs = [
+    { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, your profile, and the boost by volume." },
     { id: "peq", label: "EQ", sub: "The bands of your profile, with the frequency response." },
-    { id: "groups", label: "Profiles", sub: "Your EQ profiles: volume groups and fixed filters." },
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
-    { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, at any level. Nothing here changes the sound." },
-    { id: "volume", label: "By volume", sub: "How much each group adds as the level drops below flat." },
     ...(SHOW_STALE_GRAPH ? [{ id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." }] : []),
   ] as const;
   const mainSecs = [
@@ -95,12 +93,16 @@
       <Graph {target} />
     {:else}
       <Scroll memo={"eq:" + (nav.eq.page === "tweak" ? nav.eq.tab : nav.eq.page)}><div class="pad">
-        {#if nav.eq.page === "home"}<Home onopen={(p) => (nav.eq.page = p)} />
+        {#if nav.eq.page === "home"}<Home onopen={(p) => nav.openEq(p)} />
         {:else if nav.eq.page === "main"}
           <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><p class="sec-sub">{mainSecs[0].sub}</p><Gear /></section>
           <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><HearingRange /></section>
           <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><p class="sec-sub">{mainSecs[2].sub}</p><LiveMath /></section>
-        {:else if nav.eq.tab === "preview"}<Preview onsetup={toRange} />{:else if nav.eq.tab === "volume"}<BoostChart />{:else if nav.eq.tab === "groups"}<Groups onpeq={() => (nav.eq.tab = "peq")} />{:else}<SetByEar />{/if}
+        {:else if nav.eq.tab === "preview"}
+          <section class="msec"><Preview onsetup={toRange} /></section>
+          <section class="msec"><h3 class="sec-title">Profile</h3><p class="sec-sub">Volume groups and fixed filters. Changes here are heard right away.</p><Groups onpeq={() => (nav.eq.tab = "peq")} /></section>
+          <section class="msec"><h3 class="sec-title">By volume</h3><p class="sec-sub">How much each group adds as the level drops below flat.</p><BoostChart /></section>
+        {:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}
   </section>

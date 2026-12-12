@@ -6,7 +6,7 @@ export type View =
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
 export type SettingsTab = "library" | "equalizer";
 export type EqPage = "home" | "main" | "tweak";
-export type EqTab = "peq" | "groups" | "ear" | "preview" | "volume" | "graph";
+export type EqTab = "preview" | "peq" | "ear" | "graph";
 
 export interface MenuItem { label: string; icon?: IconName; run: () => void; confirm?: string; checked?: boolean }
 export type Menu = (MenuItem | "sep")[];
@@ -14,7 +14,7 @@ export interface Popover { x: number; y: number; id: number | null; value: strin
 export interface Confirm { title: string; message: string; label: string; run: () => void }
 export interface Sort { col: string; desc: boolean }
 
-export const SIZES = { sidebar: [225, 175, 350], queue: [275, 225, 800], left: [275, 150, 500], right: [220, 180, 500] } as const;
+export const SIZES = { sidebar: [225, 175, 350], queue: [275, 225, 800], left: [275, 150, 500], right: [250, 210, 500] } as const;
 type Panel = keyof typeof SIZES;
 interface Saved {
   collapsed: boolean; queueOpen: boolean; albumGrid: boolean;
@@ -22,7 +22,7 @@ interface Saved {
 }
 const KEY = "sev-ui";
 function load(): Saved {
-  const d: Saved = { collapsed: false, queueOpen: true, albumGrid: true, size: { sidebar: 225, queue: 275, left: 275, right: 220 }, sort: {}, cols: {} };
+  const d: Saved = { collapsed: false, queueOpen: true, albumGrid: true, size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>;
     return { ...d, ...s, size: { ...d.size, ...s.size } };
@@ -37,7 +37,7 @@ class Nav {
   /** The equalizer is open as a tab beside the library. */
   eqOpen = $state(false);
   /** Where the equalizer is, kept while its tab is open. */
-  eq = $state<{ page: EqPage; tab: EqTab }>({ page: "home", tab: "peq" });
+  eq = $state<{ page: EqPage; tab: EqTab }>({ page: "home", tab: "preview" });
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
   addTo = $state<number[] | null>(null);
@@ -51,11 +51,21 @@ class Nav {
       $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
     });
   }
-  openEq() { this.eqOpen = true; this.settings = "equalizer"; }
+  /** Without a page, the equalizer opens where it was left. */
+  openEq(page?: EqPage) {
+    if (page) this.eq = { page, tab: "preview" };
+    this.eqOpen = true;
+    this.settings = "equalizer";
+  }
+  /** For the player bar buttons: open a page, or leave it when it is already shown. */
+  toggleEq(page: EqPage) {
+    if (this.settings === "equalizer" && this.eq.page === page) this.settings = null;
+    else this.openEq(page);
+  }
   closeEq() {
     this.eqOpen = false;
     if (this.settings === "equalizer") this.settings = null;
-    this.eq = { page: "home", tab: "peq" };
+    this.eq = { page: "home", tab: "preview" };
   }
   go(v: View) {
     this.menu = null;

@@ -15,6 +15,12 @@ function load(s: Settings, p: EqProfile) {
   s.profileId = c.id; s.groups = c.groups; s.fixedFilters = c.fixedFilters; s.setByEar = c.setByEar;
 }
 
+/** A copy of the settings with the active profile's saved entry up to date. */
+export function synced(s: Settings): Settings {
+  const c = copy(s);
+  store(c);
+  return c;
+}
 export function switchProfile(s: Settings, id: string) {
   const p = s.profiles.find((x) => x.id === id);
   if (!p || id === s.profileId) return;

@@ -84,7 +84,8 @@
         <Slider label="Player volume" text={dbText} value={db} min={PLAYER_MIN_DB} max={0} step={0.5} oninput={setDb} />
       </div>
       <button class="sq" onclick={() => (nav.settings = nav.settings === "library" ? null : "library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
-      <button class="sq" class:on={app.settings.eqEnabled} onclick={() => { if (nav.settings === "equalizer") nav.settings = null; else nav.openEq(); }} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
+      <button class="sq" class:on={app.settings.eqEnabled} onclick={() => nav.toggleEq("tweak")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
+      <button class="sq" onclick={() => nav.toggleEq("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
       <div class="div"></div>
       <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={14} /></button>
     </div>
@@ -124,7 +125,7 @@
   .on { color: var(--toggled); }
   .one { color: var(--repeat-one); }
 
-  .right { flex: 0 1 auto; min-width: 180px; display: flex; }
+  .right { flex: 0 1 auto; min-width: 210px; display: flex; }
   .in { display: flex; width: 100%; margin: auto 0; padding: 0 18px 2px; }
   .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 25px; height: 25px; margin-top: 2px; border-radius: 3px; }
   .vol { flex: 1; min-width: 50px; margin: 0 4px; padding-top: 11px; }

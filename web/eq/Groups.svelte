@@ -72,7 +72,7 @@
 <div class="sec"><span class="sec-title">Fixed filters</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.fixedEnabled} /></label></div>
 <p class="sec-sub note">These never change with volume.</p>
 <button class="link" onclick={onpeq}>
-  <span><b>Edit fixed filters in PEQ</b><small>{s.fixedFilters.length} {s.fixedFilters.length === 1 ? "filter" : "filters"}, with the frequency response</small></span>
+  <span><b>Edit fixed filters in EQ</b><small>{s.fixedFilters.length} {s.fixedFilters.length === 1 ? "filter" : "filters"}, with the frequency response</small></span>
   <Icon name="arrow-forward-up" size={16} />
 </button>
 

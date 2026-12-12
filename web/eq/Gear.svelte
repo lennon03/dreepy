@@ -5,6 +5,7 @@
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import NumInput from "./NumInput.svelte";
+  import { exportSettings } from "./export";
   import { fmt } from "./util";
 
   const iems = $derived(app.curves.filter((c) => c.kind === "iem"));
@@ -27,6 +28,12 @@
     } catch (err) {
       msg = `Import failed: ${(err as Error).message}`;
     }
+  }
+
+  let exportError = $state("");
+  async function save() {
+    exportError = "";
+    try { await exportSettings(); } catch (err) { exportError = `Export failed: ${(err as Error).message}`; }
   }
 
   const ask = () => (nav.confirm = { title: "Reset to defaults", message: "Reset this profile's groups, fixed filters and Set by ear, plus your range, gear and gains?", label: "Reset", run: reset });
@@ -85,6 +92,7 @@
   {@render num("Untagged loudness", "Loudness assumed for songs without a tag.", app.settings.untaggedLoudnessDb, -40, 0, 0.5, (v) => (app.settings.untaggedLoudnessDb = v))}
   {@render num("Untagged gain", "dB, gain for songs without a tag.", app.settings.untaggedGainDb, -20, 20, 0.5, (v) => (app.settings.untaggedGainDb = v))}
   <hr />
+  <div class="lab"><div class="t">Export all settings<small>{exportError || "One JSON file: profiles, gear, range, gains, folders, imported curves and layout."}</small></div><button class="btn" onclick={save}>Export JSON</button></div>
   <div class="lab"><div class="t">Defaults<small>Everything on this page, the EQ and Set by ear.</small></div><button class="btn danger" onclick={ask}>Reset to defaults</button></div>
 </div>
 
