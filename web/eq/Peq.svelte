@@ -10,13 +10,12 @@
   import { DEFAULT_FIXED, PRESETS } from "../../shared/defaults";
   import { combinedResponseDb, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
   import { formatPeq, parsePeq } from "../../shared/peqtext";
-  import type { CurveData, Filter } from "../../shared/types";
-  import { api, app } from "../core";
+  import type { CurveData, Filter, FilterType } from "../../shared/types";
+  import { app } from "../core";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
-  import Seg from "../player/ui/Seg.svelte";
   import NumInput from "./NumInput.svelte";
-  import { change, clamp, filtersOf, FIXED, fmt, groupColor, loadCurve, logX, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, niceStep, path, sgn, SR } from "./util";
+  import { change, clamp, filtersOf, FIXED, fmt, loadCurve, logX, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, niceStep, path, sgn, SR } from "./util";
 
   const s = $derived(app.settings);
   let picked = $state("fixed");
@@ -37,7 +36,6 @@
   });
   let normDb = $state(60);
   let normHz = $state(500);
-  let show = $state({ iem: true, eq: true, target: true });
 
   const freqs = logFreqs(300, MIN_FREQ, MAX_FREQ);
   // The set being edited is drawn at its stored gains; the other volume groups as applied at the level now.
@@ -62,7 +60,7 @@
   const PH = $derived(Math.max(60, H - T - XAXIS));
   const xs = $derived(freqs.map((f) => logX(f, X0, PW)));
   const yr = $derived.by(() => {
-    const all = lines.filter((l) => show[l.key]).flatMap((l) => l.ys).filter(Number.isFinite);
+    const all = lines.flatMap((l) => l.ys).filter(Number.isFinite);
     const lo = all.length ? Math.min(...all) : normDb - 5, hi = all.length ? Math.max(...all) : normDb + 5;
     const step = niceStep(Math.max(10, hi - lo), 4);
     return { lo: Math.floor((lo - 1) / step) * step, hi: Math.ceil((hi + 1) / step) * step, step };
@@ -78,13 +76,6 @@
     hover = t >= 0 && t <= 1 ? Math.round(t * (freqs.length - 1)) : null;
   }
 
-  // ----- curve lists -----
-  let kind = $state<"iem" | "target">("iem");
-  let query = $state("");
-  const curveList = $derived(app.curves.filter((c) => c.kind === kind && c.name.toLowerCase().includes(query.trim().toLowerCase())));
-  const chosen = $derived(kind === "iem" ? s.gear.iemCurveId : s.gear.targetCurveId);
-  const choose = (id: string) => { if (kind === "iem") s.gear.iemCurveId = id; else s.gear.targetCurveId = id; };
-
   // ----- bands -----
   const region = (f: number) =>
     f < 60 ? "Sub bass" : f < 250 ? "Mid bass" : f < 500 ? "Lower mids" : f < 2000 ? "Upper mids" : f < 4000 ? "Presence" : f < 10000 ? "Treble" : "Air";
@@ -99,6 +90,8 @@
   const setFreq = (i: number, v: number) => edit(i, (f) => (f.freq = clamp(v, MIN_FREQ, MAX_FREQ)));
   const setQ = (i: number, v: number) => edit(i, (f) => (f.q = clamp(Math.round(v * 100) / 100, MIN_Q, MAX_Q)));
   const toggle = (i: number) => edit(i, (f) => { if (f.enabled === false) delete f.enabled; else f.enabled = false; });
+  const setType = (i: number, v: string) => edit(i, (f) => { if (v === "pk") delete f.type; else f.type = v as FilterType; });
+  const ICON = { pk: "M1 12C6 12 6 2 9 2s3 10 8 10", lsq: "M1 3H5C9 3 9 11 13 11H17", hsq: "M1 11H5C9 11 9 3 13 3H17" };
   const addBand = () => change(set, (l) => { if (l.length < MAX_FILTERS) l.push({ freq: 1000, q: 1, gainDb: 0 }); });
   const removeBand = (i: number) => change(set, (l) => l.splice(i, 1));
 
@@ -174,22 +167,13 @@
     const file = await takeFile(e);
     if (!file) return;
     const r = parsePeq(file.text, MAX_FILTERS);
-    if (!r.filters.length) { message = "No peaking filters found in that file."; return; }
+    if (!r.filters.length) { message = "No peaking or shelf filters found in that file."; return; }
     record(snapshot());
     change(set, (l) => l.splice(0, l.length, ...r.filters));
     if (r.preampDb !== null) s.preampDb = clamp(r.preampDb, -20, 20);
-    message = `Imported ${r.filters.length} bands into ${setName}${r.skipped ? `; skipped ${r.skipped} that are not peaking filters` : ""}.`;
+    message = `Imported ${r.filters.length} bands into ${setName}${r.skipped ? `; skipped ${r.skipped} that are not peaking or shelf filters` : ""}.`;
   }
-  async function importCurve(e: Event, kind: "iem" | "target") {
-    const file = await takeFile(e);
-    if (!file) return;
-    try {
-      const c = await api.importCurve(file.name.replace(/\.[^.]+$/, ""), kind, file.text);
-      if (kind === "iem") s.gear.iemCurveId = c.id; else s.gear.targetCurveId = c.id;
-      message = `Imported "${c.name}".`;
-    } catch (err) { message = `Import failed: ${(err as Error).message}`; }
-  }
-  let eqFile: HTMLInputElement, curveFile: HTMLInputElement;
+  let eqFile: HTMLInputElement;
 </script>
 
 {#snippet stepper(label: string, value: number, min: number, max: number, step: number, decimals: number, down: () => void, up: () => void, onchange: (v: number) => void, boxed: boolean)}
@@ -201,31 +185,6 @@
 {/snippet}
 
 <div class="peq">
-  <aside>
-    <div class="panel pick">
-      <label class="search"><Icon name="search" size={16} /><input bind:value={query} placeholder="Searching..." aria-label="Search curves" /></label>
-      <Seg label="Curve list" value={kind} options={[{ id: "iem", label: "Original FR" }, { id: "target", label: "Target FR" }]} onpick={(v) => (kind = v)} />
-      <div class="curves">
-        {#each curveList as c (c.id)}
-          <button class="curve" class:on={c.id === chosen} aria-pressed={c.id === chosen} onclick={() => choose(c.id)}>
-            <span class="ellipsis">{c.name}</span>{#if c.id === chosen}<Icon name="check" size={14} />{/if}
-          </button>
-        {:else}<p class="muted small">Nothing matches.</p>{/each}
-      </div>
-      <button class="btn" onclick={() => curveFile.click()}>Upload {kind === "iem" ? "Original" : "Target"} FR</button>
-    </div>
-    <div class="panel frlines">
-      <h3>FR Lines</h3>
-      {#each lines as l (l.key)}
-        <div class="fr" class:off={!show[l.key]}>
-          <i style:background={l.color}></i><span class="ellipsis">{l.name}</span>
-          {#if l.key === "eq"}<button class="ic" aria-label="Export the bands" onclick={save}><Icon name="folder-search" size={14} /></button>{/if}
-          <button class="ic" aria-label={`${show[l.key] ? "Hide" : "Show"} ${l.name}`} aria-pressed={show[l.key]} onclick={() => (show[l.key] = !show[l.key])}><Icon name={show[l.key] ? "eye" : "eye-off"} size={14} /></button>
-        </div>
-      {/each}
-    </div>
-  </aside>
-
   <div class="panel work">
     <div class="top">
       <span>Normalize</span>
@@ -252,20 +211,20 @@
           <text x={logX(f, X0, PW)} y={T + PH + 20} text-anchor="middle">{hz(f)}</text>
         {/each}
         {#each lines as l (l.key)}
-          {#if show[l.key]}<path d={path(xs, l.ys.map(y))} class="line" stroke={l.color} stroke-dasharray={l.dash} />{/if}
+          <path d={path(xs, l.ys.map(y))} class="line" stroke={l.color} stroke-dasharray={l.dash} />
         {/each}
         {#if hover !== null}
           <line x1={xs[hover]} x2={xs[hover]} y1={T} y2={T + PH} class="cross" />
-          {#each lines as l (l.key)}{#if show[l.key]}<circle cx={xs[hover]} cy={y(l.ys[hover]!)} r="4" fill={l.color} />{/if}{/each}
+          {#each lines as l (l.key)}<circle cx={xs[hover]} cy={y(l.ys[hover]!)} r="4" fill={l.color} />{/each}
         {/if}
       </svg>
       <div class="elev legend">
-        {#each lines as l (l.key)}{#if show[l.key]}<span><i style:background={l.color}></i>{l.name}</span>{/if}{/each}
+        {#each lines as l (l.key)}<span><i style:background={l.color}></i>{l.name}</span>{/each}
       </div>
       {#if hover !== null}
         <div class="elev tipcard" style:left="{xs[hover]! > W / 2 ? xs[hover]! - 200 : xs[hover]! + 12}px">
           <b>{hz(freqs[hover]!)}</b>
-          {#each lines as l (l.key)}{#if show[l.key]}<span><i style:background={l.color}></i>{l.name}<em>{fmt(l.ys[hover]!, 1)} dB</em></span>{/if}{/each}
+          {#each lines as l (l.key)}<span><i style:background={l.color}></i>{l.name}<em>{fmt(l.ys[hover]!, 1)} dB</em></span>{/each}
         </div>
       {/if}
     </div>
@@ -284,8 +243,10 @@
         {#each bands as f, i (i)}
           <div class="band" class:off={f.enabled === false}>
             <div class="type">
-              <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 12C6 12 6 2 9 2s3 10 8 10" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-              <span class="grow">Peaking</span>
+              <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={ICON[f.type ?? "pk"]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+              <select class="kind" aria-label={`Band ${i + 1} type`} value={f.type ?? "pk"} onchange={(e) => setType(i, e.currentTarget.value)}>
+                <option value="pk">Peaking</option><option value="lsq">Low shelf</option><option value="hsq">High shelf</option>
+              </select>
               <button class="ic" aria-label={`Remove band ${i + 1}`} onclick={() => removeBand(i)}><Icon name="x" size={12} /></button>
             </div>
             <div class="gain">
@@ -298,14 +259,6 @@
           </div>
         {/each}
         <button class="add" disabled={bands.length >= MAX_FILTERS} onclick={addBand}><Icon name="circle-plus" size={16} />Add band</button>
-      </div>
-
-      <div class="side">
-        <span>Global Gain</span>
-        <input class="vert" type="range" min="-20" max="20" step="0.5" value={s.preampDb} style:--part={(s.preampDb + 20) / 40} aria-label="Global gain" title={s.replayGainMode === "off" ? "Needs ReplayGain switched on" : "Added to the ReplayGain of every song"} disabled={s.replayGainMode === "off"} oninput={(e) => (s.preampDb = +e.currentTarget.value)} />
-        <span class="muted">{sgn(s.preampDb)} dB</span>
-        <span>Enable</span>
-        <button class="switch" class:on={s.eqEnabled} role="switch" aria-checked={s.eqEnabled} aria-label="Equalizer on" onclick={() => (s.eqEnabled = !s.eqEnabled)}></button>
       </div>
 
       <div class="actions">
@@ -321,26 +274,12 @@
 </div>
 
 <input bind:this={eqFile} hidden type="file" accept=".txt,text/plain" onchange={importEq} />
-<input bind:this={curveFile} hidden type="file" accept=".csv,.txt,text/*" onchange={(e) => importCurve(e, kind)} />
 
 <style>
   .peq { flex: 1; min-height: 0; display: flex; gap: 6px; }
-  aside { flex: none; width: 250px; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-  .pick { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px; }
-  .search { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--elev-border); border-radius: 8px; color: var(--text2); background: var(--bg2); }
-  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; }
-  .curves { flex: 1; min-height: 40px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-  .curve { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; font-size: 14px; border: 1px solid var(--elev-border); border-radius: 8px; text-align: left; }
-  .curve:hover { background: var(--nav-hover); }
-  .curve.on { background: var(--row-sel); border-color: var(--primary); }
-  .frlines { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px; }
-  h3 { margin: 0 0 4px 4px; font-size: 14px; }
-  .fr { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--elev-border); border-radius: 999px; font-size: 13px; font-weight: 600; }
-  .fr i { flex: none; width: 24px; height: 24px; border-radius: 50%; }
-  .fr span { flex: 1; min-width: 0; }
-  .fr.off { color: var(--text-off); }
-
   .work { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .kind { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+  .kind option { background: var(--bg2); }
   .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; font-size: 14px; border-bottom: 1px solid var(--border); }
   .sep { width: 1px; height: 20px; margin: 0 8px; background: var(--inner-border); }
   .grow { flex: 1; }
@@ -401,8 +340,7 @@
   .add { flex: none; align-self: stretch; width: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
   .add:disabled { opacity: .5; pointer-events: none; }
-  .side { flex: none; width: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 13px; white-space: nowrap; }
   .actions { flex: none; width: 110px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
   .status { flex: none; margin: 0; padding: 0 14px 10px; }
-  @media (max-width: 1000px) { aside { width: 190px; } .labels { display: none; } .actions { width: 84px; } }
+  @media (max-width: 1000px) { .labels { display: none; } .actions { width: 84px; } }
 </style>

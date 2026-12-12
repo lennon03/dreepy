@@ -1,5 +1,5 @@
 // All math, pure, no DOM. The only copy: the audio chain and the EQ page both use this.
-import type { CurveKind, EarPoint, Filter, GroupResult, LevelInput, LevelRow, MathResult } from "./types";
+import type { CurveKind, EarPoint, Filter, Gear, GroupResult, HearingRange, LevelInput, LevelRow, MathResult } from "./types";
 import { PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
@@ -40,7 +40,7 @@ export function setByEarBoost(
 }
 
 // ---------- Filters ----------
-/** RBJ peaking filter magnitude in dB, same formula as BiquadFilterNode "peaking". */
+/** RBJ magnitude in dB: peaking (same formula as BiquadFilterNode "peaking") or a shelf with Q. */
 export function filterResponseDb(filter: Filter, freq: number, sampleRate: number): number {
   const g = num(filter.gainDb);
   if (g === 0 || filter.enabled === false) return 0;
@@ -51,8 +51,14 @@ export function filterResponseDb(filter: Filter, freq: number, sampleRate: numbe
   const w0 = (2 * Math.PI * f0) / sampleRate;
   const alpha = Math.sin(w0) / (2 * q);
   const cw0 = Math.cos(w0);
-  const b0 = 1 + alpha * A, b1 = -2 * cw0, b2 = 1 - alpha * A;
-  const a0 = 1 + alpha / A, a1 = -2 * cw0, a2 = 1 - alpha / A;
+  let b0 = 1 + alpha * A, b1 = -2 * cw0, b2 = 1 - alpha * A;
+  let a0 = 1 + alpha / A, a1 = -2 * cw0, a2 = 1 - alpha / A;
+  if (filter.type) {
+    const k = filter.type === "lsq" ? 1 : -1; // a high shelf is the low shelf mirrored
+    const two = 2 * Math.sqrt(A) * alpha, p = A + 1, m = A - 1;
+    b0 = A * (p - k * m * cw0 + two); b1 = k * 2 * A * (m - k * p * cw0); b2 = A * (p - k * m * cw0 - two);
+    a0 = p + k * m * cw0 + two; a1 = -k * 2 * (m + k * p * cw0); a2 = p + k * m * cw0 - two;
+  }
   const w = (2 * Math.PI * clamp(num(freq, 1000), 0, nyq)) / sampleRate;
   const c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
   const nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2);
@@ -60,6 +66,18 @@ export function filterResponseDb(filter: Filter, freq: number, sampleRate: numbe
   const num2 = nr * nr + ni * ni, den2 = dr * dr + di * di;
   if (!(den2 > 0) || !(num2 > 0)) return 0;
   return 10 * Math.log10(num2 / den2);
+}
+
+/**
+ * A shelf with Q as three standard filters side by side (BiquadFilterNode ignores Q on its own shelves):
+ * a high pass, a band pass and a low pass with the same frequency and Q, added with these gains. Equal to the RBJ shelf.
+ */
+export function shelfParts(filter: Filter, sampleRate: number): { freq: number; q: number; gains: [number, number, number] } {
+  const A = Math.pow(10, num(filter.gainDb) / 40);
+  const f0 = clamp(num(filter.freq, 1000), 0, sampleRate / 2 * 0.999);
+  const low = filter.type === "lsq";
+  const t = Math.tan((Math.PI * f0) / sampleRate) * (low ? 1 / Math.sqrt(A) : Math.sqrt(A));
+  return { freq: (sampleRate / Math.PI) * Math.atan(t), q: Math.max(num(filter.q, 1), 1e-3), gains: low ? [1, A, A * A] : [A * A, A, 1] };
 }
 
 export function combinedResponseDb(filters: Filter[], freqs: number[], sampleRate: number): number[] {
@@ -115,6 +133,13 @@ export function isGainCapped(gainDb: number | null, peak: number | null): boolea
 }
 
 // ---------- Level ----------
+/** The level at and above which nothing is boosted: a marker of the user's range, or their own number. */
+export function flatAt(s: { gear: Gear; hearingRange: HearingRange | null }): number {
+  const mode = s.gear.flatAtMode, r = s.hearingRange;
+  const marker = mode === "high" ? r?.highDb : mode === "max" ? r?.maxDb : null;
+  return num(marker, num(s.gear.flatAtDb, 80));
+}
+
 /** Where `levelDb` lies in the user's range: 0 = quietest, 100 = loudest. Outside the range it goes below 0 or above 100. */
 export function levelPercent(levelDb: number, range: { minDb: number; maxDb: number }): number {
   const span = range.maxDb - range.minDb;
@@ -167,7 +192,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   let levelDb = rows.reduce((a, r) => a + r.db, 0);
 
   // Volume cap: the level never goes past the loudest of the user's range
-  const maxDb = num(s.hearingRange?.maxDb, Infinity);
+  const maxDb = input.noCap ? Infinity : num(s.hearingRange?.maxDb, Infinity);
   const capCutDb = levelDb > maxDb ? maxDb - levelDb : 0;
   if (capCutDb < 0) {
     rows.push({ id: "cap", label: "Volume cap", db: capCutDb });
@@ -175,7 +200,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   }
 
   // Distance below flat
-  const belowFlatDb = Math.max(0, num(gear.flatAtDb, 80) - levelDb);
+  const belowFlatDb = Math.max(0, flatAt(s) - levelDb);
 
   // Groups
   const volumeOn = s.eqEnabled && s.volumeEqEnabled;
@@ -210,12 +235,13 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
       filters: g.filters.map((f) => ({
         freq: f.freq,
         q: f.q,
+        type: f.type,
         gainDb: on && f.enabled !== false ? num(f.gainDb) * boostFactor : 0,
       })),
     };
   });
 
-  const fixed: Filter[] = s.eqEnabled && s.fixedEnabled ? s.fixedFilters.map((f) => ({ freq: f.freq, q: f.q, gainDb: f.enabled === false ? 0 : f.gainDb })) : [];
+  const fixed: Filter[] = s.eqEnabled && s.fixedEnabled ? s.fixedFilters.map((f) => ({ freq: f.freq, q: f.q, type: f.type, gainDb: f.enabled === false ? 0 : f.gainDb })) : [];
 
   // Clip cut, one pass
   const all = [...fixed, ...groups.flatMap((g) => g.filters)];

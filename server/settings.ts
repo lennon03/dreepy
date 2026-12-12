@@ -33,6 +33,7 @@ function filter(x: unknown, n: string): Filter {
     freq: num(x.freq, `${n}.freq`, 10, 30000),
     q: num(x.q, `${n}.q`, 0.01, 100),
     gainDb: num(x.gainDb, `${n}.gainDb`, -20, 20),
+    ...(x.type === "lsq" || x.type === "hsq" ? { type: x.type } : {}),
     ...(x.enabled === false ? { enabled: false } : {}),
   };
 }
@@ -115,6 +116,7 @@ export function validateSettings(x: unknown): Settings {
       dacVolumeDb: num(g.dacVolumeDb, "gear.dacVolumeDb", -120, 20),
       flatAtDb: num(g.flatAtDb, "gear.flatAtDb", -100, 300),
       trimDb: num(g.trimDb, "gear.trimDb", -100, 100),
+      flatAtMode: oneOf(g.flatAtMode ?? "custom", "gear.flatAtMode", ["high", "max", "custom"] as const),
     },
     replayGainMode: oneOf(x.replayGainMode, "replayGainMode", ["off", "track", "album"] as const),
     preampDb: num(x.preampDb, "preampDb", -30, 30),

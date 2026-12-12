@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The equalizer page: a header with Back to home, then one tab at a time.
+  // The equalizer: a home page with a link to each page, and one page at a time. PEQ is reached from the fixed filters.
   import { DEFAULT_FIXED, PRESETS } from "../../shared/defaults";
   import { app } from "../core";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
   import Seg from "../player/ui/Seg.svelte";
+  import Home from "./Home.svelte";
   import { tip } from "../player/ui/tip.svelte";
   import BoostChart from "./BoostChart.svelte";
   import Gear from "./Gear.svelte";
@@ -21,19 +22,23 @@
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
   const SHOW_STALE_GRAPH: boolean = false;
   const allTabs = [
-    { id: "peq", label: "PEQ", sub: "" },
+    { id: "peq", label: "Fixed filters (PEQ)", sub: "" },
     { id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." },
     { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, at any level. Nothing here changes the sound." },
     { id: "volume", label: "By volume", sub: "How much each group adds as the level drops below flat." },
     { id: "groups", label: "Presets", sub: "The volume presets, their groups, and the fixed filters." },
     { id: "gear", label: "Gear", sub: "Used to estimate the level at your ear." },
     { id: "math", label: "Live math", sub: "Live from the same function the audio uses." },
-    { id: "range", label: "My range", sub: "Your quietest and loudest volume, so levels can be shown as a percentage." },
+    { id: "range", label: "My range", sub: "Your volume markers. The loudest one caps the volume." },
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
   ] as const;
-  const tabs = allTabs.filter((t) => SHOW_STALE_GRAPH || t.id !== "graph");
-  type Tab = (typeof allTabs)[number]["id"];
-  let tab = $state<Tab>("peq");
+  // the pages the home page links to, in the order they are usually set up
+  const ORDER = ["gear", "range", "groups", "ear", "preview", "volume", "math", "graph"];
+  const links = ORDER.filter((id) => SHOW_STALE_GRAPH || id !== "graph").map((id) => allTabs.find((t) => t.id === id)!);
+  type Tab = (typeof allTabs)[number]["id"] | "home";
+  let tab = $state<Tab>("home");
+  const up = $derived<Tab>(tab === "peq" ? "groups" : "home");
+  const page = $derived(allTabs.find((t) => t.id === tab));
   let set = $state("fixed");
   const s = $derived(app.settings);
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
@@ -51,16 +56,16 @@
 </script>
 <svelte:window onkeydown={(e) => {
   if (e.key !== "Escape" || e.defaultPrevented || nav.searchOpen || nav.addTo || nav.menu || nav.confirm) return;
-  if (!(e.target as HTMLElement).closest("input, select, textarea")) nav.settings = null;
+  if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+  if (tab === "home") nav.settings = null;
+  else tab = up;
 }} />
 <header class="panel hd">
   <div class="pill">
-    <select class="input" aria-label="IEM" value={s.gear.iemCurveId} onchange={(e) => (s.gear.iemCurveId = e.currentTarget.value)}>
-      {#each app.curves.filter((c) => c.kind === "iem") as c}<option value={c.id}>{c.name}</option>{/each}
-    </select>
     <button class="home" onclick={() => (nav.settings = null)}><Icon name="arrow-back-up" size={16} />Back to home</button>
+    {#if tab !== "home"}<button class="home" onclick={() => (tab = up)}>&lsaquo; {tab === "peq" ? "Presets" : "Equalizer"}</button>{/if}
   </div>
-  <div class="tabs"><Seg label="Equalizer pages" value={tab} options={[...tabs]} onpick={(v) => (tab = v)} /></div>
+  <h2>{page?.label ?? "Equalizer"}</h2>
   <div class="r">
     <span class="now">{app.live.belowFlatDb > 0 ? `${fmt(app.live.belowFlatDb, 1)} dB below flat` : "At or above flat"}</span>
     <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
@@ -71,19 +76,22 @@
   <Peq />
 {:else}
   <section class="panel body">
-    <div class="sub">
-      <span class="sec-sub">{tabs.find((t) => t.id === tab)?.sub}</span>
-      {#if tab === "graph"}
-        <span class="add">Click adds to</span>
-        <div class="sets"><Seg label="Click adds to" value={target} options={[{ id: "fixed", label: "Fixed", color: FIXED }, ...s.groups.map((g, i) => ({ id: g.id, label: g.name, color: groupColor(i) }))]} onpick={(v) => (set = v)} /></div>
-      {/if}
-    </div>
-    <div class="line"></div>
+    {#if page}
+      <div class="sub">
+        <span class="sec-sub">{page.sub}</span>
+        {#if tab === "graph"}
+          <span class="add">Click adds to</span>
+          <div class="sets"><Seg label="Click adds to" value={target} options={[{ id: "fixed", label: "Fixed", color: FIXED }, ...s.groups.map((g, i) => ({ id: g.id, label: g.name, color: groupColor(i) }))]} onpick={(v) => (set = v)} /></div>
+        {/if}
+      </div>
+      <div class="line"></div>
+    {/if}
     {#if tab === "graph"}
       <Graph {target} />
     {:else}
       <Scroll memo={"eq:" + tab}><div class="pad">
-        {#if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups />
+        {#if tab === "home"}<Home {links} onopen={(id) => (tab = id as Tab)} />
+        {:else if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups onpeq={() => (tab = "peq")} />
         {:else if tab === "gear"}<Gear />{:else if tab === "math"}<LiveMath />{:else if tab === "range"}<HearingRange />{:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}
@@ -92,11 +100,9 @@
 <style>
   .hd { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; }
   .pill { display: flex; align-items: center; gap: 6px; padding: 3px; border: 1px solid var(--elev-border); border-radius: 999px; background: var(--bg2); }
-  .pill select { max-width: 190px; border-radius: 999px; }
   .home { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
   .home:hover { background: var(--nav-hover); }
-  .tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .tabs > :global(.seg) { width: max-content; }
+  h2 { margin: 0; font-size: 16px; }
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .now { font-size: 12px; color: var(--text2); white-space: nowrap; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }

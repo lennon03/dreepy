@@ -6,8 +6,8 @@ test("export then import gives the same bands", () => {
   expect(parsePeq(formatPeq(bands, -2))).toEqual({ filters: bands, preampDb: -2, skipped: 0 });
 });
 
-test("other filter types are skipped and counted", () => {
-  const r = parsePeq("Filter 1: ON LSC Fc 105 Hz Gain 5 dB Q 0.7\nFilter 2: ON PK Fc 30000 Hz Gain 40 dB Q 1\n# note");
+test("shelves are read, other filter types are skipped and counted", () => {
+  const r = parsePeq("Filter 1: ON LSC Fc 105 Hz Gain 5 dB Q 0.7\nFilter 2: ON PK Fc 30000 Hz Gain 40 dB Q 1\nFilter 3: ON LP Fc 100 Hz Q 1\n# note");
   expect(r.skipped).toBe(1);
-  expect(r.filters).toEqual([{ freq: 20000, gainDb: 20, q: 1 }]);
+  expect(r.filters).toEqual([{ freq: 105, gainDb: 5, q: 0.7, type: "lsq" }, { freq: 20000, gainDb: 20, q: 1 }]);
 });

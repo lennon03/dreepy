@@ -46,8 +46,9 @@ export interface WindowsVolume {
 }
 
 // ---------- EQ ----------
-/** RBJ peaking filter. */
-export interface Filter { freq: number; q: number; gainDb: number; enabled?: boolean } // enabled: false = bypassed
+/** RBJ filter: peaking, or a low / high shelf with Q ("LSQ" / "HSQ"). No type means peaking. */
+export type FilterType = "lsq" | "hsq";
+export interface Filter { freq: number; q: number; gainDb: number; type?: FilterType; enabled?: boolean } // enabled: false = bypassed
 /** gainDb is the gain at full boost. */
 export type CurveKind = "power" | "steady" | "fast";
 export interface VolumeGroup {
@@ -69,13 +70,15 @@ export interface SetByEar {
   powers: Record<string, number>;
 }
 
+export type FlatAtMode = "high" | "max" | "custom";
 export interface Gear {
   iemCurveId: string;
   targetCurveId: string;
   sensitivityDb: number; // dB SPL at 1 Vrms
   dacVrms: number;
   dacVolumeDb: number;
-  flatAtDb: number;
+  flatAtDb: number; // the custom value
+  flatAtMode?: FlatAtMode; // where "flat at" comes from; no value = custom
   trimDb: number;
 }
 
@@ -115,6 +118,7 @@ export interface LevelInput {
   /** null when nothing is loaded: treated like an untagged song. */
   track: Pick<Track, "trackGainDb" | "albumGainDb" | "loudnessLufs"> | null;
   sampleRate: number;
+  noCap?: boolean; // leave the volume cap out: while the range is measured, and for what-if levels
 }
 export interface LevelRow { id: string; label: string; db: number }
 export interface GroupResult {

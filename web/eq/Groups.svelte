@@ -1,11 +1,12 @@
 <script lang="ts">
   import { PRESETS } from "../../shared/defaults";
-  import type { CurveKind, Filter, PresetId, VolumeGroup } from "../../shared/types";
+  import type { CurveKind, Filter, FilterType, PresetId, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
   import NumInput from "./NumInput.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import { groupColor, MAX_FILTERS, MAX_GAIN } from "./util";
 
+  let { onpeq }: { onpeq: () => void } = $props();
   const presetIds = ["airpods-pro-3", "iso226-2003"] as const;
 
   function choose(id: Exclude<PresetId, "custom">) {
@@ -39,6 +40,11 @@
 
 {#snippet band(f: Filter, gain: string, apply: (fn: () => void) => void, remove: () => void)}
   <div class="row">
+    <label>Type
+      <select class="input" value={f.type ?? "pk"} onchange={(e) => { const v = e.currentTarget.value; apply(() => { if (v === "pk") delete f.type; else f.type = v as FilterType; }); }}>
+        <option value="pk">Peaking</option><option value="lsq">Low shelf</option><option value="hsq">High shelf</option>
+      </select>
+    </label>
     <label>Freq (Hz)<NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} onchange={(v) => apply(() => (f.freq = v))} /></label>
     <label>Q<NumInput value={f.q} min={0.1} max={20} step={0.01} onchange={(v) => apply(() => (f.q = v))} /></label>
     <label>{gain}<NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} onchange={(v) => apply(() => (f.gainDb = v))} /></label>
@@ -80,10 +86,10 @@
 
 <div class="sec"><span class="sec-title">Fixed filters</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.fixedEnabled} /></label></div>
 <p class="sec-sub note">These never change with volume.</p>
-<div class="grp">
-  {#each s.fixedFilters as f, fi}{@render band(f, "Gain (dB)", (fn) => fn(), () => s.fixedFilters.splice(fi, 1))}{/each}
-  <button class="btn" disabled={s.fixedFilters.length >= MAX_FILTERS} onclick={() => s.fixedFilters.push(newFilter())}><Icon name="plus" size={14} />Add filter</button>
-</div>
+<button class="link" onclick={onpeq}>
+  <span><b>Edit fixed filters in PEQ</b><small>{s.fixedFilters.length} {s.fixedFilters.length === 1 ? "filter" : "filters"}, with the frequency response</small></span>
+  <Icon name="arrow-forward-up" size={16} />
+</button>
 
 <style>
   .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -93,6 +99,10 @@
   .card b { font-weight: 600; }
   .card span { font-size: 12px; color: var(--text2); line-height: 17px; }
   .note { margin: 6px 0 10px; }
+  .link { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; font-size: 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
+  .link:hover { background: var(--nav-hover); }
+  .link span { display: flex; flex-direction: column; }
+  .link small { font-size: 12px; color: var(--text2); }
   .sec { display: flex; align-items: center; margin: 18px 0 8px; }
   .sec + .note { margin-top: -8px; }
   .sw { flex-direction: row; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; color: var(--text); }

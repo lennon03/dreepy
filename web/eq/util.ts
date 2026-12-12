@@ -1,5 +1,5 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
-import { computeLevel, levelPercent } from "../../shared/math";
+import { computeLevel, flatAt, levelPercent } from "../../shared/math";
 import type { CurveData, Filter, HearingRange, MathResult, Settings } from "../../shared/types";
 import { api, app, player } from "../core";
 
@@ -62,18 +62,18 @@ export function atLevel(
   levelDb: number,
   opts: { settings?: Settings; override?: Record<string, number> | null } = {},
 ): MathResult {
+  const settings = opts.settings ?? app.settings;
   // a what-if at a chosen level: the volume cap would move the base and give the wrong level
-  const settings = { ...(opts.settings ?? app.settings), hearingRange: null };
-  const base = computeLevel({ settings, windowsVolumeDb: 0, track: player.current, sampleRate: SR }).levelDb;
+  const base = computeLevel({ settings, windowsVolumeDb: 0, track: player.current, sampleRate: SR, noCap: true }).levelDb;
   return computeLevel(
-    { settings, windowsVolumeDb: levelDb - base, track: player.current, sampleRate: SR },
+    { settings, windowsVolumeDb: levelDb - base, track: player.current, sampleRate: SR, noCap: true },
     opts.override ?? null,
   );
 }
 
 /** Range shown by the level slider and the boost chart. */
 export function levelRange(): [number, number] {
-  const f = Number.isFinite(app.settings.gear.flatAtDb) ? app.settings.gear.flatAtDb : 80;
+  const f = flatAt(app.settings);
   return [f - 40, f + 6];
 }
 

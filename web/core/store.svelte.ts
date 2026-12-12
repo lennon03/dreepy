@@ -46,7 +46,8 @@ class App {
     computeLevel(
       {
         // no cap while the range is measured, or it could never be raised
-        settings: player.measuring ? { ...this.settings, hearingRange: null } : this.settings,
+        settings: this.settings,
+        noCap: player.measuring,
         // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
         track: player.testing ? TEST_TRACK : player.current,

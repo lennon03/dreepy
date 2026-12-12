@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { flatAt } from "../../shared/math";
   import { app } from "../core";
   import { atLevel, groupColor, fmt, fmtLevel, levelRange, marksOf, niceStep, path } from "./util";
 
@@ -31,7 +32,7 @@
   const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
   const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
   const xt = $derived.by(() => { const a: number[] = []; for (let v = Math.ceil(range[0] / 10) * 10; v <= range[1]; v += 10) a.push(v); return a; });
-  const flat = $derived(app.settings.gear.flatAtDb);
+  const flat = $derived(flatAt(app.settings));
   const live = $derived(app.live);
 
   const SHADE_DB = 4; // a marker's shade fades out this far to each side

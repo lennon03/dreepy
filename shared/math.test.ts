@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS, PRESETS } from "./defaults";
 import type { Settings } from "./types";
 import {
-  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, setByEarBoost, targetShift, levelPercent, isGainCapped,
+  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, setByEarBoost, targetShift, levelPercent, isGainCapped, shelfParts, flatAt,
 } from "./math";
 
 const clone = (): Settings => structuredClone(DEFAULT_SETTINGS);
@@ -211,4 +211,35 @@ test("the range's loudest caps the volume", () => {
   expect(r.rows.reduce((a, x) => a + x.db, 0)).toBeCloseTo(r.levelDb, 9);
   const quiet = computeLevel({ settings: s, windowsVolumeDb: -40, track: tagged, sampleRate: 48000 });
   expect(quiet.capCutDb).toBe(0);
+});
+
+test("a shelf built from three pass filters equals the RBJ shelf", () => {
+  const sr = 48000;
+  // complex response of the Web Audio high, band and low pass (RBJ), added with the shelf gains
+  const built = (filter: Parameters<typeof shelfParts>[0], f: number) => {
+    const { freq, q, gains } = shelfParts(filter, sr);
+    const w0 = (2 * Math.PI * freq) / sr, c = Math.cos(w0), al = Math.sin(w0) / (2 * q), w = (2 * Math.PI * f) / sr;
+    const num = [[(1 + c) / 2, -(1 + c), (1 + c) / 2], [al, 0, -al], [(1 - c) / 2, 1 - c, (1 - c) / 2]];
+    const b = [0, 1, 2].map((n) => gains.reduce((a, g, k) => a + g * num[k][n], 0));
+    const mag = (x: number[]) => Math.hypot(x[0] + x[1] * Math.cos(w) + x[2] * Math.cos(2 * w), x[1] * Math.sin(w) + x[2] * Math.sin(2 * w));
+    return 20 * Math.log10(mag(b) / mag([1 + al, -2 * c, 1 - al]));
+  };
+  for (const type of ["lsq", "hsq"] as const)
+    for (const gainDb of [-9, 6])
+      for (const q of [0.4, 0.707, 2]) {
+        const filter = { type, gainDb, q, freq: type === "lsq" ? 105 : 9000 };
+        for (const f of [20, 80, 200, 1000, 6000, 12000, 20000]) expect(built(filter, f)).toBeCloseTo(filterResponseDb(filter, f, sr), 6);
+      }
+});
+
+test("flat at follows a marker, or the custom number when the marker is missing", () => {
+  const s = clone();
+  s.hearingRange = { minDb: null, highDb: 70, maxDb: 78 };
+  expect(flatAt(s)).toBe(s.gear.flatAtDb);
+  s.gear.flatAtMode = "high";
+  expect(flatAt(s)).toBe(70);
+  s.gear.flatAtMode = "max";
+  expect(flatAt(s)).toBe(78);
+  s.hearingRange = null;
+  expect(flatAt(s)).toBe(s.gear.flatAtDb);
 });

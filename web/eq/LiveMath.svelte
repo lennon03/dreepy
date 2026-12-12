@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { flatAt } from "../../shared/math";
   import { app } from "../core";
   import { fmt, sgn } from "./util";
 
   const live = $derived(app.live);
-  const flat = $derived(app.settings.gear.flatAtDb);
+  const flat = $derived(flatAt(app.settings));
 </script>
 
 <table>

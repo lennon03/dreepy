@@ -5,6 +5,7 @@
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import NumInput from "./NumInput.svelte";
+  import { fmt } from "./util";
 
   const iems = $derived(app.curves.filter((c) => c.kind === "iem"));
   const targets = $derived(app.curves.filter((c) => c.kind === "target"));
@@ -40,6 +41,12 @@
     s.preampDb = d.preampDb; s.untaggedLoudnessDb = d.untaggedLoudnessDb; s.untaggedGainDb = d.untaggedGainDb;
   }
   const g = $derived(app.settings.gear);
+  const mode = $derived(g.flatAtMode ?? "custom");
+  const note = $derived.by(() => {
+    if (mode === "custom") return "Your own number, in dB.";
+    const db = mode === "high" ? app.settings.hearingRange?.highDb : app.settings.hearingRange?.maxDb;
+    return typeof db === "number" ? `Now ${fmt(db, 1)} dB, from My range.` : `Not set in My range yet, so ${fmt(g.flatAtDb, 1)} dB is used.`;
+  });
 </script>
 
 {#snippet num(title: string, sub: string, value: number, min: number, max: number, step: number, set: (v: number) => void)}
@@ -64,7 +71,11 @@
   {@render num("IEM sensitivity", "dB at 1 Vrms. Kasier and Dawn values are maker specs, not measurements.", g.sensitivityDb, 60, 150, 0.5, (v) => (g.sensitivityDb = v))}
   {@render num("DAC output", "Vrms at full volume.", g.dacVrms, 0.01, 20, 0.1, (v) => (g.dacVrms = v))}
   {@render num("DAC volume", "dB, 0 is 100%.", g.dacVolumeDb, -100, 0, 0.5, (v) => (g.dacVolumeDb = v))}
-  {@render num("Flat at", "dB. No boost at this level or louder; a preference.", g.flatAtDb, 40, 120, 1, (v) => (g.flatAtDb = v))}
+  <div class="lab"><div class="t">Flat at<small>No boost at this level or louder. {note}</small></div>
+    <div class="flat">
+      <Seg label="Flat at" value={mode} options={[{ id: "high", label: "High" }, { id: "max", label: "Dangerously high" }, { id: "custom", label: "Custom" }]} onpick={(v) => (g.flatAtMode = v)} />
+      {#if mode === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
+    </div></div>
   {@render num("Trim", "dB. Corrects the level estimate.", g.trimDb, -30, 30, 0.5, (v) => (g.trimDb = v))}
   <hr />
   <div class="lab"><div class="t">ReplayGain<small>Plays songs at the same loudness.</small></div>
@@ -79,6 +90,7 @@
 <style>
   .col { display: flex; flex-direction: column; gap: 10px; }
   .lab > select { max-width: 300px; }
+  .flat { display: flex; align-items: center; gap: 8px; }
   .imp { display: flex; align-items: center; gap: 8px; }
   hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--border); }
 </style>
