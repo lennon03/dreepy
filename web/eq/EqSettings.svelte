@@ -27,7 +27,7 @@
   const tabs: readonly { id: EqTab; label: string; sub?: string }[] = [
     { id: "preview", label: "Preview" },
     { id: "peq", label: "EQ", sub: "The bands of your profile, with the frequency response." },
-    { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
+    { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at the volumes of your markers." },
     ...(SHOW_STALE_GRAPH ? [{ id: "graph" as const, label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." }] : []),
   ];
   let { page }: { page: "main" | "tweak" } = $props();

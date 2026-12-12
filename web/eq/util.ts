@@ -157,19 +157,20 @@ export function bounds(markers: Marker[], id: string): [number, number] {
 // ----- Set by ear results -----
 /** The group's gain at full boost: its largest enabled filter (by size, with its sign), as computeLevel takes it. */
 export const largestGain = (g: VolumeGroup) => g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
-/** The marker the quiet point was taken at, when it still has that level: the groups can then say "Full at" it. */
+/** The marker the quietest point was taken at, when it still has that level: the groups can then say "Full at" it. */
 export function earMarker(r: EarResult): Marker | null {
-  const m = app.settings.markers.find((x) => x.id === r.quiet.marker);
-  return m && Math.abs(m.db - r.quiet.levelDb) <= 0.05 ? m : null;
+  const p = r.points[0]!;
+  const m = app.settings.markers.find((x) => x.id === p.marker);
+  return m && Math.abs(m.db - p.levelDb) <= 0.05 ? m : null;
 }
-/** One row per group of a result: its boosts, the fit, and the group in the active profile (sendable: Send can change it). */
+/** One row per group of a result: its boost at every point, the fit, and the group in the active profile (sendable: Send can change it). */
 export function earRows(r: EarResult) {
   const s = app.settings, flat = flatAt(s);
-  return Object.keys(r.quiet.boosts).filter((id) => id in r.loud.boosts).map((id) => {
+  return Object.keys(r.points[0]!.boosts).filter((id) => r.points.every((p) => id in p.boosts)).map((id) => {
     const group = s.groups.find((g) => g.id === id);
-    const bq = r.quiet.boosts[id]!, bl = r.loud.boosts[id]!;
-    const fit = earFit(r.quiet.levelDb, r.loud.levelDb, flat, bq, bl);
-    return { id, name: group?.name ?? r.names[id] ?? id, group, bq, bl, fit, sendable: !!group && !!fit && largestGain(group) !== 0 };
+    const boosts = r.points.map((p) => p.boosts[id]!);
+    const fit = earFit(r.points.map((p, i) => ({ levelDb: p.levelDb, boost: boosts[i]! })), flat);
+    return { id, name: group?.name ?? r.names[id] ?? id, group, boosts, fit, sendable: !!group && !!fit && largestGain(group) !== 0 };
   });
 }
 /** Puts the fitted gain, power and full at of a result into this profile's groups. Returns how many groups changed. */
@@ -182,8 +183,8 @@ export function sendEar(r: EarResult): number {
     for (const f of g.filters) f.gainDb = fit.gainDb === 0 ? 0 : clamp(Math.round(f.gainDb * k * 10) / 10, -MAX_GAIN, MAX_GAIN) + 0;
     g.curve = "power";
     if (fit.power !== null) g.power = fit.power;
-    if (at) { g.fullAtMarker = at.id; delete g.fullAtLevelDb; } else { g.fullAtLevelDb = r.quiet.levelDb; delete g.fullAtMarker; }
-    g.fullAtDb = flat - r.quiet.levelDb;
+    if (at) { g.fullAtMarker = at.id; delete g.fullAtLevelDb; } else { g.fullAtLevelDb = r.points[0]!.levelDb; delete g.fullAtMarker; }
+    g.fullAtDb = flat - r.points[0]!.levelDb;
     n++;
   }
   player.boostOverride = null;

@@ -1,15 +1,17 @@
 <script lang="ts">
-  // One Set by ear result: what was chosen at the two levels, the curve that fits it, and Send to put that curve in this profile's groups.
+  // One Set by ear result: what was chosen at each level, the curve that fits it, and Send to put that curve in this profile's groups.
   import type { EarResult } from "../../shared/types";
+  import { player } from "../core";
   import Icon from "../player/ui/Icon.svelte";
   import { tip } from "../player/ui/tip.svelte";
   import { earMarker, earRows, fmt, sgn, sendEar } from "./util";
 
-  let { r, ondelete }: { r: EarResult; ondelete?: () => void } = $props();
+  let { r, ondelete, onedit }: { r: EarResult; ondelete?: () => void; onedit?: () => void } = $props();
   const rows = $derived(earRows(r));
   const can = $derived(rows.some((x) => x.sendable));
-  const fullAt = $derived(earMarker(r)?.name ?? `${fmt(r.quiet.levelDb, 1)} dB`);
-  const suggest = (x: (typeof rows)[number]) => (x.fit ? `Max gain ${sgn(x.fit.gainDb)}, ${x.fit.power === null ? "Power as it is" : `Power ${fmt(x.fit.power)}`}, Full at ${fullAt}` : "No fit: the quiet level is not below flat");
+  const first = $derived(r.points[0]!);
+  const fullAt = $derived(earMarker(r)?.name ?? `${fmt(first.levelDb, 1)} dB`);
+  const suggest = (x: (typeof rows)[number]) => (x.fit ? `Max gain ${sgn(x.fit.gainDb)}, ${x.fit.power === null ? "Power as it is" : `Power ${fmt(x.fit.power)}`}, Full at ${fullAt}` : "No fit: the quietest level is not below flat");
   let sent = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   function send() {
@@ -27,15 +29,15 @@
     <span class="grow"></span>
     {#if sent}<span class="muted" role="status">Sent</span>{/if}
     <button class="btn" disabled={!can} onclick={send} use:tip={"Put the suggested max gain, power and full at in this profile's groups"}>Send</button>
+    {#if onedit}<button class="btn" disabled={!player.current} onclick={onedit} use:tip={player.current ? "Change the gains of this result again" : "Load a song in the player first"}>Edit</button>{/if}
     {#if ondelete}<button class="btn minimal" aria-label="Delete result" onclick={ondelete}><Icon name="trash" size={14} /></button>{/if}
   </div>
-  <div class="lv">{r.quiet.name} {fmt(r.quiet.levelDb, 1)} dB <span class="muted">&rarr;</span> {r.loud.name} {fmt(r.loud.levelDb, 1)} dB</div>
+  <div class="lv">{#each r.points as p, i}{#if i}<span class="muted"> &rarr; </span>{/if}{p.name} {fmt(p.levelDb, 1)} dB{/each}</div>
   {#each rows as x (x.id)}
     <div class="row">
       <span class="nm">{x.name}{#if !x.group} <span class="muted">(not in this profile)</span>{/if}</span>
-      <span class="num">{r.quiet.name} {sgn(x.bq)} dB</span>
-      <span class="num">{r.loud.name} {sgn(x.bl)} dB</span>
-      <span class="muted sug">{suggest(x)}{x.fit && !x.fit.exact ? " (closest fit)" : ""}</span>
+      <span class="pts">{#each x.boosts as b, i}<span class="num">{r.points[i]!.name} {sgn(b)} dB</span>{/each}</span>
+      <span class="muted sug">{suggest(x)}{x.fit && !x.fit.exact ? ` (closest fit, up to ${fmt(x.fit.missDb, 1)} dB off)` : ""}</span>
     </div>
   {/each}
 </div>
@@ -49,6 +51,7 @@
   .lv { font-variant-numeric: tabular-nums; }
   .row { display: flex; flex-wrap: wrap; gap: 2px 14px; padding-top: 4px; border-top: 1px solid var(--border); }
   .nm { width: 160px; font-weight: 600; }
-  .num { font-variant-numeric: tabular-nums; }
-  .sug { flex: 1 1 260px; }
+  .pts { flex: 1 1 280px; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sug { flex: 1 1 100%; }
 </style>

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS } from "./defaults";
 import type { Settings } from "./types";
 import {
-  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, capDb, percentRange, sortedMarkers,
+  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, earBoostAt, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, capDb, percentRange, sortedMarkers,
 } from "./math";
 
 const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [] }); // no markers: no cap, flat at gear.flatAtDb
@@ -114,35 +114,51 @@ describe("Set by ear", () => {
     expect(bass.filters[0].gainDb).toBeCloseTo(6.4, 9);
     expect(bass.filters[1].gainDb).toBeCloseTo(7.2 * 6.4 / 12.8, 9);
   });
-  test("earFit: gain is the quiet boost, power from the loud boost", () => {
-    const f = earFit(54, 62, 67, 9, 3)!;
-    expect(f.gainDb).toBe(9);
-    expect(f.power).toBeCloseTo(Math.log(3 / 9) / Math.log(5 / 13), 2);
+  const P = (...a: [number, number][]) => a.map(([levelDb, boost]) => ({ levelDb, boost }));
+  test("earFit: two points that can be reached go through both", () => {
+    const f = earFit(P([54, 9], [62, 3]), 67)!;
+    expect(f.gainDb).toBeCloseTo(9, 0);
+    expect(f.power).toBeCloseTo(Math.log(3 / 9) / Math.log(5 / 13), 1);
     expect(f.exact).toBe(true);
   });
+  test("earFit: three points from a known curve give it back", () => {
+    const pts = [54, 58, 63].map((l) => ({ levelDb: l, boost: 8 * Math.pow((67 - l) / 13, 1.8) }));
+    const f = earFit(pts, 67)!;
+    expect(f).toMatchObject({ gainDb: 8, power: 1.8, exact: true });
+    expect(f.missDb).toBeLessThan(0.1);
+  });
   test("earFit: nothing to fit gives null or keeps the power", () => {
-    expect(earFit(70, 75, 67, 9, 3)).toBeNull(); // quiet at or above flat
-    expect(earFit(54, 54, 67, 9, 3)).toBeNull(); // loud not above quiet
-    expect(earFit(54, 50, 67, 9, 3)).toBeNull();
-    expect(earFit(54, 67, 67, 9, 0.1)).toEqual({ gainDb: 9, power: null, exact: true }); // loud at flat
-    expect(earFit(54, 67, 67, 9, 2)!.exact).toBe(false);
-    expect(earFit(54, 62, 67, 0.02, 0)).toEqual({ gainDb: 0, power: null, exact: true }); // about no boost
+    expect(earFit(P([54, 9]), 67)).toBeNull();
+    expect(earFit(P([70, 9], [75, 3]), 67)).toBeNull(); // quietest at or above flat
+    expect(earFit(P([54, 9], [67, 0.1]), 67)).toMatchObject({ gainDb: 9, power: null, exact: true }); // loud at flat
+    expect(earFit(P([54, 9], [67, 2]), 67)).toMatchObject({ power: null, exact: false });
+    expect(earFit(P([54, 0.02], [62, 0]), 67)).toMatchObject({ gainDb: 0, power: null, exact: true }); // about no boost
   });
-  test("earFit: a louder or opposite boost at loud is clamped, and said to be inexact", () => {
-    expect(earFit(54, 62, 67, 4, -2)).toMatchObject({ power: 4, exact: false });
-    expect(earFit(54, 62, 67, 4, 8)).toMatchObject({ power: 0.2, exact: false });
-    expect(earFit(54, 62, 67, 4, 0)).toMatchObject({ power: 4 });
+  test("earFit: a louder boost at loud is clamped, and the miss is told", () => {
+    const f = earFit(P([54, 4], [62, 8]), 67)!;
+    expect(f.power).toBe(0.2);
+    expect(f.exact).toBe(false);
+    expect(f.missDb).toBeGreaterThan(2);
   });
-  test("earFit round trip through computeLevel: both boosts come back", () => {
+  test("earBoostAt: a straight line between the points, flat outside", () => {
+    const p = P([60, 2], [50, 8], [55, 5]);
+    expect(earBoostAt(p, 40)).toBe(8);
+    expect(earBoostAt(p, 50)).toBe(8);
+    expect(earBoostAt(p, 52.5)).toBeCloseTo(6.5, 9);
+    expect(earBoostAt(p, 57.5)).toBeCloseTo(3.5, 9);
+    expect(earBoostAt(p, 90)).toBe(2);
+    expect(earBoostAt([], 50)).toBe(0);
+  });
+  test("earFit round trip through computeLevel: the boosts come back", () => {
     for (const [bq, bl] of [[9.7, 4], [6, 4.9], [-4, -1], [8, 0.8]] as const) {
       const s = clone();
       const flat = s.gear.flatAtDb, quiet = flat - 18, loud = flat - 7;
-      const fit = earFit(quiet, loud, flat, bq, bl)!;
+      const fit = earFit(P([quiet, bq], [loud, bl]), flat)!;
       expect(fit.exact).toBe(true);
       s.groups = [{ id: "g", name: "G", curve: "power", power: fit.power!, fullAtDb: flat - quiet, filters: [{ freq: 100, q: 1, gainDb: fit.gainDb }] }];
       const base = computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 }).levelDb;
       const at = (lvl: number) => computeLevel({ settings: s, windowsVolumeDb: lvl - base, track: tagged, sampleRate: 48000 }).groups[0]!.boostDb;
-      expect(at(quiet)).toBeCloseTo(bq, 1);
+      expect(Math.abs(at(quiet) - bq)).toBeLessThan(0.3);
       expect(Math.abs(at(loud) - bl)).toBeLessThan(0.3);
     }
   });

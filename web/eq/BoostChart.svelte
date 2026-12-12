@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { flatAt } from "../../shared/math";
+  import { earBoostAt, flatAt } from "../../shared/math";
   import { app } from "../core";
   import { preview } from "./previewState.svelte";
   import { atLevel, chartRange, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn } from "./util";
+
+  // Optional: `level` replaces the preview's level, and `points` (boosts chosen by ear at levels) replace the curves: the lines run straight between them, with a dot at each.
+  let { level: levelProp, points }: { level?: number; points?: { levelDb: number; boosts: Record<string, number> }[] } = $props();
 
   // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card. Loud is on the left.
   const H = 380, X0 = 52, T = 12, PH = 320; // as tall as the frequency response
@@ -11,18 +14,21 @@
   const N = 61;
 
   // Always shows the curves, even when volume EQ is switched off. Same computeLevel as the audio.
+  const ear = $derived(points?.length ? app.settings.groups.map((g, ci) => ({ g, ci })).filter(({ g }) => g.id in points[0]!.boosts) : null);
+  const blend = (id: string, l: number) => earBoostAt(points!.map((p) => ({ levelDb: p.levelDb, boost: p.boosts[id] ?? 0 })), l);
   const curves = $derived.by(() => {
     const [lo, hi] = range;
-    const s = { ...app.settings, eqEnabled: true, volumeEqEnabled: true };
     const levels = Array.from({ length: N }, (_, i) => lo + ((hi - lo) * i) / (N - 1));
+    if (ear) return { levels, groups: ear.map(({ g, ci }) => ({ id: g.id, name: g.name, ci, ys: levels.map((l) => blend(g.id, l)) })) };
+    const s = { ...app.settings, eqEnabled: true, volumeEqEnabled: true };
     const results = levels.map((l) => atLevel(l, { settings: s }));
-    return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
+    return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ci: gi, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
   });
   const marks = $derived(marksOf(app.settings.markers));
   const range = $derived(chartRange());
   const shown = $derived(marks.filter((m) => m.db >= range[0] && m.db <= range[1]));
   const yr = $derived.by(() => {
-    const all = [0, ...curves.groups.flatMap((g) => g.ys)].filter(Number.isFinite);
+    const all = [0, ...curves.groups.flatMap((g) => g.ys), ...(ear ? points!.flatMap((p) => ear.map(({ g }) => p.boosts[g.id] ?? 0)) : [])].filter(Number.isFinite);
     const lo = Math.min(...all), hi = Math.max(...all);
     const step = niceStep(hi - lo || 4, 4);
     return { lo: Math.floor(lo / step) * step, hi: Math.max(Math.ceil(hi / step) * step, step), step };
@@ -44,8 +50,10 @@
   }
   const flat = $derived(flatAt(app.settings));
   // the level of the preview's slider (or the playing volume), with its boosts
-  const level = $derived(previewLevel());
-  const now = $derived(atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: preview.follow ? undefined : null }));
+  const level = $derived(levelProp ?? previewLevel());
+  const now = $derived(ear
+    ? { groups: ear.map(({ g, ci }) => ({ name: g.name, ci, boostDb: blend(g.id, level) })) }
+    : { groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: preview.follow ? undefined : null }).groups.map((g, ci) => ({ name: g.name, ci, boostDb: g.boostDb })) });
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
   // A shadow in the marker's colour with a Hann falloff: nothing at the edges, strongest at the line.
@@ -97,33 +105,38 @@
     </svg>
     <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
     {#each curves.groups as g, i}
-      <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(i)} />
+      <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(g.ci)} />
     {/each}
+    {#if ear}
+      {#each ear as { g, ci }}
+        {#each points! as p}{#if p.levelDb >= range[0] && p.levelDb <= range[1]}<circle cx={x(p.levelDb)} cy={y(p.boosts[g.id] ?? 0)} r="7" fill={groupColor(ci)} class="dot" />{/if}{/each}
+      {/each}
+    {/if}
     {#each named as m}
       <text x={m.cx} y={T + 12 + m.row * 15} class="mk" fill={m.color} text-anchor="middle">{m.name}</text>
     {/each}
     <line x1={nowX} x2={nowX} y1={T} y2={T + PH} class="now-line" />
-    {#each now.groups as g, i}
-      <circle cx={nowX} cy={y(g.boostDb)} r="5" fill={groupColor(i)} class="dot" />
+    {#each now.groups as g}
+      <circle cx={nowX} cy={y(g.boostDb)} r="5" fill={groupColor(g.ci)} class="dot" />
     {/each}
     {#if hover !== null}
       {@const hx = x(curves.levels[hover]!)}
       <line x1={hx} x2={hx} y1={T} y2={T + PH} class="cross" />
-      {#each curves.groups as g, i}<circle cx={hx} cy={y(g.ys[hover]!)} r="4" fill={groupColor(i)} />{/each}
+      {#each curves.groups as g}<circle cx={hx} cy={y(g.ys[hover]!)} r="4" fill={groupColor(g.ci)} />{/each}
     {/if}
   </svg>
   <div class="elev legend">
-    {#each curves.groups as g, i}<span><i style:background={groupColor(i)}></i>{g.name}</span>{/each}
+    {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i>{g.name}</span>{/each}
   </div>
   {#if hover !== null}
     {@const hx = x(curves.levels[hover]!)}
     <div class="elev tipcard" style:left="{hx > W / 2 ? hx - 200 : hx + 12}px">
       <b>{fmt(curves.levels[hover]!, 1)} dB</b>
-      {#each curves.groups as g, i}<span><i style:background={groupColor(i)}></i>{g.name}<em>{sgn(g.ys[hover]!)} dB</em></span>{/each}
+      {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i>{g.name}<em>{sgn(g.ys[hover]!)} dB</em></span>{/each}
     </div>
   {/if}
 </div>
-<div class="now num">{[`${preview.follow ? "Now" : "Preview"} ${fmtLevel(level)}`, ...now.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</div>
+<div class="now num">{[`${levelProp !== undefined || preview.follow ? "Now" : "Preview"} ${fmtLevel(level)}`, ...now.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</div>
 
 <style>
   .plot { position: relative; width: 100%; min-width: 0; overflow: hidden; }

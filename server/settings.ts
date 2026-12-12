@@ -79,13 +79,16 @@ function earResult(x: unknown, n: string): EarResult {
   if (!isObj(x.names)) throw new Bad(`${n}.names must be an object`);
   const names = x.names, keys = Object.keys(names);
   if (keys.length > 64 || keys.includes("__proto__")) throw new Bad(`${n}.names invalid`);
+  // results from before markers as steps have quiet and loud
+  const raw = x.points === undefined && x.quiet !== undefined ? [x.quiet, x.loud] : arr(x.points, `${n}.points`, 20);
+  const points = raw.map((v, i) => earPoint(v, `${n}.points[${i}]`)).sort((a, b) => a.levelDb - b.levelDb);
+  if (points.length < 2) throw new Bad(`${n}.points needs at least 2 points`);
   return {
     id: str(x.id, `${n}.id`, 64),
     at: num(x.at, `${n}.at`, 0, 1e15),
     song: str(x.song, `${n}.song`, 300),
     names: Object.fromEntries(keys.map((k) => [k, str(names[k], `${n}.names.${k}`, 100)])),
-    quiet: earPoint(x.quiet, `${n}.quiet`),
-    loud: earPoint(x.loud, `${n}.loud`),
+    points,
   };
 }
 

@@ -16,20 +16,44 @@ export function curveShape(kind: CurveKind, power: number, u: number): number {
 }
 
 /**
- * Fits a group's curve to a Set by ear result. The group is full at the quiet level, so its boost is gain * u^p
- * with u = (flat - level) / (flat - quiet). Gain = the boost at quiet; p comes from the boost at loud.
- * power null = keep the group's own (nothing to fit: loud is at or above flat, or the boost is about 0).
- * exact: the fitted curve gives the loud boost within 0.3 dB. null when quiet is not below flat or loud is not above quiet.
+ * Fits a group's curve to a Set by ear result: the boost chosen at each level. The group is full at the quietest level, so
+ * its boost is gain * u^p with u = clamp((flat - level) / (flat - quietest), 0, 1). The power is scanned from 0.2 to 4
+ * (0.01 steps); for each, the gain is the least squares one (clamped to +-20); the smallest squared error wins.
+ * power null = keep the group's own: fewer than 2 points are below flat, or every boost is about 0.
+ * exact: every point is within 0.3 dB of the fit (missDb is the largest miss). null when there are fewer than 2 points or the quietest is not below flat.
  */
-export function earFit(quietDb: number, loudDb: number, flatDb: number, bq: number, bl: number): { gainDb: number; power: number | null; exact: boolean } | null {
-  if (![quietDb, loudDb, flatDb, bq, bl].every(Number.isFinite) || quietDb >= flatDb || loudDb <= quietDb) return null;
+export function earFit(points: { levelDb: number; boost: number }[], flatDb: number): { gainDb: number; power: number | null; exact: boolean; missDb: number } | null {
+  const pts = points.filter((p) => Number.isFinite(p.levelDb) && Number.isFinite(p.boost)).sort((a, b) => a.levelDb - b.levelDb);
+  if (pts.length < 2 || !Number.isFinite(flatDb) || pts[0]!.levelDb >= flatDb) return null;
   const round = (x: number, d: number) => Math.round(x * d) / d;
-  const gainDb = round(bq, 10);
-  if (loudDb >= flatDb || Math.abs(bq) < 0.05) return { gainDb, power: null, exact: Math.abs(bl) <= 0.3 };
-  const ratio = bl / bq;
-  const u = (flatDb - loudDb) / (flatDb - quietDb);
-  const power = round(clamp(ratio <= 0 ? 4 : Math.log(ratio) / Math.log(u), 0.2, 4), 100);
-  return { gainDb, power, exact: Math.abs(gainDb * Math.pow(u, power) - bl) <= 0.3 };
+  const span = flatDb - pts[0]!.levelDb;
+  const us = pts.map((p) => clamp((flatDb - p.levelDb) / span, 0, 1));
+  const bs = pts.map((p) => p.boost);
+  let gainDb = round(clamp(bs[0]!, -20, 20), 10), power: number | null = null;
+  if (bs.some((b) => Math.abs(b) >= 0.05) && us.filter((u) => u > 0).length >= 2) {
+    let best = Infinity;
+    for (let k = 20; k <= 400; k++) {
+      const p = k / 100, w = us.map((u) => Math.pow(u, p));
+      const den = w.reduce((a, x) => a + x * x, 0);
+      const g = clamp(w.reduce((a, x, i) => a + x * bs[i]!, 0) / den, -20, 20);
+      const err = w.reduce((a, x, i) => a + (g * x - bs[i]!) ** 2, 0);
+      if (err < best - 1e-12) { best = err; power = p; gainDb = round(g, 10); }
+    }
+  } else if (bs.every((b) => Math.abs(b) < 0.05)) gainDb = 0;
+  const miss = us.map((u, i) => Math.abs((u <= 0 ? 0 : gainDb * Math.pow(u, power ?? 1)) - bs[i]!));
+  const missDb = Math.max(...miss);
+  return { gainDb, power, exact: missDb <= 0.3, missDb };
+}
+
+/** The boost chosen by ear at `levelDb`: a straight line between the neighbouring points, held flat outside them. 0 without points. */
+export function earBoostAt(points: { levelDb: number; boost: number }[], levelDb: number): number {
+  const pts = points.filter((p) => Number.isFinite(p.levelDb) && Number.isFinite(p.boost)).sort((a, b) => a.levelDb - b.levelDb);
+  if (!pts.length) return 0;
+  if (!(levelDb > pts[0]!.levelDb)) return pts[0]!.boost;
+  const last = pts[pts.length - 1]!;
+  if (levelDb >= last.levelDb) return last.boost;
+  const i = pts.findIndex((p) => p.levelDb > levelDb), a = pts[i - 1]!, b = pts[i]!;
+  return a.boost + ((b.boost - a.boost) * (levelDb - a.levelDb)) / (b.levelDb - a.levelDb);
 }
 
 // ---------- Filters ----------

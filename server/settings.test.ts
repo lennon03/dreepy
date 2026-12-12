@@ -87,7 +87,16 @@ test("a blank EQ is allowed, and the old setByEar key is ignored", () => {
 });
 
 const point = (levelDb: number, boosts: Record<string, number>) => ({ levelDb, marker: "low", name: "Low", boosts });
-const result = (id = "r1") => ({ id, at: 1700000000000, song: "A - B", names: { bass: "Bass" }, quiet: point(54, { bass: 8 }), loud: { ...point(62, { bass: 3 }), marker: undefined } });
+const result = (id = "r1") => ({ id, at: 1700000000000, song: "A - B", names: { bass: "Bass" }, points: [point(54, { bass: 8 }), { ...point(62, { bass: 3 }), marker: undefined }] });
+
+test("old results with quiet and loud become points, quietest first", () => {
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  const { points, ...rest } = result();
+  s.earResults = [{ ...rest, quiet: point(62, { bass: 3 }), loud: point(54, { bass: 8 }) }];
+  const r = twice(s);
+  expect(r.earResults[0]!.points.map((p) => p.levelDb)).toEqual([54, 62]);
+  expect("quiet" in r.earResults[0]!).toBe(false);
+});
 
 test("earResults: missing is empty, results are validated and capped at 30", () => {
   const s: any = structuredClone(DEFAULT_SETTINGS);
@@ -95,10 +104,14 @@ test("earResults: missing is empty, results are validated and capped at 30", () 
   expect(validateSettings(s).earResults).toEqual([]);
   s.earResults = [result()];
   const r = twice(s);
-  expect(r.earResults[0]).toEqual({ ...result(), loud: { levelDb: 62, name: "Low", boosts: { bass: 3 } } });
+  expect(r.earResults[0]).toEqual({ ...result(), points: [point(54, { bass: 8 }), { levelDb: 62, name: "Low", boosts: { bass: 3 } }] });
   s.earResults = Array.from({ length: 31 }, (_, i) => result("r" + i));
   expect(() => validateSettings(s)).toThrow();
-  s.earResults = [{ ...result(), quiet: point(54, { bass: 99 }) }];
+  s.earResults = [{ ...result(), points: [point(54, { bass: 99 }), point(60, {})] }];
+  expect(() => validateSettings(s)).toThrow();
+  s.earResults = [{ ...result(), points: [point(54, {})] }];
+  expect(() => validateSettings(s)).toThrow(); // 2 points at least
+  s.earResults = [{ ...result(), points: Array.from({ length: 21 }, (_, i) => point(50 + i, {})) }];
   expect(() => validateSettings(s)).toThrow();
   s.earResults = [{ ...result(), names: { bass: 5 } }];
   expect(() => validateSettings(s)).toThrow();
