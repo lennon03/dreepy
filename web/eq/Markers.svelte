@@ -117,7 +117,7 @@
       <NumInput value={s.lowMarginDb} min={0} max={40} step={1} decimals={0} onchange={(v) => (s.lowMarginDb = v)} title="Margin under the quietest marker, dB" />
       <span class="muted">dB</span>
     </div>
-    <p class="muted small">Measure again after changing the gear, trim, DAC volume or {gearName(s.gear.kind) === "IEM" ? "IEM" : gearName(s.gear.kind).toLowerCase()}.</p>
+    <p class="muted small">Measure again after changing the gear, DAC volume or {gearName(s.gear.kind) === "IEM" ? "IEM" : gearName(s.gear.kind).toLowerCase()}.</p>
   </div>
 {:else if mark}
   <div class="box">

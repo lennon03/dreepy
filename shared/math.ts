@@ -214,7 +214,6 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     { id: "player", label: "Player volume", db: playerVolumeDb },
     { id: "song", label: "Song loudness", db: songLoudness },
     { id: "replayGain", label: "ReplayGain + preamp", db: replayGain },
-    { id: "trim", label: "Trim", db: num(gear.trimDb) },
   ];
   let levelDb = rows.reduce((a, r) => a + r.db, 0);
 

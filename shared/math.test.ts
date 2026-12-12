@@ -48,7 +48,6 @@ describe("level rows and clip cut", () => {
   test("rows add up to levelDb, with and without a gain", () => {
     for (const track of [null, tagged, { trackGainDb: null }]) {
       const s = clone();
-      s.gear.trimDb = 1.5;
       const r = computeLevel({ settings: s, windowsVolumeDb: -26.4, track, sampleRate: 44100 });
       expect(r.rows.reduce((a, x) => a + x.db, 0)).toBeCloseTo(r.levelDb, 9);
     }
@@ -98,7 +97,7 @@ describe("level rows and clip cut", () => {
 
   test("no NaN with garbage input", () => {
     const s = clone();
-    (s.gear as any).trimDb = NaN;
+    (s.gear as any).sensitivityDb = NaN;
     const r = computeLevel({ settings: s, windowsVolumeDb: NaN, track: null, sampleRate: 48000 });
     expect(Number.isFinite(r.levelDb)).toBe(true);
     expect(Number.isFinite(r.clipCutDb)).toBe(true);

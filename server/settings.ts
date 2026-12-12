@@ -142,7 +142,6 @@ function gear(g: Record<string, unknown>, n: string, list: Marker[], migrating: 
     dacVrms: num(g.dacVrms, `${n}.dacVrms`, 0, 100, true),
     dacVolumeDb: num(g.dacVolumeDb, `${n}.dacVolumeDb`, -120, 20),
     flatAtDb: num(g.flatAtDb, `${n}.flatAtDb`, -100, 300),
-    trimDb: num(g.trimDb, `${n}.trimDb`, -100, 100),
     unknown: g.unknown === undefined ? false : bool(g.unknown, `${n}.unknown`),
     referenceDb: g.referenceDb === undefined || g.referenceDb === null ? null : num(g.referenceDb, `${n}.referenceDb`, -300, 300),
     comfortDb: num(g.comfortDb ?? DEFAULT_GEAR.comfortDb, `${n}.comfortDb`, 50, 110),

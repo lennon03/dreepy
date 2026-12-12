@@ -83,7 +83,6 @@ export interface Gear {
   dacVolumeDb: number;
   flatAtDb: number; // the custom value
   flatAtMarker?: string; // id of a marker; absent or unknown = flatAtDb
-  trimDb: number;
   unknown: boolean; // sensitivity and DAC are not known: referenceDb stands for all three rows, once set up
   referenceDb: number | null; // the level the gear adds in that mode; null = not set up yet
   comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)

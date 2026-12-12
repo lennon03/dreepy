@@ -42,7 +42,6 @@ export const DEFAULT_GEAR: Gear = {
   dacVolumeDb: 0,
   flatAtDb: 80,
   flatAtMarker: "max",
-  trimDb: 0,
   unknown: false,
   referenceDb: null,
   comfortDb: 80,

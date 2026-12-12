@@ -8,7 +8,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 
 **Version 1**
 - Player: folder scan, albums, artists, search, queue, playlists, ReplayGain (always on, track gain)
-- EQ page: preview, profiles, volume groups, fixed filters, gear, live math, trim, Set by ear
+- EQ page: preview, profiles, volume groups, fixed filters, gear, live math, Set by ear
 - Reads the system volume live
 - Covers are served as small WebP copies cached in the `covers` folder of the data folder; it is safe to delete
 
@@ -118,7 +118,6 @@ All levels are in dB, so they add.
 | Song loudness before gain | Measured by rsgain, else `-18 - track gain` from the tag | -10 only if it could not be measured |
 | ReplayGain applied | track gain + preamp | makes the two song rows total -18, with no preamp |
 | Clip cut | See step 4 | 0 or negative |
-| Trim | User correction of the estimate | 0 |
 
 `level = sum of the rows`
 
@@ -130,7 +129,7 @@ All levels are in dB, so they add.
 
 `d = max(0, flatAt - level)`, with `flatAt` the level of a volume marker (the loudest, "Dangerously high", by default), or your own number.
 
-Trim fixes the dB estimate; `flatAt` is a preference.
+`flatAt` is a preference.
 
 ### 3. Boost
 
@@ -190,7 +189,7 @@ Two tabs that can both be open: **Main settings** (Gear, Volume markers, ReplayG
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume. The app just calls them EQ.
 - **Pre Gain (auto):** the clip cut of step 4, shown in the EQ tab with the peak boost and the room left. It stays at 0 while the player volume leaves enough room for the boosts.
-- **Gear:** a gear profile (pick, rename, copy, delete; up to 20) holds everything about the gear and the markers: what you listen on (IEM, Headphones or Speakers, which only changes the names in the app), the IEM / headphone / speaker file, target file, sensitivity, DAC volts, DAC volume, flat at, trim, the unknown-gear setup, the volume markers and the system volume warning. The preamp is global. The active gear profile is edited in `settings.gear`, `markers` and `volumeWarnPercent`, and its entry is brought up to date before switching, like EQ profiles. When a switch or the unknown-gear mode would let the volume cap go, the cut is first folded into the player volume, so the sound never jumps louder.
+- **Gear:** a gear profile (pick, rename, copy, delete; up to 20) holds everything about the gear and the markers: what you listen on (IEM, Headphones or Speakers, which only changes the names in the app), the IEM / headphone / speaker file, target file, sensitivity, DAC volts, DAC volume, flat at, the unknown-gear setup, the volume markers and the system volume warning. The preamp is global. The active gear profile is edited in `settings.gear`, `markers` and `volumeWarnPercent`, and its entry is brought up to date before switching, like EQ profiles. When a switch or the unknown-gear mode would let the volume cap go, the cut is first folded into the player volume, so the sound never jumps louder.
 - **Find my volume:** for unknown gear. Play music, raise the player volume to the loudest comfortable level and press the button. That volume is counted as `comfortDb` (default 80, 50 to 110).
 - **Export all settings:** at the bottom of Main settings, saves one JSON file with all settings and both kinds of profiles, library folders, imported curves and the window layout. Playlists and likes are not in it, and there is no import yet.
 - **Volume warning:** a red triangle at the top right when the system volume is at or above a set percent (60 by default, set under Gear, per gear profile).
