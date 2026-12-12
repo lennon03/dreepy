@@ -4,7 +4,7 @@ import { calibrate, setComfort, setUnknown, shiftLevels } from "./gear";
 import { capDb, computeLevel, gearBaseDb } from "./math";
 import type { Settings } from "./types";
 
-const track = { trackGainDb: -6, albumGainDb: null, loudnessLufs: null };
+const track = { trackGainDb: -6, loudnessLufs: null };
 const level = (s: Settings, noCap = true, win = -20) => computeLevel({ settings: s, windowsVolumeDb: win, track, sampleRate: 48000, noCap });
 const fresh = () => structuredClone(DEFAULT_SETTINGS);
 

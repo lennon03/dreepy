@@ -1,10 +1,11 @@
 <script lang="ts">
   // settings/library.rs
   import type { ReplayGainStatus } from "../../shared/types";
-  import { api, app, player } from "../core";
+  import { api, app } from "../core";
   import { report } from "./actions";
   import { nav, plural } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
+  import Seg from "./ui/Seg.svelte";
   import { tip } from "./ui/tip.svelte";
   let path = $state("");
   let busy = $state(false);
@@ -13,23 +14,27 @@
   const remove = (id: number, p: string) => (nav.confirm = { title: "Remove folder", message: `Remove ${p} from the library? Your files are not deleted.`, label: "Remove", run: () => void api.removeFolder(id).catch(report) });
   const s = $derived(app.scan);
 
-  // ----- ReplayGain tagging -----
+  // ----- Saving measured gains -----
+  // The app always measures songs without a gain; "App and files" also writes the tags (the server does it by itself).
   let rg = $state<ReplayGainStatus | null>(null);
-  // Read again when the library changes, and once a second while tagging.
-  $effect(() => { app.tracks; api.replayGain().then((r) => (rg = r)).catch(report); });
+  const poll = () => api.replayGain().then((r) => { const was = rg?.running; rg = r; if (was && !r.running) void api.refreshTracks(); }).catch(report);
+  // Read again when the library changes, and once a second while tagging or while it may start.
+  $effect(() => { app.tracks; void poll(); });
   $effect(() => {
-    if (!rg?.running) return;
-    const timer = setInterval(async () => {
-      try { rg = await api.replayGain(); if (!rg.running) await api.refreshTracks(); } catch (e) { report(e); }
-    }, 1000);
+    if (!rg?.running && !app.settings.writeTags) return;
+    const timer = setInterval(poll, 1000);
     return () => clearInterval(timer);
   });
-  const tag = () => (nav.confirm = {
-    title: "Write ReplayGain tags",
-    message: `rsgain will write tags into ${plural(rg!.untagged, "music file")} that have none. Files that already have a gain are not touched.`,
-    label: "Write tags",
-    run: () => void api.tagUntagged(player.current?.id ?? null).then((r) => (rg = r)).catch(report),
-  });
+  const pickSave = (v: "app" | "files") => {
+    if (v === "app") { app.settings.writeTags = false; return; }
+    if (app.settings.writeTags) return;
+    nav.confirm = {
+      title: "Save measured gains in files",
+      message: `rsgain will write tags into the ${plural(rg?.untagged ?? 0, "music file")} that have none, now and for songs added later. Files that already have a gain are not touched.`,
+      label: "Write tags",
+      run: () => { app.settings.writeTags = true; },
+    };
+  };
 </script>
 <div class="col">
   <div>
@@ -50,9 +55,8 @@
   </div>
   {#if rg}
     <div class="lab">
-      <div class="t">ReplayGain tags<small>{rg.running ? `Tagging ${rg.done} / ${rg.total}` : !rg.available ? "Needs rsgain: put it on your PATH or next to the app." : rg.untagged ? `${plural(rg.untagged, "song")} without a tag.` : "Every song has a tag."}</small></div>
-      {#if rg.running}<button class="btn" onclick={() => api.cancelTagging().catch(report)}>Stop</button>
-      {:else}<button class="btn" onclick={tag} disabled={!rg.available || !rg.untagged || s.running}>Tag untagged songs</button>{/if}
+      <div class="t">Save measured gains<small>{!rg.available ? "Needs rsgain: put it on your PATH or next to the app." : rg.running ? `Tagging ${rg.done} / ${rg.total}` : app.settings.writeTags ? `${plural(rg.untagged, "song")} without a tag.` : `Songs without a tag are measured by the app and the gain is kept in its library. ${plural(rg.untagged, "song")} without a tag.`}</small></div>
+      <Seg label="Save measured gains" value={app.settings.writeTags ? "files" : "app"} options={[{ id: "app", label: "App only" }, { id: "files", label: "App and files" }]} onpick={pickSave} />
     </div>
     {#if rg.failed.length}
       <div class="sec-sub">{plural(rg.failed.length, "file")} left unchanged:</div>

@@ -92,3 +92,13 @@ test("gear fields and gear profiles are validated", () => {
   s.gearProfileId = "nope";
   expect(validateSettings(s).gearProfileId).toBe("gear1");
 });
+
+test("an old settings file without writeTags gets false; removed keys are dropped", () => {
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  delete s.writeTags;
+  Object.assign(s, { replayGainMode: "album", untaggedGainDb: -3 });
+  const r: any = validateSettings(s);
+  expect(r.writeTags).toBe(false);
+  expect("replayGainMode" in r).toBe(false);
+  expect(() => validateSettings({ ...s, writeTags: "yes" })).toThrow();
+});

@@ -195,10 +195,8 @@ export function validateSettings(x: unknown): Settings {
     gearProfiles,
     gearProfileId,
     gear: main,
-    replayGainMode: oneOf(x.replayGainMode, "replayGainMode", ["off", "track", "album"] as const),
+    writeTags: x.writeTags === undefined ? false : bool(x.writeTags, "writeTags"),
     preampDb: num(x.preampDb, "preampDb", -30, 30),
-    untaggedLoudnessDb: num(x.untaggedLoudnessDb, "untaggedLoudnessDb", -100, 0),
-    untaggedGainDb: num(x.untaggedGainDb, "untaggedGainDb", -40, 40),
     playerVolumeDb: num(x.playerVolumeDb, "playerVolumeDb", PLAYER_MIN_DB, 0),
   };
 }

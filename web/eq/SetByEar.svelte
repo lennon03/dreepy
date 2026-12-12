@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { DEFAULT_GROUPS } from "../../shared/defaults";
-  import type { EarPoint, ReplayGainMode } from "../../shared/types";
+  import type { EarPoint } from "../../shared/types";
   import { app, player } from "../core";
   import Slider from "../player/ui/Slider.svelte";
   import NumInput from "./NumInput.svelte";
@@ -9,7 +9,6 @@
 
   const MIN_GAP_DB = 6;
   let step = $state(0); // 0 idle, 1 quiet, 2 loud, 3 review
-  let oldMode: ReplayGainMode | null = null;
   let quiet = $state<EarPoint | null>(null);
   let loud = $state<EarPoint | null>(null);
   let songId = $state<number | null>(null);
@@ -25,11 +24,6 @@
     !!player.loop && !!loopSaved && player.loop.startSec === loopSaved.startSec && player.loop.endSec === loopSaved.endSec,
   );
   const gap = $derived(quiet ? live.levelDb - quiet.levelDb : 0);
-
-  // ReplayGain stays on during the flow.
-  $effect(() => {
-    if (step > 0 && app.settings.replayGainMode === "off") app.settings.replayGainMode = "track";
-  });
 
   function push() { player.boostOverride = { ...boosts }; }
   function setBoost(id: string, v: number) { boosts[id] = v; push(); }
@@ -51,23 +45,19 @@
 
   function start() {
     if (!player.current) return;
-    oldMode = app.settings.replayGainMode;
-    if (oldMode === "off") app.settings.replayGainMode = "track";
     songId = player.current.id;
     quiet = null; loud = null; loopSaved = null;
     step = 1;
     seed();
   }
-  function end(restore: boolean) {
+  function end() {
     player.boostOverride = null;
     player.loop = null;
-    if (restore && oldMode !== null) app.settings.replayGainMode = oldMode;
-    oldMode = null;
     step = 0; quiet = null; loud = null; loopSaved = null; songId = null; boosts = {};
   }
-  const cancel = () => end(true);
+  const cancel = () => end();
   // also runs when the tab changes or the settings window closes
-  onDestroy(() => end(true));
+  onDestroy(end);
 
   const point = (): EarPoint => ({ levelDb: app.live.levelDb, boosts: { ...boosts } });
   function saveQuiet() {
@@ -90,7 +80,7 @@
       powers[g.id] = apple ?? (g.curve === "power" ? g.power : 1);
     }
     app.settings.setByEar = { enabled: true, quiet, loud, powers };
-    end(false);
+    end();
   }
 
   function loopHere() {
@@ -131,7 +121,7 @@
           The two levels must be at least {MIN_GAP_DB} dB apart.</p>
       {/if}
       <p class="muted">Song: {cur ? `${cur.artist} - ${cur.title}` : "none"}. ReplayGain is held on during this flow.</p>
-      {#if untagged}<p class="warn">This song has no ReplayGain tag, so its loudness is only guessed. Pick a tagged song for a reliable result.</p>{/if}
+      {#if untagged}<p class="warn">The loudness of this song could not be measured, so it is only guessed. Pick another song.</p>{/if}
       {#if step === 2 && !sameSong}<p class="warn">The song changed. Go back to the same song as step 1.</p>{/if}
       {#if step === 2 && sameSong && !sameLoop}<p class="warn">Use the same loop as step 1 ({loopSaved ? `${fmt(loopSaved.startSec, 1)} to ${fmt(loopSaved.endSec, 1)} s` : ""}).
         <button class="btn" onclick={() => { if (loopSaved) player.loop = { ...loopSaved }; }}>Restore that loop</button></p>{/if}

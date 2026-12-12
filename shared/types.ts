@@ -94,7 +94,6 @@ export interface Marker { id: string; name: string; db: number }
 export interface GearProfile { id: string; name: string; gear: Gear; markers: Marker[]; volumeWarnPercent: number }
 export type LevelUnit = "percent" | "db";
 
-export type ReplayGainMode = "off" | "track" | "album";
 export interface Settings {
   version: 1;
   eqEnabled: boolean; // master switch
@@ -111,10 +110,8 @@ export interface Settings {
   levelUnit: LevelUnit; // "percent" needs two markers with a different level, else dB is shown
   volumeWarnPercent: number; // warn when the system volume is at or above this
   gear: Gear;
-  replayGainMode: ReplayGainMode;
   preampDb: number;
-  untaggedLoudnessDb: number; // assumed loudness of a song without a tag
-  untaggedGainDb: number; // gain applied to a song without a tag
+  writeTags: boolean; // also write the gains rsgain measures into the files that have none
   playerVolumeDb: number; // PLAYER_MIN_DB..0; PLAYER_MIN_DB means muted
 }
 
@@ -125,8 +122,8 @@ export interface CurveData extends CurveInfo { points: [freqHz: number, db: numb
 export interface LevelInput {
   settings: Settings;
   windowsVolumeDb: number;
-  /** null when nothing is loaded: treated like an untagged song. */
-  track: Pick<Track, "trackGainDb" | "albumGainDb" | "loudnessLufs"> | null;
+  /** null when nothing is loaded: treated like a song without a gain. */
+  track: Pick<Track, "trackGainDb" | "loudnessLufs"> | null;
   sampleRate: number;
   noCap?: boolean; // leave the volume cap out: while a marker is measured, and for what-if levels
 }

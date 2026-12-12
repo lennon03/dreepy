@@ -29,6 +29,8 @@ export const api = {
   cancelTagging: () => request<ReplayGainStatus>("DELETE", "/api/replaygain"),
 
   getTracks: () => request<Track[]>("GET", "/api/tracks"),
+  /** The gain of a song; the server measures it first if it has none. */
+  trackGain: (id: number) => request<{ trackGainDb: number | null; loudnessLufs: number | null }>("POST", `/api/tracks/${id}/gain`),
   refreshTracks,
   audioUrl,
   artUrl,

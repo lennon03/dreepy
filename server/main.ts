@@ -36,7 +36,7 @@ const { thumb } = await import("./thumbs");
 const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt, MIME } = await import("./library");
 const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
 const { listCurves, getCurve, addCurve } = await import("./curves");
-const { replayGainStatus, startTagging, cancelTagging } = await import("./rsgain");
+const { replayGainStatus, startTagging, cancelTagging, measureTrack, rsgainAvailable, scanChanged, notePlaying, autoTag } = await import("./rsgain");
 const { startSystemVolume, getSystemVolume } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
 
@@ -119,7 +119,9 @@ async function route(req: Request, url: URL): Promise<Response> {
       if (m === "PUT") {
         let s;
         try { s = validateSettings(await req.json()); } catch (e) { return fail(400, errorMessage(e)); }
+        const was = getSettings().writeTags;
         putSettings(s);
+        if (s.writeTags !== was) { if (s.writeTags) autoTag(); else cancelTagging(); } // the saved setting is in place before tagging starts
         return json(s);
       }
       break;
@@ -156,10 +158,17 @@ async function route(req: Request, url: URL): Promise<Response> {
       break;
     case "tracks":
       if (!p1 && m === "GET") return json(listTracks());
+      if (p1 && p2 === "gain" && m === "POST") { // the gain of a song, measured first if it has none
+        const id = idParam(p1);
+        if (id === null) return fail(400, "bad id");
+        if (!resolveTrackFile(id)) return fail(404, "not found");
+        if (!rsgainAvailable()) return fail(409, "rsgain was not found; put it on your PATH or next to the app");
+        try { return json(await measureTrack(id)); } catch (e) { return fail(500, errorMessage(e)); }
+      }
       if (p1 && (m === "GET" || m === "HEAD")) {
         const id = idParam(p1);
         if (id === null) return fail(400, "bad id");
-        if (p2 === "audio") return serveAudio(req, id);
+        if (p2 === "audio") { notePlaying(id); return serveAudio(req, id); }
         if (p2 === "art") {
           const art = await getArt(id);
           if (!art) return fail(404, "no art");
@@ -263,7 +272,11 @@ const server = Bun.serve<Record<string, never>>({
 });
 
 console.log(`Dreepy on ${URL_BASE} (data: ${DATA_DIR})`);
-onScanStatus((status) => publish({ type: "scan", status }));
+let scanWas = false;
+onScanStatus((status) => {
+  publish({ type: "scan", status });
+  if (status.running !== scanWas) { scanWas = status.running; scanChanged(scanWas); } // measures songs without a gain after each scan
+});
 startSystemVolume((volume) => publish({ type: "windowsVolume", volume }));
 void startScan();
 if (!NO_WINDOW) openWindow(URL_BASE, DATA_DIR);

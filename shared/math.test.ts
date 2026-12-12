@@ -7,7 +7,7 @@ import {
 } from "./math";
 
 const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [] }); // no markers: no cap, flat at gear.flatAtDb
-const tagged = { trackGainDb: -4, albumGainDb: -3 };
+const tagged = { trackGainDb: -4 };
 
 /** Settings + Windows volume that give exactly `d` dB below flat for a track tagged -4 dB. */
 function atD(d: number, patch?: (s: Settings) => void) {
@@ -45,19 +45,16 @@ describe("README check values", () => {
 });
 
 describe("level rows and clip cut", () => {
-  test("rows add up to levelDb, with and without tags / RG modes", () => {
-    for (const mode of ["off", "track", "album"] as const) {
-      for (const track of [null, tagged, { trackGainDb: -4, albumGainDb: null }]) {
-        const s = clone();
-        s.replayGainMode = mode;
-        s.gear.trimDb = 1.5;
-        const r = computeLevel({ settings: s, windowsVolumeDb: -26.4, track, sampleRate: 44100 });
-        expect(r.rows.reduce((a, x) => a + x.db, 0)).toBeCloseTo(r.levelDb, 9);
-      }
+  test("rows add up to levelDb, with and without a gain", () => {
+    for (const track of [null, tagged, { trackGainDb: null }]) {
+      const s = clone();
+      s.gear.trimDb = 1.5;
+      const r = computeLevel({ settings: s, windowsVolumeDb: -26.4, track, sampleRate: 44100 });
+      expect(r.rows.reduce((a, x) => a + x.db, 0)).toBeCloseTo(r.levelDb, 9);
     }
   });
 
-  test("tagged and untagged songs total -18 in track mode", () => {
+  test("songs with a gain and the fallback for none total -18", () => {
     const s = clone();
     const song = (track: any) => {
       const r = computeLevel({ settings: s, windowsVolumeDb: 0, track, sampleRate: 48000 });
@@ -65,24 +62,23 @@ describe("level rows and clip cut", () => {
     };
     expect(song(tagged)).toBeCloseTo(-18, 9);
     expect(song(null)).toBeCloseTo(-18, 9);
+    expect(song({ trackGainDb: null })).toBeCloseTo(-18, 9);
   });
 
-  test("the preamp applies in every ReplayGain mode", () => {
-    for (const mode of ["off", "track", "album"] as const) {
-      const s = clone();
-      s.replayGainMode = mode;
-      const run = () => computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 });
-      const before = run();
-      s.preampDb = -6;
-      expect(run().replayGainDb - before.replayGainDb).toBeCloseTo(-6, 9);
-      expect(run().levelDb - before.levelDb).toBeCloseTo(-6, 9);
-    }
+  test("the preamp is added to the track gain", () => {
+    const s = clone();
+    const run = () => computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 });
+    const before = run();
+    expect(before.replayGainDb).toBeCloseTo(-4, 9);
+    s.preampDb = -6;
+    expect(run().replayGainDb - before.replayGainDb).toBeCloseTo(-6, 9);
+    expect(run().levelDb - before.levelDb).toBeCloseTo(-6, 9);
   });
 
   test("clip cut cancels boost above 0 dB headroom, never positive", () => {
     const s = clone();
     s.playerVolumeDb = 0;
-    s.replayGainMode = "off";
+    s.preampDb = 8; // cancels the fallback gain
     const r = computeLevel({ settings: s, windowsVolumeDb: -60, track: null, sampleRate: 48000 });
     expect(r.peakBoostDb).toBeGreaterThan(5);
     expect(r.clipCutDb).toBeCloseTo(-r.peakBoostDb, 9);
@@ -177,9 +173,9 @@ test("spots a gain held back by clipping protection", () => {
 
 test("a measured loudness replaces the one implied by the tag", () => {
   const settings = clone();
-  const level = (track: { trackGainDb: number; albumGainDb: null; loudnessLufs?: number }) =>
+  const level = (track: { trackGainDb: number; loudnessLufs?: number }) =>
     computeLevel({ settings, windowsVolumeDb: 0, track, sampleRate: 48000 }).levelDb;
-  expect(level({ trackGainDb: 4, albumGainDb: null, loudnessLufs: -26 })).toBeCloseTo(level({ trackGainDb: 4, albumGainDb: null }) - 4, 6);
+  expect(level({ trackGainDb: 4, loudnessLufs: -26 })).toBeCloseTo(level({ trackGainDb: 4 }) - 4, 6);
 });
 
 test("the loudest marker caps the volume", () => {

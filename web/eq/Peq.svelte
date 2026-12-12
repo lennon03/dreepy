@@ -149,6 +149,8 @@
     <div class="top">
       <EqProfileBar />
       <span class="grow"></span>
+      <span class="pre">Preamp</span>
+      <NumInput value={s.preampDb} min={-20} max={20} step={0.5} decimals={1} title="Preamp in dB, added to every song" onchange={(v) => (s.preampDb = v)} /><span class="muted">dB</span>
       <span class="pre" use:tip={preTip}>Pre Gain (auto)</span>
       <span class="ro">{fmt(app.live.clipCutDb, 1)}</span><span class="muted">dB</span>
       <span class="muted hint">{preNote}</span>

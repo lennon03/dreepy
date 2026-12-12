@@ -29,13 +29,13 @@ interface TrackRow {
   id: number; title: string; artist: string; album_artist: string; album: string;
   track_no: number | null; disc_no: number | null; year: number | null; genre: string | null;
   duration: number; track_gain: number | null; album_gain: number | null; has_art: number; format: string; added_at: number;
-  track_peak: number | null; loudness: number | null;
+  track_peak: number | null; loudness: number | null; measured: number;
 }
-const COLS = "id, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak, loudness";
+const COLS = "id, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak, loudness, measured";
 const toTrack = (r: TrackRow): Track => ({
   id: r.id, title: r.title, artist: r.artist, albumArtist: r.album_artist, album: r.album,
   trackNo: r.track_no, discNo: r.disc_no, year: r.year, genre: r.genre, durationSec: r.duration,
-  trackGainDb: r.track_gain, albumGainDb: r.album_gain, hasArt: r.has_art === 1, format: r.format, addedAt: r.added_at, loudnessLufs: r.loudness, capped: isGainCapped(r.track_gain, r.track_peak),
+  trackGainDb: r.track_gain, albumGainDb: r.album_gain, hasArt: r.has_art === 1, format: r.format, addedAt: r.added_at, loudnessLufs: r.loudness, capped: r.measured === 0 && isGainCapped(r.track_gain, r.track_peak),
 });
 export const listTracks = (): Track[] => (db.query(`SELECT ${COLS} FROM tracks ORDER BY id`).all() as TrackRow[]).map(toTrack);
 export const listFolders = (): Folder[] => db.query("SELECT id, path FROM folders ORDER BY id").all() as Folder[];
@@ -135,7 +135,7 @@ const UPSERT = `INSERT INTO tracks (folder_id, path, mtime, size, title, artist,
 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(path) DO UPDATE SET folder_id=excluded.folder_id, mtime=excluded.mtime, size=excluded.size, title=excluded.title, artist=excluded.artist,
  album_artist=excluded.album_artist, album=excluded.album, track_no=excluded.track_no, disc_no=excluded.disc_no, year=excluded.year, genre=excluded.genre,
- duration=excluded.duration, track_gain=excluded.track_gain, album_gain=excluded.album_gain, has_art=excluded.has_art, format=excluded.format, track_peak=excluded.track_peak, loudness=NULL`;
+ duration=excluded.duration, track_gain=excluded.track_gain, album_gain=excluded.album_gain, has_art=excluded.has_art, format=excluded.format, track_peak=excluded.track_peak, loudness=NULL, measured=0`;
 
 async function indexFile(folderId: number, f: Found, coverDirs: Map<string, boolean>): Promise<void> {
   const md = await parseFile(f.path, { duration: true });
@@ -167,10 +167,25 @@ function matroska(md: IAudioMetadata, name: string): number | null {
   return tag ? fin(parseFloat(String(tag.value))) : null;
 }
 
-// Formats rsgain can tag; raw .aac has no place for tags.
+// Songs to write tags into: no gain, or a gain the app measured. Formats rsgain can tag; raw .aac has no place for tags.
 export function untaggedTrackIds(): number[] {
-  return (db.query("SELECT id FROM tracks WHERE track_gain IS NULL AND format != 'aac' ORDER BY id").all() as { id: number }[]).map((r) => r.id);
+  return (db.query("SELECT id FROM tracks WHERE (track_gain IS NULL OR measured = 1) AND format != 'aac' ORDER BY id").all() as { id: number }[]).map((r) => r.id);
 }
+
+/** Songs with no gain at all, which the app measures itself. */
+export const unmeasuredTrackIds = (): number[] =>
+  (db.query("SELECT id FROM tracks WHERE track_gain IS NULL ORDER BY id").all() as { id: number }[]).map((r) => r.id);
+
+/** The gain and loudness of a song; null gain = none yet. undefined = unknown song. */
+export function gainOf(id: number): { trackGainDb: number | null; loudnessLufs: number | null } | undefined {
+  const r = db.query("SELECT track_gain, loudness FROM tracks WHERE id = ?").get(id) as { track_gain: number | null; loudness: number | null } | null;
+  return r ? { trackGainDb: r.track_gain, loudnessLufs: r.loudness } : undefined;
+}
+
+/** Keeps a measured gain, only while the song still has none (a re-read file may have one now). */
+export const storeMeasured = (id: number, gain: number, loudness: number): void => {
+  db.query("UPDATE tracks SET track_gain = ?, loudness = ?, measured = 1 WHERE id = ? AND track_gain IS NULL").run(gain, loudness, id);
+};
 
 /** Read one file again after it was tagged. `loudness` is what rsgain measured, if known. */
 export async function reindexTrack(id: number, loudness: number | null): Promise<void> {

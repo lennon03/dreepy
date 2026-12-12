@@ -22,7 +22,7 @@
     s.groups = d.groups; s.fixedFilters = d.fixedFilters; s.setByEar = null;
     s.markers = d.markers; s.levelUnit = d.levelUnit; s.volumeWarnPercent = d.volumeWarnPercent;
     s.gear = d.gear; // the active gear profile's content; the other profiles stay
-    s.preampDb = d.preampDb; s.untaggedLoudnessDb = d.untaggedLoudnessDb; s.untaggedGainDb = d.untaggedGainDb;
+    s.preampDb = d.preampDb;
   }
 </script>
 <div class="col">

@@ -10,7 +10,7 @@ import { testSong } from "./testsong";
 
 const engine = new Engine();
 /** The test song is made at the reference loudness, so it counts as a song with no gain to apply. */
-const TEST_TRACK = { trackGainDb: 0, albumGainDb: 0 };
+const TEST_TRACK = { trackGainDb: 0 };
 let sampleRate = $state(48000);
 
 /** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
@@ -140,6 +140,7 @@ function connectWs() {
 }
 
 // ---------- Player ----------
+interface GainResult { trackGainDb: number | null; loudnessLufs: number | null }
 const loopOk = (l: { startSec: number; endSec: number } | null) =>
   l && Number.isFinite(l.startSec) && Number.isFinite(l.endSec) && l.endSec > l.startSec;
 
@@ -156,6 +157,7 @@ class Player {
   boostOverride = $state<Record<string, number> | null>(null);
   testing = $state(false); // the test song is playing instead of the queue
   measuring = $state(false); // "My range" is being measured
+  gaining = $state(false); // the song has no gain: its loudness is measured before it plays
 
   private heard: boolean[] = []; // aligned with queue, for shuffle
   private history: number[] = []; // positions played, for prev in shuffle
@@ -223,7 +225,7 @@ class Player {
     engine.el.load();
     this.queue = []; this.heard = []; this.history = [];
     this.index = -1; this.playing = false; this.timeSec = 0; this.durationSec = 0;
-    this.loadedId = null; this.loop = null; this.fails = 0;
+    this.loadedId = null; this.loop = null; this.fails = 0; this.gaining = false;
     this.syncMediaSession();
   }
   jumpTo(i: number) {
@@ -331,6 +333,25 @@ class Player {
     this.playing = true;
     engine.release(app.live);
     this.syncMediaSession();
+    void this.prefetchNext();
+  }
+
+  /** Keeps a measured gain on a song that has none, here and in the library list. Never changes a gain that is there. */
+  private setGain(t: Track, g: GainResult) {
+    if (g.trackGainDb === null) return;
+    const lib = app.tracks.find((x) => x.id === t.id);
+    for (const x of [t, lib]) if (x && x.trackGainDb === null) { x.trackGainDb = g.trackGainDb; x.loudnessLufs = g.loudnessLufs; }
+  }
+
+  /** Measures the next song while this one plays. Errors are ignored; the song is measured when its turn comes. */
+  private async prefetchNext() {
+    const n = this.shuffle ? undefined : this.queue[this.index + 1];
+    if (!n || n.trackGainDb !== null) return;
+    const id = n.id;
+    const got = await request<GainResult>("POST", `/api/tracks/${id}/gain`).catch(() => null);
+    if (!got) return;
+    // by id: the queue may have moved; the song that is playing keeps the gain it has
+    for (const q of this.queue) if (q.id === id && q !== this.current) this.setGain(q, got);
   }
 
   private async load(i: number, autoplay: boolean) {
@@ -344,10 +365,22 @@ class Player {
     engine.el.pause();
     this.index = i;
     this.heard[i] = true;
-    this.loadedId = t.id;
     this.timeSec = 0;
     this.durationSec = t.durationSec;
     this.failedToken = -1;
+    if (t.trackGainDb === null) {
+      // no gain yet: nothing is loaded until the server has measured the song (a failure plays it with the fallback gain)
+      engine.el.removeAttribute("src");
+      engine.el.load();
+      this.loadedId = null;
+      this.syncMediaSession();
+      this.gaining = true;
+      const got = await request<GainResult>("POST", `/api/tracks/${t.id}/gain`).catch(() => null);
+      if (token !== this.token) return; // a newer load wins and owns the flag
+      this.gaining = false;
+      if (got) this.setGain(t, got);
+    }
+    this.loadedId = t.id;
     engine.el.src = audioUrl(t.id);
     engine.el.load();
     // the new song's ReplayGain and clip cut are set while the output is still silent

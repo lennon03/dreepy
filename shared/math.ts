@@ -1,6 +1,6 @@
 // All math, pure, no DOM. The only copy: the audio chain and the EQ page both use this.
 import type { CurveKind, EarPoint, Filter, Gear, GearKind, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
-import { PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
+import { FALLBACK_GAIN_DB, FALLBACK_LOUDNESS, PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -195,14 +195,10 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   // Song and ReplayGain
   const t = input.track;
   const trackGain = t && Number.isFinite(t.trackGainDb as number) ? (t.trackGainDb as number) : null;
-  const albumGain = t && Number.isFinite(t.albumGainDb as number) ? (t.albumGainDb as number) : null;
   // A measured loudness wins: a capped gain does not say how loud the song is.
-  const songLoudness = trackGain !== null ? num(t?.loudnessLufs, REFERENCE_LUFS - trackGain) : num(s.untaggedLoudnessDb, -10);
-  let replayGain = num(s.preampDb); // the preamp counts even when ReplayGain is off
-  if (s.replayGainMode !== "off") {
-    const tag = s.replayGainMode === "album" ? (albumGain ?? trackGain) : trackGain;
-    replayGain += tag !== null ? tag : num(s.untaggedGainDb);
-  }
+  const songLoudness = trackGain !== null ? num(t?.loudnessLufs, REFERENCE_LUFS - trackGain) : FALLBACK_LOUDNESS;
+  // ReplayGain is always on: the preamp plus the song's track gain (a fixed guess only when none could be measured)
+  const replayGain = num(s.preampDb) + (trackGain !== null ? trackGain : FALLBACK_GAIN_DB);
 
   const playerVolumeDb = clamp(num(s.playerVolumeDb, PLAYER_MIN_DB), PLAYER_MIN_DB, 0);
   const gearRows: LevelRow[] = gear.unknown && gear.referenceDb != null

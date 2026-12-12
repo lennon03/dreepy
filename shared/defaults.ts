@@ -4,6 +4,9 @@ export const PLAYER_MIN_DB = -60;
 /** Every launch starts at or below this, whatever was saved. The DAC sits at 100%. */
 export const START_MAX_PLAYER_DB = -40;
 export const REFERENCE_LUFS = -18;
+/** Used only when rsgain is missing or fails, so a song has no gain: assumed loudness and the gain applied (-10 - 8 = -18). */
+export const FALLBACK_LOUDNESS = -10;
+export const FALLBACK_GAIN_DB = -8;
 
 /** The first profile: Apple's fitted powers for the AirPods Pro 3 (bass 1.41, treble 1.13). */
 /** Name of the profile every install starts with (id "custom"). */
@@ -57,9 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   levelUnit: "db",
   volumeWarnPercent: 60,
   gear: structuredClone(DEFAULT_GEAR),
-  replayGainMode: "track",
   preampDb: 0,
-  untaggedLoudnessDb: -10,
-  untaggedGainDb: -8, // -10 - 8 = -18, the same total as a tagged song
+  writeTags: false,
   playerVolumeDb: START_MAX_PLAYER_DB,
 };

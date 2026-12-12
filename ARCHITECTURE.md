@@ -26,6 +26,7 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 | `POST /api/folders` `{ path }` → `Folder` | Starts a scan |
 | `POST /api/folders/pick` → `Folder \| null` | Native folder dialog; null if cancelled |
 | `DELETE /api/folders/:id` | Drops its tracks from the database, never files |
+| `POST /api/tracks/:id/gain` → `{ trackGainDb, loudnessLufs }` | Measure a song that has no gain (the file is not changed) |
 | `GET /api/replaygain` → `ReplayGainStatus` | rsgain found, songs without a gain, progress |
 | `POST /api/replaygain` `{ skipId? }` / `DELETE` | Tag songs that have no gain (writes files) / stop |
 | `POST /api/scan` | Rescan; progress over `/ws` |
@@ -68,8 +69,8 @@ export const api;                // typed wrappers for every route above; folder
 
 - **Clip cut, one pass:** `d` and the boosts use the level before the cut. The cut is applied and shown after them (`finalLevelDb`).
 - **Peak boost** is the highest point of the combined response of fixed and volume filters, at least 0.
-- **Untagged songs** get `untaggedGainDb` so they are not 8 dB louder than tagged ones.
-- **Album mode** without an album tag uses the track gain.
+- **Songs without a gain** are measured before they play. If that fails they get a fixed -8 dB, so they are not 8 dB louder than the others.
+- **A gain never changes while its song plays.** There is no album mode.
 - **Set by ear** boosts are for a group's largest filter; its other filters scale in proportion.
 - **Launch volume** is capped at -40 dB. Playback never starts by itself.
 

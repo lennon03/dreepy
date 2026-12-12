@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS curves (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind
 `);
 
 // Added later: the peak (to spot capped gain) and the loudness measured while tagging.
-if (!(db.query("PRAGMA table_info(tracks)").all() as { name: string }[]).some((c) => c.name === "track_peak")) {
+const columns = () => (db.query("PRAGMA table_info(tracks)").all() as { name: string }[]).map((c) => c.name);
+if (!columns().includes("track_peak")) {
   db.exec("ALTER TABLE tracks ADD COLUMN track_peak REAL; ALTER TABLE tracks ADD COLUMN loudness REAL; UPDATE tracks SET mtime = 0;"); // re-read every file once
 }
+// Added later: 1 = the gain was measured by the app (not read from a tag). A re-read file starts at 0 again.
+if (!columns().includes("measured")) db.exec("ALTER TABLE tracks ADD COLUMN measured INTEGER NOT NULL DEFAULT 0");

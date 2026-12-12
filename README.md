@@ -7,12 +7,14 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 ## Scope
 
 **Version 1**
-- Player: folder scan, albums, artists, search, queue, playlists, ReplayGain (tags only)
+- Player: folder scan, albums, artists, search, queue, playlists, ReplayGain (always on, track gain)
 - EQ page: preview, profiles, volume groups, fixed filters, gear, live math, trim, Set by ear
 - Reads the system volume live
 - Covers are served as small WebP copies cached in the `covers` folder of the data folder; it is safe to delete
 
-**ReplayGain tagging:** Library settings can tag the songs that have no gain, using [rsgain](https://github.com/complexlogic/rsgain) 3.8, which is built into the app (except Linux arm64, which has no official binary: put `rsgain` on your `PATH`). It runs `rsgain custom -s i -l -18 -c p -t -m 0 -q` (plus `-O` to read the result), track gain only. Each file is tagged as a copy, checked, then swapped in; tagged files are never touched. Songs whose gain was held back by clipping protection are marked "capped".
+**ReplayGain:** every song plays at -18 LUFS, using its track gain tag. There is nothing to choose. Gains already in the files are read into the app's database by the library scan, so those songs are never measured again. A song without a gain is measured by rsgain before it plays, and the rest of the library in the background after a scan. This runs `rsgain custom -s s -l -18 -c n -t -q -O`, which writes nothing to the music files: the result is kept in the app's database. Only if rsgain is missing or fails is -10 LUFS assumed (-8 dB gain). Why there are no loudness gates or followers of our own: [gate.txt](gate.txt).
+
+**ReplayGain tags in files (optional):** Library settings has a switch for where measured gains are saved: the app only (default), or the app and the files. With files on, the app also writes tags into the songs that have none, using [rsgain](https://github.com/complexlogic/rsgain) 3.8, which is built into the app (except Linux arm64, which has no official binary: put `rsgain` on your `PATH`). It runs `rsgain custom -s i -l -18 -c p -t -m 0 -q` (plus `-O` to read the result), track gain only. Each file is tagged as a copy, checked, then swapped in; tagged files are never touched. Songs whose gain was held back by clipping protection are marked "capped".
 
 **Not in version 1:** lyrics, Last.fm, Discord, EQ for YouTube or other apps, Equalizer APO.
 
@@ -25,6 +27,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 - [ ] Test the Linux and macOS builds, and add their folder dialogs (see Platforms)
 - [ ] Web version with limited features (see Platforms)
 - [ ] Reconsider the rsgain implementation
+- [ ] **Look again at the EQ preamp and Pre Gain logic.** It isn't clear to the user when the sound clips, or when the app turns it down to prevent that. Two similar names (Preamp is set by the user, Pre Gain is automatic), and the cut assumes every song peaks at full scale, so it can cut more than needed. See step 4 of the math.
 - [ ] Optional third "Set by ear" point, to solve for the user's own power
 - [ ] **Nicer top bar** (later). Today: the browser's own title bar, forced dark. Options, smallest first:
   - Install as an Edge app and use window controls overlay: the content reaches the top, with only the window buttons in the corner. Needs a one-time install and a toggle in the title bar; try this first (untested)
@@ -106,8 +109,8 @@ All levels are in dB, so they add.
 | DAC volume | Fixed by the user, not readable | 0 (100%) |
 | Windows volume | Live | e.g. -26.4 |
 | Player volume | Live | e.g. -18 |
-| Song loudness before gain | `-18 - track gain` from the tag | typical -10 if untagged |
-| ReplayGain applied | tag + preamp; only the preamp when ReplayGain is off | makes the two song rows total -18 in track mode, with no preamp |
+| Song loudness before gain | Measured by rsgain, else `-18 - track gain` from the tag | -10 only if it could not be measured |
+| ReplayGain applied | track gain + preamp | makes the two song rows total -18, with no preamp |
 | Clip cut | See step 4 | 0 or negative |
 | Trim | User correction of the estimate | 0 |
 
@@ -174,14 +177,14 @@ It opens as a tab beside the library, as do the Library settings: the Library ta
 
 Two tabs that can both be open: **Main settings** (Gear, Volume markers, ReplayGain, Live math, then export and reset, one scrolling page). A third page, **Find my volume**, opens from the Gear settings only and **Equalizer** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens the Equalizer and the gear button opens Main settings; a button leaves its tab when it is already shown. The Preview tab holds the preview, the profile and the boost by volume, in that order.
 
-- **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
+- **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus the preamp (set only here; Main settings links to it), undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
 - **Preview:** the same graph as the EQ tab (shared component) with the dashed target on top, difference from target below, and a vertical volume slider on the right. Lines: the IEM, IEM + EQ (fixed filters, dotted) and IEM + EQ + volume EQ, following the real switches. The slider (loud is up, markers as names beside it) previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
 - **Boost by volume:** each group's boost against level, with a dot at the current level.
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume. The app just calls them EQ.
 - **Pre Gain (auto):** the clip cut of step 4, shown in the EQ tab with the peak boost and the room left. It stays at 0 while the player volume leaves enough room for the boosts.
-- **Gear:** a gear profile (pick, rename, copy, delete; up to 20) holds everything about the gear and the markers: what you listen on (IEM, Headphones or Speakers, which only changes the names in the app), the IEM / headphone / speaker file, target file, sensitivity, DAC volts, DAC volume, flat at, trim, the unknown-gear setup, the volume markers and the system volume warning. ReplayGain, preamp and the untagged settings are global. The active gear profile is edited in `settings.gear`, `markers` and `volumeWarnPercent`, and its entry is brought up to date before switching, like EQ profiles. When a switch or the unknown-gear mode would let the volume cap go, the cut is first folded into the player volume, so the sound never jumps louder.
+- **Gear:** a gear profile (pick, rename, copy, delete; up to 20) holds everything about the gear and the markers: what you listen on (IEM, Headphones or Speakers, which only changes the names in the app), the IEM / headphone / speaker file, target file, sensitivity, DAC volts, DAC volume, flat at, trim, the unknown-gear setup, the volume markers and the system volume warning. The preamp is global. The active gear profile is edited in `settings.gear`, `markers` and `volumeWarnPercent`, and its entry is brought up to date before switching, like EQ profiles. When a switch or the unknown-gear mode would let the volume cap go, the cut is first folded into the player volume, so the sound never jumps louder.
 - **Find my volume:** for unknown gear. Play music, raise the player volume to the loudest comfortable level and press the button. That volume is counted as `comfortDb` (default 80, 50 to 110).
 - **Export all settings:** at the bottom of Main settings, saves one JSON file with all settings and both kinds of profiles, library folders, imported curves and the window layout. Playlists and likes are not in it, and there is no import yet.
 - **Volume warning:** a red triangle at the top right when the system volume is at or above a set percent (60 by default, set under Gear, per gear profile).
@@ -196,7 +199,7 @@ The user's own music, or a built-in test song (made in code, played through the 
 2. Repeat at the loudest **comfortable** volume, not 100%. Save `level_l`, `boost_l`.
 3. Between them, per group: `boost = boost_l + (boost_q - boost_l) × ((level_l - level) / (level_l - level_q))^p`, clamped to the two ends. Use Apple's powers by default.
 
-Only the difference between the levels matters, so errors in the gear specs cancel out. Lock ReplayGain on, loop the same passage at both volumes, warn if the song has no ReplayGain tag, and require the two levels to be at least 6 dB apart.
+Only the difference between the levels matters, so errors in the gear specs cancel out. Loop the same passage at both volumes, warn if the song's loudness could not be measured, and require the two levels to be at least 6 dB apart.
 
 ## Setup on this PC
 - Dawn Pro 2 at 100%, 4.4 mm. Windows cannot see the DAC's own volume. Keep Windows low (about 16%): full volume would be dangerously loud.

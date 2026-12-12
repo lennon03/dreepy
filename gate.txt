@@ -1,0 +1,61 @@
+LOUDNESS GATES: WHAT WE DISCUSSED, AND WHY THEY ARE NOT IN THE APP
+Discussed 2026-12-12. Nothing here is built.
+
+DECISION
+  Use plain LUFS, measured by rsgain. One gain and one EQ for the whole song.
+  No loudness follower, no live gates, no scanner of our own.
+
+WHAT A GATE IS
+  Loudness is averaged over a song. A gate leaves some parts out of the average.
+  LUFS (ITU-R BS.1770) uses blocks of 0.4 seconds and two gates:
+    1. Silence gate: ignore blocks below -70 LUFS.
+    2. Quiet-part gate: ignore blocks more than 10 dB below the average of what is left.
+  So a long quiet intro or a fade-out does not make the whole song look quiet.
+  rsgain measures LUFS, so these two gates are already part of every song's gain.
+
+IDEA 1: A LOUDNESS GATED FOLLOWER
+  The EQ follows how loud the music is right now, and freezes during silence.
+  The version discussed: the two BS.1770 gates over the last 15 seconds.
+
+  Problem: it reacts late. For a quiet part, then a drop 12 dB louder (calculated):
+    3 seconds after the drop    reading about 6 dB too low
+    5 seconds                   about 4 dB too low
+    9 seconds                   about 2 dB too low, then the second gate makes it jump to correct
+  Until then the drop plays with too much bass.
+
+  Fixes considered:
+    - Scan the song first, and use the louder of the 15 second reading and the next 3 seconds
+    - Smooth the result, because the second gate makes it jump
+    - Limit it to about 6 dB either side of the song's average
+    - Move only the EQ, never the volume
+
+  Why it was dropped: the EQ should depend on how far the song is turned down, not on how
+  loud each moment is. Turned down 20 dB, quiet and loud parts need nearly the same boost
+  (ISO 226:2003):
+                              50 Hz      100 Hz
+    Loud part  (80 to 60)     +8.2 dB    +6.2 dB
+    Quiet part (70 to 50)     +8.1 dB    +6.0 dB
+  A follower would add bass to quiet parts that the artist never intended.
+
+IDEA 2: LIVE GATES
+  Measure loudness while the song plays, instead of before.
+  Dropped: it only knows what has played so far, so the gain starts as a guess and drifts.
+  It would only make sense for sound that cannot be measured first: radio, streaming,
+  or other apps. The app plays local files only.
+
+IDEA 3: LUFS GATES WITH ISO 226:2023 WEIGHTING
+  Keep the blocks, gates and averaging of LUFS, but replace its K-weighting with the
+  equal-loudness curve. Not a standard ("ISO LUFS" was only a nickname).
+                              50 Hz      100 Hz
+    K-weighting (LUFS)        -4 dB      -1 dB
+    ISO 226 at 60 phon        -30 dB     -19 dB      (from the 2003 tables in data/)
+
+  For:      LUFS may count deep bass too much at low volume.
+  Against:  ISO 226 describes single tones, not music, so it may not beat LUFS.
+            One listening level must be picked, and the scale shifted to match -18.
+            rsgain cannot do it, so the app would need its own scanner.
+  Not now. If it is tried, it should be an experiment next to LUFS, compared by ear.
+
+WHEN TO LOOK AT THIS AGAIN
+  - The app gets radio, streaming or sound from other apps: idea 2
+  - Bass-heavy songs keep sounding quieter than the rest: idea 3
