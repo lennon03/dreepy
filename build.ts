@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { buildWeb } from "./build-web";
+import { fixExeIcon } from "./fix-exe-icon";
 import { fetchRsgain, RSGAIN_VERSION } from "./vendor-rsgain";
 
 const root = import.meta.dir;
@@ -81,6 +82,7 @@ try {
       { cwd: root, stdout: "inherit", stderr: "inherit" },
     );
     if (proc.exitCode !== 0) throw new Error(`compile failed for ${target} (exit ${proc.exitCode})`);
+    if (target.includes("windows") && icon.length) fixExeIcon(join(dist, file));
   }
 } finally {
   writeFileSync(genPath, stub);
