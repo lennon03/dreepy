@@ -16,8 +16,8 @@
     const results = levels.map((l) => atLevel(l, { settings: s }));
     return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
   });
-  const marks = $derived(app.settings.hearingRange ? marksOf(app.settings.hearingRange) : []);
-  // the markers of "My range" are always on the chart
+  const marks = $derived(marksOf(app.settings.markers));
+  // the volume markers are always on the chart
   const range = $derived.by<[number, number]>(() => {
     const [lo, hi] = levelRange(), at = marks.map((m) => m.db);
     return [Math.min(lo, ...at.map((v) => v - 3)), Math.max(hi, ...at.map((v) => v + 3))];
@@ -59,8 +59,8 @@
 
 <div class="plot" bind:clientWidth={W}><svg width={W} height={H} role="img" aria-label="Boost by volume">
   <defs>
-    {#each marks as m}
-      <linearGradient id="shade-{m.key}">
+    {#each marks as m, i}
+      <linearGradient id="shade-{i}">
         {#each FADE as [o, a]}<stop offset={o} stop-color={m.color} stop-opacity={a} />{/each}
       </linearGradient>
     {/each}
@@ -69,9 +69,9 @@
     <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class={v === 0 ? "zero" : "grid"} />
   {/each}
   <svg x={X0} y={T} width={PW} height={PH}>
-    {#each marks as m}
+    {#each marks as m, i}
       {@const at = x(m.db) - X0}
-      <rect x={at - half} width={2 * half} height={PH} fill="url(#shade-{m.key})" />
+      <rect x={at - half} width={2 * half} height={PH} fill="url(#shade-{i})" />
       <line x1={at} x2={at} y1="0" y2={PH} class="at" stroke={m.color} />
     {/each}
   </svg>

@@ -117,13 +117,13 @@ All levels are in dB, so they add.
 
 ### 2. Distance below flat
 
-`d = max(0, flatAt - level)`, with `flatAt` = 80 dB by default.
+`d = max(0, flatAt - level)`, with `flatAt` the level of a volume marker (the loudest, "Dangerously high", by default), or your own number.
 
 Trim fixes the dB estimate; `flatAt` is a preference.
 
 ### 3. Boost
 
-For each group, `u = clamp(d / fullAt, 0, 1)`, then:
+For each group, `u = clamp(d / fullAt, 0, 1)`, where `fullAt` is a number of dB below flat, or the distance from flat down to a marker (a marker that is not below flat falls back to the number), then:
 
 - **Power:** `u^p`
 - **Steady:** `u`
@@ -170,23 +170,23 @@ Check values:
 
 It opens as a tab beside the library, as do the Library settings: the Library tab is one click away, and the x (or middle click) closes a tab.
 
-Two pages: **Main settings** (Gear, My range, Live math, one scrolling page) and **Tweaking** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens Tweaking and the gear button opens Main settings. The Preview tab holds the preview, the profile and the boost by volume, in that order.
+Two tabs that can both be open: **Main settings** (Gear, Volume markers, Live math, one scrolling page) and **Equalizer** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens the Equalizer and the gear button opens Main settings; a button leaves its tab when it is already shown. The Preview tab holds the preview, the profile and the boost by volume, in that order.
 
 - **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
-- **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, EQ (the fixed filters) and volume EQ. The slider previews by default and can follow the live level.
+- **Preview:** the same graph as the EQ tab (shared component) with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, EQ (the fixed filters) and volume EQ. The slider previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
 - **Boost by volume:** each group's boost against level, with a dot at the current level.
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume. The app just calls them EQ.
-- **Pre Gain (auto):** the clip cut of step 4, shown in the EQ tab. It stays at 0 while the player volume leaves enough room for the boosts.
+- **Pre Gain (auto):** the clip cut of step 4, shown in the EQ tab with the peak boost and the room left. It stays at 0 while the player volume leaves enough room for the boosts.
 - **Gear:** IEM file, target file, sensitivity, DAC volts, DAC volume, flat at, trim.
 - **Export all settings:** under Gear, saves one JSON file with all settings and profiles, library folders, imported curves and the window layout. Playlists and likes are not in it, and there is no import yet.
 - **Volume warning:** a red triangle at the top right when the system volume is at or above a set percent (60 by default, set under Gear).
 - **Live math:** every row of step 1 with its current dB, adding up to the level, then `d`, `u`, `u^p` and the resulting bass and treble, then the clip cut. It must use the same function as the audio path, never a second copy.
 - **Player volume slider:** evenly spread in dB (about -60 to 0, with mute at the bottom), not linear amplitude.
 
-### My range
-The user's own music, or a built-in test song (made in code, played through the same chain as music), is used to mark five volumes: barely audible, low, mid, high and dangerously high (the most you will allow). Only the last is required; the set ones show in the preview. The loudest is a volume cap: the player turns itself down so the estimated level never goes past it (the cap is off only while measuring). With both ends, levels can be shown as a percentage between the two, or in dB.
+### Volume markers
+The user's own music, or a built-in test song (made in code, played through the same chain as music), is used to mark any number of named volumes (up to 20; low, mid, high and dangerously high by default). Markers show in the preview and can be picked for Flat at and for a group's Full at. The loudest marker is the volume cap: the player turns itself down so the estimated level never goes past it (the cap is off only while measuring, and without markers). With two markers at different levels, levels can be shown as a percentage from the quietest to the loudest, or in dB. Settings saved with the old five-slot range become markers on load.
 
 ### Set by ear
 1. At the quietest normal volume, adjust bass and treble until it sounds right. Save `level_q`, `boost_q`.

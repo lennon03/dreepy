@@ -4,8 +4,7 @@ import type { IconName } from "./ui/icons";
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
-export type SettingsTab = "library" | "equalizer";
-export type EqPage = "main" | "tweak";
+export type SettingsTab = "library" | "equalizer" | "main";
 export type EqTab = "preview" | "peq" | "ear" | "graph";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
@@ -35,9 +34,11 @@ class Nav {
   ahead = $state<View[]>([]);
   settings = $state<SettingsTab | null>(null);
   /** Which pages are open as a tab beside the library. */
-  open = $state<Record<SettingsTab, boolean>>({ library: false, equalizer: false });
+  open = $state<Record<SettingsTab, boolean>>({ library: false, equalizer: false, main: false });
   /** Where the equalizer is, kept while its tab is open. */
-  eq = $state<{ page: EqPage; tab: EqTab }>({ page: "tweak", tab: "preview" });
+  eq = $state<{ tab: EqTab }>({ tab: "preview" });
+  /** Main settings should scroll to the volume markers when it shows; that page takes the flag. */
+  toRange = $state(false);
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
   addTo = $state<number[] | null>(null);
@@ -57,10 +58,10 @@ class Nav {
     this.open[t] = false;
     if (this.settings === t) this.settings = null;
   }
-  /** For the player bar buttons: open a page, or leave it when it is already shown. */
-  toggleEq(page: EqPage) {
-    if (this.settings === "equalizer" && this.eq.page === page) this.settings = null;
-    else { this.eq = { page, tab: "preview" }; this.openTab("equalizer"); }
+  /** For the player bar buttons: open a tab as it was left, or leave it when it is already shown. */
+  toggleTab(t: SettingsTab) {
+    if (this.settings === t) this.settings = null;
+    else this.openTab(t);
   }
   go(v: View) {
     this.menu = null;

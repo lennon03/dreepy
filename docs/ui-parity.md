@@ -79,6 +79,6 @@ The app never sets a rem size, so gpui's default of 16 px applies: `text_xs` 12,
 - The window frame is drawn by Edge, so the page starts 6 px from the top and has no title row.
 - Compensate: the clip cut is always on here.
 - Double click on the volume slider does not reset it to 100 %: with the DAC at full output that would be dangerously loud.
-- The bottom bar's equalizer button opens the equalizer on Tweaking, and a gear button next to it opens Main settings, instead of the ReplayGain popover, which is in Settings, Playback.
+- The bottom bar's equalizer button opens the Equalizer tab, and a gear button next to it opens the Main settings tab, instead of the ReplayGain popover, which is in Settings, Playback.
 - Rows are selected one at a time; there is no multi-selection.
 - EQ handles of volume groups use the group's colour. They show the gain at full boost, the curve shows what is applied now.

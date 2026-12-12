@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The equalizer's two pages: Main settings, and Tweaking with its tabs. The player bar has a button for each.
+  // The equalizer's two tabs: Main settings, and the Equalizer with its tabs. The player bar has a button for each.
   import { tick } from "svelte";
   import { DEFAULT_FIXED, DEFAULT_GROUPS } from "../../shared/defaults";
   import { app } from "../core";
@@ -12,7 +12,7 @@
   import Gear from "./Gear.svelte";
   import Graph from "./Graph.svelte";
   import Groups from "./Groups.svelte";
-  import HearingRange from "./HearingRange.svelte";
+  import Markers from "./Markers.svelte";
   import LiveMath from "./LiveMath.svelte";
   import Peq from "./Peq.svelte";
   import Preview from "./Preview.svelte";
@@ -27,18 +27,21 @@
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
     ...(SHOW_STALE_GRAPH ? [{ id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." }] : []),
   ] as const;
+  let { page }: { page: "main" | "tweak" } = $props();
   const mainSecs = [
     { title: "Gear", sub: "Used to estimate the level at your ear." },
-    { title: "My range", sub: "Your volume markers. The loudest one caps the volume." },
+    { title: "Volume markers", sub: "Levels at your ear you name yourself. The loudest one caps the volume." },
     { title: "Live math", sub: "Live from the same function the audio uses." },
   ];
   const cur = $derived(tabs.find((t) => t.id === nav.eq.tab));
   let rangeEl = $state<HTMLElement>();
-  async function toRange() {
-    nav.eq.page = "main";
-    await tick();
-    rangeEl?.scrollIntoView({ block: "start" });
-  }
+  // "Set markers" in the preview opens Main settings and leaves a flag: this page takes it once it shows
+  $effect(() => {
+    if (page !== "main" || !nav.toRange) return;
+    nav.toRange = false;
+    void tick().then(() => rangeEl?.scrollIntoView({ block: "start" }));
+  });
+  function toRange() { nav.toRange = true; nav.openTab("main"); }
   let set = $state("fixed");
   const s = $derived(app.settings);
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
@@ -63,8 +66,8 @@
   nav.settings = null;
 }} />
 <header class="panel hd">
-  <h2>{nav.eq.page === "main" ? "Main settings" : "Tweaking"}</h2>
-  {#if nav.eq.page === "tweak"}<Seg label="Tweaking" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
+  <h2>{page === "main" ? "Main settings" : "Equalizer"}</h2>
+  {#if page === "tweak"}<Seg label="Equalizer" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
   <div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now">{app.live.belowFlatDb > 0 ? `${fmt(app.live.belowFlatDb, 1)} dB below flat` : "At or above flat"}</span>
@@ -72,11 +75,11 @@
     <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups for this profile"}>{armed ? "Click to confirm reset" : "Reset"}</button>
   </div>
 </header>
-{#if nav.eq.page === "tweak" && nav.eq.tab === "peq"}
+{#if page === "tweak" && nav.eq.tab === "peq"}
   <Peq />
 {:else}
   <section class="panel body">
-    {#if nav.eq.page === "tweak" && cur}
+    {#if page === "tweak" && cur}
       <div class="sub">
         <span class="sec-sub">{cur.sub}</span>
         {#if nav.eq.tab === "graph"}
@@ -86,13 +89,13 @@
       </div>
       <div class="line"></div>
     {/if}
-    {#if nav.eq.page === "tweak" && nav.eq.tab === "graph"}
+    {#if page === "tweak" && nav.eq.tab === "graph"}
       <Graph {target} />
     {:else}
-      <Scroll memo={"eq:" + (nav.eq.page === "tweak" ? nav.eq.tab : nav.eq.page)}><div class="pad">
-        {#if nav.eq.page === "main"}
+      <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page)}><div class="pad">
+        {#if page === "main"}
           <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><p class="sec-sub">{mainSecs[0].sub}</p><Gear /></section>
-          <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><HearingRange /></section>
+          <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
           <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><p class="sec-sub">{mainSecs[2].sub}</p><LiveMath /></section>
         {:else if nav.eq.tab === "preview"}
           <section class="msec"><Preview onsetup={toRange} /></section>

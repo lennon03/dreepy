@@ -1,5 +1,5 @@
 // All math, pure, no DOM. The only copy: the audio chain and the EQ page both use this.
-import type { CurveKind, EarPoint, Filter, Gear, GroupResult, HearingRange, LevelInput, LevelRow, MathResult } from "./types";
+import type { CurveKind, EarPoint, Filter, Gear, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
 import { PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
@@ -133,11 +133,29 @@ export function isGainCapped(gainDb: number | null, peak: number | null): boolea
 }
 
 // ---------- Level ----------
-/** The level at and above which nothing is boosted: a marker of the user's range, or their own number. */
-export function flatAt(s: { gear: Gear; hearingRange: HearingRange | null }): number {
-  const mode = s.gear.flatAtMode, r = s.hearingRange;
-  const marker = mode === "high" ? r?.highDb : mode === "max" ? r?.maxDb : null;
-  return num(marker, num(s.gear.flatAtDb, 80));
+/** The markers, quietest first. */
+export const sortedMarkers = (markers: Marker[]): Marker[] => [...markers].sort((a, b) => a.db - b.db);
+
+/** The volume cap: the loudest marker. null without markers: no cap. */
+export const capDb = (markers: Marker[]): number | null => (markers.length ? Math.max(...markers.map((m) => m.db)) : null);
+
+/** Quietest to loudest marker, for percentages. null unless two markers differ in level. */
+export function percentRange(markers: Marker[]): { minDb: number; maxDb: number } | null {
+  const lo = Math.min(...markers.map((m) => m.db)), hi = Math.max(...markers.map((m) => m.db));
+  return markers.length >= 2 && hi > lo ? { minDb: lo, maxDb: hi } : null;
+}
+
+/** The level at and above which nothing is boosted: a marker, or the user's own number. */
+export function flatAt(s: { gear: Gear; markers: Marker[] }): number {
+  const m = s.gear.flatAtMarker ? s.markers.find((x) => x.id === s.gear.flatAtMarker) : undefined;
+  return num(m?.db, num(s.gear.flatAtDb, 80));
+}
+
+/** dB below flat where the group's boost is full: at its marker when that is below flat, else fullAtDb. */
+export function fullAtDbOf(g: Pick<VolumeGroup, "fullAtDb" | "fullAtMarker">, s: { gear: Gear; markers: Marker[] }): number {
+  const m = g.fullAtMarker ? s.markers.find((x) => x.id === g.fullAtMarker) : undefined;
+  const d = m ? flatAt(s) - m.db : 0;
+  return d > 0 ? d : num(g.fullAtDb, 18);
 }
 
 /** Where `levelDb` lies in the user's range: 0 = quietest, 100 = loudest. Outside the range it goes below 0 or above 100. */
@@ -191,8 +209,8 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   ];
   let levelDb = rows.reduce((a, r) => a + r.db, 0);
 
-  // Volume cap: the level never goes past the loudest of the user's range
-  const maxDb = input.noCap ? Infinity : num(s.hearingRange?.maxDb, Infinity);
+  // Volume cap: the level never goes past the loudest marker
+  const maxDb = input.noCap ? Infinity : (capDb(s.markers) ?? Infinity);
   const capCutDb = levelDb > maxDb ? maxDb - levelDb : 0;
   if (capCutDb < 0) {
     rows.push({ id: "cap", label: "Volume cap", db: capCutDb });
@@ -206,7 +224,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   const volumeOn = s.eqEnabled && s.volumeEqEnabled;
   const sbe = s.setByEar && s.setByEar.enabled ? s.setByEar : null;
   const groups: GroupResult[] = s.groups.map((g) => {
-    const fullAt = num(g.fullAtDb, 18);
+    const fullAt = fullAtDbOf(g, s);
     const u = belowFlatDb <= 0 ? 0 : fullAt > 0 ? clamp(belowFlatDb / fullAt, 0, 1) : 1;
     const power = num(g.power, 1);
     let shaped = curveShape(g.curve, power, u);

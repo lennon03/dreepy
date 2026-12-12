@@ -1,6 +1,6 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
-import { computeLevel, flatAt, levelPercent } from "../../shared/math";
-import type { CurveData, Filter, HearingRange, MathResult, Settings } from "../../shared/types";
+import { capDb, computeLevel, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
+import type { CurveData, Filter, Marker, MathResult, Settings } from "../../shared/types";
 import { api, app, player } from "../core";
 
 export const SR = 48000;
@@ -27,28 +27,33 @@ export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.ma
 export const fmt = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.005 ? 0 : x).toFixed(d) : "-");
 export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
 
-/** The markers of "My range", quietest first. */
-export const MARKS = [
-  { key: "minDb", name: "Barely audible", color: "#8a8fb5", help: "Lower the volume until you can only just follow the song." },
-  { key: "lowDb", name: "Low", color: "#6f93a8", help: "Raise it to a quiet level that is still enjoyable." },
-  { key: "midDb", name: "Mid", color: "#7fa58c", help: "Raise it to your normal, enjoyable level." },
-  { key: "highDb", name: "High", color: "#bfa26f", help: "Raise it to a loud level that is still enjoyable." },
-  { key: "maxDb", name: "Dangerously high", color: "#b9777a", help: "Raise it slowly to the loudest you still enjoy and will ever allow, not the loudest possible. The player never goes past this." },
-] as const;
-
-/** The markers the user has set. */
-export function marksOf(r: HearingRange) {
-  return MARKS.flatMap((m) => {
-    const db = r[m.key];
-    return typeof db === "number" ? [{ key: m.key, name: m.name, color: m.color, db }] : [];
-  });
+/** The loudest marker (the volume cap) is always this colour; the others, quietest first, cycle through OTHER. */
+export const CAP_COLOR = "#b9777a";
+const OTHER = ["#6f93a8", "#7fa58c", "#bfa26f", "#8a8fb5", "#b08fa8"];
+/** The markers quietest first, with their colours. */
+export function marksOf(markers: Marker[]) {
+  const sorted = sortedMarkers(markers);
+  return sorted.map((m, i) => ({ id: m.id, name: m.name, db: m.db, color: i === sorted.length - 1 ? CAP_COLOR : OTHER[i % OTHER.length]! }));
 }
 
-/** A level at the ear as the user wants it shown: a percentage of their range, or dB. */
+/** A level at the ear as the user wants it shown: a percentage from the quietest to the loudest marker, or dB. */
 export function fmtLevel(db: number): string {
-  const r = app.settings.hearingRange;
-  const min = r?.minDb ?? null; // a percentage needs both ends
-  return r && min !== null && app.settings.levelUnit === "percent" ? `${Math.round(levelPercent(db, { minDb: min, maxDb: r.maxDb }))}%` : `${fmt(db, 1)} dB`;
+  const r = percentRange(app.settings.markers);
+  return r && app.settings.levelUnit === "percent" ? `${Math.round(levelPercent(db, r))}%` : `${fmt(db, 1)} dB`;
+}
+
+/**
+ * Replaces the markers without changing the sound: what refers to a marker that is gone keeps the value it had.
+ * Everything is worked out before anything is changed.
+ */
+export function setMarkers(next: Marker[]) {
+  const s = app.settings, ids = new Set(next.map((m) => m.id));
+  const flat = flatAt(s);
+  const gone = (id?: string) => !!id && !ids.has(id);
+  const groups = [s.groups, ...s.profiles.map((p) => p.groups)].flat().filter((g) => gone(g.fullAtMarker)).map((g) => ({ g, db: clamp(fullAtDbOf(g, s), 0.01, 200) }));
+  s.markers = next;
+  if (gone(s.gear.flatAtMarker)) { s.gear.flatAtDb = clamp(flat, -100, 300); delete s.gear.flatAtMarker; }
+  for (const { g, db } of groups) { g.fullAtDb = db; delete g.fullAtMarker; }
 }
 
 /**
@@ -69,11 +74,22 @@ export function atLevel(
   );
 }
 
-/** Range shown by the level slider and the boost chart. */
+/** Range of the preview's level slider: up to the cap, down to the quietest marker when levels are shown as percent. */
+export function previewRange(): [number, number] {
+  const s = app.settings, f = flatAt(s), cap = capDb(s.markers), at = s.markers.map((m) => m.db);
+  const percent = percentRange(s.markers) !== null && s.levelUnit === "percent";
+  return [percent ? Math.min(...at) : Math.min(f - 40, ...(cap === null ? [] : [cap - 10]), ...at), cap ?? f + 6];
+}
+
+/** Range shown by the boost chart. */
 export function levelRange(): [number, number] {
   const f = flatAt(app.settings);
   return [f - 40, f + 6];
 }
+
+/** The frequency graphs draw the curves level with this: 60 dB at 500 Hz. */
+export const NORM_DB = 60, NORM_HZ = 500;
+export const normOffset = (iem: CurveData | null): number => (iem ? NORM_DB - interpolateCurve(iem.points, [NORM_HZ])[0]! : 0);
 
 const cache = new Map<string, Promise<CurveData>>();
 export function loadCurve(id: string): Promise<CurveData> {

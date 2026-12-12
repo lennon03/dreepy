@@ -83,16 +83,16 @@
       <div class="vol" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={db} min={PLAYER_MIN_DB} max={0} step={0.5} oninput={setDb} />
       </div>
-      <button class="sq" onclick={() => { if (nav.settings === "library") nav.settings = null; else nav.openTab("library"); }} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
-      <button class="sq" class:on={app.settings.eqEnabled} onclick={() => nav.toggleEq("tweak")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
-      <button class="sq" onclick={() => nav.toggleEq("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
+      <button class="sq" onclick={() => nav.toggleTab("library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
+      <button class="sq" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
+      <button class="sq" onclick={() => nav.toggleTab("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
       <div class="div"></div>
       <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={14} /></button>
     </div>
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.hearingRange}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at your loudest)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at your loudest)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

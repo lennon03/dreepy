@@ -16,9 +16,10 @@
   import { tip } from "../player/ui/tip.svelte";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
+  import FreqGraph from "./FreqGraph.svelte";
   import NumInput from "./NumInput.svelte";
   import ProfileBar from "./ProfileBar.svelte";
-  import { change, clamp, filtersOf, fmt, loadCurve, logX, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, niceStep, path, sgn, SR } from "./util";
+  import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
 
   const s = $derived(app.settings);
   const bands = $derived(filtersOf("fixed"));
@@ -35,44 +36,19 @@
       .catch((e) => { if (live) message = `Could not load curves: ${(e as Error).message}`; });
     return () => { live = false; };
   });
-  // the curves are drawn level with this: the usual 60 dB at 500 Hz
-  const normDb = 60, normHz = 500;
-
   const freqs = logFreqs(300, MIN_FREQ, MAX_FREQ);
   // The fixed filters are drawn at their stored gains; the volume groups as applied at the level now.
   const drawn = $derived([...s.fixedFilters, ...app.live.groups.flatMap((g) => g.filters)]);
   const eq = $derived(combinedResponseDb(drawn, freqs, SR));
-  const offset = $derived(iem ? normDb - interpolateCurve(iem.points, [normHz])[0]! : 0);
-  const iemY = $derived(iem ? interpolateCurve(iem.points, freqs).map((v) => v + offset) : freqs.map(() => normDb));
+  const offset = $derived(normOffset(iem));
+  const iemY = $derived(iem ? interpolateCurve(iem.points, freqs).map((v) => v + offset) : freqs.map(() => NORM_DB));
   const eqY = $derived(iemY.map((v, i) => v + eq[i]!));
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const lines = $derived([
-    { key: "iem" as const, name: "IEM", ys: iemY, color: "var(--warn)", dash: "" },
-    { key: "eq" as const, name: "IEM (equalized)", ys: eqY, color: "var(--toggled)", dash: "" },
-    ...(tgtY ? [{ key: "target" as const, name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
+    { key: "iem", name: "IEM", ys: iemY, color: "var(--warn)", dash: "" },
+    { key: "eq", name: "IEM (equalized)", ys: eqY, color: "var(--toggled)", dash: "" },
+    ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
   ]);
-
-  const X0 = 52, T = 12, XAXIS = 28;
-  let W = $state(700), H = $state(300);
-  const PW = $derived(Math.max(100, W - X0 - 16));
-  const PH = $derived(Math.max(60, H - T - XAXIS));
-  const xs = $derived(freqs.map((f) => logX(f, X0, PW)));
-  const yr = $derived.by(() => {
-    const all = lines.flatMap((l) => l.ys).filter(Number.isFinite);
-    const lo = all.length ? Math.min(...all) : normDb - 5, hi = all.length ? Math.max(...all) : normDb + 5;
-    const step = niceStep(Math.max(10, hi - lo), 4);
-    return { lo: Math.floor((lo - 1) / step) * step, hi: Math.ceil((hi + 1) / step) * step, step };
-  });
-  const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
-  const ticks = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
-  const hz = (f: number) => (f >= 1000 ? `${+(f / 1000).toFixed(1)}kHz` : `${Math.round(f)}Hz`);
-  const MINOR = [30, 40, 60, 70, 80, 90, 300, 400, 600, 700, 800, 900, 3000, 4000, 6000, 7000, 8000, 9000];
-  let hover = $state<number | null>(null);
-  function move(e: PointerEvent) {
-    const r = (e.currentTarget as SVGElement).getBoundingClientRect();
-    const t = (e.clientX - r.left - X0) / PW;
-    hover = t >= 0 && t <= 1 ? Math.round(t * (freqs.length - 1)) : null;
-  }
 
   // ----- bands -----
   const edit = (i: number, fn: (f: Filter) => void) => change("fixed", (l) => { if (l[i]) fn(l[i]!); });
@@ -132,7 +108,8 @@
 
   // Worked out from the song, the boosts and the player volume; 0 while the player volume leaves enough room.
   const room = $derived(-(app.live.peakBoostDb + app.live.replayGainDb + app.live.playerVolumeDb));
-  const preTip = $derived(room >= 0 ? `Not needed now: ${fmt(room, 1)} dB of room before clipping` : "Turned down just enough that the boosts cannot clip");
+  const preTip = "The cut applied now. It only starts when the boosts could clip, because the player volume is near full.";
+  const preNote = $derived(!s.eqEnabled ? "equalizer is off" : !s.fixedEnabled ? "EQ bands are off" : app.live.clipCutDb === 0 ? `boosts +${fmt(app.live.peakBoostDb, 1)} dB, ${fmt(room, 1)} dB of room left` : `boosts +${fmt(app.live.peakBoostDb, 1)} dB`);
 
   // ----- reset, files -----
   function reset() {
@@ -173,6 +150,7 @@
       <span class="grow"></span>
       <span class="pre" use:tip={preTip}>Pre Gain (auto)</span>
       <span class="ro">{fmt(app.live.clipCutDb, 1)}</span><span class="muted">dB</span>
+      <span class="muted hint">{preNote}</span>
       <button class="btn" onclick={() => eqFile.click()}>Import</button>
       <button class="btn" onclick={save}>Export</button>
       <button class="btn" onclick={reset}>Reset</button>
@@ -180,35 +158,7 @@
       <button class="ic" aria-label="Redo" disabled={!depth.redo} onclick={redo}><Icon name="arrow-forward-up" size={18} /></button>
     </div>
 
-    <div class="plot" bind:clientWidth={W} bind:clientHeight={H}>
-      <svg width={W} height={H} role="img" aria-label="Frequency response" onpointermove={move} onpointerleave={() => (hover = null)}>
-        {#each ticks as v}
-          <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class="grid dash" />
-          <text x={X0 - 8} y={y(v) + 4} text-anchor="end">+{+v.toFixed(1)}dB</text>
-        {/each}
-        {#each MINOR as f}<line x1={logX(f, X0, PW)} x2={logX(f, X0, PW)} y1={T} y2={T + PH} class="grid dash minor" />{/each}
-        {#each [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000] as f}
-          <line x1={logX(f, X0, PW)} x2={logX(f, X0, PW)} y1={T} y2={T + PH} class="grid" />
-          <text x={logX(f, X0, PW)} y={T + PH + 20} text-anchor="middle">{hz(f)}</text>
-        {/each}
-        {#each lines as l (l.key)}
-          <path d={path(xs, l.ys.map(y))} class="line" stroke={l.color} stroke-dasharray={l.dash} />
-        {/each}
-        {#if hover !== null}
-          <line x1={xs[hover]} x2={xs[hover]} y1={T} y2={T + PH} class="cross" />
-          {#each lines as l (l.key)}<circle cx={xs[hover]} cy={y(l.ys[hover]!)} r="4" fill={l.color} />{/each}
-        {/if}
-      </svg>
-      <div class="elev legend">
-        {#each lines as l (l.key)}<span><i style:background={l.color}></i>{l.name}</span>{/each}
-      </div>
-      {#if hover !== null}
-        <div class="elev tipcard" style:left="{xs[hover]! > W / 2 ? xs[hover]! - 200 : xs[hover]! + 12}px">
-          <b>{hz(freqs[hover]!)}</b>
-          {#each lines as l (l.key)}<span><i style:background={l.color}></i>{l.name}<em>{fmt(l.ys[hover]!, 1)} dB</em></span>{/each}
-        </div>
-      {/if}
-    </div>
+    <FreqGraph {freqs} {lines} />
 
     <div class="editor">
       <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
@@ -252,24 +202,10 @@
   .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; font-size: 14px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
   .ro { min-width: 4em; padding: 6px 8px; border-radius: 6px; background: var(--bg2); color: var(--text2); text-align: right; }
-  .small { font-size: 12px; }
+  .small, .hint { font-size: 12px; }
   .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 4px; border-radius: 4px; color: var(--text2); }
   .ic:hover { background: var(--nav-hover); color: var(--text); }
   .ic:disabled { opacity: .35; pointer-events: none; }
-
-  .plot { position: relative; flex: 1 0 340px; width: 100%; max-width: 1100px; min-width: 0; align-self: center; overflow: hidden; }
-  .plot svg { position: absolute; inset: 0; display: block; }
-  .grid { stroke: var(--eq-grid); }
-  .dash { stroke-dasharray: 5 5; }
-  .minor { opacity: .6; }
-  text { fill: var(--text2); font-size: 12px; }
-  .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
-  .cross { stroke: var(--eq-off); stroke-dasharray: 4 4; }
-  .tipcard { position: absolute; top: 14px; width: 188px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; font-size: 12px; border-radius: 8px; pointer-events: none; }
-  .tipcard span, .legend span { display: flex; align-items: center; gap: 6px; }
-  .tipcard em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
-  .legend { position: absolute; left: 64px; bottom: 36px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
-  .legend i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
 
   .editor { flex: none; display: flex; gap: 14px; padding: 16px; border-top: 1px solid var(--border); }
   .labels { flex: none; width: 70px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text2); }

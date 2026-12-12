@@ -56,7 +56,8 @@ export interface VolumeGroup {
   name: string;
   curve: CurveKind;
   power: number; // used by "power", and kept when another curve is picked
-  fullAtDb: number; // dB below flat where the boost is full
+  fullAtDb: number; // dB below flat where the boost is full; also the fallback for fullAtMarker
+  fullAtMarker?: string; // the boost is full at this marker (below flat); no marker, or not below flat = fullAtDb
   filters: Filter[];
 }
 /** A saved EQ: its volume groups, fixed filters and Set by ear. */
@@ -71,7 +72,6 @@ export interface SetByEar {
   powers: Record<string, number>;
 }
 
-export type FlatAtMode = "high" | "max" | "custom";
 export interface Gear {
   iemCurveId: string;
   targetCurveId: string;
@@ -79,14 +79,12 @@ export interface Gear {
   dacVrms: number;
   dacVolumeDb: number;
   flatAtDb: number; // the custom value
-  flatAtMode?: FlatAtMode; // where "flat at" comes from; no value = custom
+  flatAtMarker?: string; // id of a marker; absent or unknown = flatAtDb
   trimDb: number;
 }
 
-/** The quietest and loudest level at the ear the user listens at, measured with the test song. */
-/** maxDb is also the volume cap. minDb is null when the quietest level was skipped. */
-/** The three markers in between are optional, and only shown. */
-export interface HearingRange { minDb: number | null; lowDb?: number | null; midDb?: number | null; highDb?: number | null; maxDb: number }
+/** A level at the ear the user marked, measured with their own music or the test song. The loudest one is the volume cap. */
+export interface Marker { id: string; name: string; db: number }
 export type LevelUnit = "percent" | "db";
 
 export type ReplayGainMode = "off" | "track" | "album";
@@ -100,8 +98,8 @@ export interface Settings {
   groups: VolumeGroup[];
   fixedFilters: Filter[];
   setByEar: SetByEar | null;
-  hearingRange: HearingRange | null;
-  levelUnit: LevelUnit; // "percent" needs a hearingRange, else dB is shown
+  markers: Marker[];
+  levelUnit: LevelUnit; // "percent" needs two markers with a different level, else dB is shown
   volumeWarnPercent: number; // warn when the system volume is at or above this
   gear: Gear;
   replayGainMode: ReplayGainMode;
@@ -121,7 +119,7 @@ export interface LevelInput {
   /** null when nothing is loaded: treated like an untagged song. */
   track: Pick<Track, "trackGainDb" | "albumGainDb" | "loudnessLufs"> | null;
   sampleRate: number;
-  noCap?: boolean; // leave the volume cap out: while the range is measured, and for what-if levels
+  noCap?: boolean; // leave the volume cap out: while a marker is measured, and for what-if levels
 }
 export interface LevelRow { id: string; label: string; db: number }
 export interface GroupResult {
@@ -145,7 +143,7 @@ export interface MathResult {
   peakBoostDb: number; // highest point of the combined response, >= 0
   clipCutDb: number; // <= 0
   finalLevelDb: number; // levelDb + clipCutDb
-  capCutDb: number; // <= 0, cut that holds the level at the range's loudest
+  capCutDb: number; // <= 0, cut that holds the level at the loudest marker
 }
 
 // ---------- WebSocket /ws, server to client ----------

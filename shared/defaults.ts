@@ -1,4 +1,4 @@
-import type { Settings, VolumeGroup, Filter } from "./types";
+import type { Settings, VolumeGroup, Filter, Marker } from "./types";
 
 export const PLAYER_MIN_DB = -60;
 /** Every launch starts at or below this, whatever was saved. The DAC sits at 100%. */
@@ -17,6 +17,13 @@ export const DEFAULT_FIXED: Filter[] = [
   { freq: 7000, q: 1.5, gainDb: -3 },
 ];
 
+export const DEFAULT_MARKERS: Marker[] = [
+  { id: "low", name: "Low", db: 54 },
+  { id: "mid", name: "Mid", db: 60 },
+  { id: "high", name: "High", db: 62 },
+  { id: "max", name: "Dangerously high", db: 67 },
+];
+
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   eqEnabled: true,
@@ -27,8 +34,8 @@ export const DEFAULT_SETTINGS: Settings = {
   groups: structuredClone(DEFAULT_GROUPS),
   fixedFilters: structuredClone(DEFAULT_FIXED),
   setByEar: null,
-  hearingRange: null,
-  levelUnit: "percent",
+  markers: structuredClone(DEFAULT_MARKERS),
+  levelUnit: "db",
   volumeWarnPercent: 60,
   gear: {
     iemCurveId: "kasier",
@@ -37,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
     dacVrms: 4.1,
     dacVolumeDb: 0,
     flatAtDb: 80,
+    flatAtMarker: "max",
     trimDb: 0,
   },
   replayGainMode: "track",

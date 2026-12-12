@@ -1,14 +1,22 @@
 <script lang="ts">
+  import { flatAt, fullAtDbOf } from "../../shared/math";
   import type { CurveKind, Filter, FilterType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
   import NumInput from "./NumInput.svelte";
   import ProfileBar from "./ProfileBar.svelte";
   import Icon from "../player/ui/Icon.svelte";
-  import { groupColor, MAX_FILTERS, MAX_GAIN, sgn } from "./util";
+  import { clamp, groupColor, marksOf, MAX_FILTERS, MAX_GAIN, sgn } from "./util";
 
   let { onpeq }: { onpeq: () => void } = $props();
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
+  // Full at: a marker below flat, or a number of dB below flat. A marker that is no longer below flat shows as Custom, which is what is used.
+  const below = $derived(marksOf(s.markers).filter((m) => m.db < flatAt(s)));
+  const fullPick = (g: VolumeGroup) => below.find((m) => m.id === g.fullAtMarker)?.id ?? "custom";
+  function pickFull(g: VolumeGroup, v: string) {
+    if (v === "custom") { g.fullAtDb = clamp(fullAtDbOf(g, s), 1, 80); delete g.fullAtMarker; } // starts from what was used
+    else { g.fullAtMarker = v; g.fullAtDb = fullAtDbOf({ fullAtDb: g.fullAtDb, fullAtMarker: v }, s); } // the distance stays as the fallback
+  }
   const newFilter = (): Filter => ({ freq: 1000, q: 1, gainDb: 3 });
   function addGroup() {
     edit(() => {
@@ -64,7 +72,13 @@
       </select>
     </label>
     <label class:dim={g.curve !== "power"}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="120px" title="Used by the Power curve" onchange={(v) => edit(() => (g.power = v))} /></label>
-    <label>Full at (dB below flat)<NumInput value={g.fullAtDb} min={1} max={80} step={1} decimals={1} width="120px" onchange={(v) => edit(() => (g.fullAtDb = v))} /></label>
+    <label>Full at
+      <select class="input" aria-label="Full at" value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}>
+        {#each below as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+        <option value="custom">Custom</option>
+      </select>
+    </label>
+    {#if fullPick(g) === "custom"}<label>dB below flat<NumInput value={g.fullAtDb} min={1} max={80} step={1} decimals={1} width="120px" onchange={(v) => edit(() => (g.fullAtDb = v))} /></label>{/if}
     {#each g.filters as f, fi}{@render band(f, "Max gain (dB)", edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
     <button class="btn" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
   </div>
@@ -97,7 +111,7 @@
   .filter { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
-  label select { width: 120px; }
+  label select { width: 150px; }
   .dim { opacity: .5; }
   i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .name { flex: 1; min-width: 0; font-weight: 600; }
