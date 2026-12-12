@@ -32,9 +32,12 @@
     { id: "range", label: "My range", sub: "Your volume markers. The loudest one caps the volume." },
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
   ] as const;
-  // the pages the home page links to, in the order they are usually set up
-  const ORDER = ["peq", "gear", "range", "groups", "ear", "preview", "volume", "math", "graph"];
-  const links = ORDER.filter((id) => SHOW_STALE_GRAPH || id !== "graph").map((id) => allTabs.find((t) => t.id === id)!);
+  // the pages the home page links to, grouped, in the order they are usually set up
+  const groups = [
+    { title: "Set up", ids: ["gear", "range"] },
+    { title: "Sound", ids: ["peq", "groups", "ear", ...(SHOW_STALE_GRAPH ? ["graph"] : [])] },
+    { title: "See what it does", ids: ["preview", "volume", "math"] },
+  ].map((g) => ({ title: g.title, links: g.ids.map((id) => allTabs.find((t) => t.id === id)!) }));
   type Tab = (typeof allTabs)[number]["id"] | "home";
   let tab = $state<Tab>("home");
   let peqFrom = $state<Tab>("home"); // the EQ is opened from home or from Profiles
@@ -90,7 +93,7 @@
       <Graph {target} />
     {:else}
       <Scroll memo={"eq:" + tab}><div class="pad">
-        {#if tab === "home"}<Home {links} onopen={(id) => { peqFrom = "home"; tab = id as Tab; }} />
+        {#if tab === "home"}<Home {groups} onopen={(id) => { peqFrom = "home"; tab = id as Tab; }} />
         {:else if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups onpeq={() => { peqFrom = "groups"; tab = "peq"; }} />
         {:else if tab === "gear"}<Gear />{:else if tab === "math"}<LiveMath />{:else if tab === "range"}<HearingRange />{:else}<SetByEar />{/if}
       </div></Scroll>
