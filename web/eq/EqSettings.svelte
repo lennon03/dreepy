@@ -14,9 +14,9 @@
   import ExportReset from "./ExportReset.svelte";
   import FixedCard from "./FixedCard.svelte";
   import Markers from "./Markers.svelte";
-  import ReplayGain from "./ReplayGain.svelte";
   import LiveMath from "./LiveMath.svelte";
   import Peq from "./Peq.svelte";
+  import Preamp from "./Preamp.svelte";
   import Preview from "./Preview.svelte";
   import SetByEar from "./SetByEar.svelte";
   import { FIXED, fmt, groupColor } from "./util";
@@ -33,7 +33,6 @@
   const mainSecs = [
     { title: "Gear", sub: "" },
     { title: "Volume markers", sub: "Levels at your ear you name yourself. The loudest one caps the volume." },
-    { title: "ReplayGain", sub: "" },
     { title: "Live math", sub: "" },
   ];
   const cur = $derived(tabs.find((t) => t.id === nav.eq.tab));
@@ -99,8 +98,8 @@
         {#if page === "main"}
           <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><Gear /></section>
           <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-          <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><ReplayGain /></section>
-          <section class="msec"><h3 class="sec-title">{mainSecs[3].title}</h3><LiveMath /></section>
+          <section class="msec"><Preamp /></section>
+          <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><LiveMath /></section>
           <section class="msec"><ExportReset /></section>
         {:else if nav.eq.tab === "preview"}
           <section class="msec"><Preview onsetup={toRange} /></section>

@@ -19,14 +19,13 @@ export interface Track {
   hasArt: boolean;
   format: string; // "flac", "mp3", ...
   addedAt: number; // epoch ms
-  /** Measured loudness, known only for songs tagged from this app. */
+  /** Measured loudness, known only for songs the app measured. */
   loudnessLufs?: number | null;
   /** Clipping protection held this song's gain back, so it plays below the reference. */
   capped?: boolean;
 }
 export interface ReplayGainStatus {
-  available: boolean; // rsgain was found
-  untagged: number; // songs without a track gain
+  missing: number; // songs without a track gain
   running: boolean; done: number; total: number;
   failed: string[];
 }
@@ -112,7 +111,6 @@ export interface Settings {
   lowMarginDb: number; // how far the graphs and the preview slider go below the quietest marker (0..40)
   gear: Gear;
   preampDb: number;
-  writeTags: boolean; // also write the gains rsgain measures into the files that have none
   playerVolumeDb: number; // PLAYER_MIN_DB..0; PLAYER_MIN_DB means muted
 }
 

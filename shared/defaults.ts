@@ -4,7 +4,7 @@ export const PLAYER_MIN_DB = -60;
 /** Every launch starts at or below this, whatever was saved. The DAC sits at 100%. */
 export const START_MAX_PLAYER_DB = -40;
 export const REFERENCE_LUFS = -18;
-/** Used only when rsgain is missing or fails, so a song has no gain: assumed loudness and the gain applied (-10 - 8 = -18). */
+/** Used only when a song could not be measured, so a song has no gain: assumed loudness and the gain applied (-10 - 8 = -18). */
 export const FALLBACK_LOUDNESS = -10;
 export const FALLBACK_GAIN_DB = -8;
 
@@ -65,6 +65,5 @@ export const DEFAULT_SETTINGS: Settings = {
   volumeWarnPercent: 60,
   gear: structuredClone(DEFAULT_GEAR),
   preampDb: 0,
-  writeTags: false,
   playerVolumeDb: START_MAX_PLAYER_DB,
 };

@@ -261,72 +261,26 @@ SOFTWARE.
 Copyright 2016 The Inter Project Authors. Version 4.000. Licensed under the SIL Open Font License, Version 1.1: http://scripts.sil.org/OFL
 The font files are unmodified.
 
-## rsgain 3.8 (https://github.com/complexlogic/rsgain)
+## Loudness measuring and audio decoding (npm packages, built into the app)
 
-The official release binaries are embedded unmodified in the builds, and unpacked into the data folder to run. The Windows build also carries the Microsoft Visual C++ runtime DLLs shipped in the rsgain archive.
+The app measures a song's loudness itself: it decodes the file and measures it with the ITU-R BS.1770 / ReplayGain 2.0 method. Nothing is written to the music files. These packages are bundled into the builds. Each one's own LICENSE file is in its package; the licences are those the packages declare.
 
-**The builds are not redistributable as they stand.** The binaries statically include FFmpeg configured with `--enable-nonfree --enable-libfdk-aac` (the Linux and macOS binaries report "nonfree and unredistributable"; the Windows binary also includes libfdk-aac). Sharing a build would need an rsgain built without it. They also include other libraries, such as TagLib and libebur128, under their own licences.
+| Package | Licence | Used for |
+|---|---|---|
+| @audio/loudness-replaygain, @audio/loudness-lufs, @audio/weighting-k, @audio/biquad | MIT | loudness and track gain |
+| @audio/decode-mp3 (with mpg123-decoder) | MIT | MP3 |
+| @audio/decode-flac (with @wasm-audio-decoders/flac) | MIT | FLAC |
+| @audio/decode-vorbis (with @wasm-audio-decoders/ogg-vorbis) | MIT | Ogg Vorbis |
+| @audio/decode-opus (bundled libopus: BSD 3-Clause) | MIT | Opus |
+| @audio/decode-wav | MIT | WAV |
+| @audio/decode-mp4, @audio/decode-webm | MIT | M4A and WebM containers |
+| @audio/decode-aac | **GPL-2.0** | AAC and ALAC (the AAC decoder is FAAD2, compiled to WASM) |
+| codec-parser | **LGPL-3.0-or-later** | reads the frames of MP3, FLAC, Ogg and Opus (used by the FLAC, Vorbis and Opus decoders) |
+| audio-type, @wasm-audio-decoders/common, simple-yenc | MIT | format detection and decoder helpers |
+| @eshaz/web-worker | Apache-2.0 | decoder helper |
 
-rsgain licence:
+**Sharing a build means following the GPL.** The AAC decoder (@audio/decode-aac) is GPL-2.0 and is inside every build, so anyone who is given a build must also be given its source and the right to change and share it under the GPL-2.0. The codec-parser library is LGPL-3.0-or-later and is also inside the builds. For personal use nothing needs to be done. Before sharing a build, read both licences (in `node_modules/@audio/decode-aac/LICENSE` and `node_modules/codec-parser/LICENSE`) and decide how to follow them.
 
-```
-Copyright (c) 2014, Alessandro Ghedini <alessandro@ghedini.me>
-v0.1-v0.6.8: Copyright (C) 2019 Matthias C. Hormann <mhormann@gmx.de>
-rsgain by complexlogic, 2022
+The decoders for AC-3, E-AC-3, DTS and AMR, which the MP4 and WebM decoders can load, are replaced by an empty stand-in (`stubs/no-decoder`, set in `overrides` in package.json), so the GPL and LGPL code for those formats is not shipped. A song in one of those codecs cannot be measured.
 
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-    * Redistributions of source code must retain the above copyright
-      notice, this list of conditions and the following disclaimer.
-
-    * Redistributions in binary form must reproduce the above copyright
-      notice, this list of conditions and the following disclaimer in the
-      documentation and/or other materials provided with the distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
-DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-CRC++ licence:
-
-```
-CRC++
-Copyright (c) 2022, Daniel Bahr
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-* Redistributions of source code must retain the above copyright notice, this
-  list of conditions and the following disclaimer.
-
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-
-* Neither the name of CRC++ nor the names of its
-  contributors may be used to endorse or promote products derived from
-  this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
+Until this change the builds carried rsgain 3.8 (https://github.com/complexlogic/rsgain), whose FFmpeg included the non-free FDK AAC decoder. It is no longer used or shipped.

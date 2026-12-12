@@ -204,7 +204,6 @@ export function validateSettings(x: unknown): Settings {
     gearProfiles,
     gearProfileId,
     gear: main,
-    writeTags: x.writeTags === undefined ? false : bool(x.writeTags, "writeTags"),
     preampDb: num(x.preampDb, "preampDb", -30, 30),
     playerVolumeDb: num(x.playerVolumeDb, "playerVolumeDb", PLAYER_MIN_DB, 0),
   };

@@ -125,7 +125,7 @@ export function targetShift(iemPoints: [number, number][], targetPoints: [number
   return s / fr.length;
 }
 
-/** True when rsgain's clipping protection (-c p, -m 0) held the gain back: it sits exactly on the peak limit. */
+/** True when a tagger's clipping protection (as rsgain's -c p -m 0) held the gain back: it sits exactly on the peak limit. */
 export function isGainCapped(gainDb: number | null, peak: number | null): boolean {
   if (gainDb === null || peak === null || !(peak > 0) || gainDb < 0) return false;
   const peakDb = 20 * Math.log10(peak);

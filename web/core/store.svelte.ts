@@ -1,4 +1,5 @@
 // Reactive client state: `app` (settings, library, Windows volume, live math) and `player` (queue + audio).
+import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "../../shared/defaults";
 import { computeLevel } from "../../shared/math";
 import type {
@@ -166,6 +167,8 @@ class Player {
   private failedToken = -1;
   private loadedId: number | null = null;
   private ownError = false;
+  private measureBusy = false; // the background loop is running
+  private gainFailed = new Set<number>(); // could not be measured this session: not tried again
 
   playTracks(tracks: Track[], startIndex = 0) {
     if (!tracks.length) return;
@@ -333,7 +336,6 @@ class Player {
     this.playing = true;
     engine.release(app.live);
     this.syncMediaSession();
-    void this.prefetchNext();
   }
 
   /** Keeps a measured gain on a song that has none, here and in the library list. Never changes a gain that is there. */
@@ -343,15 +345,27 @@ class Player {
     for (const x of [t, lib]) if (x && x.trackGainDb === null) { x.trackGainDb = g.trackGainDb; x.loudnessLufs = g.loudnessLufs; }
   }
 
-  /** Measures the next song while this one plays. Errors are ignored; the song is measured when its turn comes. */
-  private async prefetchNext() {
-    const n = this.shuffle ? undefined : this.queue[this.index + 1];
-    if (!n || n.trackGainDb !== null) return;
-    const id = n.id;
-    const got = await request<GainResult>("POST", `/api/tracks/${id}/gain`).catch(() => null);
-    if (!got) return;
-    // by id: the queue may have moved; the song that is playing keeps the gain it has
-    for (const q of this.queue) if (q.id === id && q !== this.current) this.setGain(q, got);
+  /** The next song in the queue that has no gain and was not tried yet: the ones after this song first, then the earlier ones. The song at hand is left out (load measures it). */
+  private nextToMeasure(): Track | undefined {
+    const at = this.index;
+    const order = [...this.queue.slice(at + 1), ...this.queue.slice(0, Math.max(0, at))];
+    return order.find((t) => t.trackGainDb === null && !this.gainFailed.has(t.id) && t.id !== this.current?.id);
+  }
+
+  /** Measures the queue's songs without a gain in the background, one at a time. Run again when the queue or the song changes; it picks the next song from the queue as it is then. */
+  async measureQueue() {
+    if (this.measureBusy) return;
+    this.measureBusy = true;
+    try {
+      for (let t = this.nextToMeasure(); t; t = this.nextToMeasure()) {
+        const got = await request<GainResult>("POST", `/api/tracks/${t.id}/gain`).catch(() => null);
+        if (!got || got.trackGainDb === null) { this.gainFailed.add(t.id); continue; }
+        // by id: the queue may have moved. The song that is playing keeps the gain it has.
+        if (t.id === this.current?.id) continue;
+        for (const q of this.queue) if (q.id === t.id) this.setGain(q, got);
+        this.setGain(t, got);
+      }
+    } finally { this.measureBusy = false; }
   }
 
   private async load(i: number, autoplay: boolean) {
@@ -378,7 +392,7 @@ class Player {
       const got = await request<GainResult>("POST", `/api/tracks/${t.id}/gain`).catch(() => null);
       if (token !== this.token) return; // a newer load wins and owns the flag
       this.gaining = false;
-      if (got) this.setGain(t, got);
+      if (got) this.setGain(t, got); else this.gainFailed.add(t.id);
     }
     this.loadedId = t.id;
     engine.el.src = audioUrl(t.id);
@@ -480,6 +494,12 @@ export async function init(): Promise<void> {
     $effect(() => {
       const live = app.live;
       untrackedUpdate(live);
+    });
+    // songs in the queue without a gain are measured in the background
+    $effect(() => {
+      player.queue.map((t) => t.id);
+      player.index;
+      untrack(() => void player.measureQueue());
     });
     // debounced settings save
     $effect(() => {

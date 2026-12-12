@@ -12,9 +12,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 - Reads the system volume live
 - Covers are served as small WebP copies cached in the `covers` folder of the data folder; it is safe to delete
 
-**ReplayGain:** every song plays at -18 LUFS, using its track gain tag. There is nothing to choose. Gains already in the files are read into the app's database by the library scan, so those songs are never measured again. A song without a gain is measured by rsgain before it plays, and the rest of the library in the background after a scan. This runs `rsgain custom -s s -l -18 -c n -t -q -O`, which writes nothing to the music files: the result is kept in the app's database. Only if rsgain is missing or fails is -10 LUFS assumed (-8 dB gain). Why there are no loudness gates or followers of our own: [gate.txt](gate.txt).
-
-**ReplayGain tags in files (optional):** Library settings has a switch for where measured gains are saved: the app only (default), or the app and the files. With files on, the app also writes tags into the songs that have none, using [rsgain](https://github.com/complexlogic/rsgain) 3.8, which is built into the app (except Linux arm64, which has no official binary: put `rsgain` on your `PATH`). It runs `rsgain custom -s i -l -18 -c p -t -m 0 -q` (plus `-O` to read the result), track gain only. Each file is tagged as a copy, checked, then swapped in; tagged files are never touched. Songs whose gain was held back by clipping protection are marked "capped".
+**ReplayGain:** every song plays at -18 LUFS, using its track gain tag. There is nothing to choose. Gains already in the files are read into the app's database by the library scan, so those songs are never measured again. A song without a gain is measured by the app before it plays, and the other such songs in the play queue in the background, one at a time. The app decodes the file in a short second copy of itself (so a broken file cannot hang or crash the app) and measures it with the ITU-R BS.1770 method (@audio/loudness). Nothing is written to the music files: the result is kept in the app's database. Library settings has "Measure all songs" for measuring the whole library at once. Only if a song cannot be measured is -10 LUFS assumed (-8 dB gain). Why there are no loudness gates or followers of our own: [gate.txt](gate.txt).
 
 **Not in version 1:** lyrics, Last.fm, Discord, EQ for YouTube or other apps, Equalizer APO.
 
@@ -27,7 +25,6 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 - [ ] Test the Linux and macOS builds, and add their folder dialogs (see Platforms)
 - [ ] PWA (installable web version): basically the same app, plus a warning not to change the system volume (see Platforms)
 - [ ] **Restudy how AirPods Pro 3 (APP3) handle volume-dependent EQ**, and compare with what the app does
-- [ ] Reconsider the rsgain implementation
 - [ ] **Look again at the EQ preamp and Pre Gain logic.** It isn't clear to the user when the sound clips, or when the app turns it down to prevent that. Two similar names (Preamp is set by the user, Pre Gain is automatic), and the cut assumes every song peaks at full scale, so it can cut more than needed. See step 4 of the math.
 - [ ] **Two experimental ways to measure a song's loudness**, next to LUFS, which stays the default. Each still gives one gain for the whole song. Compare them by ear, starting with the songs where they disagree most:
   - **ISO 226-weighted loudness:** LUFS with the same blocks and gates, but the ISO 226:2023 equal-loudness curve instead of K-weighting. It may judge bass-heavy songs better at low volume. Needs one fixed listening level (the flat level) and a shifted scale, so an average song keeps its volume. Not a standard, and unproven for music; details in [gate.txt](gate.txt)
@@ -47,9 +44,9 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 | macOS | Built, **never run** | `bun run build macos` | `Dreepy-macos-arm64`, `-x64` |
 | Web (PWA) | Planned: basically the same app. Not built | | |
 
-`bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time. The build also downloads the official rsgain release files into `vendor/` and checks their hashes.
+`bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time.
 
-**Do not share these builds.** The bundled rsgain contains the FDK AAC decoder through a non-free FFmpeg build, which its own binaries mark as not redistributable. They are for personal use; see [THIRD_PARTY.md](THIRD_PARTY.md).
+**Sharing these builds means following the GPL.** The AAC decoder built into them is GPL-2.0. They are fine for personal use; see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ### Linux and macOS
 | Part | Linux | macOS |
@@ -115,7 +112,7 @@ All levels are in dB, so they add.
 | DAC volume | Fixed by the user, not readable | 0 (100%) |
 | Windows volume | Live | e.g. -26.4 |
 | Player volume | Live | e.g. -18 |
-| Song loudness before gain | Measured by rsgain, else `-18 - track gain` from the tag | -10 only if it could not be measured |
+| Song loudness before gain | Measured by the app, else `-18 - track gain` from the tag | -10 only if it could not be measured |
 | ReplayGain applied | track gain + preamp | makes the two song rows total -18, with no preamp |
 | Clip cut | See step 4 | 0 or negative |
 

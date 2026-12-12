@@ -25,8 +25,8 @@ export const api = {
   scan: () => request<void>("POST", "/api/scan"),
 
   replayGain: () => request<ReplayGainStatus>("GET", "/api/replaygain"),
-  tagUntagged: (skipId: number | null) => request<ReplayGainStatus>("POST", "/api/replaygain", { skipId }),
-  cancelTagging: () => request<ReplayGainStatus>("DELETE", "/api/replaygain"),
+  measureAll: () => request<ReplayGainStatus>("POST", "/api/replaygain"),
+  stopMeasuring: () => request<ReplayGainStatus>("DELETE", "/api/replaygain"),
 
   getTracks: () => request<Track[]>("GET", "/api/tracks"),
   /** The gain of a song; the server measures it first if it has none. */

@@ -161,15 +161,10 @@ export function gainTag(md: IAudioMetadata): number | null {
   return fin(md.common.replayGainTrackGain?.dB) ?? matroska(md, "REPLAYGAIN_GAIN") ?? r128(md.native as never, "R128_TRACK_GAIN");
 }
 
-/** In WebM, rsgain writes REPLAYGAIN_GAIN and _PEAK on the track, which the parser does not map. */
+/** In WebM, taggers write REPLAYGAIN_GAIN and _PEAK on the track, which the parser does not map. */
 function matroska(md: IAudioMetadata, name: string): number | null {
   const tag = md.native.matroska?.find((t) => t.id.toUpperCase() === `TRACK:${name}`);
   return tag ? fin(parseFloat(String(tag.value))) : null;
-}
-
-// Songs to write tags into: no gain, or a gain the app measured. Formats rsgain can tag; raw .aac has no place for tags.
-export function untaggedTrackIds(): number[] {
-  return (db.query("SELECT id FROM tracks WHERE (track_gain IS NULL OR measured = 1) AND format != 'aac' ORDER BY id").all() as { id: number }[]).map((r) => r.id);
 }
 
 /** Songs with no gain at all, which the app measures itself. */
@@ -186,15 +181,6 @@ export function gainOf(id: number): { trackGainDb: number | null; loudnessLufs: 
 export const storeMeasured = (id: number, gain: number, loudness: number): void => {
   db.query("UPDATE tracks SET track_gain = ?, loudness = ?, measured = 1 WHERE id = ? AND track_gain IS NULL").run(gain, loudness, id);
 };
-
-/** Read one file again after it was tagged. `loudness` is what rsgain measured, if known. */
-export async function reindexTrack(id: number, loudness: number | null): Promise<void> {
-  const row = db.query("SELECT folder_id, path FROM tracks WHERE id = ?").get(id) as { folder_id: number; path: string } | null;
-  if (!row) return;
-  const s = statSync(row.path);
-  await indexFile(row.folder_id, { path: row.path, mtime: Math.floor(s.mtimeMs), size: s.size }, new Map());
-  if (loudness !== null) db.query("UPDATE tracks SET loudness = ? WHERE id = ?").run(loudness, id);
-}
 
 let scanning: Promise<void> | null = null;
 let rescanRequested = false;

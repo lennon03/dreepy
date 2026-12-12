@@ -2,7 +2,7 @@ LOUDNESS GATES: WHAT WE DISCUSSED, AND WHY THEY ARE NOT IN THE APP
 Discussed 2026-12-12. Nothing here is built.
 
 DECISION
-  Use plain LUFS, measured by rsgain. One gain and one EQ for the whole song.
+  Use plain LUFS, measured by the app (@audio/loudness; first it was rsgain). One gain and one EQ for the whole song.
   No loudness follower, no live gates, no scanner of our own.
 
 WHAT A GATE IS
@@ -11,7 +11,7 @@ WHAT A GATE IS
     1. Silence gate: ignore blocks below -70 LUFS.
     2. Quiet-part gate: ignore blocks more than 10 dB below the average of what is left.
   So a long quiet intro or a fade-out does not make the whole song look quiet.
-  rsgain measures LUFS, so these two gates are already part of every song's gain.
+  The LUFS measurement includes these two gates, so they are already part of every song's gain.
 
 IDEA 1: A LOUDNESS GATED FOLLOWER
   The EQ follows how loud the music is right now, and freezes during silence.
@@ -53,7 +53,7 @@ IDEA 3: LUFS GATES WITH ISO 226:2023 WEIGHTING
   For:      LUFS may count deep bass too much at low volume.
   Against:  ISO 226 describes single tones, not music, so it may not beat LUFS.
             One listening level must be picked, and the scale shifted to match -18.
-            rsgain cannot do it, so the app would need its own scanner.
+            The LUFS measurement cannot do it, so the app would need its own scanner.
   Not now. If it is tried, it should be an experiment next to LUFS, compared by ear.
 
 FOR A CHROME EXTENSION

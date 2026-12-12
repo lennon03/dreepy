@@ -8,10 +8,14 @@ import { openWindow, pickFolder } from "./window";
 const URL_BASE = `http://${HOST}:${PORT}/`;
 const IS_EXE = embedded !== null;
 
-// ---------- child process that only shows the folder dialog ----------
+// ---------- child processes: the folder dialog, and the loudness of one file ----------
 if (process.argv.includes("--pick-folder")) {
   const { runFolderDialog } = await import("./folder-dialog");
   process.exit(runFolderDialog());
+}
+if (process.argv.includes("--measure")) {
+  const { runMeasure } = await import("./decode-measure");
+  process.exit(await runMeasure(process.argv[process.argv.indexOf("--measure") + 1] ?? ""));
 }
 
 // ---------- an instance is already running: just open a window to it ----------
@@ -36,7 +40,7 @@ const { thumb } = await import("./thumbs");
 const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt, MIME } = await import("./library");
 const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
 const { listCurves, getCurve, addCurve } = await import("./curves");
-const { replayGainStatus, startTagging, cancelTagging, measureTrack, rsgainAvailable, scanChanged, notePlaying, autoTag } = await import("./rsgain");
+const { replayGainStatus, startMeasuring, cancelMeasuring, measureTrack } = await import("./measure");
 const { startSystemVolume, getSystemVolume } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
 
@@ -119,9 +123,7 @@ async function route(req: Request, url: URL): Promise<Response> {
       if (m === "PUT") {
         let s;
         try { s = validateSettings(await req.json()); } catch (e) { return fail(400, errorMessage(e)); }
-        const was = getSettings().writeTags;
         putSettings(s);
-        if (s.writeTags !== was) { if (s.writeTags) autoTag(); else cancelTagging(); } // the saved setting is in place before tagging starts
         return json(s);
       }
       break;
@@ -147,11 +149,8 @@ async function route(req: Request, url: URL): Promise<Response> {
       break;
     case "replaygain":
       if (m === "GET") return json(replayGainStatus());
-      if (m === "DELETE") { cancelTagging(); return json(replayGainStatus()); }
-      if (m === "POST") {
-        const b = await body(req);
-        try { return json(startTagging(typeof b.skipId === "number" ? b.skipId : null)); } catch (e) { return fail(409, errorMessage(e)); }
-      }
+      if (m === "DELETE") { cancelMeasuring(); return json(replayGainStatus()); }
+      if (m === "POST") { try { return json(startMeasuring()); } catch (e) { return fail(409, errorMessage(e)); } }
       break;
     case "scan":
       if (m === "POST") { void startScan(); return json(getScanStatus()); }
@@ -162,13 +161,12 @@ async function route(req: Request, url: URL): Promise<Response> {
         const id = idParam(p1);
         if (id === null) return fail(400, "bad id");
         if (!resolveTrackFile(id)) return fail(404, "not found");
-        if (!rsgainAvailable()) return fail(409, "rsgain was not found; put it on your PATH or next to the app");
         try { return json(await measureTrack(id)); } catch (e) { return fail(500, errorMessage(e)); }
       }
       if (p1 && (m === "GET" || m === "HEAD")) {
         const id = idParam(p1);
         if (id === null) return fail(400, "bad id");
-        if (p2 === "audio") { notePlaying(id); return serveAudio(req, id); }
+        if (p2 === "audio") return serveAudio(req, id);
         if (p2 === "art") {
           const art = await getArt(id);
           if (!art) return fail(404, "no art");
@@ -272,11 +270,7 @@ const server = Bun.serve<Record<string, never>>({
 });
 
 console.log(`Dreepy on ${URL_BASE} (data: ${DATA_DIR})`);
-let scanWas = false;
-onScanStatus((status) => {
-  publish({ type: "scan", status });
-  if (status.running !== scanWas) { scanWas = status.running; scanChanged(scanWas); } // measures songs without a gain after each scan
-});
+onScanStatus((status) => publish({ type: "scan", status }));
 startSystemVolume((volume) => publish({ type: "windowsVolume", volume }));
 void startScan();
 if (!NO_WINDOW) openWindow(URL_BASE, DATA_DIR);
