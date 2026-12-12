@@ -64,19 +64,21 @@
         oninput={(e) => { const v = e.currentTarget.value; if (v.trim()) edit(() => (g.name = v)); }} />
       <button class="btn minimal" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>
     </div>
-    <label>Curve
-      <select class="input" value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
-        <option value="power">Power</option><option value="steady">Steady</option><option value="fast">Fast start</option>
-      </select>
-    </label>
-    <label class:dim={g.curve !== "power"}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="120px" title="Used by the Power curve" onchange={(v) => edit(() => (g.power = v))} /></label>
-    <label>Full at
-      <select class="input" aria-label="Full at" value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}>
-        {#each below as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-        <option value="custom">Custom</option>
-      </select>
-    </label>
-    {#if fullPick(g) === "custom"}<label>Level (dB)<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="120px" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
+    <div class="set">
+      <label>Curve
+        <select class="input" value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
+          <option value="power">Power</option><option value="steady">Steady</option><option value="fast">Fast start</option>
+        </select>
+      </label>
+      <label class:dim={g.curve !== "power"}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="100%" title="Used by the Power curve" onchange={(v) => edit(() => (g.power = v))} /></label>
+      <label>Full at
+        <select class="input" aria-label="Full at" value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}>
+          {#each below as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
+    </div>
     <div class="filters">
       <div class="labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span><span>On</span></div>
       <div class="bands">
@@ -92,11 +94,15 @@
 <style>
   /* One card per group, side by side; the settings inside are stacked, label left and value right. */
   .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 12px 0 8px; }
-  .grp { flex: none; min-width: 296px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--border)); border-radius: 6px; background: var(--row-alt); }
+  .grp { flex: none; min-width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--border)); border-radius: 6px; background: var(--row-alt); }
   /* the group's colour in the volume change preview */
   .title { margin: -10px -12px 0; padding: 8px 12px; border-top: 4px solid var(--group); border-radius: 5px 5px 0 0; background: color-mix(in srgb, var(--group) 18%, transparent); }
   .title .name { color: var(--group); }
-  .grp > label { width: 270px; }
+  /* curve, power and full at side by side, each with its name above */
+  .set { display: flex; gap: 6px; }
+  .set label { flex: 1 1 0; min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
+  .set label:nth-child(2), .set label:nth-child(4) { flex: 0 0 56px; }
+  .set :global(.input) { width: 100%; min-width: 0; height: 32px; }
   /* one narrow column per filter, so a group stays short */
   .filters { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .labels, .band { display: flex; flex-direction: column; gap: 6px; }
@@ -113,7 +119,6 @@
   .add:disabled { opacity: .5; pointer-events: none; }
   .head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
-  label select { width: 150px; }
   .dim { opacity: .5; }
   .kind { justify-content: center; gap: 4px; }
   i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--group); }

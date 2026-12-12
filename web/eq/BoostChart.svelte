@@ -5,7 +5,7 @@
   import { atLevel, chartRange, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn } from "./util";
 
   // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card. Loud is on the left.
-  const H = 280, X0 = 52, T = 12, PH = 220;
+  const H = 380, X0 = 52, T = 12, PH = 320; // as tall as the frequency response
   let W = $state(700);
   const PW = $derived(Math.max(100, W - X0 - 24));
   const N = 61;
@@ -48,7 +48,7 @@
   const now = $derived(atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: preview.follow ? undefined : null }));
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
-  // A shadow with a Hann falloff: nothing at the edges, darkest at the line.
+  // A shadow in the marker's colour with a Hann falloff: nothing at the edges, strongest at the line.
   const FADE = [[0, 0], [.125, .07], [.25, .22], [.375, .38], [.5, .45], [.625, .38], [.75, .22], [.875, .07], [1, 0]];
   // one half width for every marker: half the smallest gap, at most 1.2 dB, at least 12 px
   const half = $derived.by(() => {
@@ -75,7 +75,7 @@
     <defs>
       {#each shown as m, i}
         <linearGradient id="shade-{i}">
-          {#each FADE as [o, a]}<stop offset={o} stop-color="#000" stop-opacity={Math.min(1, a * 1.8)} />{/each}
+          {#each FADE as [o, a]}<stop offset={o} style:stop-color="color-mix(in srgb, {m.color} 60%, #000)" stop-opacity={Math.min(1, a * 1.8)} />{/each}
         </linearGradient>
       {/each}
     </defs>

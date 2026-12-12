@@ -143,7 +143,7 @@
 </script>
 
 <div class="peq">
-  <div class="panel work">
+  <div class="panel work"><div class="pad">
     <div class="top">
       <EqProfileBar />
       <span class="grow"></span>
@@ -192,15 +192,17 @@
       </div>
     </div>
     {#if message}<p class="status muted small" role="status">{message}</p>{/if}
-  </div>
+  </div></div>
 </div>
 
 <input bind:this={eqFile} hidden type="file" accept=".txt,text/plain" onchange={importEq} />
 
 <style>
   .peq { flex: 1; min-height: 0; width: 100%; display: flex; }
-  .work { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
-  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; font-size: 14px; border-bottom: 1px solid var(--border); }
+  .work { flex: 1; min-width: 0; overflow-y: auto; }
+  /* the same width, margins and graph height as the preview */
+  .pad { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 12px; margin-bottom: 12px; font-size: 14px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
   .ro { min-width: 4em; padding: 6px 8px; border-radius: 6px; background: var(--bg2); color: var(--text2); text-align: right; }
   .small, .hint { font-size: 12px; }
@@ -208,7 +210,7 @@
   .ic:hover { background: var(--nav-hover); color: var(--text); }
   .ic:disabled { opacity: .35; pointer-events: none; }
 
-  .editor { flex: none; display: flex; gap: 14px; padding: 16px; border-top: 1px solid var(--border); }
+  .editor { flex: none; display: flex; gap: 14px; padding: 16px 0 0; margin-top: 12px; border-top: 1px solid var(--border); }
   .labels { flex: none; width: 70px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text2); }
   .lf { display: flex; align-items: center; height: 32px; }
   .lg { display: flex; align-items: center; height: 172px; }
@@ -241,6 +243,6 @@
   .add { flex: none; align-self: stretch; width: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
   .add:disabled { opacity: .5; pointer-events: none; }
-  .status { flex: none; margin: 0; padding: 0 14px 10px; }
+  .status { flex: none; margin: 0; padding: 10px 0 0; }
   @media (max-width: 700px) { .labels { display: none; } }
 </style>

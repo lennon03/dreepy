@@ -4,17 +4,16 @@
   import { fmt, logX, niceStep, path } from "./util";
 
   interface Line { key: string; name: string; ys: number[]; color: string; dash: string }
-  let { freqs, lines, yExtra = [], plotHeight }: {
+  let { freqs, lines, yExtra = [], plotHeight = 340 }: {
     freqs: number[]; lines: Line[]; yExtra?: number[][];
-    /** A fixed height for the main plot; without it the graph fills its parent. */
     plotHeight?: number;
   } = $props();
 
   const X0 = 52, T = 12, XAXIS = 28;
-  let W = $state(700), measured = $state(300);
+  let W = $state(700);
   const PW = $derived(Math.max(100, W - X0 - 24));
-  const H = $derived(plotHeight === undefined ? measured : T + plotHeight + XAXIS);
-  const PH = $derived(plotHeight ?? Math.max(60, H - T - XAXIS));
+  const H = $derived(T + plotHeight + XAXIS);
+  const PH = $derived(plotHeight);
   const bottom = $derived(T + PH);
   const xs = $derived(freqs.map((f) => logX(f, X0, PW)));
   const yr = $derived.by(() => {
@@ -35,7 +34,7 @@
   }
 </script>
 
-<div class="plot" class:fill={plotHeight === undefined} style:height={plotHeight === undefined ? undefined : `${H}px`} bind:clientWidth={W} bind:clientHeight={measured}>
+<div class="plot" style:height="{H}px" bind:clientWidth={W}>
   <svg width={W} height={H} role="img" aria-label="Frequency response" onpointermove={move} onpointerleave={() => (hover = null)}>
     {#each ticks as v}
       <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class="grid dash" />
@@ -67,7 +66,6 @@
 
 <style>
   .plot { position: relative; width: 100%; min-width: 0; overflow: hidden; }
-  .fill { flex: 1 0 340px; max-width: 1100px; align-self: center; }
   svg { position: absolute; inset: 0; display: block; }
   .grid { stroke: var(--eq-grid); }
   .dash { stroke-dasharray: 5 5; }

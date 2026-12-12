@@ -104,8 +104,8 @@
           <section class="msec"><ExportReset /></section>
         {:else if nav.eq.tab === "preview"}
           <section class="msec"><Preview onsetup={toRange} /></section>
-          <section class="msec"><FixedCard onpeq={() => (nav.eq.tab = "peq")} /></section>
           <section class="msec"><h3 class="sec-title">Profile</h3><Groups /></section>
+          <section class="msec"><FixedCard onpeq={() => (nav.eq.tab = "peq")} /></section>
         {:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}

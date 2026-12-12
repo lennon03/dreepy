@@ -1,0 +1,72 @@
+<script lang="ts">
+  // The preview's level slider, lying under the graphs and as wide as their plot: loud is on the left, like the volume change preview.
+  // Markers: a coloured tick on the track and their name below, which jumps to that level. Mouse wheel and arrow keys work.
+  // The thumb takes the colour of the marker last passed, and its name is the one at full strength.
+  interface Mark { db: number; name: string; text: string; color: string }
+  let { value, min, max, step, label, text, marks = [], oninput }: {
+    value: number; min: number; max: number; step: number; label: string; text: string;
+    marks?: Mark[]; oninput: (v: number) => void;
+  } = $props();
+  const ROW = 15;
+  let W = $state(600);
+  const set = (v: number) => oninput(Math.min(max, Math.max(min, v)));
+  const part = (db: number) => (max > min ? (max - db) / (max - min) : 0); // from the left
+  const wheel = (n: HTMLElement) => {
+    const f = (e: WheelEvent) => { e.preventDefault(); set(value + (e.deltaY < 0 ? step : -step)); };
+    n.addEventListener("wheel", f, { passive: false });
+    return { destroy: () => n.removeEventListener("wheel", f) };
+  };
+
+  // marks come quietest first
+  const shown = $derived(marks.filter((m) => max > min && m.db >= min && m.db <= max));
+  const zone = $derived(shown.findLast((m) => value >= m.db - 0.05));
+  // names centred under their level and kept inside, on a lower line when they would run into each other
+  const names = $derived.by(() => {
+    const ends: number[] = [];
+    return shown.toReversed().map((m) => { // left to right
+      const half = (`${m.name} ${m.text}`.length * 6) / 2;
+      const x = Math.min(W - half, Math.max(half, part(m.db) * W));
+      let row = ends.findIndex((end) => end + 8 <= x - half);
+      if (row < 0) row = ends.length;
+      ends[row] = x + half;
+      return { m, x, row };
+    });
+  });
+  const rows = $derived(Math.max(1, ...names.map((n) => n.row + 1)));
+</script>
+
+<div class="s" use:wheel style:--c={zone?.color ?? "var(--primary)"}>
+  <div class="track" bind:clientWidth={W}>
+    {#each shown as m (m.db + m.name)}<i style:left="{part(m.db) * 100}%" style:background={m.color}></i>{/each}
+    <input type="range" {min} {max} step="any" {value} aria-label={label} aria-valuetext={text}
+      oninput={(e) => set(min + Math.round((+e.currentTarget.value - min) / step) * step)}
+      onkeydown={(e) => {
+        const d = { ArrowLeft: step, ArrowUp: step, ArrowRight: -step, ArrowDown: -step }[e.key];
+        if (d !== undefined) { e.preventDefault(); e.stopPropagation(); set(value + d); }
+      }} />
+  </div>
+  <div class="names" style:height="{rows * ROW}px">
+    {#each names as n (n.m.db + n.m.name)}
+      <button class:on={n.m === zone} style:left="{n.x}px" style:top="{n.row * ROW}px" style:color={n.m.color} onclick={() => set(n.m.db)}>{n.m.name} <small>{n.m.text}</small></button>
+    {/each}
+  </div>
+</div>
+
+<style>
+  /* the same side margins as the plots, so a level sits right under its place in the graph */
+  .s { padding: 0 24px 0 52px; }
+  .track { position: relative; height: 24px; }
+  input { appearance: none; position: absolute; left: -9px; top: 0; direction: rtl; width: calc(100% + 18px); height: 24px; margin: 0; background: none; cursor: pointer; }
+  input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+  input::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-top: -9px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
+  input:focus-visible { outline: none; }
+  input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent); }
+  input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+  input::-moz-range-thumb { width: 14px; height: 20px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
+  i { position: absolute; top: 4px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 1.5px; pointer-events: none; }
+  .names { position: relative; margin-top: 2px; }
+  button { position: absolute; transform: translateX(-50%); padding: 0; font-size: 11px; line-height: 15px; white-space: nowrap; opacity: .7; }
+  button small { font-size: 11px; color: var(--text2); }
+  button.on { opacity: 1; font-weight: 600; }
+  button:hover { opacity: 1; }
+</style>

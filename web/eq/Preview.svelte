@@ -7,7 +7,7 @@
   import { tip } from "../player/ui/tip.svelte";
   import BoostChart from "./BoostChart.svelte";
   import FreqGraph from "./FreqGraph.svelte";
-  import VLevel from "./VLevel.svelte";
+  import LevelScale from "./LevelScale.svelte";
   import { preview } from "./previewState.svelte";
   import { SR, atLevel, fmtLevel, loadCurve, marksOf, normOffset, previewLevel, previewRange } from "./util";
 
@@ -71,31 +71,27 @@
 
 {#if loadError}<p class="warn">{loadError}</p>{/if}
 
-<div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Preview" }, { id: "volume", label: "Volume change preview" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
-<div class="main">
-  <div class="graph">
-    {#if preview.view === "response"}<FreqGraph {freqs} {lines} yExtra={ends} plotHeight={340} />{:else}<div class="chart"><BoostChart /></div>{/if}
-  </div>
-  <div class="side">
-    <div class="read num">{fmtLevel(level)}</div>
-    <VLevel label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db), short: fmtLevel(m.db).replace(/\s*(%|dB)$/, "").replace(/^-?\d+(\.\d+)?/, (n) => String(Math.round(+n))) }))} text={fmtLevel(level)} oninput={(v) => { preview.follow = false; preview.slider = v; }} />
-    {#if percent}
-      <Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} />
-    {:else if !marks.length}
-      <button class="btn" onclick={onsetup}>Set markers</button>
-    {/if}
-    <label use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={preview.follow} />Use currently set playing volume instead of slider</label>
-  </div>
+<div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Frequency response preview" }, { id: "volume", label: "Volume change preview" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
+<div class="graph">
+  {#if preview.view === "response"}<FreqGraph {freqs} {lines} yExtra={ends} />{:else}<BoostChart />{/if}
+</div>
+<LevelScale label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { preview.follow = false; preview.slider = v; }} />
+<div class="ctl">
+  <span class="read">{fmtLevel(level)}</span>
+  {#if percent}
+    <div class="unit"><Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} /></div>
+  {:else if !marks.length}
+    <button class="btn" onclick={onsetup}>Set markers</button>
+  {/if}
+  <label use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={preview.follow} />Use currently set playing volume instead of slider</label>
 </div>
 
 <style>
   .warn { font-size: 14px; }
-  .main { display: flex; gap: 12px; align-items: stretch; }
-  .views { max-width: 360px; margin-bottom: 12px; }
-  .graph { flex: 1; min-width: 0; display: flex; }
-  .chart { flex: 1; min-width: 0; }
-  .side { flex: none; width: 124px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-  .read { flex: none; text-align: center; height: 28px; line-height: 28px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .side label { flex: none; display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 16px; color: var(--text2); }
-  .side .check { margin-top: -2px; }
+  .views { max-width: 420px; margin-bottom: 12px; }
+  .graph { min-width: 0; margin-bottom: 4px; }
+  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
+  .read { min-width: 5em; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .unit { width: 120px; }
+  label { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: var(--text2); }
 </style>
