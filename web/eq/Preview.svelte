@@ -7,7 +7,8 @@
   import { tip } from "../player/ui/tip.svelte";
   import FreqGraph from "./FreqGraph.svelte";
   import VLevel from "./VLevel.svelte";
-  import { SR, atLevel, clamp, fmtLevel, loadCurve, marksOf, normOffset, previewRange } from "./util";
+  import { preview } from "./previewState.svelte";
+  import { SR, atLevel, fmtLevel, loadCurve, marksOf, normOffset, previewLevel, previewRange } from "./util";
 
   let { onsetup }: { onsetup: () => void } = $props();
 
@@ -26,19 +27,18 @@
     return () => { live = false; };
   });
 
-  let follow = $state(false);
   const marks = $derived(marksOf(app.settings.markers));
   const range = $derived(previewRange());
   const percent = $derived(percentRange(app.settings.markers) !== null); // % needs two markers at different levels
-  let slider = $state(untrack(() => app.live.levelDb));
-  const level = $derived(follow ? app.live.levelDb : clamp(slider, range[0], range[1]));
+  preview.slider = untrack(() => app.live.levelDb);
+  const level = $derived(previewLevel());
   // In percent one step is half a percent; small steps keep the thumb under the mouse on a short range.
   const step = $derived(percent && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 200 : 0.1);
 
   // The drawing follows the real fixed and volume switches; only the master switch is forced on.
   const drawSettings = $derived({ ...app.settings, eqEnabled: true });
   const fixedSettings = $derived({ ...drawSettings, volumeEqEnabled: false });
-  const ovr = $derived(follow ? undefined : null);
+  const ovr = $derived(preview.follow ? undefined : null);
   const res = $derived(atLevel(level, { settings: drawSettings, override: ovr }));
   const fixedRes = $derived(atLevel(level, { settings: fixedSettings, override: ovr }));
   const resp = (r: typeof res) => combinedResponseDb([...r.fixed, ...r.groups.flatMap((g) => g.filters)], freqs, SR);
@@ -74,13 +74,13 @@
   <div class="graph"><FreqGraph {freqs} {lines} yExtra={ends} plotHeight={340} /></div>
   <div class="side">
     <div class="read num">{fmtLevel(level)}</div>
-    <VLevel label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db), short: fmtLevel(m.db).replace(/\s*(%|dB)$/, "").replace(/^-?\d+(\.\d+)?/, (n) => String(Math.round(+n))) }))} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
+    <VLevel label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db), short: fmtLevel(m.db).replace(/\s*(%|dB)$/, "").replace(/^-?\d+(\.\d+)?/, (n) => String(Math.round(+n))) }))} text={fmtLevel(level)} oninput={(v) => { preview.follow = false; preview.slider = v; }} />
     {#if percent}
       <Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} />
     {:else if !marks.length}
       <button class="btn" onclick={onsetup}>Set markers</button>
     {/if}
-    <label use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={follow} />Use currently set playing volume instead of slider</label>
+    <label use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={preview.follow} />Use currently set playing volume instead of slider</label>
   </div>
 </div>
 

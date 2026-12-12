@@ -110,6 +110,7 @@ export interface Settings {
   markers: Marker[];
   levelUnit: LevelUnit; // "percent" needs two markers with a different level, else dB is shown
   volumeWarnPercent: number; // warn when the system volume is at or above this
+  lowMarginDb: number; // how far the graphs and the preview slider go below the quietest marker (0..40)
   gear: Gear;
   preampDb: number;
   writeTags: boolean; // also write the gains rsgain measures into the files that have none

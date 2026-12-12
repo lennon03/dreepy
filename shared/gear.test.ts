@@ -82,6 +82,6 @@ test("setComfort moves the reference, and the markers in unknown mode", () => {
 test("shiftLevels rounds to 0.01", () => {
   const s = fresh();
   shiftLevels(s, 0.123456);
-  expect(s.markers[0]!.db).toBe(54.12);
+  expect(s.markers.find((m) => m.id === "low")!.db).toBe(54.12);
   expect(s.gear.flatAtDb).toBe(80.12);
 });

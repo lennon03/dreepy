@@ -186,7 +186,7 @@ Two tabs that can both be open: **Main settings** (Gear, Volume markers, ReplayG
 - **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus the preamp (set only here; Main settings links to it), undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
 - **Preview:** the same graph as the EQ tab (shared component) with the dashed target on top and a vertical volume slider on the right. Lines: IEM + EQ (fixed filters, yellow) and IEM + EQ + volume EQ, following the real switches (volume EQ has no switch of its own: it is always on). The slider (loud is up, markers as names beside it) previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
-- **Volume change preview:** each group's boost against level, from 5 dB under the quietest marker up to flat, with a dot at the current level.
+- **Volume change preview:** each group's boost against level, loud on the left, from the quietest marker (less the margin set under Volume markers, 0 by default) up to flat, with a line at the preview level.
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume. The app just calls them EQ.
 - **Pre Gain (auto):** the clip cut of step 4, shown in the EQ tab with the peak boost and the room left. It stays at 0 while the player volume leaves enough room for the boosts.
@@ -198,7 +198,7 @@ Two tabs that can both be open: **Main settings** (Gear, Volume markers, ReplayG
 - **Player volume slider:** evenly spread in dB (about -60 to 0, with mute at the bottom), not linear amplitude.
 
 ### Volume markers
-The user's own music, or a built-in test song (made in code, played through the same chain as music), is used to mark any number of named volumes (up to 20; low, mid, high and dangerously high by default). Markers show in the preview and can be picked for Flat at and for a group's Full at. The loudest marker is the volume cap: the player turns itself down so the estimated level never goes past it (the cap is off only while measuring, and without markers). With two markers at different levels, levels can be shown as a percentage from the quietest to the loudest, or in dB. Settings saved with the old five-slot range become markers on load.
+The user's own music, or a built-in test song (made in code, played through the same chain as music), is used to mark any number of named volumes (up to 20; absolute zero, low, mid, high and dangerously high by default). Markers show in the preview and can be picked for Flat at and for a group's Full at. The loudest marker is the volume cap: the player turns itself down so the estimated level never goes past it (the cap is off only while measuring, and without markers). With two markers at different levels, levels can be shown as a percentage from the quietest to the loudest, or in dB. Settings saved with the old five-slot range become markers on load.
 
 ### Set by ear
 1. At the quietest normal volume, adjust bass and treble until it sounds right. Save `level_q`, `boost_q`.

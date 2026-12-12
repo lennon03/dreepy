@@ -1,9 +1,10 @@
 <script lang="ts">
   import { flatAt } from "../../shared/math";
   import { app } from "../core";
-  import { atLevel, chartRange, groupColor, fmt, fmtLevel, marksOf, niceStep, path, sgn } from "./util";
+  import { preview } from "./previewState.svelte";
+  import { atLevel, chartRange, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn } from "./util";
 
-  // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card.
+  // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card. Loud is on the left.
   const H = 280, X0 = 52, T = 12, PH = 220;
   let W = $state(700);
   const PW = $derived(Math.max(100, W - X0 - 24));
@@ -26,7 +27,7 @@
     const step = niceStep(hi - lo || 4, 4);
     return { lo: Math.floor(lo / step) * step, hi: Math.max(Math.ceil(hi / step) * step, step), step };
   });
-  const x = (l: number) => X0 + ((l - range[0]) / (range[1] - range[0])) * PW;
+  const x = (l: number) => X0 + ((range[1] - l) / (range[1] - range[0])) * PW;
   const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
   const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
   const xt = $derived.by(() => {
@@ -39,12 +40,15 @@
   function move(e: PointerEvent) {
     const r = (e.currentTarget as SVGElement).getBoundingClientRect();
     const t = (e.clientX - r.left - X0) / PW;
-    hover = t >= 0 && t <= 1 ? Math.round(t * (N - 1)) : null;
+    hover = t >= 0 && t <= 1 ? Math.round((1 - t) * (N - 1)) : null;
   }
   const flat = $derived(flatAt(app.settings));
-  const live = $derived(app.live);
+  // the level of the preview's slider (or the playing volume), with its boosts
+  const level = $derived(previewLevel());
+  const now = $derived(atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: preview.follow ? undefined : null }));
+  const nowX = $derived(x(clamp(level, range[0], range[1])));
 
-  // Hann falloff: nothing at the edges, full only at the line.
+  // A shadow with a Hann falloff: nothing at the edges, darkest at the line.
   const FADE = [[0, 0], [.125, .07], [.25, .22], [.375, .38], [.5, .45], [.625, .38], [.75, .22], [.875, .07], [1, 0]];
   // one half width for every marker: half the smallest gap, at most 1.2 dB, at least 12 px
   const half = $derived.by(() => {
@@ -55,7 +59,7 @@
   // names at the top, on a lower line when they would run into each other
   const named = $derived.by(() => {
     const ends: number[] = [];
-    return shown.map((m) => {
+    return shown.toReversed().map((m) => { // left to right
       const half = m.name.length * 3.3;
       const cx = Math.min(X0 + PW - half, Math.max(X0 + half, x(m.db)));
       let row = ends.findIndex((end) => end + 6 <= cx - half);
@@ -71,7 +75,7 @@
     <defs>
       {#each shown as m, i}
         <linearGradient id="shade-{i}">
-          {#each FADE as [o, a]}<stop offset={o} stop-color={m.color} stop-opacity={a} />{/each}
+          {#each FADE as [o, a]}<stop offset={o} stop-color="#000" stop-opacity={Math.min(1, a * 1.8)} />{/each}
         </linearGradient>
       {/each}
     </defs>
@@ -98,9 +102,9 @@
     {#each named as m}
       <text x={m.cx} y={T + 12 + m.row * 15} class="mk" fill={m.color} text-anchor="middle">{m.name}</text>
     {/each}
-    {#each live.groups as g, i}
-      {@const cx = Math.min(X0 + PW, Math.max(X0, x(live.levelDb)))}
-      <circle cx={cx} cy={y(g.boostDb)} r="5" fill={groupColor(i)} class="dot" />
+    <line x1={nowX} x2={nowX} y1={T} y2={T + PH} class="now-line" />
+    {#each now.groups as g, i}
+      <circle cx={nowX} cy={y(g.boostDb)} r="5" fill={groupColor(i)} class="dot" />
     {/each}
     {#if hover !== null}
       {@const hx = x(curves.levels[hover]!)}
@@ -108,7 +112,7 @@
       {#each curves.groups as g, i}<circle cx={hx} cy={y(g.ys[hover]!)} r="4" fill={groupColor(i)} />{/each}
     {/if}
   </svg>
-  <div class="elev legend" style:bottom="{H - T - PH + 8}px">
+  <div class="elev legend">
     {#each curves.groups as g, i}<span><i style:background={groupColor(i)}></i>{g.name}</span>{/each}
   </div>
   {#if hover !== null}
@@ -119,7 +123,7 @@
     </div>
   {/if}
 </div>
-<div class="now num">{[`Now ${fmtLevel(live.levelDb)}`, ...live.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</div>
+<div class="now num">{[`${preview.follow ? "Now" : "Preview"} ${fmtLevel(level)}`, ...now.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</div>
 
 <style>
   .plot { position: relative; width: 100%; min-width: 0; overflow: hidden; }
@@ -131,12 +135,13 @@
   text { fill: var(--text2); font-size: 12px; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
   .mk { font-weight: 600; paint-order: stroke; stroke: var(--bg1); stroke-width: 3px; }
+  .now-line { stroke: var(--text); stroke-width: 1.5; }
   .dot { stroke: var(--bg1); stroke-width: 2; }
   .cross { stroke: var(--eq-off); stroke-dasharray: 4 4; }
   .tipcard { position: absolute; top: 14px; width: 188px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; font-size: 12px; border-radius: 8px; pointer-events: none; }
   .tipcard span, .legend span { display: flex; align-items: center; gap: 6px; }
   .tipcard em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
-  .legend { position: absolute; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
+  .legend { position: absolute; top: 48px; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
   .legend i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
   .now { text-align: right; font-size: 12px; color: var(--text2); margin-top: 4px; }
 </style>

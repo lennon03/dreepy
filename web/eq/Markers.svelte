@@ -2,7 +2,7 @@
   // The user's volume markers, found with their own music or the built-in test song.
   // The loudest one is the volume cap. Markers show in the preview and can be used for Flat at and Full at.
   import { onDestroy } from "svelte";
-  import { DEFAULT_MARKERS, PLAYER_MIN_DB } from "../../shared/defaults";
+  import { DEFAULT_MARKERS, PLAYER_MIN_DB, ZERO_MARKER } from "../../shared/defaults";
   import { capDb, gearName, percentRange, sortedMarkers } from "../../shared/math";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
@@ -81,6 +81,7 @@
   const ask = () => (nav.confirm = { title: "Default markers", message: "Replace your markers with the defaults?", label: "Replace", run: () => setMarkers(structuredClone(DEFAULT_MARKERS)) });
   const help = (name: string) => (isCap
     ? "Raise it slowly to the loudest you still enjoy and will ever allow, not the loudest possible. The player never goes past this."
+    : measuring === ZERO_MARKER.id ? "Turn it down to where you can only just hear it."
     : `Set the volume to where you want "${name}".`);
 </script>
 
@@ -110,6 +111,11 @@
         <span>Show levels as</span>
         <div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>
       {/if}
+    </div>
+    <div class="row">
+      <span>Graphs start below the quietest marker by</span>
+      <NumInput value={s.lowMarginDb} min={0} max={40} step={1} decimals={0} onchange={(v) => (s.lowMarginDb = v)} title="Margin under the quietest marker, dB" />
+      <span class="muted">dB</span>
     </div>
     <p class="muted small">Measure again after changing the gear, trim, DAC volume or {gearName(s.gear.kind) === "IEM" ? "IEM" : gearName(s.gear.kind).toLowerCase()}.</p>
   </div>

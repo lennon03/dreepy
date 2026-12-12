@@ -3,6 +3,7 @@ import { capDb, computeLevel, flatAt, fullAtDbOf, interpolateCurve, levelPercent
 import type { CurveData, Filter, Marker, MathResult, Settings } from "../../shared/types";
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
+import { preview } from "./previewState.svelte";
 
 export const SR = 48000;
 /** Volume groups, in order. Fixed filters are blue. */
@@ -85,17 +86,29 @@ export function atLevel(
   );
 }
 
-/** Range of the preview's level slider: up to the cap. Down to the quietest marker in percent, else 5 dB under it (flat - 40 with no markers). */
-export function previewRange(): [number, number] {
-  const s = app.settings, f = flatAt(s), cap = capDb(s.markers), at = s.markers.map((m) => m.db);
-  const percent = percentRange(s.markers) !== null && s.levelUnit === "percent";
-  return [percent ? Math.min(...at) : at.length ? Math.min(...at) - 5 : f - 40, cap ?? f + 6];
+/** Where the graphs start: the set margin under the quietest marker (flat - 40 with no markers). */
+function lowDb(): number {
+  const s = app.settings, at = s.markers.map((m) => m.db);
+  return at.length ? Math.min(...at) - s.lowMarginDb : flatAt(s) - 40;
 }
 
-/** Levels shown by the volume change preview: 5 dB under the quietest marker (flat - 40 with no markers) up to flat. */
+/** Range of the preview's level slider: up to the cap. */
+export function previewRange(): [number, number] {
+  const s = app.settings, hi = capDb(s.markers) ?? flatAt(s) + 6;
+  return [Math.min(lowDb(), hi - 5), hi];
+}
+
+/** Levels shown by the volume change preview: up to flat. */
 export function chartRange(): [number, number] {
-  const f = flatAt(app.settings), at = app.settings.markers.map((m) => m.db);
-  return [Math.min(f - 5, at.length ? Math.min(...at) - 5 : f - 40), f];
+  const f = flatAt(app.settings);
+  return [Math.min(lowDb(), f - 5), f];
+}
+
+/** The level the preview shows: the slider's, or the live one when it follows the playing volume. */
+export function previewLevel(): number {
+  if (preview.follow || preview.slider === null) return app.live.levelDb;
+  const [lo, hi] = previewRange();
+  return clamp(preview.slider, lo, hi);
 }
 
 /** The frequency graphs draw the curves level with this: 60 dB at 500 Hz. */

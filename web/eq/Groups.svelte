@@ -37,24 +37,19 @@
   }
 </script>
 
-{#snippet band(f: Filter, gain: string, apply: (fn: () => void) => void, remove: () => void)}
+{#snippet band(f: Filter, apply: (fn: () => void) => void, remove: () => void)}
   {@const cur = KINDS.find(([k]) => k === (f.type ?? "pk")) ?? KINDS[0]}
-  <div class="filter">
-    <div class="head">
-      <span>Filter</span>
-      <label class="sw">On<input class="check" type="checkbox" checked={f.enabled !== false} onchange={(e) => { const on = e.currentTarget.checked; apply(() => { if (on) delete f.enabled; else f.enabled = false; }); }} /></label>
-      <button class="btn minimal" aria-label="Remove filter" onclick={remove}><Icon name="trash" size={14} /></button>
-    </div>
-    <div class="row">Type
-      <button class="btn kind" aria-haspopup="menu" aria-label={`Filter type: ${cur[1]}`} title={cur[1]}
-        onclick={(e) => nav.openMenuAt(e, KINDS.map(([kind, name]) => ({ label: name, curve: KIND_ICON[kind], checked: kind === cur[0], run: () => apply(() => { if (kind === "pk") delete f.type; else f.type = kind as FilterType; }) })))}>
-        <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={KIND_ICON[cur[0]]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-        <Icon name="chevron-down" size={12} />
-      </button>
-    </div>
-    <label>Freq (Hz)<NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="120px" onchange={(v) => apply(() => (f.freq = v))} /></label>
-    <label>Q<NumInput value={f.q} min={0.1} max={20} step={0.01} width="120px" onchange={(v) => apply(() => (f.q = v))} /></label>
-    <label>{gain}<NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="120px" onchange={(v) => apply(() => (f.gainDb = v))} /></label>
+  <div class="band" class:off={f.enabled === false}>
+    <button class="btn kind" aria-haspopup="menu" aria-label={`Filter type: ${cur[1]}`} title={cur[1]}
+      onclick={(e) => nav.openMenuAt(e, KINDS.map(([kind, name]) => ({ label: name, curve: KIND_ICON[kind], checked: kind === cur[0], run: () => apply(() => { if (kind === "pk") delete f.type; else f.type = kind as FilterType; }) })))}>
+      <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={KIND_ICON[cur[0]]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+      <Icon name="chevron-down" size={12} />
+    </button>
+    <NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="100%" title="Frequency in Hz" onchange={(v) => apply(() => (f.freq = v))} />
+    <NumInput value={f.q} min={0.1} max={20} step={0.01} width="100%" title="Q" onchange={(v) => apply(() => (f.q = v))} />
+    <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" onchange={(v) => apply(() => (f.gainDb = v))} />
+    <span class="cell"><input class="check" type="checkbox" aria-label="Filter on" checked={f.enabled !== false} onchange={(e) => { const on = e.currentTarget.checked; apply(() => { if (on) delete f.enabled; else f.enabled = false; }); }} /></span>
+    <span class="cell"><button class="btn minimal" aria-label="Remove filter" onclick={remove}><Icon name="trash" size={14} /></button></span>
   </div>
 {/snippet}
 
@@ -82,29 +77,45 @@
       </select>
     </label>
     {#if fullPick(g) === "custom"}<label>Level (dB)<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="120px" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
-    {#each g.filters as f, fi}{@render band(f, "Max gain (dB)", edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
-    <button class="btn" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
+    <div class="filters">
+      <div class="labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span><span>On</span></div>
+      <div class="bands">
+        {#each g.filters as f, fi}{@render band(f, edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
+        <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
+      </div>
+    </div>
   </div>
 {/each}
 </div>
 <button class="btn" disabled={s.groups.length >= 20} onclick={addGroup}><Icon name="circle-plus" size={14} />Add group</button>
 
 <style>
-  .sw { flex-direction: row; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; color: var(--text); }
   /* One card per group, side by side; the settings inside are stacked, label left and value right. */
   .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 12px 0 8px; }
-  .grp { flex: none; width: 296px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--border)); border-radius: 6px; background: var(--row-alt); }
+  .grp { flex: none; min-width: 296px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--border)); border-radius: 6px; background: var(--row-alt); }
   /* the group's colour in the volume change preview */
   .title { margin: -10px -12px 0; padding: 8px 12px; border-top: 4px solid var(--group); border-radius: 5px 5px 0 0; background: color-mix(in srgb, var(--group) 18%, transparent); }
   .title .name { color: var(--group); }
-  .grp > .btn { align-self: flex-start; }
-  .filter { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .grp > label { width: 270px; }
+  /* one narrow column per filter, so a group stays short */
+  .filters { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .labels, .band { display: flex; flex-direction: column; gap: 6px; }
+  .labels { flex: none; width: 62px; font-size: 12px; color: var(--text2); }
+  .labels span, .cell { display: flex; align-items: center; height: 32px; }
+  .cell { justify-content: center; }
+  .band { flex: none; width: 70px; }
+  .band > :global(*) { height: 32px; }
+  .band :global(.input) { min-width: 0; text-align: center; padding-inline: 4px; }
+  .band.off > :global(.input), .band.off .kind { opacity: .45; }
+  .bands { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; }
+  .add { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; text-align: center; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
+  .add:hover { background: var(--nav-hover); color: var(--text); }
+  .add:disabled { opacity: .5; pointer-events: none; }
   .head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-  label, .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
   label select { width: 150px; }
   .dim { opacity: .5; }
-  .kind { gap: 4px; }
+  .kind { justify-content: center; gap: 4px; }
   i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--group); }
   .name { flex: 1; min-width: 0; font-weight: 600; }
-  .head .sw { font-size: 12px; font-weight: 400; color: var(--text2); }
 </style>

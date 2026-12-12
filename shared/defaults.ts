@@ -22,7 +22,11 @@ export const DEFAULT_FIXED: Filter[] = [
   { freq: 7000, q: 1.5, gainDb: -3 },
 ];
 
+/** The quietest level you can barely hear: the graphs start here. A guess until measured. */
+export const ZERO_MARKER: Marker = { id: "zero", name: "Absolute zero", db: 40 };
+
 export const DEFAULT_MARKERS: Marker[] = [
+  ZERO_MARKER,
   { id: "low", name: "Low", db: 54 },
   { id: "mid", name: "Mid", db: 60 },
   { id: "high", name: "High", db: 62 },
@@ -58,6 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gearProfileId: "gear1",
   markers: structuredClone(DEFAULT_MARKERS),
   levelUnit: "db",
+  lowMarginDb: 0,
   volumeWarnPercent: 60,
   gear: structuredClone(DEFAULT_GEAR),
   preampDb: 0,

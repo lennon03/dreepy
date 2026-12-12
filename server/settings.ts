@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { EarPoint, EqProfile, Filter, Gear, GearProfile, Marker, Settings, SetByEar, VolumeGroup } from "../shared/types";
-import { DEFAULT_MARKERS, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB } from "../shared/defaults";
+import { DEFAULT_MARKERS, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB, ZERO_MARKER } from "../shared/defaults";
 import { MAX_PROFILES } from "../shared/profiles";
 import { DATA_DIR } from "./config";
 
@@ -118,6 +118,13 @@ function migrateMarkers(range: unknown): { markers: Marker[]; hadMin: boolean } 
   return { markers: out.length ? out : structuredClone(DEFAULT_MARKERS), hadMin: out.some((m) => m.id === "min") };
 }
 
+/** Settings from before "Absolute zero" get it once, under the quietest marker. */
+function addZeroMarker(list: Marker[]) {
+  if (!list.length || list.length >= 20 || list.some((m) => m.id === ZERO_MARKER.id)) return;
+  const quietest = Math.min(...list.map((m) => m.db));
+  list.push({ ...ZERO_MARKER, db: Math.max(-300, Math.min(ZERO_MARKER.db, quietest - 6)) });
+}
+
 /** gear.flatAtMarker; settings from before it have flatAtMode "high" or "max", the ids the old range's markers now have. */
 function flatMarker(g: Record<string, unknown>, list: Marker[], migrating: boolean): { flatAtMarker?: string } {
   if (typeof g.flatAtMarker === "string" && g.flatAtMarker.length <= 64) return { flatAtMarker: g.flatAtMarker };
@@ -178,6 +185,7 @@ export function validateSettings(x: unknown): Settings {
   let gearProfiles = arr(x.gearProfiles ?? [], "gearProfiles", MAX_PROFILES).map((v, i) => gearProfile(v, `gearProfiles[${i}]`));
   // settings saved before gear profiles: what they held becomes the first one
   if (!gearProfiles.length) gearProfiles = [{ id: "gear1", name: "My gear", gear: structuredClone(main), markers: structuredClone(list), volumeWarnPercent }];
+  if (x.lowMarginDb === undefined && !migrated) for (const m of [list, ...gearProfiles.map((p) => p.markers)]) addZeroMarker(m);
   const gearProfileId = gearProfiles.find((p) => p.id === x.gearProfileId)?.id ?? gearProfiles[0]!.id;
   const profileId = profiles.find((p) => p.id === x.profileId)?.id ?? profiles[0]!.id;
   return {
@@ -193,6 +201,7 @@ export function validateSettings(x: unknown): Settings {
     markers: list,
     levelUnit: migrated && !migrated.hadMin ? "db" : oneOf(x.levelUnit ?? "db", "levelUnit", ["percent", "db"] as const),
     volumeWarnPercent,
+    lowMarginDb: num(x.lowMarginDb ?? 0, "lowMarginDb", 0, 40),
     gearProfiles,
     gearProfileId,
     gear: main,
