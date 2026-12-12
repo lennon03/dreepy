@@ -6,6 +6,8 @@ export const START_MAX_PLAYER_DB = -40;
 export const REFERENCE_LUFS = -18;
 
 /** The first profile: Apple's fitted powers for the AirPods Pro 3 (bass 1.41, treble 1.13). */
+/** Name of the profile every install starts with (id "custom"). */
+export const DEFAULT_PROFILE_NAME = "Roughly AirPods Pro 3";
 export const DEFAULT_GROUPS: VolumeGroup[] = [
   { id: "bass", name: "Bass", curve: "power", power: 1.41, fullAtDb: 18, filters: [{ freq: 31, q: 0.36, gainDb: 9.7 }] },
   { id: "treble", name: "Treble", curve: "power", power: 1.13, fullAtDb: 18, filters: [{ freq: 9100, q: 1.5, gainDb: 6 }] },
@@ -29,7 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eqEnabled: true,
   fixedEnabled: true,
   volumeEqEnabled: true,
-  profiles: [{ id: "custom", name: "Custom", groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED), setByEar: null }],
+  profiles: [{ id: "custom", name: DEFAULT_PROFILE_NAME, groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED), setByEar: null }],
   profileId: "custom",
   groups: structuredClone(DEFAULT_GROUPS),
   fixedFilters: structuredClone(DEFAULT_FIXED),

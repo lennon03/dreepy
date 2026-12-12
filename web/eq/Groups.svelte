@@ -87,14 +87,12 @@
 <button class="btn" disabled={s.groups.length >= 20} onclick={addGroup}><Icon name="circle-plus" size={14} />Add group</button>
 
 <div class="sec"><span class="sec-title">EQ</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.fixedEnabled} /></label></div>
-<p class="sec-sub note">Your own bands, the same at every volume.</p>
 <button class="link" onclick={onpeq}>
-  <span><b>{s.fixedFilters.length} {s.fixedFilters.length === 1 ? "band" : "bands"}</b><small>{s.fixedFilters.map((f) => `${f.freq} Hz ${sgn(f.gainDb)} dB${f.enabled === false ? " (off)" : ""}`).join(", ") || "None yet"}</small></span>
+  <span><b>{s.profiles.find((p) => p.id === s.profileId)?.name}</b><small>{s.fixedFilters.map((f) => `${f.freq} Hz ${sgn(f.gainDb)} dB${f.enabled === false ? " (off)" : ""}`).join(", ") || "None yet"}</small></span>
   <span class="open">Edit in EQ<Icon name="chevron-right" size={16} /></span>
 </button>
 
 <style>
-  .note { margin: 6px 0 10px; }
   .link { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; font-size: 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
   .link:hover { background: var(--nav-hover); }
   .link span { display: flex; flex-direction: column; }
@@ -102,7 +100,6 @@
   .link:hover .open { color: var(--text); }
   .link small { font-size: 12px; color: var(--text2); }
   .sec { display: flex; align-items: center; margin: 18px 0 8px; }
-  .sec + .note { margin-top: -8px; }
   .sw { flex-direction: row; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; color: var(--text); }
   /* One card per group, side by side; the settings inside are stacked, label left and value right. */
   .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-bottom: 8px; }

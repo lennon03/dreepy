@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Filter, Settings, VolumeGroup, EarPoint, SetByEar, Marker, EqProfile } from "../shared/types";
-import { DEFAULT_MARKERS, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB } from "../shared/defaults";
+import { DEFAULT_MARKERS, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB } from "../shared/defaults";
 import { MAX_PROFILES } from "../shared/profiles";
 import { DATA_DIR } from "./config";
 
@@ -134,8 +134,10 @@ export function validateSettings(x: unknown): Settings {
   const fixedFilters = filters(x.fixedFilters, "fixedFilters");
   const ear = setByEar(x.setByEar);
   let profiles = arr(x.profiles ?? [], "profiles", MAX_PROFILES).map((v, i) => profile(v, `profiles[${i}]`));
-  // settings saved before profiles: what they held becomes the Custom profile
-  if (!profiles.length) profiles = [{ id: "custom", name: "Custom", groups, fixedFilters, setByEar: ear }];
+  // settings saved before profiles: what they held becomes the default profile
+  if (!profiles.length) profiles = [{ id: "custom", name: DEFAULT_PROFILE_NAME, groups, fixedFilters, setByEar: ear }];
+  // the default profile used to be called Custom
+  for (const p of profiles) if (p.id === "custom" && p.name === "Custom") p.name = DEFAULT_PROFILE_NAME;
   let migrated: { markers: Marker[]; hadMin: boolean } | null = null;
   if (x.markers === undefined) migrated = migrateMarkers(x.hearingRange);
   const list = migrated ? migrated.markers : markers(x.markers);

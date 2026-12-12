@@ -138,7 +138,7 @@ Each filter's gain is `maxGain × curve(u)`.
 Compute the boost without the cut first, then apply the cut. One pass is enough. Windows volume comes after the digital signal, so it does not create headroom.
 
 ### Profiles
-The user's own EQs (groups, fixed filters, Set by ear); there are no built-in presets to pick from. The first one, Custom, starts with the values below.
+The user's own EQs (groups, fixed filters, Set by ear); there are no built-in presets to pick from. The first one, Roughly AirPods Pro 3 (id `custom`), starts with the values below.
 
 Filters are RBJ peaking, or low and high shelves with Q.
 
@@ -173,7 +173,7 @@ It opens as a tab beside the library, as do the Library settings: the Library ta
 Two tabs that can both be open: **Main settings** (Gear, Volume markers, Live math, one scrolling page) and **Equalizer** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens the Equalizer and the gear button opens Main settings; a button leaves its tab when it is already shown. The Preview tab holds the preview, the profile and the boost by volume, in that order.
 
 - **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
-- **Preview:** the same graph as the EQ tab (shared component) with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, EQ (the fixed filters) and volume EQ. The slider previews by default and can follow the live level.
+- **Preview:** the same graph as the EQ tab (shared component) with the dashed target on top, difference from target below, and a vertical volume slider on the right. Lines: the IEM, IEM + EQ (fixed filters, dotted) and IEM + EQ + volume EQ, following the real switches. The slider (loud is up, markers as names beside it) previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
 - **Boost by volume:** each group's boost against level, with a dot at the current level.
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.

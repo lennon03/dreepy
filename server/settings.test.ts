@@ -5,7 +5,14 @@ import { join } from "node:path";
 
 process.env.SEV_DATA_DIR = mkdtempSync(join(tmpdir(), "sev-settings-"));
 const { validateSettings } = await import("./settings");
-const { DEFAULT_SETTINGS, DEFAULT_MARKERS } = await import("../shared/defaults");
+const { DEFAULT_SETTINGS, DEFAULT_MARKERS, DEFAULT_PROFILE_NAME } = await import("../shared/defaults");
+
+test("the profile once called Custom gets the new default name; other names stay", () => {
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  s.profiles = [{ ...s.profiles[0], name: "Custom" }, { ...s.profiles[0], id: "p1", name: "Custom" }, { ...s.profiles[0], id: "custom2", name: "Mine" }];
+  const r = validateSettings(s);
+  expect(r.profiles.map((p) => p.name)).toEqual([DEFAULT_PROFILE_NAME, "Custom", "Mine"]);
+});
 
 const old = (range: unknown, gear: object = {}, extra: object = {}) => {
   const s: any = structuredClone(DEFAULT_SETTINGS);

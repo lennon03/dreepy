@@ -37,5 +37,5 @@
 
 <style>
   .profile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
-  .name { width: 150px; }
+  .name { width: 200px; }
 </style>

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { flatAt } from "../../shared/math";
   import { app } from "../core";
-  import { atLevel, groupColor, fmt, fmtLevel, levelRange, marksOf, niceStep, path } from "./util";
+  import { atLevel, groupColor, fmt, fmtLevel, levelRange, marksOf, niceStep, path, sgn } from "./util";
 
-  const H = 250, X0 = 36, T = 12, PH = 182;
+  // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card.
+  const H = 280, X0 = 52, T = 12, PH = 220;
   let W = $state(700);
-  const PW = $derived(Math.max(100, W - X0 - 14));
+  const PW = $derived(Math.max(100, W - X0 - 24));
   const N = 61;
 
   // Always shows the curves, even when volume EQ is switched off. Same computeLevel as the audio.
@@ -32,6 +33,13 @@
   const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
   const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
   const xt = $derived.by(() => { const a: number[] = []; for (let v = Math.ceil(range[0] / 10) * 10; v <= range[1]; v += 10) a.push(v); return a; });
+  const db = (v: number) => (v === 0 ? "0dB" : `${v > 0 ? "+" : ""}${+v.toFixed(1)}dB`);
+  let hover = $state<number | null>(null);
+  function move(e: PointerEvent) {
+    const r = (e.currentTarget as SVGElement).getBoundingClientRect();
+    const t = (e.clientX - r.left - X0) / PW;
+    hover = t >= 0 && t <= 1 ? Math.round(t * (N - 1)) : null;
+  }
   const flat = $derived(flatAt(app.settings));
   const live = $derived(app.live);
 
@@ -57,64 +65,77 @@
   });
 </script>
 
-<div class="plot" bind:clientWidth={W}><svg width={W} height={H} role="img" aria-label="Boost by volume">
-  <defs>
-    {#each marks as m, i}
-      <linearGradient id="shade-{i}">
-        {#each FADE as [o, a]}<stop offset={o} stop-color={m.color} stop-opacity={a} />{/each}
-      </linearGradient>
+<div class="plot" bind:clientWidth={W} style:height="{H}px">
+  <svg width={W} height={H} role="img" aria-label="Boost by volume" onpointermove={move} onpointerleave={() => (hover = null)}>
+    <defs>
+      {#each marks as m, i}
+        <linearGradient id="shade-{i}">
+          {#each FADE as [o, a]}<stop offset={o} stop-color={m.color} stop-opacity={a} />{/each}
+        </linearGradient>
+      {/each}
+    </defs>
+    {#each yt as v}
+      <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class="grid dash" />
+      <text x={X0 - 8} y={y(v) + 4} text-anchor="end">{db(v)}</text>
     {/each}
-  </defs>
-  {#each yt as v}
-    <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class={v === 0 ? "zero" : "grid"} />
-  {/each}
-  <svg x={X0} y={T} width={PW} height={PH}>
-    {#each marks as m, i}
-      {@const at = x(m.db) - X0}
-      <rect x={at - half} width={2 * half} height={PH} fill="url(#shade-{i})" />
-      <line x1={at} x2={at} y1="0" y2={PH} class="at" stroke={m.color} />
+    {#each xt as v}
+      <line x1={x(v)} x2={x(v)} y1={T} y2={T + PH} class="grid" />
+      <text x={x(v)} y={T + PH + 20} text-anchor="middle">{v}dB</text>
     {/each}
+    <text x={X0 + PW / 2} y={T + PH + 40} text-anchor="middle">Level at the ear</text>
+    <svg x={X0} y={T} width={PW} height={PH}>
+      {#each marks as m, i}
+        {@const at = x(m.db) - X0}
+        <rect x={at - half} width={2 * half} height={PH} fill="url(#shade-{i})" />
+        <line x1={at} x2={at} y1="0" y2={PH} class="at" stroke={m.color} />
+      {/each}
+    </svg>
+    <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
+    {#each curves.groups as g, i}
+      <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(i)} />
+    {/each}
+    {#each named as m}
+      <text x={m.cx} y={T + 12 + m.row * 15} class="mk" fill={m.color} text-anchor="middle">{m.name}</text>
+    {/each}
+    {#each live.groups as g, i}
+      {@const cx = Math.min(X0 + PW, Math.max(X0, x(live.levelDb)))}
+      <circle cx={cx} cy={y(g.boostDb)} r="5" fill={groupColor(i)} class="dot" />
+    {/each}
+    {#if hover !== null}
+      {@const hx = x(curves.levels[hover]!)}
+      <line x1={hx} x2={hx} y1={T} y2={T + PH} class="cross" />
+      {#each curves.groups as g, i}<circle cx={hx} cy={y(g.ys[hover]!)} r="4" fill={groupColor(i)} />{/each}
+    {/if}
   </svg>
-  {#each yt as v}
-    <text x={X0 - 6} y={y(v) + 4} class="ax" text-anchor="end">{+v.toFixed(1)}</text>
-  {/each}
-  {#each xt as v}
-    <text x={x(v)} y={T + PH + 16} class="ax" text-anchor="middle">{v}</text>
-  {/each}
-  <text x={X0 + PW / 2} y={H - 10} class="ax" text-anchor="middle">Level at the ear (dB). Flat at {fmt(flat, 0)}; louder than that adds nothing.</text>
-  <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
-  {#each curves.groups as g, i}
-    <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(i)} />
-  {/each}
-  {#each named as m}
-    <text x={m.cx} y={T + 12 + m.row * 15} class="mk" fill={m.color} text-anchor="middle">{m.name}</text>
-  {/each}
-  {#each live.groups as g, i}
-    {@const cx = Math.min(X0 + PW, Math.max(X0, x(live.levelDb)))}
-    <circle cx={cx} cy={y(g.boostDb)} r="5" fill={groupColor(i)} class="dot" />
-  {/each}
-</svg></div>
-<div class="legend">
-  {#each app.settings.groups as g, i}
-    <span><i style:background={groupColor(i)}></i>{g.name}</span>
-  {/each}
-  <span class="grow"></span>
-  <span class="num">{[`Now ${fmtLevel(live.levelDb)}`, ...live.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</span>
+  <div class="elev legend" style:bottom="{H - T - PH + 8}px">
+    {#each curves.groups as g, i}<span><i style:background={groupColor(i)}></i>{g.name}</span>{/each}
+  </div>
+  {#if hover !== null}
+    {@const hx = x(curves.levels[hover]!)}
+    <div class="elev tipcard" style:left="{hx > W / 2 ? hx - 200 : hx + 12}px">
+      <b>{fmt(curves.levels[hover]!, 1)} dB</b>
+      {#each curves.groups as g, i}<span><i style:background={groupColor(i)}></i>{g.name}<em>{sgn(g.ys[hover]!)} dB</em></span>{/each}
+    </div>
+  {/if}
 </div>
+<div class="now num">{[`Now ${fmtLevel(live.levelDb)}`, ...live.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</div>
 
 <style>
-  .plot { border-radius: 6px; background: var(--bg2); overflow: hidden; }
+  .plot { position: relative; width: 100%; min-width: 0; overflow: hidden; }
   svg { display: block; }
   .grid { stroke: var(--eq-grid); }
-  .zero { stroke: var(--secondary-hover); }
+  .dash { stroke-dasharray: 5 5; }
   .at { stroke-dasharray: 3 4; }
   .flat { stroke: var(--eq-off); stroke-dasharray: 4 4; }
-  .ax { fill: var(--text2); font-size: 12px; }
+  text { fill: var(--text2); font-size: 12px; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
-  .mk { font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--bg2); stroke-width: 3px; }
-  .dot { stroke: var(--bg2); stroke-width: 2; }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--text2); }
-  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-  .grow { flex: 1; }
-  .num { color: var(--text); }
+  .mk { font-weight: 600; paint-order: stroke; stroke: var(--bg1); stroke-width: 3px; }
+  .dot { stroke: var(--bg1); stroke-width: 2; }
+  .cross { stroke: var(--eq-off); stroke-dasharray: 4 4; }
+  .tipcard { position: absolute; top: 14px; width: 188px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; font-size: 12px; border-radius: 8px; pointer-events: none; }
+  .tipcard span, .legend span { display: flex; align-items: center; gap: 6px; }
+  .tipcard em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
+  .legend { position: absolute; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
+  .legend i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
+  .now { text-align: right; font-size: 12px; color: var(--text2); margin-top: 4px; }
 </style>

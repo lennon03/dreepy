@@ -124,6 +124,16 @@ select.input { appearance: none; width: auto; padding-right: 32px; line-height: 
   background: var(--secondary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b1b3b9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E") no-repeat right 8px center; text-overflow: ellipsis; }
 select.input:hover { background-color: var(--secondary-hover); }
 select option { background: var(--elev); color: var(--text); }
+/* Rounded drop-down list like the app's menus, where the browser supports customizable selects. */
+@supports (appearance: base-select) {
+  select.input, select.input::picker(select) { appearance: base-select; }
+  select.input::picker-icon { display: none; }
+  select.input::picker(select) { box-sizing: border-box; margin-block: 4px; position-try-order: normal; padding: 4px; max-height: 320px; overflow-y: auto; background: var(--elev); border: 1px solid var(--elev-border); border-radius: 8px; box-shadow: var(--shadow-md); color: var(--text); }
+  select.input option { display: flex; align-items: center; padding: 6px 10px; border-radius: 6px; font-size: 14px; line-height: 18px; cursor: pointer; }
+  select.input option:hover, select.input option:focus-visible { background: var(--nav-hover); outline: none; }
+  select.input option:checked { background: var(--secondary-hover); }
+  select.input option::checkmark { display: none; }
+}
 
 /* checkbox.rs */
 .check { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: 4px; background: var(--bg3) center/14px no-repeat; cursor: pointer; }

@@ -21,17 +21,17 @@
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
   const SHOW_STALE_GRAPH: boolean = false;
-  const tabs = [
-    { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, your profile, and the boost by volume." },
+  const tabs: readonly { id: EqTab; label: string; sub?: string }[] = [
+    { id: "preview", label: "Preview" },
     { id: "peq", label: "EQ", sub: "The bands of your profile, with the frequency response." },
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
-    ...(SHOW_STALE_GRAPH ? [{ id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." }] : []),
-  ] as const;
+    ...(SHOW_STALE_GRAPH ? [{ id: "graph" as const, label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." }] : []),
+  ];
   let { page }: { page: "main" | "tweak" } = $props();
   const mainSecs = [
     { title: "Gear", sub: "Used to estimate the level at your ear." },
     { title: "Volume markers", sub: "Levels at your ear you name yourself. The loudest one caps the volume." },
-    { title: "Live math", sub: "Live from the same function the audio uses." },
+    { title: "Live math" },
   ];
   const cur = $derived(tabs.find((t) => t.id === nav.eq.tab));
   let rangeEl = $state<HTMLElement>();
@@ -79,7 +79,7 @@
   <Peq />
 {:else}
   <section class="panel body">
-    {#if page === "tweak" && cur}
+    {#if page === "tweak" && cur?.sub}
       <div class="sub">
         <span class="sec-sub">{cur.sub}</span>
         {#if nav.eq.tab === "graph"}
@@ -96,11 +96,11 @@
         {#if page === "main"}
           <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><p class="sec-sub">{mainSecs[0].sub}</p><Gear /></section>
           <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-          <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><p class="sec-sub">{mainSecs[2].sub}</p><LiveMath /></section>
+          <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><LiveMath /></section>
         {:else if nav.eq.tab === "preview"}
           <section class="msec"><Preview onsetup={toRange} /></section>
-          <section class="msec"><h3 class="sec-title">Profile</h3><p class="sec-sub">Volume groups and EQ. Changes here are heard right away.</p><Groups onpeq={() => (nav.eq.tab = "peq")} /></section>
-          <section class="msec"><h3 class="sec-title">By volume</h3><p class="sec-sub">How much each group adds as the level drops below flat.</p><BoostChart /></section>
+          <section class="msec"><h3 class="sec-title">Profile</h3><Groups onpeq={() => (nav.eq.tab = "peq")} /></section>
+          <section class="msec"><h3 class="sec-title">Volume change preview</h3><BoostChart /></section>
         {:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}
@@ -121,7 +121,7 @@
   .line { flex: none; height: 1px; background: var(--border); }
   .msec { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--border); }
   .msec:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
-  .msec h3 { margin: 0; }
-  .msec p { margin: 2px 0 12px; }
+  .msec h3 { margin: 0 0 12px; }
+  .msec h3 + p { margin: -10px 0 12px; }
   .pad { max-width: 1100px; margin: 0 auto; padding: 16px; user-select: text; }
 </style>
