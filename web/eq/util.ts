@@ -155,6 +155,11 @@ export function bounds(markers: Marker[], id: string): [number, number] {
 }
 
 // ----- Set by ear results -----
+/** The result the volume change preview draws as dots: the one picked, else the newest. null when none, or "None" is picked. */
+export function previewEar(): EarResult | null {
+  const list = app.settings.earResults, id = preview.earId;
+  return id === "" ? null : list.find((r) => r.id === id) ?? list[0] ?? null;
+}
 /** The group's gain at full boost: its largest enabled filter (by size, with its sign), as computeLevel takes it. 0 when the group is off. */
 export const largestGain = (g: VolumeGroup) => g.enabled === false ? 0 : g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
 /** The marker the quietest point was taken at, when it still has that level: the groups can then say "Full at" it. */

@@ -8,7 +8,7 @@
   import LevelScale from "./LevelScale.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
   import { preview } from "./previewState.svelte";
-  import { fmtLevel, marksOf, previewLevel, previewRange } from "./util";
+  import { fmtLevel, marksOf, previewEar, previewLevel, previewRange } from "./util";
 
   let { onsetup }: { onsetup: () => void } = $props();
 
@@ -20,12 +20,13 @@
   // In percent one step is half a percent; small steps keep the thumb under the mouse on a short range.
   const step = $derived(percent && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 200 : 0.1);
 
+  const shownEar = $derived(previewEar());
   const ovr = $derived(preview.follow ? undefined : null);
 </script>
 
 <div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Frequency response preview" }, { id: "volume", label: "Volume change preview" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
 <div class="graph">
-  {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart />{/if}
+  {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart target={shownEar} />{/if}
 </div>
 <LevelScale label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { preview.follow = false; preview.slider = v; }} />
 <div class="ctl">
@@ -35,7 +36,15 @@
   {:else if !marks.length}
     <button class="btn" onclick={onsetup}>Set markers</button>
   {/if}
-  <label use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={preview.follow} />Use currently set playing volume instead of slider</label>
+  {#if preview.view === "volume" && app.settings.earResults.length}
+    <label class="ear">Set by ear dots
+      <select class="input" value={shownEar?.id ?? ""} onchange={(e) => (preview.earId = e.currentTarget.value)}>
+        <option value="">None</option>
+        {#each app.settings.earResults as r (r.id)}<option value={r.id}>{new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}{r.song ? ` · ${r.song}` : ""}</option>{/each}
+      </select>
+    </label>
+  {/if}
+  <label class="follow" use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={preview.follow} />Use currently set playing volume instead of slider</label>
 </div>
 
 <style>
@@ -44,5 +53,7 @@
   .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
   .read { min-width: 5em; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .unit { width: 120px; }
-  label { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: var(--text2); }
+  label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
+  .follow { margin-left: auto; }
+  .ear select { width: auto; max-width: 260px; }
 </style>

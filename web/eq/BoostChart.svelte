@@ -1,11 +1,13 @@
 <script lang="ts">
   import { earBoostAt, flatAt } from "../../shared/math";
+  import type { EarResult } from "../../shared/types";
   import { app } from "../core";
   import { preview } from "./previewState.svelte";
   import { atLevel, chartRange, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn } from "./util";
 
   // Optional: `level` replaces the preview's level, and `points` (boosts chosen by ear at levels) replace the curves: the lines run straight between them, with a dot at each.
-  let { level: levelProp, points }: { level?: number; points?: { levelDb: number; boosts: Record<string, number> }[] } = $props();
+  // `target`: a Set by ear result whose boosts are drawn as hollow dots over the curves.
+  let { level: levelProp, points, target }: { level?: number; points?: { levelDb: number; boosts: Record<string, number> }[]; target?: EarResult | null } = $props();
 
   // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card. Loud is on the left.
   const H = 380, X0 = 52, T = 12, PH = 320; // as tall as the frequency response
@@ -27,8 +29,13 @@
   const marks = $derived(marksOf(app.settings.markers));
   const range = $derived(chartRange());
   const shown = $derived(marks.filter((m) => m.db >= range[0] && m.db <= range[1]));
+  // the boosts saved by Set by ear, as rings over the curves
+  const dots = $derived(app.settings.groups.flatMap((g, ci) => g.enabled === false ? [] : (target?.points ?? []).flatMap((p) => {
+    const boost = p.boosts[g.id];
+    return Number.isFinite(boost) && p.levelDb >= range[0] && p.levelDb <= range[1] ? [{ id: g.id, name: g.name, ci, levelDb: p.levelDb, boost: boost! }] : [];
+  })));
   const yr = $derived.by(() => {
-    const all = [0, ...curves.groups.flatMap((g) => g.ys), ...(ear ? points!.flatMap((p) => ear.map(({ g }) => p.boosts[g.id] ?? 0)) : [])].filter(Number.isFinite);
+    const all = [0, ...curves.groups.flatMap((g) => g.ys), ...dots.map((d) => d.boost), ...(ear ? points!.flatMap((p) => ear.map(({ g }) => p.boosts[g.id] ?? 0)) : [])].filter(Number.isFinite);
     const lo = Math.min(...all), hi = Math.max(...all);
     const step = niceStep(hi - lo || 4, 4);
     return { lo: Math.floor(lo / step) * step, hi: Math.max(Math.ceil(hi / step) * step, step), step };
@@ -92,6 +99,7 @@
         {#each points! as p}{#if p.levelDb >= range[0] && p.levelDb <= range[1]}<circle cx={x(p.levelDb)} cy={y(p.boosts[g.id] ?? 0)} r="7" fill={groupColor(ci)} class="dot" />{/if}{/each}
       {/each}
     {/if}
+    {#each dots as d}<circle cx={x(d.levelDb)} cy={y(d.boost)} r="6" fill="var(--bg1)" stroke={groupColor(d.ci)} stroke-width="2.5" />{/each}
     {#each named as m}
       <text x={m.cx} y={T + 12 + m.row * 15} class="mk" style:fill={bright(m.color)} text-anchor="middle">{m.name}</text>
     {/each}
@@ -110,9 +118,14 @@
   </div>
   {#if hover !== null}
     {@const hx = x(curves.levels[hover]!)}
+    {@const hl = curves.levels[hover]!}
+    {@const near = dots.filter((d) => Math.abs(d.levelDb - hl) <= (range[1] - range[0]) / (N - 1)).sort((a, b) => Math.abs(a.levelDb - hl) - Math.abs(b.levelDb - hl))[0]}
     <div class="elev tipcard" style:left="{hx > W / 2 ? hx - 200 : hx + 12}px">
-      <b>{fmt(curves.levels[hover]!, 1)} dB</b>
+      <b>{fmt(hl, 1)} dB</b>
       {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i>{g.name}<em>{sgn(g.ys[hover]!)} dB</em></span>{/each}
+      {#if near}
+        {#each dots.filter((d) => d.levelDb === near.levelDb) as d}<span><i style:background={groupColor(d.ci)}></i><span class="nm">{d.name} by ear</span><em>{sgn(d.boost)} dB</em></span>{/each}
+      {/if}
     </div>
   {/if}
 </div>
@@ -133,6 +146,7 @@
   .cross { stroke: var(--eq-off); stroke-dasharray: 4 4; }
   .tipcard { position: absolute; top: 14px; width: 188px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; font-size: 12px; border-radius: 8px; pointer-events: none; }
   .tipcard span, .legend span { display: flex; align-items: center; gap: 6px; }
+  .tipcard .nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tipcard em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
   .legend { position: absolute; top: 48px; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
   .legend i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
