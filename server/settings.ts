@@ -128,6 +128,7 @@ export function validateSettings(x: unknown): Settings {
     setByEar: ear,
     hearingRange: hearingRange(x.hearingRange),
     levelUnit: oneOf(x.levelUnit ?? "percent", "levelUnit", ["percent", "db"] as const),
+    volumeWarnPercent: num(x.volumeWarnPercent ?? 60, "volumeWarnPercent", 1, 100),
     gear: {
       iemCurveId: str(g.iemCurveId, "gear.iemCurveId", 100),
       targetCurveId: str(g.targetCurveId, "gear.targetCurveId", 100),

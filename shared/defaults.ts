@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   setByEar: null,
   hearingRange: null,
   levelUnit: "percent",
+  volumeWarnPercent: 60,
   gear: {
     iemCurveId: "kasier",
     targetCurveId: "iem-df-tilt-0.4-bass-8",

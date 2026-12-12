@@ -1,5 +1,6 @@
 // Hummingbird's icon files (Tabler Icons, MIT), bundled as text. Licence next to them in web/assets/icons.
 import i_adjustments from "../../assets/icons/adjustments.svg" with { type: "text" };
+import i_alert_triangle from "../../assets/icons/alert-triangle.svg" with { type: "text" };
 import i_arrow_back_up from "../../assets/icons/arrow-back-up.svg" with { type: "text" };
 import i_arrow_forward_up from "../../assets/icons/arrow-forward-up.svg" with { type: "text" };
 import i_eye from "../../assets/icons/eye.svg" with { type: "text" };
@@ -50,6 +51,7 @@ import i_x from "../../assets/icons/x.svg" with { type: "text" };
 const clean = (s: string) => s.replace(/<!--[\s\S]*?-->/g, "").trim();
 export const icons = {
   "adjustments": clean(i_adjustments),
+  "alert-triangle": clean(i_alert_triangle),
   "arrow-left": clean(i_arrow_left),
   "arrow-back-up": clean(i_arrow_back_up),
   "arrow-forward-up": clean(i_arrow_forward_up),

@@ -49,6 +49,10 @@
   const s = $derived(app.settings);
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
 
+  const vol = $derived(app.windowsVolume);
+  const volPct = $derived(vol.available && !vol.muted && Math.round(vol.scalar * 100) >= s.volumeWarnPercent ? Math.round(vol.scalar * 100) : null);
+  const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%)`);
+
   let armed = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   function reset() {
@@ -73,6 +77,7 @@
   <h2>{page === "main" ? "Main settings" : page === "tweak" ? "Tweaking" : "Equalizer"}</h2>
   {#if page === "tweak"}<Seg label="Tweaking" value={tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (tab = v)} />{/if}
   <div class="r">
+    {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now">{app.live.belowFlatDb > 0 ? `${fmt(app.live.belowFlatDb, 1)} dB below flat` : "At or above flat"}</span>
     <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
     <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups for this profile"}>{armed ? "Click to confirm reset" : "Reset"}</button>
@@ -113,6 +118,7 @@
   .home:hover { background: var(--nav-hover); }
   h2 { margin: 0; font-size: 16px; }
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .warn { display: flex; flex: none; color: var(--error); }
   .now { font-size: 12px; color: var(--text2); white-space: nowrap; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .sub { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 16px; }

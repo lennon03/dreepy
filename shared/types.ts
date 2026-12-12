@@ -102,6 +102,7 @@ export interface Settings {
   setByEar: SetByEar | null;
   hearingRange: HearingRange | null;
   levelUnit: LevelUnit; // "percent" needs a hearingRange, else dB is shown
+  volumeWarnPercent: number; // warn when the system volume is at or above this
   gear: Gear;
   replayGainMode: ReplayGainMode;
   preampDb: number;

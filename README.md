@@ -175,6 +175,7 @@ Two pages behind the equalizer home: **Main settings** (Gear, My range, Live mat
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume.
 - **Gear:** IEM file, target file, sensitivity, DAC volts, DAC volume, flat at, trim.
+- **Volume warning:** a red triangle at the top right when the system volume is at or above a set percent (60 by default, set under Gear).
 - **Live math:** every row of step 1 with its current dB, adding up to the level, then `d`, `u`, `u^p` and the resulting bass and treble, then the clip cut. It must use the same function as the audio path, never a second copy.
 - **Player volume slider:** evenly spread in dB (about -60 to 0, with mute at the bottom), not linear amplitude.
 

@@ -36,7 +36,7 @@
     player.boostOverride = null;
     s.eqEnabled = d.eqEnabled; s.fixedEnabled = d.fixedEnabled; s.volumeEqEnabled = d.volumeEqEnabled;
     s.groups = d.groups; s.fixedFilters = d.fixedFilters; s.setByEar = null;
-    s.hearingRange = null;
+    s.hearingRange = null; s.volumeWarnPercent = d.volumeWarnPercent;
     s.gear = d.gear;
     s.preampDb = d.preampDb; s.untaggedLoudnessDb = d.untaggedLoudnessDb; s.untaggedGainDb = d.untaggedGainDb;
   }
@@ -77,6 +77,7 @@
       {#if mode === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
     </div></div>
   {@render num("Trim", "dB. Corrects the level estimate.", g.trimDb, -30, 30, 0.5, (v) => (g.trimDb = v))}
+  {@render num("System volume warning", "%, shows a red warning at the top right at this system volume or louder.", app.settings.volumeWarnPercent, 1, 100, 1, (v) => (app.settings.volumeWarnPercent = v))}
   <hr />
   <div class="lab"><div class="t">ReplayGain<small>Plays songs at the same loudness.</small></div>
     <Seg label="ReplayGain" value={app.settings.replayGainMode} options={[{ id: "off", label: "Off" }, { id: "track", label: "Track" }, { id: "album", label: "Album" }]} onpick={(v) => (app.settings.replayGainMode = v)} /></div>
