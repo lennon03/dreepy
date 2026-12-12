@@ -120,7 +120,7 @@ h1, h2, h3, p { margin: 0; font-size: inherit; font-weight: inherit; }
 .input { width: 100%; font-size: 14px; line-height: 14px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: var(--bg3); color: var(--text); }
 .input::placeholder { color: var(--text-off); }
 .input:focus-visible { outline: none; border-color: var(--inner-border); }
-select.input { appearance: none; width: auto; padding-right: 32px; line-height: 18px; padding-block: 4px; cursor: pointer;
+select.input { appearance: none; width: auto; white-space: nowrap; overflow: hidden; padding-right: 32px; line-height: 18px; padding-block: 4px; cursor: pointer;
   background: var(--secondary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b1b3b9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E") no-repeat right 8px center; text-overflow: ellipsis; }
 select.input:hover { background-color: var(--secondary-hover); }
 select option { background: var(--elev); color: var(--text); }

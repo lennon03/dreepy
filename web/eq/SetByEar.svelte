@@ -22,7 +22,6 @@
   let active = $state(false); // the flow is open (else: start, or continue the draft)
   let startVol: number | null = null; // the player volume when the flow was opened
   let wanted = $state<number | null>(null); // the level the big slider was last moved to
-  let gw = $state(0); // width of the graphs' container
 
   const s = $derived(app.settings);
   const d = $derived(ear.draft!); // only used while there is a draft
@@ -273,7 +272,7 @@
         <span class="num">Level now {fmt(lvl, 1)} dB, {st.name} is {fmt(st.db, 0)} dB</span>
       </div>
 
-      <div class="graphs" class:wide={gw >= 900} bind:clientWidth={gw}>
+      <div class="graphs">
         <div><h4>Frequency response</h4><ResponseGraph level={lvl} override={player.boostOverride} /></div>
         <div><h4>Volume change</h4><BoostChart level={lvl} points={pts} /></div>
       </div>
@@ -329,8 +328,8 @@
   .chip:hover:not(:disabled) { background: var(--nav-hover); }
   .chip:disabled { opacity: .45; }
   .chip.on { background: var(--primary); color: var(--primary-text) !important; }
+  /* one above the other, so they have the same shape as in the preview */
   .graphs { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
-  .graphs.wide { grid-template-columns: 1fr 1fr; }
   .graphs > div { min-width: 0; }
   h4 { margin: 0 0 4px; font-size: 14px; }
 </style>

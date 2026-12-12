@@ -104,6 +104,8 @@
   /* curve, power and full at side by side, each with its name above */
   .set { display: flex; gap: 6px; }
   .set label { flex: 1 1 0; min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
+  .set label:nth-child(3) { flex-grow: 1.35; } /* room for a marker's name */
+  .set select { padding-right: 24px; background-position: right 5px center; }
   .set label:nth-child(2), .set label:nth-child(4) { flex: 0 0 56px; }
   .set :global(.input) { width: 100%; min-width: 0; height: 32px; }
   /* one narrow column per filter, so a group stays short */

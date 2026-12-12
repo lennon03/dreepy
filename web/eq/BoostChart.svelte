@@ -56,14 +56,7 @@
     : { groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: preview.follow ? undefined : null }).groups.map((g, ci) => ({ name: g.name, ci, boostDb: g.boostDb })) });
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
-  // A shadow in the marker's colour with a Hann falloff: nothing at the edges, strongest at the line.
-  const FADE = [[0, 0], [.125, .07], [.25, .22], [.375, .38], [.5, .45], [.625, .38], [.75, .22], [.875, .07], [1, 0]];
-  // one half width for every marker: half the smallest gap, at most 1.2 dB, at least 12 px
-  const half = $derived.by(() => {
-    const px = PW / (range[1] - range[0]);
-    const gap = Math.min(Infinity, ...shown.slice(1).map((m, i) => m.db - shown[i]!.db)) / 2;
-    return Math.max(12, Math.min(1.2, gap) * px);
-  });
+  const bright = (c: string) => `color-mix(in srgb, ${c} 75%, #fff)`; // the markers' lines and names
   // names at the top, on a lower line when they would run into each other
   const named = $derived.by(() => {
     const ends: number[] = [];
@@ -80,13 +73,6 @@
 
 <div class="plot" bind:clientWidth={W} style:height="{H}px">
   <svg width={W} height={H} role="img" aria-label="Boost by volume" onpointermove={move} onpointerleave={() => (hover = null)}>
-    <defs>
-      {#each shown as m, i}
-        <linearGradient id="shade-{i}">
-          {#each FADE as [o, a]}<stop offset={o} style:stop-color="color-mix(in srgb, {m.color} 60%, #000)" stop-opacity={Math.min(1, a * 1.8)} />{/each}
-        </linearGradient>
-      {/each}
-    </defs>
     {#each yt as v}
       <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class="grid dash" />
       <text x={X0 - 8} y={y(v) + 4} text-anchor="end">{db(v)}</text>
@@ -96,14 +82,8 @@
       <text x={x(v)} y={T + PH + 20} text-anchor="middle">{v}dB</text>
     {/each}
     <text x={X0 + PW / 2} y={T + PH + 40} text-anchor="middle">Level at the ear</text>
-    <svg x={X0} y={T} width={PW} height={PH}>
-      {#each shown as m, i}
-        {@const at = x(m.db) - X0}
-        <rect x={at - half} width={2 * half} height={PH} fill="url(#shade-{i})" />
-        <line x1={at} x2={at} y1="0" y2={PH} class="at" stroke={m.color} />
-      {/each}
-    </svg>
     <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
+    {#each shown as m}<line x1={x(m.db)} x2={x(m.db)} y1={T} y2={T + PH} class="at" style:stroke={bright(m.color)} />{/each}
     {#each curves.groups as g, i}
       <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(g.ci)} />
     {/each}
@@ -113,7 +93,7 @@
       {/each}
     {/if}
     {#each named as m}
-      <text x={m.cx} y={T + 12 + m.row * 15} class="mk" fill={m.color} text-anchor="middle">{m.name}</text>
+      <text x={m.cx} y={T + 12 + m.row * 15} class="mk" style:fill={bright(m.color)} text-anchor="middle">{m.name}</text>
     {/each}
     <line x1={nowX} x2={nowX} y1={T} y2={T + PH} class="now-line" />
     {#each now.groups as g}
@@ -143,7 +123,7 @@
   svg { display: block; }
   .grid { stroke: var(--eq-grid); }
   .dash { stroke-dasharray: 5 5; }
-  .at { stroke-dasharray: 3 4; }
+  .at { stroke-width: 1.5; }
   .flat { stroke: var(--eq-off); stroke-dasharray: 4 4; }
   text { fill: var(--text2); font-size: 12px; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
