@@ -1,6 +1,6 @@
 # UI/UX V2 workflow: progress
 
-Branch: `claude/zen-volta-3t6jtk`. Reference design: `lennon03/t3-visual-design` (clone to /home/user/t3-visual-design).
+Branch: `claude/ui-ux-v2` (all work goes here).
 Scope: Library settings, Equalizer (Preview, EQ, Set by ear), Main settings, Find my volume. Not the player.
 
 ## Phases
