@@ -19,6 +19,7 @@
   import Handle from "./player/ui/Handle.svelte";
   import Icon from "./player/ui/Icon.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
+  import VariantPanel from "./dev/VariantPanel.svelte";
 
   void init();
   const v = $derived(nav.view);
@@ -68,6 +69,7 @@
   </div>
 {/if}
 <Overlays />
+<VariantPanel />
 <style>
   .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .main { flex: 1; min-height: 0; display: flex; }

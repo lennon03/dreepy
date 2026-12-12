@@ -5,7 +5,7 @@ Scope: Library settings, Equalizer (Preview, EQ, Set by ear), Main settings, Fin
 
 ## Phases
 - [x] 1. Review: write `ui_findingsV2.txt` (repo root), benchmarked against t3-visual-design
-- [ ] 2. A/B switch: dev-only variant picker so each finding's options can be flipped live
+- [x] 2. A/B switch: dev-only variant picker so each finding's options can be flipped live
 - [ ] 3. Implement findings one by one (Opus implementer subagent per finding), options A/B/C behind the picker
 - [ ] 4. Final pass: check, screenshots, summary for the human
 
