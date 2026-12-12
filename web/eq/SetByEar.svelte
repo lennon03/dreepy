@@ -117,7 +117,7 @@
   <p class="muted">Tune the bass and treble by ear at two volumes. Only the difference between the two levels matters, so errors in the gear specs cancel out.
     Nothing here starts playback or changes the volume: you do both.</p>
   {#if !cur}<p class="warn">Load a song in the player first (queue it, then pause).</p>{/if}
-  {#if !eqOn}<p class="warn">Volume EQ is switched off. Switch on the equalizer and the volume groups (Presets) first.</p>{/if}
+  {#if !eqOn}<p class="warn">Volume EQ is switched off. Switch on the equalizer and the volume groups (Profiles) first.</p>{/if}
   <button class="btn primary" onclick={start} disabled={!cur || !eqOn}>{saved ? "Redo Set by ear" : "Start Set by ear"}</button>
 {:else}
   <ol class="steps">{#each ["Quiet", "Loud", "Review"] as n, i}<li class:on={step === i + 1} aria-current={step === i + 1 ? "step" : null}>{i + 1} {n}</li>{/each}</ol>

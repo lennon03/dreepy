@@ -166,6 +166,8 @@ Check values:
 
 ## EQ page
 
+Two pages behind the equalizer home: **Main settings** (Gear, My range, Live math, one scrolling page) and **Tweaking** (tabs: EQ, Profiles, Set by ear, Preview, By volume).
+
 - **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Profiles), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
 - **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, fixed EQ and volume EQ. The slider previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).

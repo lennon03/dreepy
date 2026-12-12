@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The equalizer: a home page with a link to each page, and one page at a time. PEQ is reached from the fixed filters.
+  // The equalizer: a home page with a link to each page, and two pages: Main settings, and Tweaking with its tabs.
+  import { tick } from "svelte";
   import { DEFAULT_FIXED, DEFAULT_GROUPS } from "../../shared/defaults";
   import { app } from "../core";
   import { nav } from "../player/nav.svelte";
@@ -21,28 +22,29 @@
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
   const SHOW_STALE_GRAPH: boolean = false;
-  const allTabs = [
+  const tabs = [
     { id: "peq", label: "EQ", sub: "The bands of your profile, with the frequency response." },
-    { id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." },
+    { id: "groups", label: "Profiles", sub: "Your EQ profiles: volume groups and fixed filters." },
+    { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
     { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, at any level. Nothing here changes the sound." },
     { id: "volume", label: "By volume", sub: "How much each group adds as the level drops below flat." },
-    { id: "groups", label: "Profiles", sub: "Your EQ profiles: volume groups and fixed filters." },
-    { id: "gear", label: "Gear", sub: "Used to estimate the level at your ear." },
-    { id: "math", label: "Live math", sub: "Live from the same function the audio uses." },
-    { id: "range", label: "My range", sub: "Your volume markers. The loudest one caps the volume." },
-    { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
+    ...(SHOW_STALE_GRAPH ? [{ id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." }] : []),
   ] as const;
-  // the pages the home page links to, grouped, in the order they are usually set up
-  const groups = [
-    { title: "Set up", ids: ["gear", "range"] },
-    { title: "Sound", ids: ["peq", "groups", "ear", ...(SHOW_STALE_GRAPH ? ["graph"] : [])] },
-    { title: "See what it does", ids: ["preview", "volume", "math"] },
-  ].map((g) => ({ title: g.title, links: g.ids.map((id) => allTabs.find((t) => t.id === id)!) }));
-  type Tab = (typeof allTabs)[number]["id"] | "home";
-  let tab = $state<Tab>("home");
-  let peqFrom = $state<Tab>("home"); // the EQ is opened from home or from Profiles
-  const up = $derived<Tab>(tab === "peq" ? peqFrom : "home");
-  const page = $derived(allTabs.find((t) => t.id === tab));
+  const mainSecs = [
+    { title: "Gear", sub: "Used to estimate the level at your ear." },
+    { title: "My range", sub: "Your volume markers. The loudest one caps the volume." },
+    { title: "Live math", sub: "Live from the same function the audio uses." },
+  ];
+  type Tab = (typeof tabs)[number]["id"];
+  let page = $state<"home" | "main" | "tweak">("home");
+  let tab = $state<Tab>("peq"); // remembered while the equalizer is open
+  const cur = $derived(tabs.find((t) => t.id === tab));
+  let rangeEl = $state<HTMLElement>();
+  async function toRange() {
+    page = "main";
+    await tick();
+    rangeEl?.scrollIntoView({ block: "start" });
+  }
   let set = $state("fixed");
   const s = $derived(app.settings);
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
@@ -60,28 +62,29 @@
 <svelte:window onkeydown={(e) => {
   if (e.key !== "Escape" || e.defaultPrevented || nav.searchOpen || nav.addTo || nav.menu || nav.confirm) return;
   if ((e.target as HTMLElement).closest("input, select, textarea")) return;
-  if (tab === "home") nav.settings = null;
-  else tab = up;
+  if (page === "home") nav.settings = null;
+  else page = "home";
 }} />
 <header class="panel hd">
   <div class="pill">
     <button class="home" onclick={() => (nav.settings = null)}><Icon name="arrow-back-up" size={16} />Back to home</button>
-    {#if tab !== "home"}<button class="home" onclick={() => (tab = up)}>&lsaquo; {up === "groups" ? "Profiles" : "Equalizer"}</button>{/if}
+    {#if page !== "home"}<button class="home" onclick={() => (page = "home")}>&lsaquo; Equalizer</button>{/if}
   </div>
-  <h2>{page?.label ?? "Equalizer"}</h2>
+  <h2>{page === "main" ? "Main settings" : page === "tweak" ? "Tweaking" : "Equalizer"}</h2>
+  {#if page === "tweak"}<Seg label="Tweaking" value={tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (tab = v)} />{/if}
   <div class="r">
     <span class="now">{app.live.belowFlatDb > 0 ? `${fmt(app.live.belowFlatDb, 1)} dB below flat` : "At or above flat"}</span>
     <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
     <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups for this profile"}>{armed ? "Click to confirm reset" : "Reset"}</button>
   </div>
 </header>
-{#if tab === "peq"}
+{#if page === "tweak" && tab === "peq"}
   <Peq />
 {:else}
   <section class="panel body">
-    {#if page}
+    {#if page === "tweak" && cur}
       <div class="sub">
-        <span class="sec-sub">{page.sub}</span>
+        <span class="sec-sub">{cur.sub}</span>
         {#if tab === "graph"}
           <span class="add">Click adds to</span>
           <div class="sets"><Seg label="Click adds to" value={target} options={[{ id: "fixed", label: "Fixed", color: FIXED }, ...s.groups.map((g, i) => ({ id: g.id, label: g.name, color: groupColor(i) }))]} onpick={(v) => (set = v)} /></div>
@@ -89,13 +92,16 @@
       </div>
       <div class="line"></div>
     {/if}
-    {#if tab === "graph"}
+    {#if page === "tweak" && tab === "graph"}
       <Graph {target} />
     {:else}
-      <Scroll memo={"eq:" + tab}><div class="pad">
-        {#if tab === "home"}<Home {groups} onopen={(id) => { peqFrom = "home"; tab = id as Tab; }} />
-        {:else if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups onpeq={() => { peqFrom = "groups"; tab = "peq"; }} />
-        {:else if tab === "gear"}<Gear />{:else if tab === "math"}<LiveMath />{:else if tab === "range"}<HearingRange />{:else}<SetByEar />{/if}
+      <Scroll memo={"eq:" + (page === "tweak" ? tab : page)}><div class="pad">
+        {#if page === "home"}<Home onopen={(p) => (page = p)} />
+        {:else if page === "main"}
+          <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><p class="sec-sub">{mainSecs[0].sub}</p><Gear /></section>
+          <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><HearingRange /></section>
+          <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><p class="sec-sub">{mainSecs[2].sub}</p><LiveMath /></section>
+        {:else if tab === "preview"}<Preview onsetup={toRange} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups onpeq={() => (tab = "peq")} />{:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}
   </section>
@@ -115,5 +121,9 @@
   .sets { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .sets > :global(.seg) { width: max-content; }
   .line { flex: none; height: 1px; background: var(--border); }
+  .msec { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--border); }
+  .msec:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
+  .msec h3 { margin: 0; }
+  .msec p { margin: 2px 0 12px; }
   .pad { max-width: 1100px; margin: 0 auto; padding: 16px; user-select: text; }
 </style>
