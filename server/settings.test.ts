@@ -214,3 +214,14 @@ test("volume EQ is always on, even when old settings have it off or lack it", ()
   delete off.volumeEqEnabled;
   expect(validateSettings(off).volumeEqEnabled).toBe(true);
 });
+
+test("a group that is off stays off and boosts nothing", async () => {
+  const { computeLevel } = await import("../shared/math");
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  s.groups[0].enabled = false;
+  const r = validateSettings(s);
+  expect(r.groups.map((g) => g.enabled)).toEqual([false, undefined]);
+  const live = computeLevel({ settings: r, windowsVolumeDb: -60, track: null, sampleRate: 48000 }, { bass: 5, treble: 4 });
+  expect(live.groups.map((g) => g.boostDb)).toEqual([0, 4]);
+  expect(live.groups[0]!.filters.every((f) => f.gainDb === 0)).toBe(true);
+});

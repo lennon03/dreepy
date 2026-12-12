@@ -27,6 +27,10 @@
       } satisfies VolumeGroup);
     });
   }
+  const toggleGroup = (g: VolumeGroup) => edit(() => { if (g.enabled === false) delete g.enabled; else g.enabled = false; });
+  // A click on an empty part of the box turns the group off or on. The press must start there too, so dragging out of a number field does nothing.
+  const empty = (e: Event) => !(e.target as Element).closest("button, input, select, label");
+  let pressed = false;
   function removeGroup(i: number) {
     edit(() => app.settings.groups.splice(i, 1));
   }
@@ -47,9 +51,13 @@
 
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
-  <div class="grp" style:--group={groupColor(gi)}>
+  {@const on = g.enabled !== false}
+  <!-- the dot is the same switch for the keyboard -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="grp" class:off={!on} style:--group={on ? groupColor(gi) : "var(--text-off)"} title={on ? "Click an empty part to turn this group off" : "Click an empty part to turn this group on"}
+    onpointerdown={(e) => (pressed = empty(e))} onclick={(e) => { if (pressed && empty(e)) toggleGroup(g); }}>
     <div class="head title">
-      <i></i>
+      <button class="dot" role="switch" aria-checked={on} aria-label={`${g.name} on`} title={on ? "Click to turn off" : "Click to turn on"} onclick={() => toggleGroup(g)}></button>
       <input class="input name" value={g.name} maxlength="100" aria-label="Group name"
         oninput={(e) => { const v = e.currentTarget.value; if (v.trim()) edit(() => (g.name = v)); }} />
       <button class="btn minimal" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>
@@ -85,6 +93,11 @@
   /* One card per group, side by side; the settings inside are stacked, label left and value right. */
   .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 12px 0 8px; }
   .grp { flex: none; min-width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--border)); border-radius: 6px; background: var(--row-alt); }
+  .grp { cursor: pointer; }
+  .grp:hover { border-color: var(--group); }
+  /* off: everything in the box is grey, still editable */
+  .grp.off { --text: var(--text-off); --text2: var(--text-off); color: var(--text-off); }
+  .grp.off :global(.input) { color: var(--text-off) !important; }
   /* the group's colour in the volume change preview */
   .title { margin: -10px -12px 0; padding: 8px 12px; border-top: 4px solid var(--group); border-radius: 5px 5px 0 0; background: color-mix(in srgb, var(--group) 18%, transparent); }
   .title .name { color: var(--group); }
@@ -113,6 +126,6 @@
   .head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
   .dim { opacity: .5; }
-  i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--group); }
+  .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--group); }
   .name { flex: 1; min-width: 0; font-weight: 600; }
 </style>

@@ -59,6 +59,7 @@ export interface VolumeGroup {
   fullAtLevelDb?: number; // the boost is full at this level (below flat), typed by the user
   fullAtMarker?: string; // the boost is full at this marker (below flat)
   filters: Filter[];
+  enabled?: boolean; // false = the whole group is off
 }
 /** A saved EQ: its volume groups and fixed filters. */
 export interface EqProfile { id: string; name: string; groups: VolumeGroup[]; fixedFilters: Filter[] }

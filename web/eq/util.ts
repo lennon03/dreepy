@@ -155,8 +155,8 @@ export function bounds(markers: Marker[], id: string): [number, number] {
 }
 
 // ----- Set by ear results -----
-/** The group's gain at full boost: its largest enabled filter (by size, with its sign), as computeLevel takes it. */
-export const largestGain = (g: VolumeGroup) => g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
+/** The group's gain at full boost: its largest enabled filter (by size, with its sign), as computeLevel takes it. 0 when the group is off. */
+export const largestGain = (g: VolumeGroup) => g.enabled === false ? 0 : g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
 /** The marker the quietest point was taken at, when it still has that level: the groups can then say "Full at" it. */
 export function earMarker(r: EarResult): Marker | null {
   const p = r.points[0]!;

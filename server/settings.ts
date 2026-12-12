@@ -52,6 +52,7 @@ function group(x: unknown, n: string): VolumeGroup {
     ...(x.fullAtLevelDb === undefined ? {} : { fullAtLevelDb: num(x.fullAtLevelDb, `${n}.fullAtLevelDb`, -200, 400, true) }),
     ...(typeof x.fullAtMarker === "string" && x.fullAtMarker.length <= 64 ? { fullAtMarker: x.fullAtMarker } : {}),
     filters: filters(x.filters, `${n}.filters`),
+    ...(x.enabled === false ? { enabled: false } : {}),
   };
 }
 function record(x: unknown, n: string, check: (v: unknown, n: string) => number): Record<string, number> {

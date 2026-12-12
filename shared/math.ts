@@ -264,7 +264,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
       shaped = boostFactor;
     }
 
-    const on = volumeOn;
+    const on = volumeOn && g.enabled !== false;
     return {
       id: g.id,
       name: g.name,
