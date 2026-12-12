@@ -1,5 +1,5 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
-import { computeLevel } from "../../shared/math";
+import { computeLevel, levelPercent } from "../../shared/math";
 import type { CurveData, Filter, MathResult, Settings } from "../../shared/types";
 import { api, app, player } from "../core";
 
@@ -28,6 +28,12 @@ export const formatQ = (q: number) => trim(q, 2);
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 export const fmt = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.005 ? 0 : x).toFixed(d) : "-");
 export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
+
+/** A level at the ear as the user wants it shown: a percentage of their range, or dB. */
+export function fmtLevel(db: number): string {
+  const r = app.settings.hearingRange;
+  return r && app.settings.levelUnit === "percent" ? `${Math.round(levelPercent(db, r))}%` : `${fmt(db, 1)} dB`;
+}
 
 /**
  * The same computeLevel() the audio uses, but for another level at the ear.

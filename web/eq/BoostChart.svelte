@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from "../core";
-  import { atLevel, groupColor, fmt, levelRange, niceStep, path } from "./util";
+  import { atLevel, groupColor, fmt, fmtLevel, levelRange, niceStep, path } from "./util";
 
   const H = 380, X0 = 36, T = 12, PH = 312;
   let W = $state(700);
@@ -53,7 +53,7 @@
     <span><i style:background={groupColor(i)}></i>{g.name}</span>
   {/each}
   <span class="grow"></span>
-  <span class="num">{[`Now ${fmt(live.levelDb, 1)} dB`, ...live.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</span>
+  <span class="num">{[`Now ${fmtLevel(live.levelDb)}`, ...live.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</span>
 </div>
 
 <style>

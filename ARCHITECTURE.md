@@ -6,7 +6,7 @@
 |---|---|
 | `shared/types.ts`, `shared/defaults.ts` | The contract. Do not change without asking the guide. |
 | `shared/math.ts` + test | All math, pure. The only copy. |
-| `server/` | Bun server. Entry `server/main.ts`; Windows volume alone in `server/windows-volume.ts`. |
+| `server/` | Bun server. Entry `server/main.ts`; system volume behind `server/system-volume.ts`, one read-only reader per OS. |
 | `build.ts`, `package.json`, `tsconfig.json` | Dev and `.exe` build. |
 | `web/index.html`, `web/main.ts` | Mounts `web/App.svelte`. |
 | `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
@@ -72,6 +72,6 @@ export const api;                // typed wrappers for every route above; folder
 
 ## Safety
 
-- Never call a Windows volume setter. Do not even bind one.
+- Never call a system volume setter. Do not even bind one.
 - Never play audio while developing or testing. Never touch Equalizer APO files.
 - Tests and dev runs set `SEV_DATA_DIR` to a throwaway folder.

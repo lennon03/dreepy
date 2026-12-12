@@ -2,27 +2,74 @@
 
 A local music player with volume-dependent EQ: as you turn down, bass and treble rise, like AirPods do. At the "flat" level it adds nothing.
 
-Svelte front end, Bun back end, shipped as one Windows `.exe`. Status: **version 1 built, not yet tested with sound.** Build with `bun install` and `bun run build`; the app is `dist/SoundEqualVolume.exe`.
+Svelte front end, Bun back end, shipped as one file per platform. Status: **version 1 built, not yet tested with sound.** Build with `bun install` and `bun run build`; the app is `dist/SoundEqualVolume.exe`.
 
 ## Scope
 
 **Version 1**
 - Player: folder scan, albums, artists, search, queue, playlists, ReplayGain (tags only)
 - EQ page: preview, presets, volume groups, fixed filters, gear, live math, trim, Set by ear
-- Reads the Windows volume live
+- Reads the system volume live
 
 **Not in version 1:** lyrics, Last.fm, Discord, EQ for YouTube or other apps, Equalizer APO.
 
 **Roadmap**
 - [ ] Move the hearing-standard preset from ISO 226:2003 to **ISO 226:2023**. Needs the 2023 parameter tables from a trustworthy source; do not guess them. Refit the filters afterwards.
-- [ ] **Calculate ReplayGain for the library** (BS.1770 / EBU R128 loudness, -18 LUFS reference, track and album gain, true peak). Store results in our database first; writing tags into music files must be opt-in.
+- [ ] **Calculate ReplayGain for the library** (BS.1770 / EBU R128 loudness, -18 LUFS reference, track and album gain, true peak). Store results in our database first.
+- [ ] **Write ReplayGain tags into music files.** Needed eventually, so other players get the same loudness. It must be opt-in, and must not damage the audio or the other tags.
 - [ ] **Double-check version 1.** It was only checked lightly:
   - UI against Hummingbird: sizes, colours, fonts and behaviour are a rough match, not compared in detail
   - Everything with sound: playback, volume ramps, ReplayGain, song changes, clip cut, Set by ear
   - Player features: search, playlists, queue editing, menus, shortcuts, folder picker
   - Real music: tags, cover art, large libraries, switching audio device
   - Hearing standard preset: 0.49 dB off at 25 Hz and 50 phon, so one test fails against the 0.4 dB limit
+- [ ] Test the Linux and macOS builds, and add their folder dialogs (see Platforms)
+- [ ] Web version with limited features (see Platforms)
 - [ ] Optional third "Set by ear" point, to solve for the user's own power
+
+## Platforms
+
+| Platform | Status | Build | Output in `dist/` |
+|---|---|---|---|
+| Windows | Supported | `bun run build` | `SoundEqualVolume.exe` |
+| Linux | Built, **never run** | `bun run build linux` | `SoundEqualVolume-linux-x64`, `-arm64` |
+| macOS | Built, **never run** | `bun run build macos` | `SoundEqualVolume-macos-arm64`, `-x64` |
+| Web (hosted) | Possible, with limited features. Not built | | |
+
+`bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time.
+
+### Linux and macOS
+| Part | Linux | macOS |
+|---|---|---|
+| Live system volume (read only) | `pactl`, else `wpctl`, read twice a second | Core Audio. Outputs without their own volume control (many HDMI ones) count as unavailable, 0 dB |
+| App window | Edge, Chrome, Chromium or Brave, else the default browser | the same |
+| Folder dialog | Not yet: type the path | Not yet: type the path |
+| Data folder | `$XDG_DATA_HOME` or `~/.local/share` | `~/Library/Application Support` |
+
+To run a downloaded build, make it executable first:
+
+```sh
+chmod +x SoundEqualVolume-linux-x64
+```
+
+On macOS the builds are not signed with a developer certificate, so also remove the download block:
+
+```sh
+xattr -d com.apple.quarantine SoundEqualVolume-macos-arm64
+```
+
+Still to check on real machines: that each build starts, that the volume is read correctly, and that the dB value of each volume step matches what you hear, since the EQ depends on it.
+
+### Web version (limited)
+A static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.
+
+| Feature | On the web |
+|---|---|
+| EQ page, presets, live math | Yes |
+| Playback and EQ | Yes, for files picked in the browser. They stay on the device and are not uploaded |
+| System volume | No browser can read it: set it by hand, and update it when it changes |
+| Library | Re-picked on each visit; Chromium browsers may be able to remember a folder |
+| Playlists, settings, imported curves | Stored in the browser |
 
 ## Design reference
 
@@ -33,7 +80,8 @@ Follow the layout, features and feel of [Hummingbird](https://github.com/humming
 - **Bun server**, bound to `127.0.0.1` only: library scan, `bun:sqlite`, audio with Range support, Windows volume, settings. Only serve files inside library folders the user added.
 - **Svelte UI**, imported as HTML and embedded with `bun build --compile --windows-hide-console`.
 - **Window:** Bun has none, so open Edge in app mode (`msedge --app=...`).
-- **Windows volume:** `bun:ffi` calling Core Audio, read about 10 times a second, pushed over WebSocket only on change. Bun's docs call `bun:ffi` experimental; if it is unstable, swap in a small N-API add-on. Keep it behind one module.
+- **Folder dialog:** the Explorer dialog (`IFileOpenDialog`) through `bun:ffi`, shown by a short-lived second copy of the app (`--pick-folder`) so the server never blocks.
+- **System volume:** one reader per platform behind `server/system-volume.ts`. Windows: `bun:ffi` calling Core Audio, read about 10 times a second, pushed over WebSocket only on change. Bun's docs call `bun:ffi` experimental; if it is unstable, swap in a small N-API add-on. Keep it behind one module.
   - `MMDeviceEnumerator` CLSID `BCDE0395-E52F-467C-8E3D-C4579291692E`, `IMMDeviceEnumerator` IID `A95664D2-9614-4F35-A746-DE8DB63617E6`, `IAudioEndpointVolume` IID `5CDF2C82-841E-4546-9722-0CF74078229A`
   - Vtable slots: `GetDefaultAudioEndpoint` 4, `IMMDevice::Activate` 3, `GetMasterVolumeLevel` (dB) 8, `GetMasterVolumeLevelScalar` 9, `GetMute` 15, `GetVolumeRange` 20
   - Seen on this PC: Dawn Pro 2 ranges from -60 to 0 dB; 16% is -26.4 dB
@@ -122,6 +170,7 @@ Check values:
 
 ## EQ page
 
+- **PEQ:** a second way to edit the same bands as the graph, as columns with gain, frequency, Q and an on/off switch, plus normalize, preamp, undo, stash, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
 - **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, fixed EQ and volume EQ. The slider previews by default and can follow the live level.
 - **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
 - **Boost by volume:** each group's boost against level, with a dot at the current level.
@@ -130,6 +179,9 @@ Check values:
 - **Gear:** IEM file, target file, sensitivity, DAC volts, DAC volume, flat at, trim.
 - **Live math:** every row of step 1 with its current dB, adding up to the level, then `d`, `u`, `u^p` and the resulting bass and treble, then the clip cut. It must use the same function as the audio path, never a second copy.
 - **Player volume slider:** evenly spread in dB (about -60 to 0, with mute at the bottom), not linear amplitude.
+
+### My range
+A built-in test song (made in code, played through the same chain as music) is used to mark the quietest and the loudest comfortable volume. Levels are then shown as a percentage between the two, or in dB. It changes only what is shown, not the EQ.
 
 ### Set by ear
 1. At the quietest normal volume, adjust bass and treble until it sounds right. Save `level_q`, `boost_q`.

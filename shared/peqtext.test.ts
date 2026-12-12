@@ -1,0 +1,13 @@
+import { expect, test } from "bun:test";
+import { formatPeq, parsePeq } from "./peqtext";
+
+test("export then import gives the same bands", () => {
+  const bands = [{ freq: 450, q: 0.7, gainDb: 2 }, { freq: 7000, q: 1.5, gainDb: -3, enabled: false }];
+  expect(parsePeq(formatPeq(bands, -2))).toEqual({ filters: bands, preampDb: -2, skipped: 0 });
+});
+
+test("other filter types are skipped and counted", () => {
+  const r = parsePeq("Filter 1: ON LSC Fc 105 Hz Gain 5 dB Q 0.7\nFilter 2: ON PK Fc 30000 Hz Gain 40 dB Q 1\n# note");
+  expect(r.skipped).toBe(1);
+  expect(r.filters).toEqual([{ freq: 20000, gainDb: 20, q: 1 }]);
+});

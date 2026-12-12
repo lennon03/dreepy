@@ -40,6 +40,8 @@ export const DEFAULT_SETTINGS: Settings = {
   groups: structuredClone(PRESETS["airpods-pro-3"].groups),
   fixedFilters: structuredClone(DEFAULT_FIXED),
   setByEar: null,
+  hearingRange: null,
+  levelUnit: "percent",
   gear: {
     iemCurveId: "kasier",
     targetCurveId: "iem-df-tilt-0.4-bass-8",

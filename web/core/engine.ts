@@ -30,6 +30,7 @@ export class Engine {
   private volSlots: Slot[] = [];
   private held = true; // output kept silent until release()
   private lastCutDb = 0;
+  private test: AudioBufferSourceNode | null = null;
 
   constructor() {
     this.el = new Audio();
@@ -60,6 +61,28 @@ export class Engine {
       this.applyDirect(live);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
+  }
+
+  /** Loop `samples` through the same chain as songs. Call after start(). */
+  playTest(samples: Float32Array<ArrayBuffer>): void {
+    if (!this.ctx) return;
+    this.stopTest();
+    const buf = this.ctx.createBuffer(1, samples.length, this.ctx.sampleRate);
+    buf.copyToChannel(samples, 0);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(this.rg);
+    src.start();
+    this.test = src;
+  }
+
+  /** Call when the output is silent (after hold()). */
+  stopTest(): void {
+    if (!this.test) return;
+    this.test.stop();
+    this.test.disconnect();
+    this.test = null;
   }
 
   private chainNodes(): AudioNode[] {

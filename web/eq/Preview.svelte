@@ -3,8 +3,11 @@
   import { combinedResponseDb, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
   import type { CurveData } from "../../shared/types";
   import { app } from "../core";
-  import Slider from "../player/ui/Slider.svelte";
-  import { SR, atLevel, clamp, fmt, levelRange, loadCurve, logX, niceStep, path, sgn } from "./util";
+  import Seg from "../player/ui/Seg.svelte";
+  import LevelSlider from "./LevelSlider.svelte";
+  import { SR, atLevel, clamp, fmt, fmtLevel, levelRange, loadCurve, logX, niceStep, path, sgn } from "./util";
+
+  let { onsetup }: { onsetup: () => void } = $props();
 
   const X0 = 36, T1 = 10, H1 = 270, T2 = 306, H2 = 90, H = T2 + H2 + 28;
   let W = $state(700);
@@ -26,9 +29,12 @@
   });
 
   let follow = $state(false);
-  let slider = $state(untrack(() => clamp(app.live.levelDb, levelRange()[0], levelRange()[1])));
-  const range = $derived(levelRange());
-  const level = $derived(follow ? app.live.levelDb : slider);
+  const mine = $derived(app.settings.hearingRange);
+  const range = $derived<[number, number]>(mine ? [mine.minDb, mine.maxDb] : levelRange());
+  let slider = $state(untrack(() => app.live.levelDb));
+  const level = $derived(follow ? app.live.levelDb : clamp(slider, range[0], range[1]));
+  // In percent one step is 1%.
+  const step = $derived(mine && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 100 : 0.5);
 
   // Local only: picks what is drawn, never the real switches.
   let showFixed = $state(true);
@@ -112,25 +118,28 @@
     {/if}
   </svg></div>
 
-  <div class="vol">
-    <span class="small">{fmt(range[1], 0)}</span>
-    <div class="vs"><Slider vertical label="Preview level" text={`${fmt(level, 1)} dB`} value={level} min={range[0]} max={range[1]} step={0.5} disabled={follow} oninput={(v) => (slider = v)} /></div>
-    <span class="small">{fmt(range[0], 0)}</span>
-  </div>
+</div>
+
+<div class="level">
+  <LevelSlider label="Preview level" value={level} min={range[0]} max={range[1]} {step} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
+  {#if mine}
+    <div class="unit"><Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} /></div>
+  {:else}
+    <button class="btn" onclick={onsetup}>Set my range</button>
+  {/if}
 </div>
 
 <div class="foot">
   <span><i class="sw resp"></i>With EQ</span>
   <span><i class="sw iem"></i>IEM</span>
   <span><i class="sw tgt"></i>Target (shifted {sgn(shift)} dB)</span>
-  <span class="num">Level {fmt(level, 1)} dB, {fmt(res.belowFlatDb, 1)} below flat{follow ? "" : " (preview only)"}</span>
+  <span class="num">Level {fmtLevel(level)}, {fmt(res.belowFlatDb, 1)} dB below flat{follow ? "" : " (preview only)"}</span>
 </div>
 
 <style>
   .head { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; font-size: 15px; }
   .head label { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   .tog { display: flex; gap: 6px; }
-  .small { font-size: 12px; }
   .warn { font-size: 14px; }
   .wrap { display: flex; gap: 10px; }
   .plot { flex: 1; min-width: 0; border-radius: 6px; background: var(--bg2); overflow: hidden; }
@@ -145,8 +154,8 @@
   .diff { stroke: var(--eq-band); stroke-width: 1.5; }
   .cross { stroke: var(--eq-off); stroke-width: 1; }
   .tip { fill: var(--text); font-size: 12px; }
-  .vol { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 24px; color: var(--text2); }
-  .vs { flex: 1; min-height: 0; }
+  .level { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .unit { flex: none; width: 90px; }
   .foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--text2); margin-top: 8px; }
   .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: middle; }
   .sw.resp { border-color: var(--toggled); }

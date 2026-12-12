@@ -8,6 +8,12 @@ import { openWindow, pickFolder } from "./window";
 const URL_BASE = `http://${HOST}:${PORT}/`;
 const IS_EXE = embedded !== null;
 
+// ---------- child process that only shows the folder dialog ----------
+if (process.argv.includes("--pick-folder")) {
+  const { runFolderDialog } = await import("./folder-dialog");
+  process.exit(runFolderDialog());
+}
+
 // ---------- an instance is already running: just open a window to it ----------
 async function instanceRunning(): Promise<boolean> {
   try {
@@ -29,7 +35,7 @@ const { loadSettings, getSettings, putSettings, validateSettings, errorMessage }
 const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt, MIME } = await import("./library");
 const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
 const { listCurves, getCurve, addCurve } = await import("./curves");
-const { startWindowsVolume, getWindowsVolume } = await import("./windows-volume");
+const { startSystemVolume, getSystemVolume } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
 
 loadSettings();
@@ -228,7 +234,7 @@ const server = Bun.serve<Record<string, never>>({
       everConnected = true;
       if (quitTimer) { clearTimeout(quitTimer); quitTimer = null; }
       ws.subscribe("all");
-      ws.send(JSON.stringify({ type: "windowsVolume", volume: getWindowsVolume() } satisfies ServerMessage));
+      ws.send(JSON.stringify({ type: "windowsVolume", volume: getSystemVolume() } satisfies ServerMessage));
       ws.send(JSON.stringify({ type: "scan", status: getScanStatus() } satisfies ServerMessage));
     },
     close() {
@@ -241,7 +247,7 @@ const server = Bun.serve<Record<string, never>>({
 
 console.log(`SoundEqualVolume on ${URL_BASE} (data: ${DATA_DIR})`);
 onScanStatus((status) => publish({ type: "scan", status }));
-startWindowsVolume((volume) => publish({ type: "windowsVolume", volume }));
+startSystemVolume((volume) => publish({ type: "windowsVolume", volume }));
 void startScan();
 if (!NO_WINDOW) openWindow(URL_BASE, DATA_DIR);
 armQuit(45_000); // the window has this long to connect for the first time

@@ -10,18 +10,22 @@
   import Gear from "./Gear.svelte";
   import Graph from "./Graph.svelte";
   import Groups from "./Groups.svelte";
+  import HearingRange from "./HearingRange.svelte";
   import LiveMath from "./LiveMath.svelte";
+  import Peq from "./Peq.svelte";
   import Preview from "./Preview.svelte";
   import SetByEar from "./SetByEar.svelte";
   import { FIXED, fmt, groupColor } from "./util";
 
   const tabs = [
     { id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." },
+    { id: "peq", label: "PEQ", sub: "The same bands as Graph, edited as columns." },
     { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, at any level. Nothing here changes the sound." },
     { id: "volume", label: "By volume", sub: "How much each group adds as the level drops below flat." },
     { id: "groups", label: "Presets", sub: "The volume presets, their groups, and the fixed filters." },
     { id: "gear", label: "Gear", sub: "Used to estimate the level at your ear." },
     { id: "math", label: "Live math", sub: "Live from the same function the audio uses." },
+    { id: "range", label: "My range", sub: "Your quietest and loudest volume, so levels can be shown as a percentage." },
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
   ] as const;
   type Tab = (typeof tabs)[number]["id"];
@@ -65,8 +69,8 @@
 {:else}
   <div class="line"></div>
   <Scroll memo={"eq:" + tab}><div class="pad">
-    {#if tab === "preview"}<Preview />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups />
-    {:else if tab === "gear"}<Gear />{:else if tab === "math"}<LiveMath />{:else}<SetByEar />{/if}
+    {#if tab === "peq"}<Peq />{:else if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups />
+    {:else if tab === "gear"}<Gear />{:else if tab === "math"}<LiveMath />{:else if tab === "range"}<HearingRange />{:else}<SetByEar />{/if}
   </div></Scroll>
 {/if}
 <style>

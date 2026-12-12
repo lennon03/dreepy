@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { Filter, Settings, VolumeGroup, EarPoint, SetByEar } from "../shared/types";
+import type { Filter, Settings, VolumeGroup, EarPoint, SetByEar, HearingRange } from "../shared/types";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB } from "../shared/defaults";
 import { DATA_DIR } from "./config";
 
@@ -33,6 +33,7 @@ function filter(x: unknown, n: string): Filter {
     freq: num(x.freq, `${n}.freq`, 10, 30000),
     q: num(x.q, `${n}.q`, 0.01, 100),
     gainDb: num(x.gainDb, `${n}.gainDb`, -20, 20),
+    ...(x.enabled === false ? { enabled: false } : {}),
   };
 }
 function filters(x: unknown, n: string): Filter[] {
@@ -78,6 +79,13 @@ function setByEar(x: unknown): SetByEar | null {
   };
 }
 
+function hearingRange(x: unknown): HearingRange | null {
+  if (x === undefined || x === null) return null; // settings saved before this existed
+  if (!isObj(x)) throw new Bad("hearingRange must be an object or null");
+  const minDb = num(x.minDb, "hearingRange.minDb", -300, 300);
+  return { minDb, maxDb: num(x.maxDb, "hearingRange.maxDb", minDb, 300, true) };
+}
+
 /** Returns a clean Settings or throws Error with a message. Unknown keys are dropped. */
 export function validateSettings(x: unknown): Settings {
   if (!isObj(x)) throw new Bad("body must be an object");
@@ -93,6 +101,8 @@ export function validateSettings(x: unknown): Settings {
     groups: arr(x.groups, "groups", 20).map((v, i) => group(v, `groups[${i}]`)),
     fixedFilters: filters(x.fixedFilters, "fixedFilters"),
     setByEar: setByEar(x.setByEar),
+    hearingRange: hearingRange(x.hearingRange),
+    levelUnit: oneOf(x.levelUnit ?? "percent", "levelUnit", ["percent", "db"] as const),
     gear: {
       iemCurveId: str(g.iemCurveId, "gear.iemCurveId", 100),
       targetCurveId: str(g.targetCurveId, "gear.targetCurveId", 100),

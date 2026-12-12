@@ -8,7 +8,26 @@ const webDir = join(dist, "web");
 const genPath = join(root, "server", "embedded.gen.ts");
 const stub = readFileSync(join(root, "server", "embedded.stub.txt"), "utf8");
 
-rmSync(dist, { recursive: true, force: true });
+// `bun run build` makes the Windows exe; `bun run build linux macos` (or `all`) the others, from any OS.
+const TARGETS = {
+  windows: [{ target: "bun-windows-x64", file: "SoundEqualVolume.exe" }],
+  linux: [
+    { target: "bun-linux-x64", file: "SoundEqualVolume-linux-x64" },
+    { target: "bun-linux-arm64", file: "SoundEqualVolume-linux-arm64" },
+  ],
+  macos: [
+    { target: "bun-darwin-arm64", file: "SoundEqualVolume-macos-arm64" },
+    { target: "bun-darwin-x64", file: "SoundEqualVolume-macos-x64" },
+  ],
+};
+type Os = keyof typeof TARGETS;
+const args = process.argv.slice(2);
+const wanted = args.includes("all") ? Object.keys(TARGETS) : args.length ? args : ["windows"];
+const unknown = wanted.filter((os) => !(os in TARGETS));
+if (unknown.length) throw new Error(`unknown target ${unknown.join(", ")}; use windows, linux, macos or all`);
+
+// Only the web files are cleared, so building one OS keeps the others, even while the exe is running.
+rmSync(webDir, { recursive: true, force: true });
 mkdirSync(webDir, { recursive: true });
 
 console.log("bundling web...");
@@ -43,13 +62,16 @@ for (const [id, p] of Object.entries(dataEntries)) {
 writeFileSync(genPath, `${imports.join("\n")}\nexport const embedded: { web: Record<string, { type: string; file: string }>; data: Record<string, string> } | null = {\n web: {\n${webLines.join("\n")}\n },\n data: {\n${dataLines.join("\n")}\n },\n};\n`);
 
 try {
-  console.log("compiling exe...");
-  const proc = Bun.spawnSync(
-    ["bun", "build", "--compile", "--windows-hide-console", join(root, "server", "main.ts"), "--outfile", join(dist, "SoundEqualVolume.exe")],
-    { cwd: root, stdout: "inherit", stderr: "inherit" },
-  );
-  if (proc.exitCode !== 0) throw new Error("compile failed (exit " + proc.exitCode + ")");
+  for (const { target, file } of wanted.flatMap((os) => TARGETS[os as Os])) {
+    console.log(`compiling ${file}...`);
+    const flags = target.includes("windows") ? ["--windows-hide-console"] : [];
+    const proc = Bun.spawnSync(
+      ["bun", "build", "--compile", `--target=${target}`, ...flags, join(root, "server", "main.ts"), "--outfile", join(dist, file)],
+      { cwd: root, stdout: "inherit", stderr: "inherit" },
+    );
+    if (proc.exitCode !== 0) throw new Error(`compile failed for ${target} (exit ${proc.exitCode})`);
+  }
 } finally {
   writeFileSync(genPath, stub);
 }
-console.log("done: dist/SoundEqualVolume.exe");
+console.log("done: " + dist);

@@ -6,8 +6,11 @@ import type {
 } from "../../shared/types";
 import { Engine } from "./engine";
 import { artUrl, audioUrl, request } from "./http";
+import { testSong } from "./testsong";
 
 const engine = new Engine();
+/** The test song is made at the reference loudness, so it counts as a song with no gain to apply. */
+const TEST_TRACK = { trackGainDb: 0, albumGainDb: 0 };
 let sampleRate = $state(48000);
 
 /** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
@@ -45,7 +48,7 @@ class App {
         settings: this.settings,
         // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
-        track: player.current,
+        track: player.testing ? TEST_TRACK : player.current,
         sampleRate,
       },
       player.boostOverride,
@@ -149,6 +152,7 @@ class Player {
   repeat = $state<"off" | "all" | "one">("off");
   loop = $state<{ startSec: number; endSec: number } | null>(null);
   boostOverride = $state<Record<string, number> | null>(null);
+  testing = $state(false); // the test song is playing instead of the queue
 
   private heard: boolean[] = []; // aligned with queue, for shuffle
   private history: number[] = []; // positions played, for prev in shuffle
@@ -252,6 +256,23 @@ class Player {
     this.timeSec = t;
   }
 
+  /** Pauses the queue and loops the test song. Call from a user gesture. */
+  async startTest() {
+    startEngine();
+    if (this.playing) await this.pause();
+    else await engine.hold();
+    this.testing = true;
+    engine.applyDirect(app.live); // still silent
+    engine.playTest(testSong(engine.sampleRate));
+    engine.release(app.live);
+  }
+  async stopTest() {
+    if (!this.testing) return;
+    await engine.hold();
+    engine.stopTest();
+    this.testing = false;
+  }
+
   // ----- internals -----
   private nextIndex(auto: boolean, skipping: boolean): number | null {
     const n = this.queue.length;
@@ -295,6 +316,7 @@ class Player {
   }
 
   private async resume() {
+    await this.stopTest();
     const token = this.token;
     try {
       await engine.el.play();
@@ -313,6 +335,7 @@ class Player {
     if (!t) return;
     const token = ++this.token;
     this.playing = false;
+    await this.stopTest();
     if (engine.ready) await engine.hold(); // the old song is silent before anything changes
     if (token !== this.token) return;
     engine.el.pause();

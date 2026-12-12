@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS, PRESETS } from "./defaults";
 import type { Settings } from "./types";
 import {
-  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, setByEarBoost, targetShift,
+  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, setByEarBoost, targetShift, levelPercent,
 } from "./math";
 
 const clone = (): Settings => structuredClone(DEFAULT_SETTINGS);
@@ -176,4 +176,12 @@ describe("Hearing standard vs ISO 226:2003 (80 phon reference)", () => {
       expect(worst).toBeLessThan(0.4);
     });
   }
+});
+
+test("level as a percentage of the user's range", () => {
+  const range = { minDb: 40, maxDb: 80 };
+  expect(levelPercent(40, range)).toBe(0);
+  expect(levelPercent(60, range)).toBe(50);
+  expect(levelPercent(80, range)).toBe(100);
+  expect(levelPercent(90, range)).toBe(125);
 });

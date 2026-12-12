@@ -2,6 +2,7 @@
   // controls.rs: song, play buttons with scrubber, volume and panels
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { app, player } from "../core";
+  import { fmtLevel } from "../eq/util";
   import { goArtist, toggleLike } from "./actions";
   import { albumKeyOf, lib } from "./library.svelte";
   import { fmtTime, nav, type Menu } from "./nav.svelte";
@@ -89,7 +90,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{win.available ? `Windows ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "Windows volume unavailable"}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.hearingRange}<br />Level {fmtLevel(app.live.levelDb)}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

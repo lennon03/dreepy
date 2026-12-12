@@ -24,9 +24,9 @@ export interface Folder { id: number; path: string }
 export interface Playlist { id: number; name: string; trackIds: number[] }
 export interface ScanStatus { running: boolean; done: number; total: number; error: string | null }
 
-// ---------- Windows volume ----------
+// ---------- System volume (named for Windows, the first platform; used for all) ----------
 export interface WindowsVolume {
-  /** false when Core Audio could not be read: assume db = 0 (the loudest case, so no boost). */
+  /** false when the volume could not be read: assume db = 0 (the loudest case, so no boost). */
   available: boolean;
   db: number;
   scalar: number; // 0..1
@@ -37,7 +37,7 @@ export interface WindowsVolume {
 
 // ---------- EQ ----------
 /** RBJ peaking filter. */
-export interface Filter { freq: number; q: number; gainDb: number }
+export interface Filter { freq: number; q: number; gainDb: number; enabled?: boolean } // enabled: false = bypassed
 /** gainDb is the gain at full boost. */
 export type CurveKind = "power" | "steady" | "fast";
 export interface VolumeGroup {
@@ -69,6 +69,10 @@ export interface Gear {
   trimDb: number;
 }
 
+/** The quietest and loudest level at the ear the user listens at, measured with the test song. */
+export interface HearingRange { minDb: number; maxDb: number }
+export type LevelUnit = "percent" | "db";
+
 export type ReplayGainMode = "off" | "track" | "album";
 export interface Settings {
   version: 1;
@@ -79,6 +83,8 @@ export interface Settings {
   groups: VolumeGroup[];
   fixedFilters: Filter[];
   setByEar: SetByEar | null;
+  hearingRange: HearingRange | null;
+  levelUnit: LevelUnit; // "percent" needs a hearingRange, else dB is shown
   gear: Gear;
   replayGainMode: ReplayGainMode;
   preampDb: number;

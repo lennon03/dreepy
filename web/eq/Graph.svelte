@@ -26,8 +26,8 @@
   interface Dot { set: SetId; i: number; f: Filter; color: string; on: boolean; name: string }
   const s = $derived(app.settings);
   const dots: Dot[] = $derived([
-    ...s.fixedFilters.map((f, i) => ({ set: "fixed", i, f, color: FIXED, on: s.eqEnabled && s.fixedEnabled, name: `Band ${i + 1}` })),
-    ...s.groups.flatMap((g, gi) => g.filters.map((f, i) => ({ set: g.id, i, f, color: groupColor(gi), on: s.eqEnabled && s.volumeEqEnabled, name: `${g.name} ${i + 1}` }))),
+    ...s.fixedFilters.map((f, i) => ({ set: "fixed", i, f, color: FIXED, on: s.eqEnabled && s.fixedEnabled && f.enabled !== false, name: `Band ${i + 1}` })),
+    ...s.groups.flatMap((g, gi) => g.filters.map((f, i) => ({ set: g.id, i, f, color: groupColor(gi), on: s.eqEnabled && s.volumeEqEnabled && f.enabled !== false, name: `${g.name} ${i + 1}` }))),
   ]);
 
   // curves

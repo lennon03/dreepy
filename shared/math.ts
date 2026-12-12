@@ -43,7 +43,7 @@ export function setByEarBoost(
 /** RBJ peaking filter magnitude in dB, same formula as BiquadFilterNode "peaking". */
 export function filterResponseDb(filter: Filter, freq: number, sampleRate: number): number {
   const g = num(filter.gainDb);
-  if (g === 0) return 0;
+  if (g === 0 || filter.enabled === false) return 0;
   const nyq = sampleRate / 2;
   const f0 = clamp(num(filter.freq, 1000), 0, nyq);
   const q = Math.max(num(filter.q, 1), 1e-3);
@@ -108,10 +108,16 @@ export function targetShift(iemPoints: [number, number][], targetPoints: [number
 }
 
 // ---------- Level ----------
+/** Where `levelDb` lies in the user's range: 0 = quietest, 100 = loudest. Outside the range it goes below 0 or above 100. */
+export function levelPercent(levelDb: number, range: { minDb: number; maxDb: number }): number {
+  const span = range.maxDb - range.minDb;
+  return span > 0 ? ((levelDb - range.minDb) / span) * 100 : 0;
+}
+
 const PEAK_GRID = logFreqs(1200, 10, 24000);
 
 function peakBoostOf(filters: Filter[], sampleRate: number): number {
-  const active = filters.filter((f) => num(f.gainDb) !== 0);
+  const active = filters.filter((f) => num(f.gainDb) !== 0 && f.enabled !== false);
   if (active.length === 0) return 0;
   const limit = (sampleRate / 2) * 0.9999;
   const freqs = PEAK_GRID.filter((f) => f < limit);
@@ -144,7 +150,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     { id: "sensitivity", label: "IEM sensitivity", db: num(gear.sensitivityDb) },
     { id: "dac", label: "DAC output", db: dacDb },
     { id: "dacVolume", label: "DAC volume", db: num(gear.dacVolumeDb) },
-    { id: "windows", label: "Windows volume", db: num(input.windowsVolumeDb) },
+    { id: "windows", label: "System volume", db: num(input.windowsVolumeDb) },
     { id: "player", label: "Player volume", db: playerVolumeDb },
     { id: "song", label: "Song loudness", db: songLoudness },
     { id: "replayGain", label: "ReplayGain", db: replayGain },
@@ -164,7 +170,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     const power = num(g.power, 1);
     let shaped = curveShape(g.curve, power, u);
     let boostFactor = shaped; // scale of the stored gains
-    const largest = g.filters.reduce((m, f) => (Math.abs(num(f.gainDb)) > Math.abs(m) ? num(f.gainDb) : m), 0);
+    const largest = g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(num(f.gainDb)) > Math.abs(m) ? num(f.gainDb) : m), 0);
     let boostDb = largest * shaped;
 
     let explicit: number | null = null;
@@ -188,12 +194,12 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
       filters: g.filters.map((f) => ({
         freq: f.freq,
         q: f.q,
-        gainDb: on ? num(f.gainDb) * boostFactor : 0,
+        gainDb: on && f.enabled !== false ? num(f.gainDb) * boostFactor : 0,
       })),
     };
   });
 
-  const fixed: Filter[] = s.eqEnabled && s.fixedEnabled ? s.fixedFilters.map((f) => ({ ...f })) : [];
+  const fixed: Filter[] = s.eqEnabled && s.fixedEnabled ? s.fixedFilters.map((f) => ({ freq: f.freq, q: f.q, gainDb: f.enabled === false ? 0 : f.gainDb })) : [];
 
   // Clip cut, one pass
   const all = [...fixed, ...groups.flatMap((g) => g.filters)];
