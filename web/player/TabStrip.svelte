@@ -6,6 +6,7 @@
     ...(nav.open.library ? [{ id: "library", label: "Library settings", icon: "folder-search" }] as const : []),
     ...(nav.open.equalizer ? [{ id: "equalizer", label: "Equalizer", icon: "adjustments" }] as const : []),
     ...(nav.open.main ? [{ id: "main", label: "Main settings", icon: "settings" }] as const : []),
+    ...(nav.open.volume ? [{ id: "volume", label: "Find my volume", icon: "volume" }] as const : []),
   ]);
 </script>
 <div class="strip" role="tablist" aria-label="Pages">

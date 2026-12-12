@@ -1,13 +1,17 @@
 <script lang="ts">
-  import { DEFAULT_SETTINGS } from "../../shared/defaults";
+  // The gear profile: what you listen on, the curves, how the level at your ear is estimated, and the system volume warning.
+  import { addGear, removeGear, switchGear } from "../../shared/profiles";
+  import { setUnknown } from "../../shared/gear";
   import { api, app, player } from "../core";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import NumInput from "./NumInput.svelte";
-  import { exportSettings } from "./export";
-  import { flatAt } from "../../shared/math";
-  import { clamp, fmt, marksOf } from "./util";
+  import NumRow from "./NumRow.svelte";
+  import ProfileBar from "./ProfileBar.svelte";
+  import { flatAt, gearName, sensitivityName } from "../../shared/math";
+  import type { GearKind } from "../../shared/types";
+  import { clamp, fmt, foldCap, marksOf } from "./util";
 
   const iems = $derived(app.curves.filter((c) => c.kind === "iem"));
   const targets = $derived(app.curves.filter((c) => c.kind === "target"));
@@ -31,54 +35,54 @@
     }
   }
 
-  let exportError = $state("");
-  async function save() {
-    exportError = "";
-    try { await exportSettings(); } catch (err) { exportError = `Export failed: ${(err as Error).message}`; }
-  }
-
-  const ask = () => (nav.confirm = { title: "Reset to defaults", message: "Reset this profile's groups, EQ and Set by ear, plus your markers, gear and gains?", label: "Reset", run: reset });
-  function reset() {
-    const d = structuredClone(DEFAULT_SETTINGS);
-    const s = app.settings;
-    player.boostOverride = null;
-    s.eqEnabled = d.eqEnabled; s.fixedEnabled = d.fixedEnabled; s.volumeEqEnabled = d.volumeEqEnabled;
-    s.groups = d.groups; s.fixedFilters = d.fixedFilters; s.setByEar = null;
-    s.markers = d.markers; s.levelUnit = d.levelUnit; s.volumeWarnPercent = d.volumeWarnPercent;
-    s.gear = d.gear;
-    s.preampDb = d.preampDb; s.untaggedLoudnessDb = d.untaggedLoudnessDb; s.untaggedGainDb = d.untaggedGainDb;
-  }
   const g = $derived(app.settings.gear);
+  const name = $derived(gearName(g.kind));
+  const speakers = $derived(g.kind === "speakers");
+  const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
   const marks = $derived(marksOf(app.settings.markers));
   const flatPick = $derived(marks.find((m) => m.id === g.flatAtMarker)?.id ?? "custom"); // an unknown marker means the custom number
   function pickFlat(v: string) {
     if (v === "custom") { g.flatAtDb = clamp(flatAt(app.settings), 40, 120); delete g.flatAtMarker; } // starts from what was used
     else g.flatAtMarker = v;
   }
+  // the volume cap lets go when the gear or scale changes: the cut is folded into the player volume first
+  const pick = (id: string) => { foldCap(); player.boostOverride = null; switchGear(app.settings, id); };
+  const remove = () => { foldCap(); player.boostOverride = null; removeGear(app.settings); };
+  const toggleUnknown = (on: boolean) => { foldCap(); setUnknown(app.settings, on); };
 </script>
 
-{#snippet num(title: string, sub: string, value: number, min: number, max: number, step: number, set: (v: number) => void)}
-  <div class="lab"><div class="t">{title}<small>{sub}</small></div><NumInput {value} {min} {max} {step} decimals={step < 0.5 ? 2 : 1} onchange={set} /></div>
-{/snippet}
 <div class="col">
-  <div class="lab"><div class="t">IEM<small>Measured frequency response.</small></div>
-    <select class="input" aria-label="IEM" value={g.iemCurveId} onchange={(e) => (g.iemCurveId = e.currentTarget.value)}>
+  <ProfileBar label="Gear profile" profiles={app.settings.gearProfiles} activeId={app.settings.gearProfileId} onpick={pick} onremove={remove}
+    onadd={() => addGear(app.settings, "g" + Date.now().toString(36))}
+    onrename={(v) => { const p = app.settings.gearProfiles.find((x) => x.id === app.settings.gearProfileId); if (p) p.name = v; }} />
+  <div class="lab"><div class="t">Listening on</div>
+    <Seg label="Listening on" value={g.kind} options={kinds} onpick={(v) => (g.kind = v)} /></div>
+  <div class="lab"><div class="t">{name}</div>
+    <select class="input" aria-label={name} value={g.iemCurveId} onchange={(e) => (g.iemCurveId = e.currentTarget.value)}>
       {#each iems as c}<option value={c.id}>{c.name}</option>{/each}
       {#if !iems.some((c) => c.id === g.iemCurveId)}<option value={g.iemCurveId}>{g.iemCurveId}</option>{/if}
     </select></div>
-  <div class="lab"><div class="t">Target<small>What the preview compares with.</small></div>
+  <div class="lab"><div class="t">Target</div>
     <select class="input" aria-label="Target" value={g.targetCurveId} onchange={(e) => (g.targetCurveId = e.currentTarget.value)}>
       {#each targets as c}<option value={c.id}>{c.name}</option>{/each}
       {#if !targets.some((c) => c.id === g.targetCurveId)}<option value={g.targetCurveId}>{g.targetCurveId}</option>{/if}
     </select></div>
-  <div class="lab"><div class="t">Import a file<small>{msg || "CSV or text with frequency and dB."}</small></div>
-    <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: "IEM" }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
+  <div class="lab"><div class="t">Import a file{#if msg}<small>{msg}</small>{/if}</div>
+    <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
   <hr />
-  {@render num("IEM sensitivity", "dB at 1 Vrms. Kasier and Dawn values are maker specs, not measurements.", g.sensitivityDb, 60, 150, 0.5, (v) => (g.sensitivityDb = v))}
-  {@render num("DAC output", "Vrms at full volume.", g.dacVrms, 0.01, 20, 0.1, (v) => (g.dacVrms = v))}
-  {@render num("DAC volume", "dB, 0 is 100%.", g.dacVolumeDb, -100, 0, 0.5, (v) => (g.dacVolumeDb = v))}
+  <div class="lab">
+    <input class="check" id="unknown" type="checkbox" checked={g.unknown} onchange={(e) => toggleUnknown(e.currentTarget.checked)} />
+    <div class="t"><label for="unknown">I don't know my sensitivity or DAC volume</label>
+      {#if g.unknown}<small>{g.referenceDb === null ? "Not set up yet." : `Set up: your loudest comfortable volume counts as ${fmt(g.comfortDb, 0)} dB.`}</small>{/if}</div>
+    {#if g.unknown}<button class="link" onclick={() => nav.openTab("volume")}>Find my volume</button>{/if}
+  </div>
+  <div class="col dim" class:off={g.unknown}>
+    <NumRow title={sensitivityName(g.kind)} sub={speakers ? "dB/Vrms at your listening spot" : "dB/Vrms"} value={g.sensitivityDb} min={60} max={150} step={0.5} onchange={(v) => (g.sensitivityDb = v)} disabled={g.unknown} />
+    <NumRow title={speakers ? "Amp output" : "DAC output"} sub="Vrms at full volume." value={g.dacVrms} min={0.01} max={20} step={0.1} onchange={(v) => (g.dacVrms = v)} disabled={g.unknown} />
+    <NumRow title="DAC volume" sub="dB, 0 is 100%." value={g.dacVolumeDb} min={-100} max={0} step={0.5} onchange={(v) => (g.dacVolumeDb = v)} disabled={g.unknown} />
+  </div>
   <div class="lab"><div class="t">Flat at<small>No boost at this level or louder.</small></div>
     <div class="flat">
       <select class="input" aria-label="Flat at" value={flatPick} onchange={(e) => pickFlat(e.currentTarget.value)}>
@@ -87,17 +91,8 @@
       </select>
       {#if flatPick === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
     </div></div>
-  {@render num("Trim", "dB. Corrects the level estimate.", g.trimDb, -30, 30, 0.5, (v) => (g.trimDb = v))}
-  {@render num("System volume warning", "%, shows a red warning at the top right at this system volume or louder.", app.settings.volumeWarnPercent, 1, 100, 1, (v) => (app.settings.volumeWarnPercent = v))}
-  <hr />
-  <div class="lab"><div class="t">ReplayGain<small>Plays songs at the same loudness.</small></div>
-    <Seg label="ReplayGain" value={app.settings.replayGainMode} options={[{ id: "off", label: "Off" }, { id: "track", label: "Track" }, { id: "album", label: "Album" }]} onpick={(v) => (app.settings.replayGainMode = v)} /></div>
-  {@render num("Preamp", "dB, added to every song, also with ReplayGain off.", app.settings.preampDb, -20, 20, 0.5, (v) => (app.settings.preampDb = v))}
-  {@render num("Untagged loudness", "Loudness assumed for songs without a tag.", app.settings.untaggedLoudnessDb, -40, 0, 0.5, (v) => (app.settings.untaggedLoudnessDb = v))}
-  {@render num("Untagged gain", "dB, gain for songs without a tag.", app.settings.untaggedGainDb, -20, 20, 0.5, (v) => (app.settings.untaggedGainDb = v))}
-  <hr />
-  <div class="lab"><div class="t">Export all settings<small>{exportError || "One JSON file: profiles, gear, markers, gains, folders, imported curves and layout."}</small></div><button class="btn" onclick={save}>Export JSON</button></div>
-  <div class="lab"><div class="t">Defaults<small>Everything on this page, the EQ and Set by ear.</small></div><button class="btn danger" onclick={ask}>Reset to defaults</button></div>
+  <NumRow title="Trim" sub="dB. Corrects the level estimate." value={g.trimDb} min={-30} max={30} step={0.5} onchange={(v) => (g.trimDb = v)} />
+  <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
 </div>
 
 <style>
@@ -106,5 +101,7 @@
   .flat { display: flex; align-items: center; gap: 8px; }
   .flat select { max-width: 220px; }
   .imp { display: flex; align-items: center; gap: 8px; }
+  .dim.off { opacity: 0.45; }
+  .link { color: var(--primary); text-decoration: underline; font-size: 14px; }
   hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--border); }
 </style>

@@ -4,7 +4,7 @@ import type { IconName } from "./ui/icons";
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
-export type SettingsTab = "library" | "equalizer" | "main";
+export type SettingsTab = "library" | "equalizer" | "main" | "volume";
 export type EqTab = "preview" | "peq" | "ear" | "graph";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
@@ -34,7 +34,7 @@ class Nav {
   ahead = $state<View[]>([]);
   settings = $state<SettingsTab | null>(null);
   /** Which pages are open as a tab beside the library. */
-  open = $state<Record<SettingsTab, boolean>>({ library: false, equalizer: false, main: false });
+  open = $state<Record<SettingsTab, boolean>>({ library: false, equalizer: false, main: false, volume: false });
   /** Where the equalizer is, kept while its tab is open. */
   eq = $state<{ tab: EqTab }>({ tab: "preview" });
   /** Main settings should scroll to the volume markers when it shows; that page takes the flag. */

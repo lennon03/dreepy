@@ -12,7 +12,9 @@
   import Gear from "./Gear.svelte";
   import Graph from "./Graph.svelte";
   import Groups from "./Groups.svelte";
+  import ExportReset from "./ExportReset.svelte";
   import Markers from "./Markers.svelte";
+  import ReplayGain from "./ReplayGain.svelte";
   import LiveMath from "./LiveMath.svelte";
   import Peq from "./Peq.svelte";
   import Preview from "./Preview.svelte";
@@ -29,9 +31,10 @@
   ];
   let { page }: { page: "main" | "tweak" } = $props();
   const mainSecs = [
-    { title: "Gear", sub: "Used to estimate the level at your ear." },
+    { title: "Gear", sub: "" },
     { title: "Volume markers", sub: "Levels at your ear you name yourself. The loudest one caps the volume." },
-    { title: "Live math" },
+    { title: "ReplayGain", sub: "" },
+    { title: "Live math", sub: "" },
   ];
   const cur = $derived(tabs.find((t) => t.id === nav.eq.tab));
   let rangeEl = $state<HTMLElement>();
@@ -94,9 +97,11 @@
     {:else}
       <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page)}><div class="pad">
         {#if page === "main"}
-          <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><p class="sec-sub">{mainSecs[0].sub}</p><Gear /></section>
+          <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><Gear /></section>
           <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-          <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><LiveMath /></section>
+          <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><ReplayGain /></section>
+          <section class="msec"><h3 class="sec-title">{mainSecs[3].title}</h3><LiveMath /></section>
+          <section class="msec"><ExportReset /></section>
         {:else if nav.eq.tab === "preview"}
           <section class="msec"><Preview onsetup={toRange} /></section>
           <section class="msec"><h3 class="sec-title">Profile</h3><Groups onpeq={() => (nav.eq.tab = "peq")} /></section>

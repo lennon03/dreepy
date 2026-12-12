@@ -1,5 +1,5 @@
 // All math, pure, no DOM. The only copy: the audio chain and the EQ page both use this.
-import type { CurveKind, EarPoint, Filter, Gear, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
+import type { CurveKind, EarPoint, Filter, Gear, GearKind, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
 import { PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
@@ -133,6 +133,16 @@ export function isGainCapped(gainDb: number | null, peak: number | null): boolea
 }
 
 // ---------- Level ----------
+/** What the app calls the thing the user listens on. */
+export const GEAR_NAMES: Record<GearKind, string> = { iem: "IEM", headphones: "Headphones", speakers: "Speakers" };
+export const gearName = (kind: GearKind | undefined): string => GEAR_NAMES[kind ?? "iem"] ?? "IEM";
+export const sensitivityName = (kind: GearKind | undefined): string => ({ iem: "IEM sensitivity", headphones: "Headphone sensitivity", speakers: "Speaker sensitivity" })[kind ?? "iem"] ?? "IEM sensitivity";
+
+const dacOf = (gear: Gear) => 20 * Math.log10(Math.max(num(gear.dacVrms, 1), 1e-6));
+/** What the gear adds to the level: the reference when sensitivity and DAC are not known and it is set up, else sensitivity + DAC output + DAC volume. */
+export const gearBaseDb = (gear: Gear): number =>
+  gear.unknown && gear.referenceDb != null ? num(gear.referenceDb) : num(gear.sensitivityDb) + dacOf(gear) + num(gear.dacVolumeDb);
+
 /** The markers, quietest first. */
 export const sortedMarkers = (markers: Marker[]): Marker[] => [...markers].sort((a, b) => a.db - b.db);
 
@@ -195,12 +205,15 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   }
 
   const playerVolumeDb = clamp(num(s.playerVolumeDb, PLAYER_MIN_DB), PLAYER_MIN_DB, 0);
-  const dacDb = 20 * Math.log10(Math.max(num(gear.dacVrms, 1), 1e-6));
-
+  const gearRows: LevelRow[] = gear.unknown && gear.referenceDb != null
+    ? [{ id: "reference", label: "Set up by ear", db: num(gear.referenceDb) }]
+    : [
+      { id: "sensitivity", label: sensitivityName(gear.kind), db: num(gear.sensitivityDb) },
+      { id: "dac", label: gear.kind === "speakers" ? "Amp output" : "DAC output", db: dacOf(gear) },
+      { id: "dacVolume", label: "DAC volume", db: num(gear.dacVolumeDb) },
+    ];
   const rows: LevelRow[] = [
-    { id: "sensitivity", label: "IEM sensitivity", db: num(gear.sensitivityDb) },
-    { id: "dac", label: "DAC output", db: dacDb },
-    { id: "dacVolume", label: "DAC volume", db: num(gear.dacVolumeDb) },
+    ...gearRows,
     { id: "windows", label: "System volume", db: num(input.windowsVolumeDb) },
     { id: "player", label: "Player volume", db: playerVolumeDb },
     { id: "song", label: "Song loudness", db: songLoudness },

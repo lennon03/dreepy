@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { combinedResponseDb, interpolateCurve, logFreqs, percentRange, targetShift } from "../../shared/math";
+  import { combinedResponseDb, gearName, interpolateCurve, logFreqs, percentRange, targetShift } from "../../shared/math";
   import type { CurveData } from "../../shared/types";
   import { app } from "../core";
   import Seg from "../player/ui/Seg.svelte";
@@ -50,10 +50,11 @@
   const respY = $derived(iemY ? iemY.map((v, i) => v + eq[i]!) : null);
   const fixedY = $derived(iemY ? iemY.map((v, i) => v + eqFixed[i]!) : null);
   const diffY = $derived(respY && tgtY ? respY.map((v, i) => v - tgtY[i]!) : null);
+  const nm = $derived(gearName(app.settings.gear.kind));
   const lines = $derived([
-    ...(iemY ? [{ key: "iem", name: "IEM", ys: iemY, color: "var(--warn)", dash: "" }] : []),
-    ...(fixedY ? [{ key: "fixed", name: "IEM + EQ", ys: fixedY, color: "color-mix(in srgb, var(--toggled) 65%, var(--bg1))", dash: "2 3" }] : []),
-    ...(respY ? [{ key: "eq", name: "IEM + EQ + volume EQ", ys: respY, color: "var(--toggled)", dash: "" }] : []),
+    ...(iemY ? [{ key: "iem", name: nm, ys: iemY, color: "var(--warn)", dash: "" }] : []),
+    ...(fixedY ? [{ key: "fixed", name: `${nm} + EQ`, ys: fixedY, color: "color-mix(in srgb, var(--toggled) 65%, var(--bg1))", dash: "2 3" }] : []),
+    ...(respY ? [{ key: "eq", name: `${nm} + EQ + volume EQ`, ys: respY, color: "var(--toggled)", dash: "" }] : []),
     ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
   ]);
   const rows = $derived([{ name: "EQ gain", ys: eq }, ...(diffY ? [{ name: "Difference", ys: diffY, color: "var(--eq-band)" }] : [])]);
@@ -88,7 +89,7 @@
     {:else if !marks.length}
       <button class="btn" onclick={onsetup}>Set markers</button>
     {/if}
-    <label use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={follow} />Follow live level</label>
+    <label use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={follow} />Use currently set playing volume instead of slider</label>
   </div>
 </div>
 
@@ -98,5 +99,6 @@
   .graph { flex: 1; min-width: 0; display: flex; }
   .side { flex: none; width: 150px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
   .read { flex: none; height: 28px; line-height: 28px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .side label { flex: none; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
+  .side label { flex: none; display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 16px; color: var(--text2); }
+  .side .check { margin-top: -2px; }
 </style>

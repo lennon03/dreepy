@@ -1,6 +1,7 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
 import { capDb, computeLevel, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
 import type { CurveData, Filter, Marker, MathResult, Settings } from "../../shared/types";
+import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
 
 export const SR = 48000;
@@ -40,6 +41,12 @@ export function marksOf(markers: Marker[]) {
 export function fmtLevel(db: number): string {
   const r = percentRange(app.settings.markers);
   return r && app.settings.levelUnit === "percent" ? `${Math.round(levelPercent(db, r))}%` : `${fmt(db, 1)} dB`;
+}
+
+/** Lowers the player volume by what the volume cap cuts now, so sound cannot jump louder when the cap lets go (another gear profile, another scale). */
+export function foldCap() {
+  const s = app.settings;
+  s.playerVolumeDb = Math.max(PLAYER_MIN_DB, s.playerVolumeDb + Math.min(0, app.live.capCutDb));
 }
 
 /**

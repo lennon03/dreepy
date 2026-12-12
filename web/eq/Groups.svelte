@@ -3,7 +3,7 @@
   import type { CurveKind, Filter, FilterType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
   import NumInput from "./NumInput.svelte";
-  import ProfileBar from "./ProfileBar.svelte";
+  import EqProfileBar from "./EqProfileBar.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import { clamp, groupColor, marksOf, MAX_FILTERS, MAX_GAIN, sgn } from "./util";
 
@@ -54,7 +54,7 @@
   </div>
 {/snippet}
 
-<ProfileBar />
+<EqProfileBar />
 
 <div class="sec"><span class="sec-title">Volume groups</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.volumeEqEnabled} /></label></div>
 <div class="groups">

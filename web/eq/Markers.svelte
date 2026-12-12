@@ -3,7 +3,7 @@
   // The loudest one is the volume cap. Markers show in the preview and can be used for Flat at and Full at.
   import { onDestroy } from "svelte";
   import { DEFAULT_MARKERS, PLAYER_MIN_DB } from "../../shared/defaults";
-  import { capDb, percentRange, sortedMarkers } from "../../shared/math";
+  import { capDb, gearName, percentRange, sortedMarkers } from "../../shared/math";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -111,7 +111,7 @@
         <div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>
       {/if}
     </div>
-    <p class="muted small">Measure again after changing the gear, trim, DAC volume or earphones.</p>
+    <p class="muted small">Measure again after changing the gear, trim, DAC volume or {gearName(s.gear.kind) === "IEM" ? "IEM" : gearName(s.gear.kind).toLowerCase()}.</p>
   </div>
 {:else if mark}
   <div class="box">

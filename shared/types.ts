@@ -72,7 +72,9 @@ export interface SetByEar {
   powers: Record<string, number>;
 }
 
+export type GearKind = "iem" | "headphones" | "speakers";
 export interface Gear {
+  kind: GearKind; // what the user listens on; only changes how the app names it
   iemCurveId: string;
   targetCurveId: string;
   sensitivityDb: number; // dB SPL at 1 Vrms
@@ -81,10 +83,15 @@ export interface Gear {
   flatAtDb: number; // the custom value
   flatAtMarker?: string; // id of a marker; absent or unknown = flatAtDb
   trimDb: number;
+  unknown: boolean; // sensitivity and DAC are not known: referenceDb stands for all three rows, once set up
+  referenceDb: number | null; // the level the gear adds in that mode; null = not set up yet
+  comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)
 }
 
 /** A level at the ear the user marked, measured with their own music or the test song. The loudest one is the volume cap. */
 export interface Marker { id: string; name: string; db: number }
+/** Everything about one pair of gear: the level estimate and the user's markers. ReplayGain settings are global. */
+export interface GearProfile { id: string; name: string; gear: Gear; markers: Marker[]; volumeWarnPercent: number }
 export type LevelUnit = "percent" | "db";
 
 export type ReplayGainMode = "off" | "track" | "album";
@@ -98,6 +105,8 @@ export interface Settings {
   groups: VolumeGroup[];
   fixedFilters: Filter[];
   setByEar: SetByEar | null;
+  gearProfiles: GearProfile[]; // the active one's saved entry may be behind; gear, markers and volumeWarnPercent below are what is used
+  gearProfileId: string;
   markers: Marker[];
   levelUnit: LevelUnit; // "percent" needs two markers with a different level, else dB is shown
   volumeWarnPercent: number; // warn when the system volume is at or above this

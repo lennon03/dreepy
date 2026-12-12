@@ -1,38 +1,39 @@
 <script lang="ts">
-  // Pick, name, copy and delete EQ profiles.
-  import { addProfile, MAX_PROFILES, removeProfile, switchProfile } from "../../shared/profiles";
-  import { app, player } from "../core";
+  // Pick, name, copy and delete profiles of one kind (EQ or gear): the list, the active one and the actions come from the caller.
+  import { MAX_PROFILES } from "../../shared/profiles";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
 
-  const s = $derived(app.settings);
-  const active = $derived(s.profiles.find((p) => p.id === s.profileId));
+  let { label, profiles, activeId, onpick, onadd, onremove, onrename }: {
+    label: string; profiles: { id: string; name: string }[]; activeId: string;
+    onpick: (id: string) => void; onadd: () => void; onremove: () => void; onrename: (name: string) => void;
+  } = $props();
+
+  const active = $derived(profiles.find((p) => p.id === activeId));
   let renaming = $state(false);
   const focus = (n: HTMLInputElement) => { n.focus(); n.select(); };
   function rename(v: string) {
-    if (active && v.trim()) active.name = v.trim();
+    if (active && v.trim()) onrename(v.trim());
     renaming = false;
   }
-
-  function pick(id: string) { player.boostOverride = null; switchProfile(app.settings, id); }
   function remove() {
-    nav.confirm = { title: "Delete profile", message: `Delete the profile "${active?.name}"?`, label: "Delete", run: () => removeProfile(app.settings) };
+    nav.confirm = { title: `Delete ${label.toLowerCase()}`, message: `Delete the ${label.toLowerCase()} "${active?.name}"?`, label: "Delete", run: onremove };
   }
 </script>
 
 <div class="profile">
-  <span>Profile</span>
+  <span>{label}</span>
   {#if renaming}
-    <input use:focus class="input name" aria-label="Profile name" maxlength="100" value={active?.name ?? ""} onblur={(e) => rename(e.currentTarget.value)}
+    <input use:focus class="input name" aria-label={`${label} name`} maxlength="100" value={active?.name ?? ""} onblur={(e) => rename(e.currentTarget.value)}
       onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") { e.preventDefault(); renaming = false; } }} />
   {:else}
-    <select class="input name" aria-label="Profile" value={s.profileId} onchange={(e) => pick(e.currentTarget.value)}>
-      {#each s.profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+    <select class="input name" aria-label={label} value={activeId} onchange={(e) => onpick(e.currentTarget.value)}>
+      {#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
     </select>
   {/if}
   <button class="btn" onclick={() => (renaming = true)}>Rename</button>
-  <button class="btn" disabled={s.profiles.length >= MAX_PROFILES} onclick={() => addProfile(app.settings, "p" + Date.now().toString(36))} title="New profile, copied from this one"><Icon name="plus" size={14} />New</button>
-  <button class="btn minimal" aria-label="Delete profile" disabled={s.profiles.length <= 1} onclick={remove}><Icon name="trash" size={14} /></button>
+  <button class="btn" disabled={profiles.length >= MAX_PROFILES} onclick={onadd} title="New one, copied from this one"><Icon name="plus" size={14} />New</button>
+  <button class="btn minimal" aria-label={`Delete ${label.toLowerCase()}`} disabled={profiles.length <= 1} onclick={remove}><Icon name="trash" size={14} /></button>
 </div>
 
 <style>

@@ -11,7 +11,8 @@
 | `web/index.html`, `web/main.ts` | Mounts `web/App.svelte`. |
 | `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
 | `web/App.svelte`, `web/player/`, `web/theme.css` | Player UI and app shell. |
-| `web/eq/EqSettings.svelte` + `web/eq/` | Equalizer, shown in its own tab and unmounted when left. |
+| `web/eq/EqSettings.svelte` + `web/eq/` | Main settings and Equalizer, and `FindVolume.svelte` (a tab opened from the Gear settings); each is shown in its own tab and unmounted when left. |
+| `shared/profiles.ts`, `shared/gear.ts` | EQ and gear profiles (one generic implementation); unknown-gear calibration. |
 
 Svelte 5 with runes. Stores are `.svelte.ts` files.
 

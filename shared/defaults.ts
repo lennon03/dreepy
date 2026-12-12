@@ -1,4 +1,4 @@
-import type { Settings, VolumeGroup, Filter, Marker } from "./types";
+import type { Gear, Settings, VolumeGroup, Filter, Marker } from "./types";
 
 export const PLAYER_MIN_DB = -60;
 /** Every launch starts at or below this, whatever was saved. The DAC sits at 100%. */
@@ -26,6 +26,21 @@ export const DEFAULT_MARKERS: Marker[] = [
   { id: "max", name: "Dangerously high", db: 67 },
 ];
 
+export const DEFAULT_GEAR: Gear = {
+  kind: "iem",
+  iemCurveId: "kasier",
+  targetCurveId: "iem-df-tilt-0.4-bass-8",
+  sensitivityDb: 121,
+  dacVrms: 4.1,
+  dacVolumeDb: 0,
+  flatAtDb: 80,
+  flatAtMarker: "max",
+  trimDb: 0,
+  unknown: false,
+  referenceDb: null,
+  comfortDb: 80,
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   eqEnabled: true,
@@ -36,19 +51,12 @@ export const DEFAULT_SETTINGS: Settings = {
   groups: structuredClone(DEFAULT_GROUPS),
   fixedFilters: structuredClone(DEFAULT_FIXED),
   setByEar: null,
+  gearProfiles: [{ id: "gear1", name: "My gear", gear: structuredClone(DEFAULT_GEAR), markers: structuredClone(DEFAULT_MARKERS), volumeWarnPercent: 60 }],
+  gearProfileId: "gear1",
   markers: structuredClone(DEFAULT_MARKERS),
   levelUnit: "db",
   volumeWarnPercent: 60,
-  gear: {
-    iemCurveId: "kasier",
-    targetCurveId: "iem-df-tilt-0.4-bass-8",
-    sensitivityDb: 121,
-    dacVrms: 4.1,
-    dacVolumeDb: 0,
-    flatAtDb: 80,
-    flatAtMarker: "max",
-    trimDb: 0,
-  },
+  gear: structuredClone(DEFAULT_GEAR),
   replayGainMode: "track",
   preampDb: 0,
   untaggedLoudnessDb: -10,

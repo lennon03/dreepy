@@ -101,8 +101,8 @@ All levels are in dB, so they add.
 
 | Term | Source | Default |
 |---|---|---|
-| IEM sensitivity | Gear setting, dB at 1 Vrms | 121 (Tanchjim Kasier spec) |
-| DAC output | `20·log10(Vrms)` | 4.1 Vrms = +12.3 (Dawn Pro 2 spec, 4.4 mm) |
+| Sensitivity (named for IEM, headphones or speakers) | Gear setting, dB/Vrms | 121 (Tanchjim Kasier spec) |
+| DAC output (amp output for speakers) | `20·log10(Vrms)` | 4.1 Vrms = +12.3 (Dawn Pro 2 spec, 4.4 mm) |
 | DAC volume | Fixed by the user, not readable | 0 (100%) |
 | Windows volume | Live | e.g. -26.4 |
 | Player volume | Live | e.g. -18 |
@@ -112,6 +112,8 @@ All levels are in dB, so they add.
 | Trim | User correction of the estimate | 0 |
 
 `level = sum of the rows`
+
+**Unknown gear:** when the sensitivity and DAC volume are not known, the three gear rows are replaced by one row, "Set up by ear", `referenceDb`. "Find my volume" sets it: at the loudest comfortable volume the level is taken as `comfortDb` (80 by default, an assumption, not a measurement), so `referenceDb = gear base + (comfortDb - level now)`, where the gear base is `referenceDb`, or sensitivity + DAC output + DAC volume. The markers shift so the loudest, the volume cap, sits at `comfortDb`. Switching the mode, or changing `comfortDb`, shifts the markers so they keep the same real loudness.
 
 121 + 12.3 = 133.3 dB is the top of the scale, not a real output: the amp runs out of power near 124 dB in this IEM.
 
@@ -170,7 +172,7 @@ Check values:
 
 It opens as a tab beside the library, as do the Library settings: the Library tab is one click away, and the x (or middle click) closes a tab.
 
-Two tabs that can both be open: **Main settings** (Gear, Volume markers, Live math, one scrolling page) and **Equalizer** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens the Equalizer and the gear button opens Main settings; a button leaves its tab when it is already shown. The Preview tab holds the preview, the profile and the boost by volume, in that order.
+Two tabs that can both be open: **Main settings** (Gear, Volume markers, ReplayGain, Live math, then export and reset, one scrolling page). A third page, **Find my volume**, opens from the Gear settings only and **Equalizer** (tabs: Preview, EQ, Set by ear). In the player bar, the equalizer button opens the Equalizer and the gear button opens Main settings; a button leaves its tab when it is already shown. The Preview tab holds the preview, the profile and the boost by volume, in that order.
 
 - **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Preview), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.
 - **Preview:** the same graph as the EQ tab (shared component) with the dashed target on top, difference from target below, and a vertical volume slider on the right. Lines: the IEM, IEM + EQ (fixed filters, dotted) and IEM + EQ + volume EQ, following the real switches. The slider (loud is up, markers as names beside it) previews by default and can follow the live level.
@@ -179,9 +181,10 @@ Two tabs that can both be open: **Main settings** (Gear, Volume markers, Live ma
 - **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Every edit belongs to the active profile.
 - **Fixed filters:** never change with volume. The app just calls them EQ.
 - **Pre Gain (auto):** the clip cut of step 4, shown in the EQ tab with the peak boost and the room left. It stays at 0 while the player volume leaves enough room for the boosts.
-- **Gear:** IEM file, target file, sensitivity, DAC volts, DAC volume, flat at, trim.
-- **Export all settings:** under Gear, saves one JSON file with all settings and profiles, library folders, imported curves and the window layout. Playlists and likes are not in it, and there is no import yet.
-- **Volume warning:** a red triangle at the top right when the system volume is at or above a set percent (60 by default, set under Gear).
+- **Gear:** a gear profile (pick, rename, copy, delete; up to 20) holds everything about the gear and the markers: what you listen on (IEM, Headphones or Speakers, which only changes the names in the app), the IEM / headphone / speaker file, target file, sensitivity, DAC volts, DAC volume, flat at, trim, the unknown-gear setup, the volume markers and the system volume warning. ReplayGain, preamp and the untagged settings are global. The active gear profile is edited in `settings.gear`, `markers` and `volumeWarnPercent`, and its entry is brought up to date before switching, like EQ profiles. When a switch or the unknown-gear mode would let the volume cap go, the cut is first folded into the player volume, so the sound never jumps louder.
+- **Find my volume:** for unknown gear. Play music, raise the player volume to the loudest comfortable level and press the button. That volume is counted as `comfortDb` (default 80, 50 to 110).
+- **Export all settings:** at the bottom of Main settings, saves one JSON file with all settings and both kinds of profiles, library folders, imported curves and the window layout. Playlists and likes are not in it, and there is no import yet.
+- **Volume warning:** a red triangle at the top right when the system volume is at or above a set percent (60 by default, set under Gear, per gear profile).
 - **Live math:** every row of step 1 with its current dB, adding up to the level, then `d`, `u`, `u^p` and the resulting bass and treble, then the clip cut. It must use the same function as the audio path, never a second copy.
 - **Player volume slider:** evenly spread in dB (about -60 to 0, with mute at the bottom), not linear amplitude.
 

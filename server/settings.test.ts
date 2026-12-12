@@ -64,3 +64,31 @@ test("fullAtMarker survives in groups and profiles", () => {
   expect(v.groups[0]!.fullAtMarker).toBe("low");
   expect(v.profiles[0]!.groups[0]!.fullAtMarker).toBe("low");
 });
+
+test("settings without gear profiles or the newer gear fields get them", () => {
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  delete s.gearProfiles; delete s.gearProfileId;
+  for (const k of ["kind", "unknown", "referenceDb", "comfortDb"]) delete s.gear[k];
+  s.gear.sensitivityDb = 99; s.volumeWarnPercent = 45;
+  const r = validateSettings(s);
+  expect(r.gear).toMatchObject({ kind: "iem", unknown: false, referenceDb: null, comfortDb: 80, sensitivityDb: 99 });
+  expect(r.gearProfiles).toEqual([{ id: "gear1", name: "My gear", gear: r.gear, markers: r.markers, volumeWarnPercent: 45 }]);
+  expect(r.gearProfileId).toBe("gear1");
+});
+
+test("gear fields and gear profiles are validated", () => {
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  s.gear.comfortDb = 120;
+  expect(() => validateSettings(s)).toThrow();
+  s.gear.comfortDb = 80; s.gear.referenceDb = 999;
+  expect(() => validateSettings(s)).toThrow();
+  s.gear.referenceDb = 12; s.gear.kind = "tv";
+  expect(() => validateSettings(s)).toThrow();
+  s.gear.kind = "speakers";
+  expect(validateSettings(s).gear).toMatchObject({ kind: "speakers", referenceDb: 12 });
+  s.gearProfiles[0].markers = [{ id: "a", name: "A", db: 1 }, { id: "a", name: "B", db: 2 }];
+  expect(() => validateSettings(s)).toThrow();
+  s.gearProfiles[0].markers = [];
+  s.gearProfileId = "nope";
+  expect(validateSettings(s).gearProfileId).toBe("gear1");
+});

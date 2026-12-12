@@ -3,6 +3,7 @@
   import { app, init, player } from "./core";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
+  import FindVolume from "./eq/FindVolume.svelte";
   import AlbumView from "./player/AlbumView.svelte";
   import ArtistView from "./player/ArtistView.svelte";
   import { nav } from "./player/nav.svelte";
@@ -31,10 +32,10 @@
 </script>
 <svelte:window onkeydown={onkey} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
-  {#if nav.open.library || nav.open.equalizer || nav.open.main}<TabStrip />{/if}
+  {#if nav.open.library || nav.open.equalizer || nav.open.main || nav.open.volume}<TabStrip />{/if}
   <!-- The settings tabs are whole pages of their own; the player bar stays. -->
   {#if nav.settings}
-  <div class="tabpage">{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else}<LibraryPage />{/if}</div>
+  <div class="tabpage">{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else if nav.settings === "volume"}<FindVolume />{:else}<LibraryPage />{/if}</div>
   {:else}
   <div class="main">
     <Sidebar />

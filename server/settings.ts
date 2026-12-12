@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { Filter, Settings, VolumeGroup, EarPoint, SetByEar, Marker, EqProfile } from "../shared/types";
-import { DEFAULT_MARKERS, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB } from "../shared/defaults";
+import type { EarPoint, EqProfile, Filter, Gear, GearProfile, Marker, Settings, SetByEar, VolumeGroup } from "../shared/types";
+import { DEFAULT_MARKERS, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB } from "../shared/defaults";
 import { MAX_PROFILES } from "../shared/profiles";
 import { DATA_DIR } from "./config";
 
@@ -93,10 +93,10 @@ function profile(x: unknown, n: string): EqProfile {
   };
 }
 
-function markers(x: unknown): Marker[] {
+function markers(x: unknown, name = "markers"): Marker[] {
   const ids = new Set<string>();
-  return arr(x, "markers", 20).map((v, i) => {
-    const n = `markers[${i}]`;
+  return arr(x, name, 20).map((v, i) => {
+    const n = `${name}[${i}]`;
     if (!isObj(v)) throw new Bad(`${n} must be an object`);
     const id = str(v.id, `${n}.id`, 64);
     if (ids.has(id)) throw new Bad(`${n}.id is not unique`);
@@ -124,6 +124,37 @@ function flatMarker(g: Record<string, unknown>, list: Marker[], migrating: boole
   return migrating && (old === "high" || old === "max") && list.some((m) => m.id === old) ? { flatAtMarker: old } : {};
 }
 
+/** A Gear; the fields added later have defaults, so older files load. */
+function gear(g: Record<string, unknown>, n: string, list: Marker[], migrating: boolean): Gear {
+  return {
+    kind: oneOf(g.kind ?? DEFAULT_GEAR.kind, `${n}.kind`, ["iem", "headphones", "speakers"] as const),
+    iemCurveId: str(g.iemCurveId, `${n}.iemCurveId`, 100),
+    targetCurveId: str(g.targetCurveId, `${n}.targetCurveId`, 100),
+    sensitivityDb: num(g.sensitivityDb, `${n}.sensitivityDb`, 0, 200),
+    dacVrms: num(g.dacVrms, `${n}.dacVrms`, 0, 100, true),
+    dacVolumeDb: num(g.dacVolumeDb, `${n}.dacVolumeDb`, -120, 20),
+    flatAtDb: num(g.flatAtDb, `${n}.flatAtDb`, -100, 300),
+    trimDb: num(g.trimDb, `${n}.trimDb`, -100, 100),
+    unknown: g.unknown === undefined ? false : bool(g.unknown, `${n}.unknown`),
+    referenceDb: g.referenceDb === undefined || g.referenceDb === null ? null : num(g.referenceDb, `${n}.referenceDb`, -300, 300),
+    comfortDb: num(g.comfortDb ?? DEFAULT_GEAR.comfortDb, `${n}.comfortDb`, 50, 110),
+    ...flatMarker(g, list, migrating),
+  };
+}
+
+function gearProfile(x: unknown, n: string): GearProfile {
+  if (!isObj(x)) throw new Bad(`${n} must be an object`);
+  if (!isObj(x.gear)) throw new Bad(`${n}.gear must be an object`);
+  const list = markers(x.markers, `${n}.markers`);
+  return {
+    id: str(x.id, `${n}.id`, 64),
+    name: str(x.name, `${n}.name`, 100),
+    gear: gear(x.gear, `${n}.gear`, list, false),
+    markers: list,
+    volumeWarnPercent: num(x.volumeWarnPercent ?? 60, `${n}.volumeWarnPercent`, 1, 100),
+  };
+}
+
 /** Returns a clean Settings or throws Error with a message. Unknown keys are dropped. */
 export function validateSettings(x: unknown): Settings {
   if (!isObj(x)) throw new Bad("body must be an object");
@@ -141,6 +172,12 @@ export function validateSettings(x: unknown): Settings {
   let migrated: { markers: Marker[]; hadMin: boolean } | null = null;
   if (x.markers === undefined) migrated = migrateMarkers(x.hearingRange);
   const list = migrated ? migrated.markers : markers(x.markers);
+  const volumeWarnPercent = num(x.volumeWarnPercent ?? 60, "volumeWarnPercent", 1, 100);
+  const main = gear(g, "gear", list, migrated !== null);
+  let gearProfiles = arr(x.gearProfiles ?? [], "gearProfiles", MAX_PROFILES).map((v, i) => gearProfile(v, `gearProfiles[${i}]`));
+  // settings saved before gear profiles: what they held becomes the first one
+  if (!gearProfiles.length) gearProfiles = [{ id: "gear1", name: "My gear", gear: structuredClone(main), markers: structuredClone(list), volumeWarnPercent }];
+  const gearProfileId = gearProfiles.find((p) => p.id === x.gearProfileId)?.id ?? gearProfiles[0]!.id;
   const profileId = profiles.find((p) => p.id === x.profileId)?.id ?? profiles[0]!.id;
   return {
     version: 1,
@@ -154,17 +191,10 @@ export function validateSettings(x: unknown): Settings {
     setByEar: ear,
     markers: list,
     levelUnit: migrated && !migrated.hadMin ? "db" : oneOf(x.levelUnit ?? "db", "levelUnit", ["percent", "db"] as const),
-    volumeWarnPercent: num(x.volumeWarnPercent ?? 60, "volumeWarnPercent", 1, 100),
-    gear: {
-      iemCurveId: str(g.iemCurveId, "gear.iemCurveId", 100),
-      targetCurveId: str(g.targetCurveId, "gear.targetCurveId", 100),
-      sensitivityDb: num(g.sensitivityDb, "gear.sensitivityDb", 0, 200),
-      dacVrms: num(g.dacVrms, "gear.dacVrms", 0, 100, true),
-      dacVolumeDb: num(g.dacVolumeDb, "gear.dacVolumeDb", -120, 20),
-      flatAtDb: num(g.flatAtDb, "gear.flatAtDb", -100, 300),
-      trimDb: num(g.trimDb, "gear.trimDb", -100, 100),
-      ...flatMarker(g, list, migrated !== null),
-    },
+    volumeWarnPercent,
+    gearProfiles,
+    gearProfileId,
+    gear: main,
     replayGainMode: oneOf(x.replayGainMode, "replayGainMode", ["off", "track", "album"] as const),
     preampDb: num(x.preampDb, "preampDb", -30, 30),
     untaggedLoudnessDb: num(x.untaggedLoudnessDb, "untaggedLoudnessDb", -100, 0),

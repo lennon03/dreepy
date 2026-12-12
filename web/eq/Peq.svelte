@@ -9,7 +9,7 @@
   // Edits the profile's fixed filters, laid out like a hardware PEQ editor. Volume groups are edited under Preview.
   import { untrack } from "svelte";
   import { DEFAULT_FIXED } from "../../shared/defaults";
-  import { combinedResponseDb, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
+  import { combinedResponseDb, gearName, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
   import { formatPeq, parsePeq } from "../../shared/peqtext";
   import type { CurveData, Filter, FilterType } from "../../shared/types";
   import { app } from "../core";
@@ -18,7 +18,7 @@
   import Icon from "../player/ui/Icon.svelte";
   import FreqGraph from "./FreqGraph.svelte";
   import NumInput from "./NumInput.svelte";
-  import ProfileBar from "./ProfileBar.svelte";
+  import EqProfileBar from "./EqProfileBar.svelte";
   import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
 
   const s = $derived(app.settings);
@@ -44,9 +44,10 @@
   const iemY = $derived(iem ? interpolateCurve(iem.points, freqs).map((v) => v + offset) : freqs.map(() => NORM_DB));
   const eqY = $derived(iemY.map((v, i) => v + eq[i]!));
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
+  const nm = $derived(gearName(app.settings.gear.kind));
   const lines = $derived([
-    { key: "iem", name: "IEM", ys: iemY, color: "var(--warn)", dash: "" },
-    { key: "eq", name: "IEM (equalized)", ys: eqY, color: "var(--toggled)", dash: "" },
+    { key: "iem", name: nm, ys: iemY, color: "var(--warn)", dash: "" },
+    { key: "eq", name: `${nm} (equalized)`, ys: eqY, color: "var(--toggled)", dash: "" },
     ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
   ]);
 
@@ -146,7 +147,7 @@
 <div class="peq">
   <div class="panel work">
     <div class="top">
-      <ProfileBar />
+      <EqProfileBar />
       <span class="grow"></span>
       <span class="pre" use:tip={preTip}>Pre Gain (auto)</span>
       <span class="ro">{fmt(app.live.clipCutDb, 1)}</span><span class="muted">dB</span>
