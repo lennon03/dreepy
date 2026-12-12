@@ -1,8 +1,8 @@
-# SoundEqualVolume
+# Dreepy
 
 A local music player with volume-dependent EQ: as you turn down, bass and treble rise, like AirPods do. At the "flat" level it adds nothing.
 
-Svelte front end, Bun back end, shipped as one file per platform. Status: **version 1 built, not yet tested with sound.** Build with `bun install` and `bun run build`; the app is `dist/SoundEqualVolume.exe`.
+Svelte front end, Bun back end, shipped as one file per platform. Status: **version 1 built, not yet tested with sound.** Build with `bun install` and `bun run build`; the app is `dist/Dreepy.exe`.
 
 ## Scope
 
@@ -35,9 +35,9 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 
 | Platform | Status | Build | Output in `dist/` |
 |---|---|---|---|
-| Windows | Supported | `bun run build` | `SoundEqualVolume.exe` |
-| Linux | Built, **never run** | `bun run build linux` | `SoundEqualVolume-linux-x64`, `-arm64` |
-| macOS | Built, **never run** | `bun run build macos` | `SoundEqualVolume-macos-arm64`, `-x64` |
+| Windows | Supported | `bun run build` | `Dreepy.exe` |
+| Linux | Built, **never run** | `bun run build linux` | `Dreepy-linux-x64`, `-arm64` |
+| macOS | Built, **never run** | `bun run build macos` | `Dreepy-macos-arm64`, `-x64` |
 | Web (hosted) | Possible, with limited features. Not built | | |
 
 `bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time. The build also downloads the official rsgain release files into `vendor/` and checks their hashes.
@@ -55,13 +55,13 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 To run a downloaded build, make it executable first:
 
 ```sh
-chmod +x SoundEqualVolume-linux-x64
+chmod +x Dreepy-linux-x64
 ```
 
 On macOS the builds are not signed with a developer certificate, so also remove the download block:
 
 ```sh
-xattr -d com.apple.quarantine SoundEqualVolume-macos-arm64
+xattr -d com.apple.quarantine Dreepy-macos-arm64
 ```
 
 Still to check on real machines: that each build starts, that the volume is read correctly, and that the dB value of each volume step matches what you hear, since the EQ depends on it.

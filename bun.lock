@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "sound-equal-volume",
+      "name": "dreepy",
       "dependencies": {
         "music-metadata": "^13.4.0",
         "svelte": "5",

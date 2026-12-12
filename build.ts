@@ -11,14 +11,14 @@ const stub = readFileSync(join(root, "server", "embedded.stub.txt"), "utf8");
 
 // `bun run build` makes the Windows exe; `bun run build linux macos` (or `all`) the others, from any OS.
 const TARGETS = {
-  windows: [{ target: "bun-windows-x64", file: "SoundEqualVolume.exe" }],
+  windows: [{ target: "bun-windows-x64", file: "Dreepy.exe" }],
   linux: [
-    { target: "bun-linux-x64", file: "SoundEqualVolume-linux-x64" },
-    { target: "bun-linux-arm64", file: "SoundEqualVolume-linux-arm64" },
+    { target: "bun-linux-x64", file: "Dreepy-linux-x64" },
+    { target: "bun-linux-arm64", file: "Dreepy-linux-arm64" },
   ],
   macos: [
-    { target: "bun-darwin-arm64", file: "SoundEqualVolume-macos-arm64" },
-    { target: "bun-darwin-x64", file: "SoundEqualVolume-macos-x64" },
+    { target: "bun-darwin-arm64", file: "Dreepy-macos-arm64" },
+    { target: "bun-darwin-x64", file: "Dreepy-macos-x64" },
   ],
 };
 type Os = keyof typeof TARGETS;

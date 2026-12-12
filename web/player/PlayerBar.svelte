@@ -58,7 +58,7 @@
       <button class="cover" aria-label="Go to album" onclick={() => nav.go({ kind: "album", key: albumKeyOf(t) })} onpointerenter={() => (preview = t.hasArt)} onpointerleave={() => (preview = false)}><Art id={t.hasArt ? t.id : null} size={36} radius={4} /></button>
       <div class="tx"><div class="ellipsis b">{t.title}</div><button class="ellipsis ar" onclick={() => goArtist(t)}>{t.artist}</button></div>
       <button class="star" class:liked onclick={() => toggleLike([t.id])} use:tip={liked ? "Unlike" : "Like"}><Icon name={liked ? "star-filled" : "star"} size={14} /></button>
-    {:else}<div class="b idle">SoundEqualVolume</div>{/if}
+    {:else}<div class="b idle">Dreepy</div>{/if}
   </div>
   <Handle panel="left" side="left" />
   <div class="panel mid">

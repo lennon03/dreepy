@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 
 export const PORT = Number(process.env.SEV_PORT) || 4477;
@@ -13,5 +13,12 @@ function dataRoot(): string {
   return process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
 }
 
-export const DATA_DIR = process.env.SEV_DATA_DIR || join(dataRoot(), "SoundEqualVolume");
+/** The app was called SoundEqualVolume: its data folder is moved over once, or still used while it cannot be moved. */
+function dataDir(): string {
+  const dir = join(dataRoot(), "Dreepy"), old = join(dataRoot(), "SoundEqualVolume");
+  if (existsSync(dir) || !existsSync(old)) return dir;
+  try { renameSync(old, dir); return dir; } catch { return old; }
+}
+
+export const DATA_DIR = process.env.SEV_DATA_DIR || dataDir();
 mkdirSync(DATA_DIR, { recursive: true });

@@ -254,7 +254,7 @@ const server = Bun.serve<Record<string, never>>({
   },
 });
 
-console.log(`SoundEqualVolume on ${URL_BASE} (data: ${DATA_DIR})`);
+console.log(`Dreepy on ${URL_BASE} (data: ${DATA_DIR})`);
 onScanStatus((status) => publish({ type: "scan", status }));
 startSystemVolume((volume) => publish({ type: "windowsVolume", volume }));
 void startScan();
