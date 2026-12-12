@@ -34,8 +34,8 @@
       .catch((e) => { if (live) message = `Could not load curves: ${(e as Error).message}`; });
     return () => { live = false; };
   });
-  let normDb = $state(60);
-  let normHz = $state(500);
+  // the curves are drawn level with this: the usual 60 dB at 500 Hz
+  const normDb = 60, normHz = 500;
 
   const freqs = logFreqs(300, MIN_FREQ, MAX_FREQ);
   // The set being edited is drawn at its stored gains; the other volume groups as applied at the level now.
@@ -187,11 +187,6 @@
 <div class="peq">
   <div class="panel work">
     <div class="top">
-      <span>Normalize</span>
-      <NumInput value={normDb} min={0} max={130} step={1} decimals={0} width="4em" onchange={(v) => (normDb = v)} title="Level in dB" /><span class="muted">dB</span>
-      <NumInput value={normHz} min={MIN_FREQ} max={MAX_FREQ} step={50} decimals={0} width="5em" onchange={(v) => (normHz = v)} title="Frequency in Hz" /><span class="muted">Hz</span>
-      <button class="ic" aria-label="Reset normalize" onclick={() => { normDb = 60; normHz = 500; }}><Icon name="refresh" size={14} /></button>
-      <span class="sep"></span>
       <span title="Turned down automatically so the boosts cannot clip">Pre Gain</span>
       <span class="ro">{fmt(app.live.clipCutDb, 1)}</span><span class="muted">dB</span>
       <span class="grow"></span>
@@ -281,7 +276,6 @@
   .kind { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
   .kind option { background: var(--bg2); }
   .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; font-size: 14px; border-bottom: 1px solid var(--border); }
-  .sep { width: 1px; height: 20px; margin: 0 8px; background: var(--inner-border); }
   .grow { flex: 1; }
   .ro { min-width: 4em; padding: 6px 8px; border-radius: 6px; background: var(--bg2); color: var(--text2); text-align: right; }
   .small { font-size: 12px; }

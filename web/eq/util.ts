@@ -5,7 +5,7 @@ import { api, app, player } from "../core";
 
 export const SR = 48000;
 /** Volume groups, in order. Fixed filters are blue. */
-export const SERIES = ["#e0a458", "#63c58d", "#c792ea", "#ff7b9c", "#5fd1d1", "#e6d36a", "#d98f6c", "#9aa3c7"];
+export const SERIES = ["#f2f3f7", "#c08bff", "#f48fd0", "#ff7b9c", "#5fd1d1", "#e6d36a", "#d98f6c", "#9aa3c7"];
 export const FIXED = "#507fc4";
 export const groupColor = (i: number) => SERIES[i % SERIES.length];
 
@@ -31,11 +31,11 @@ export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
 
 /** The markers of "My range", quietest first. */
 export const MARKS = [
-  { key: "minDb", name: "Barely audible", color: "#9aa3c7", help: "Lower the volume until you can only just follow the song." },
-  { key: "lowDb", name: "Low", color: "#63c58d", help: "Raise it to a quiet level that is still enjoyable." },
-  { key: "midDb", name: "Mid", color: "#62a8f0", help: "Raise it to your normal, enjoyable level." },
-  { key: "highDb", name: "High", color: "#e0a458", help: "Raise it to a loud level that is still enjoyable." },
-  { key: "maxDb", name: "Dangerously high", color: "#f26d6d", help: "Raise it slowly to the loudest you still enjoy and will ever allow, not the loudest possible. The player never goes past this." },
+  { key: "minDb", name: "Barely audible", color: "#8c9eff", help: "Lower the volume until you can only just follow the song." },
+  { key: "lowDb", name: "Low", color: "#38c6e8", help: "Raise it to a quiet level that is still enjoyable." },
+  { key: "midDb", name: "Mid", color: "#4fdc9c", help: "Raise it to your normal, enjoyable level." },
+  { key: "highDb", name: "High", color: "#ffc145", help: "Raise it to a loud level that is still enjoyable." },
+  { key: "maxDb", name: "Dangerously high", color: "#ff5d73", help: "Raise it slowly to the loudest you still enjoy and will ever allow, not the loudest possible. The player never goes past this." },
 ] as const;
 
 /** The markers the user has set. */

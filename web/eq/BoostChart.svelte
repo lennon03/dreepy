@@ -35,8 +35,12 @@
   const flat = $derived(flatAt(app.settings));
   const live = $derived(app.live);
 
-  const SHADE_DB = 4; // a marker's shade fades out this far to each side
-  const shade = $derived((SHADE_DB / (range[1] - range[0])) * PW);
+  const SHADE_DB = 2; // a marker's shade fades out this far to each side, or half way to the next marker
+  const shades = $derived(marks.map((m, i) => {
+    const reach = (other: number) => Math.min(SHADE_DB, Math.abs(m.db - (marks[other]?.db ?? Infinity)) / 2);
+    const px = PW / (range[1] - range[0]);
+    return { ...m, left: reach(i - 1) * px, right: reach(i + 1) * px };
+  }));
   // names at the top, on a lower line when they would run into each other
   const named = $derived.by(() => {
     const ends: number[] = [];
@@ -54,19 +58,20 @@
 <div class="plot" bind:clientWidth={W}><svg width={W} height={H} role="img" aria-label="Boost by volume">
   <defs>
     {#each marks as m}
-      <linearGradient id="shade-{m.key}">
-        <stop offset="0" stop-color={m.color} stop-opacity="0" />
-        <stop offset="0.3" stop-color={m.color} stop-opacity="0.08" />
-        <stop offset="0.5" stop-color={m.color} stop-opacity="0.45" />
-        <stop offset="0.7" stop-color={m.color} stop-opacity="0.08" />
-        <stop offset="1" stop-color={m.color} stop-opacity="0" />
-      </linearGradient>
+      {#each [["0", "1"], ["1", "0"]] as [from, to], side}
+        <linearGradient id="shade-{m.key}-{side}">
+          <stop offset="0" stop-color={m.color} stop-opacity={+from * 0.32} />
+          <stop offset="1" stop-color={m.color} stop-opacity={+to * 0.32} />
+        </linearGradient>
+      {/each}
     {/each}
   </defs>
   <svg x={X0} y={T} width={PW} height={PH}>
-    {#each marks as m}
-      <rect x={x(m.db) - X0 - shade} width={shade * 2} height={PH} fill="url(#shade-{m.key})" />
-      <line x1={x(m.db) - X0} x2={x(m.db) - X0} y1="0" y2={PH} stroke={m.color} />
+    {#each shades as m}
+      <!-- side 0 grows to the right (left of the marker), side 1 fades out -->
+      <rect x={x(m.db) - X0 - m.left} width={m.left} height={PH} fill="url(#shade-{m.key}-0)" />
+      <rect x={x(m.db) - X0} width={m.right} height={PH} fill="url(#shade-{m.key}-1)" />
+      <line x1={x(m.db) - X0} x2={x(m.db) - X0} y1="0" y2={PH} stroke={m.color} stroke-width="1.5" />
     {/each}
   </svg>
   {#each yt as v}
@@ -104,7 +109,7 @@
   .zero { stroke: var(--secondary-hover); }
   .flat { stroke: var(--eq-off); stroke-dasharray: 4 4; }
   .ax { fill: var(--text2); font-size: 12px; }
-  .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+  .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
   .mk { font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--bg2); stroke-width: 3px; }
   .dot { stroke: var(--bg2); stroke-width: 2; }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--text2); }
