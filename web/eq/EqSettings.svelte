@@ -2,6 +2,7 @@
   // The equalizer's two tabs: Main settings, and the Equalizer with its tabs. The player bar has a button for each.
   import { tick } from "svelte";
   import { DEFAULT_FIXED, DEFAULT_GROUPS } from "../../shared/defaults";
+  import { flatAt, percentRange } from "../../shared/math";
   import { app } from "../core";
   import { nav, type EqTab } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -19,7 +20,7 @@
   import Preamp from "./Preamp.svelte";
   import Preview from "./Preview.svelte";
   import SetByEar from "./SetByEar.svelte";
-  import { FIXED, fmt, groupColor } from "./util";
+  import { FIXED, fmt, fmtLevel, groupColor } from "./util";
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
   const SHOW_STALE_GRAPH: boolean = false;
@@ -46,6 +47,7 @@
   function toRange() { nav.toRange = true; nav.openTab("main"); }
   let set = $state("fixed");
   const s = $derived(app.settings);
+  const percent = $derived(percentRange(s.markers) !== null); // % needs two markers at different levels
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
 
   const vol = $derived(app.windowsVolume);
@@ -72,7 +74,8 @@
   {#if page === "tweak"}<Seg label="Equalizer" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
   <div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
-    <span class="now">{app.live.belowFlatDb > 0 ? `${fmt(app.live.belowFlatDb, 1)} dB below flat` : "At or above flat"}</span>
+    <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / flat"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(flatAt(s), 1)} dB`}</span>
+    {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
     <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
     <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups for this profile"}>{armed ? "Click to confirm reset" : "Reset"}</button>
   </div>
@@ -115,7 +118,8 @@
   h2 { margin: 0 0 0 6px; font-size: 16px; }
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .warn { display: flex; flex: none; color: var(--error); }
-  .now { font-size: 12px; color: var(--text2); white-space: nowrap; }
+  .now { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .unit { width: 120px; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .sub { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 16px; }
   .sub .sec-sub { flex: 1; min-width: 0; margin: 0; }

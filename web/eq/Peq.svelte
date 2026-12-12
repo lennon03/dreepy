@@ -177,14 +177,14 @@
             </div>
             <div class="gain">
               <input class="vert" type="range" min={-MAX_GAIN} max={MAX_GAIN} step="0.1" value={f.gainDb} style:--part={(f.gainDb + MAX_GAIN) / (2 * MAX_GAIN)} aria-label={`Band ${i + 1} gain`} oninput={(e) => setGain(i, +e.currentTarget.value)} />
-              <div class="stepper">
+              <div class="stepper bare">
                 <button aria-label={`Lower band ${i + 1} gain`} onclick={() => setGain(i, f.gainDb - 0.1)}><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" stroke="currentColor" stroke-width="1.5" /></svg></button>
                 <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title={`Band ${i + 1} gain in dB`} onchange={(v) => setGain(i, v)} />
                 <button aria-label={`Raise band ${i + 1} gain`} onclick={() => setGain(i, f.gainDb + 0.1)}><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8M5 1v8" stroke="currentColor" stroke-width="1.5" /></svg></button>
               </div>
             </div>
             <div class="box"><NumInput value={f.freq} min={MIN_FREQ} max={MAX_FREQ} step={10} decimals={0} width="100%" title={`Band ${i + 1} frequency in Hz`} onchange={(v) => setFreq(i, v)} /></div>
-            <div class="box"><NumInput value={f.q} min={MIN_Q} max={MAX_Q} step={0.1} decimals={2} width="100%" title={`Band ${i + 1} Q`} onchange={(v) => setQ(i, v)} /></div>
+            <div class="box bare"><NumInput value={f.q} min={MIN_Q} max={MAX_Q} step={0.1} decimals={2} width="100%" title={`Band ${i + 1} Q`} onchange={(v) => setQ(i, v)} /></div>
             <button class="switch" class:on={f.enabled !== false} role="switch" aria-checked={f.enabled !== false} aria-label={`Band ${i + 1} on`} onclick={() => toggle(i)}></button>
           </div>
         {/each}
@@ -224,6 +224,7 @@
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
   .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; }
   .stepper { width: 100%; }
+  .bare { border-color: transparent; } /* Q and gain: no box around them */
   .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; border-radius: 7px; color: var(--text2); }
   .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
   .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
