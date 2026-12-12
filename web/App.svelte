@@ -1,72 +1,61 @@
 <script lang="ts">
   import "./theme.css";
   import { app, init, player } from "./core";
-  import EqPage from "./eq/EqPage.svelte";
-  import Sidebar from "./player/Sidebar.svelte";
-  import PlayerBar from "./player/PlayerBar.svelte";
-  import QueuePanel from "./player/QueuePanel.svelte";
-  import ContextMenu from "./player/ContextMenu.svelte";
-  import Dialog from "./player/Dialog.svelte";
-  import AlbumsPage from "./player/AlbumsPage.svelte";
-  import AlbumPage from "./player/AlbumPage.svelte";
-  import ArtistsPage from "./player/ArtistsPage.svelte";
-  import ArtistPage from "./player/ArtistPage.svelte";
-  import TracksPage from "./player/TracksPage.svelte";
-  import PlaylistsPage from "./player/PlaylistsPage.svelte";
-  import PlaylistPage from "./player/PlaylistPage.svelte";
-  import SearchPage from "./player/SearchPage.svelte";
-  import SettingsPage from "./player/SettingsPage.svelte";
+  import AddTo from "./player/AddTo.svelte";
+  import AlbumView from "./player/AlbumView.svelte";
+  import ArtistView from "./player/ArtistView.svelte";
   import { nav } from "./player/nav.svelte";
+  import Pages from "./player/Pages.svelte";
+  import PlayerBar from "./player/PlayerBar.svelte";
+  import PlaylistView from "./player/PlaylistView.svelte";
+  import QueuePanel from "./player/QueuePanel.svelte";
+  import Search from "./player/Search.svelte";
+  import SettingsWindow from "./player/SettingsWindow.svelte";
+  import Sidebar from "./player/Sidebar.svelte";
+  import Handle from "./player/ui/Handle.svelte";
+  import Icon from "./player/ui/Icon.svelte";
+  import Overlays from "./player/ui/Overlays.svelte";
 
   void init();
   const v = $derived(nav.view);
 
-
-  function typing(t: EventTarget | null) {
-    const el = t as HTMLElement | null;
-    return !!el && (el.tagName === "INPUT" && (el as HTMLInputElement).type !== "range" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
-  }
+  const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
   function onkey(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "f")) { e.preventDefault(); nav.search(); return; }
-    if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target)) {
-      e.preventDefault();
-      player.toggle();
-    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "f")) { e.preventDefault(); nav.searchOpen = true; }
+    else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target)) { e.preventDefault(); if (!e.repeat) player.toggle(); }
+    else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); nav.back(); }
+    else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); nav.forward(); }
   }
 </script>
-<svelte:window onkeydown={onkey} />
-<div class="shell">
-  {#if app.error}
-    <div class="err"><span>{app.error}</span><button class="icon-btn" onclick={() => (app.error = null)} aria-label="Dismiss">x</button></div>
-  {/if}
+<svelte:window onkeydown={onkey} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
+<div class="app">
   <div class="main">
     <Sidebar />
-    <main class="panel page">
-      {#if !app.ready}<div class="empty">Loading your library...</div>{/if}
-      {#if app.ready}
-        {#if v.kind === "albums"}<AlbumsPage />
-        {:else if v.kind === "album"}<AlbumPage albumKey={v.key} />
-        {:else if v.kind === "artists"}<ArtistsPage />
-        {:else if v.kind === "artist"}<ArtistPage name={v.name} />
-        {:else if v.kind === "tracks"}<TracksPage />
-        {:else if v.kind === "playlists"}<PlaylistsPage />
-        {:else if v.kind === "playlist"}<PlaylistPage id={v.id} />
-        {:else if v.kind === "search"}<SearchPage />
-        {:else if v.kind === "settings"}<SettingsPage />{/if}
-      {/if}
-      {#if v.kind === "eq"}<div class="eqwrap"><EqPage /></div>{/if}
+    {#if nav.ui.collapsed}<div class="gap"></div>{:else}<Handle panel="sidebar" side="left" />{/if}
+    <main class="panel">
+      {#key v}
+        {#if v.kind === "album"}<AlbumView key={v.key} />
+        {:else if v.kind === "artist"}<ArtistView name={v.name} />
+        {:else if v.kind === "playlist"}<PlaylistView id={v.id} />
+        {:else if v.kind === "liked"}<PlaylistView id={null} />
+        {:else}<Pages kind={v.kind} />{/if}
+      {/key}
     </main>
-    {#if nav.queueOpen}<QueuePanel />{/if}
+    {#if nav.ui.queueOpen}<Handle panel="queue" side="right" /><QueuePanel />{/if}
   </div>
   <PlayerBar />
 </div>
-<ContextMenu />
-<Dialog />
+{#if nav.settings}<SettingsWindow />{/if}
+{#if nav.searchOpen}<Search />{/if}
+{#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
+{#if app.error}
+  <div class="toast" role="alert"><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
+{/if}
+<Overlays />
 <style>
-  .shell { display: flex; flex-direction: column; height: 100vh; padding: var(--gap); gap: var(--gap); }
-  .main { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
-  .page { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .eqwrap { flex: 1; min-height: 0; overflow: auto; }
-
-  .err { background: #291817; border: 1px solid #4d2422; color: #f2e8e8; border-radius: 8px; padding: 6px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .main { flex: 1; min-height: 0; display: flex; }
+  .gap { flex: none; width: 6px; }
+  main { flex: 1; min-width: 0; }
+  .toast { position: fixed; right: 12px; bottom: 78px; z-index: 75; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; font-size: 14px; background: #291817; border: 1px solid #3f2423; border-radius: 6px; color: #f2e8e8; user-select: text; box-shadow: var(--shadow-md); }
 </style>

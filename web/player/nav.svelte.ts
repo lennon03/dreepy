@@ -1,54 +1,95 @@
-// UI-only state: current page, history, menus and dialogs.
-import type { Track } from "../../shared/types";
+// UI-only state: current page, history, windows, menus and popovers. Panel sizes are kept in localStorage.
+import type { IconName } from "./ui/icons";
 
 export type View =
-  | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "playlists" }
-  | { kind: "eq" } | { kind: "settings" } | { kind: "search" }
+  | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
+export type SettingsTab = "library" | "playback" | "equalizer";
 
-export interface MenuState { x: number; y: number; tracks: Track[]; playlistId?: number; index?: number }
-export interface DialogState {
-  kind: "confirm" | "prompt";
-  title: string; message?: string; value?: string; confirmLabel: string; danger?: boolean;
-  onok: (value: string) => void;
+export interface MenuItem { label: string; icon?: IconName; run: () => void; confirm?: string; checked?: boolean }
+export type Menu = (MenuItem | "sep")[];
+export interface Popover { x: number; y: number; id: number | null; value: string; add: number[] }
+export interface Confirm { title: string; message: string; label: string; run: () => void }
+export interface Sort { col: string; desc: boolean }
+
+export const SIZES = { sidebar: [225, 175, 350], queue: [275, 225, 800], left: [275, 150, 500], right: [220, 180, 500] } as const;
+type Panel = keyof typeof SIZES;
+interface Saved {
+  collapsed: boolean; queueOpen: boolean; albumGrid: boolean;
+  size: Record<Panel, number>; sort: Record<string, Sort>; cols: Record<string, Record<string, number>>;
+}
+const KEY = "sev-ui";
+function load(): Saved {
+  const d: Saved = { collapsed: false, queueOpen: true, albumGrid: true, size: { sidebar: 225, queue: 275, left: 275, right: 220 }, sort: {}, cols: {} };
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>;
+    return { ...d, ...s, size: { ...d.size, ...s.size } };
+  } catch { return d; }
 }
 
 class Nav {
   view = $state<View>({ kind: "albums" });
   stack = $state<View[]>([]);
-  queueOpen = $state(true);
-  searchQuery = $state("");
-  searchFocus = $state(0);
-  menu = $state<MenuState | null>(null);
-  dialog = $state<DialogState | null>(null);
+  ahead = $state<View[]>([]);
+  settings = $state<SettingsTab | null>(null);
+  searchOpen = $state(false);
+  /** Track ids waiting for a playlist to be picked. */
+  addTo = $state<number[] | null>(null);
+  menu = $state<{ x: number; y: number; items: Menu } | null>(null);
+  popover = $state<Popover | null>(null);
+  confirm = $state<Confirm | null>(null);
+  ui = $state<Saved>(load());
 
+  constructor() {
+    $effect.root(() => {
+      $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
+    });
+  }
   go(v: View) {
     this.menu = null;
     if (JSON.stringify(v) === JSON.stringify(this.view)) return;
     this.stack.push(this.view);
     if (this.stack.length > 50) this.stack.shift();
+    this.ahead = [];
     this.view = v;
   }
   back() {
     const v = this.stack.pop();
-    if (v) this.view = v;
+    if (v) { this.ahead.push(this.view); this.view = v; }
   }
-  search() {
-    this.go({ kind: "search" });
-    this.searchFocus++;
+  forward() {
+    const v = this.ahead.pop();
+    if (v) { this.stack.push(this.view); this.view = v; }
+  }
+  /** Drop a view that no longer exists from the history. */
+  forget(test: (v: View) => boolean) {
+    this.stack = this.stack.filter((v) => !test(v));
+    this.ahead = this.ahead.filter((v) => !test(v));
+    if (test(this.view)) this.view = this.stack.pop() ?? { kind: "albums" };
+  }
+  openMenu(e: MouseEvent, items: Menu) {
+    e.preventDefault();
+    e.stopPropagation();
+    this.popover = null;
+    this.menu = { x: e.clientX, y: e.clientY, items };
+  }
+  /** Same menu, under the button that was clicked. */
+  openMenuAt(e: MouseEvent, items: Menu) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.menu = { x: r.left, y: r.bottom + 4, items };
   }
 }
 export const nav = new Nav();
 
-export function openMenu(e: MouseEvent, tracks: Track[], extra: { playlistId?: number; index?: number } = {}) {
-  e.preventDefault();
-  e.stopPropagation();
-  nav.menu = { x: e.clientX, y: e.clientY, tracks, ...extra };
-}
+/** Scroll positions by page, so Back returns to the same place. */
+export const scrollMemo = new Map<string, number>();
 
-export function fmtTime(sec: number): string {
+export function fmtTime(sec: number, pad = false): string {
   if (!Number.isFinite(sec) || sec < 0) sec = 0;
   const s = Math.floor(sec);
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, "0");
+  if (h) return `${h}:${String(m).padStart(2, "0")}:${r}`;
+  return `${pad ? String(m).padStart(2, "0") : m}:${r}`;
 }
+export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

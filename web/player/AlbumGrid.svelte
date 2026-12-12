@@ -1,56 +1,45 @@
 <script lang="ts">
-  import { player } from "../core";
+  // uniform_grid.rs + grid_item.rs. `plain` draws every tile (artist page), otherwise only the rows on screen.
+  import { albumMenu } from "./actions";
   import type { Album } from "./library.svelte";
-  import Art from "./Art.svelte";
-  import Icon from "./Icon.svelte";
-  import VirtualList from "./VirtualList.svelte";
-  import { nav, openMenu } from "./nav.svelte";
-
-  let { albums, showArtist = true }: { albums: Album[]; showArtist?: boolean } = $props();
-  let w = $state(800);
-  const TILE = 176, GAP = 16, PAD = 16;
-  const cols = $derived(Math.max(1, Math.floor((w - PAD * 2 + GAP) / (TILE + GAP))));
-  const tile = $derived(Math.floor((w - PAD * 2 - GAP * (cols - 1)) / cols));
-  const rows = $derived.by(() => {
-    const r: Album[][] = [];
-    for (let i = 0; i < albums.length; i += cols) r.push(albums.slice(i, i + cols));
-    return r;
-  });
-  const rowH = $derived(tile + 52 + GAP);
+  import { nav } from "./nav.svelte";
+  import Art from "./ui/Art.svelte";
+  import Scroll from "./ui/Scroll.svelte";
+  let { albums, plain = false, sub, memo }: { albums: Album[]; plain?: boolean; sub: (a: Album) => string; memo?: string } = $props();
+  const MIN = 192, EXTRA = 50;
+  let w = $state(0), h = $state(0), top = $state(0);
+  const cols = $derived(Math.max(1, Math.floor(w / MIN)));
+  const rowH = $derived(w / cols + EXTRA);
+  const rows = $derived(Math.ceil(albums.length / cols));
+  const first = $derived(plain || !w ? 0 : Math.max(0, Math.floor((top - 4) / rowH) - 1));
+  const last = $derived(!w ? 0 : plain ? rows : Math.min(rows, Math.ceil((top + (h || 900)) / rowH) + 1));
+  const shown = $derived(albums.slice(first * cols, last * cols));
 </script>
-<div class="grid" bind:clientWidth={w}>
-  {#key rowH}
-  <VirtualList items={rows} rowHeight={rowH} overscan={2}>
-    {#snippet row(r)}
-      <div class="r" style="grid-template-columns:repeat({cols},{tile}px);gap:{GAP}px;height:{rowH}px;padding:0 {PAD}px">
-        {#each r as a (a.key)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class="tile" oncontextmenu={(e) => openMenu(e, a.tracks)}>
-            <button class="cover" onclick={() => nav.go({ kind: "album", key: a.key })} aria-label={a.title}>
-              <Art id={a.artTrack?.id ?? null} size={tile} radius={8} />
-              <span class="play" role="button" tabindex="-1" onclick={(e) => { e.stopPropagation(); player.playTracks(a.tracks, 0); }} onkeydown={() => {}}><Icon name="play" size={18} /></span>
-            </button>
-            <button class="name ellipsis" onclick={() => nav.go({ kind: "album", key: a.key })}>{a.title}</button>
-            {#if showArtist}<button class="sub ellipsis" onclick={() => nav.go({ kind: "artist", name: a.artist })}>{a.artist}{a.year ? ` · ${a.year}` : ""}</button>
-            {:else}<span class="sub ellipsis">{a.year ?? ""}</span>{/if}
-          </div>
+{#snippet grid()}
+  <div class="pad" class:plain>
+    <div bind:clientWidth={w} style="height:{rows * rowH}px;position:relative">
+      <div class="grid" style="top:{first * rowH}px;grid-template-columns:repeat({cols},minmax(0,1fr));grid-auto-rows:{rowH}px">
+        {#each shown as a (a.key)}
+          <button class="tile" onclick={() => nav.go({ kind: "album", key: a.key })} oncontextmenu={(e) => nav.openMenu(e, albumMenu(a, !plain))}>
+            <div class="art"><Art id={a.artTrack?.id ?? null} /></div>
+            <span class="ellipsis t">{a.title}</span>
+            <span class="ellipsis s">{sub(a)}</span>
+          </button>
         {/each}
       </div>
-    {/snippet}
-  </VirtualList>
-  {/key}
-</div>
+    </div>
+  </div>
+{/snippet}
+{#if plain}{@render grid()}{:else}<Scroll bind:top bind:height={h} {memo}>{@render grid()}</Scroll>{/if}
 <style>
-  .grid { height: 100%; min-height: 0; }
-  .r { display: grid; align-content: start; }
-  .tile { display: flex; flex-direction: column; min-width: 0; }
-  .cover { position: relative; padding: 0; border: 0; background: none; border-radius: 8px; line-height: 0; }
-  .play { position: absolute; right: 8px; bottom: 8px; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: var(--primary-text); display: none; place-items: center; }
-  .cover:hover .play { display: grid; }
-  .play:hover { background: var(--primary-hover); }
-  .name, .sub { background: none; border: 0; padding: 0; text-align: left; display: block; max-width: 100%; }
-  .name { margin-top: 8px; font-weight: 600; }
-  .name:hover { text-decoration: underline; }
-  .sub { color: var(--text-2); font-size: 13px; }
-  button.sub:hover { color: var(--text); }
+  .pad { padding: 4px; }
+  .plain { padding: 2px 4px 10px; }
+  .grid { position: absolute; left: 0; right: 0; display: grid; }
+  .tile { display: flex; flex-direction: column; min-width: 0; padding: 8px; border-radius: 8px; }
+  .tile:hover { background: var(--nav-hover); }
+  .tile:active { background: var(--nav-active); }
+  .art { flex: 1; min-height: 0; display: flex; }
+  .art > :global(.art) { width: 100%; height: 100%; }
+  .t { margin-top: 8px; font-size: 14px; line-height: 17px; font-weight: 700; }
+  .s { font-size: 12px; line-height: 17px; color: var(--text2); min-height: 17px; }
 </style>

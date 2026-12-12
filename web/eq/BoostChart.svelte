@@ -1,8 +1,10 @@
 <script lang="ts">
   import { app } from "../core";
-  import { SERIES, atLevel, fmt, levelRange, niceStep, path } from "./util";
+  import { atLevel, groupColor, fmt, levelRange, niceStep, path } from "./util";
 
-  const W = 700, H = 200, X0 = 46, PW = 640, T = 10, PH = 150;
+  const H = 380, X0 = 36, T = 12, PH = 312;
+  let W = $state(700);
+  const PW = $derived(Math.max(100, W - X0 - 14));
   const N = 61;
 
   // Always shows the curves, even when volume EQ is switched off. Same computeLevel as the audio.
@@ -28,7 +30,7 @@
   const live = $derived(app.live);
 </script>
 
-<svg viewBox="0 0 {W} {H}" role="img" aria-label="Boost by volume">
+<div class="plot" bind:clientWidth={W}><svg width={W} height={H} role="img" aria-label="Boost by volume">
   {#each yt as v}
     <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class={v === 0 ? "zero" : "grid"} />
     <text x={X0 - 6} y={y(v) + 4} class="ax" text-anchor="end">{+v.toFixed(1)}</text>
@@ -36,35 +38,35 @@
   {#each xt as v}
     <text x={x(v)} y={T + PH + 16} class="ax" text-anchor="middle">{v}</text>
   {/each}
-  <text x={X0 + PW / 2} y={H - 4} class="ax" text-anchor="middle">Level at the ear (dB). Flat at {fmt(flat, 0)}; louder than that adds nothing.</text>
+  <text x={X0 + PW / 2} y={H - 10} class="ax" text-anchor="middle">Level at the ear (dB). Flat at {fmt(flat, 0)}; louder than that adds nothing.</text>
   <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
   {#each curves.groups as g, i}
-    <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={SERIES[i % SERIES.length]} />
+    <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(i)} />
   {/each}
   {#each live.groups as g, i}
     {@const cx = Math.min(X0 + PW, Math.max(X0, x(live.levelDb)))}
-    <circle cx={cx} cy={y(g.boostDb)} r="5" fill={SERIES[i % SERIES.length]} class="dot" />
+    <circle cx={cx} cy={y(g.boostDb)} r="5" fill={groupColor(i)} class="dot" />
   {/each}
-</svg>
+</svg></div>
 <div class="legend">
   {#each app.settings.groups as g, i}
-    <span><i style:background={SERIES[i % SERIES.length]}></i>{g.name}</span>
+    <span><i style:background={groupColor(i)}></i>{g.name}</span>
   {/each}
   <span class="grow"></span>
-  <span class="num">Now: level {fmt(live.levelDb, 1)} dB
-    {#each live.groups as g}, {g.name} {fmt(g.boostDb, 2)} dB{/each}</span>
+  <span class="num">{[`Now ${fmt(live.levelDb, 1)} dB`, ...live.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</span>
 </div>
 
 <style>
-  svg { width: 100%; height: auto; }
-  .grid { stroke: var(--grid-line); }
-  .zero { stroke: var(--grid-zero); }
-  .flat { stroke: var(--text-disabled); stroke-dasharray: 4 4; }
-  .ax { fill: var(--text-2); font-size: 10px; }
+  .plot { border-radius: 6px; background: var(--bg2); overflow: hidden; }
+  svg { display: block; }
+  .grid { stroke: var(--eq-grid); }
+  .zero { stroke: var(--secondary-hover); }
+  .flat { stroke: var(--eq-off); stroke-dasharray: 4 4; }
+  .ax { fill: var(--text2); font-size: 12px; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
-  .dot { stroke: var(--bg-secondary); stroke-width: 2; }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  .dot { stroke: var(--bg2); stroke-width: 2; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--text2); }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
   .grow { flex: 1; }
-  .num { font-variant-numeric: tabular-nums; color: var(--text); }
+  .num { color: var(--text); }
 </style>

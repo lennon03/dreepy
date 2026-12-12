@@ -1,32 +1,59 @@
 <script lang="ts">
-  import Icon from "./Icon.svelte";
-  import { nav } from "./nav.svelte";
-  const items = [
-    { k: "albums", icon: "albums", label: "Albums" },
-    { k: "artists", icon: "artists", label: "Artists" },
-    { k: "tracks", icon: "tracks", label: "Tracks" },
-    { k: "playlists", icon: "playlists", label: "Playlists" },
-    { k: "eq", icon: "eq", label: "Equalizer" },
-  ];
-  const active = (k: string) => {
-    const v = nav.view.kind;
-    return v === k || (k === "albums" && v === "album") || (k === "artists" && v === "artist") || (k === "playlists" && v === "playlist");
-  };
+  import { app } from "../core";
+  import type { Playlist } from "../../shared/types";
+  import { playlistMenu } from "./actions";
+  import { lib, LIKED } from "./library.svelte";
+  import { nav, plural, type View } from "./nav.svelte";
+  import SidebarItem from "./SidebarItem.svelte";
+  import Icon from "./ui/Icon.svelte";
+  import Scroll from "./ui/Scroll.svelte";
+  import { tip } from "./ui/tip.svelte";
+
+  const collapsed = $derived(nav.ui.collapsed);
+  const v = $derived(nav.view);
+  const playlists = $derived(app.playlists.filter((p) => p.id !== lib.likedPlaylist?.id));
+  const go = (view: View) => () => nav.go(view);
+  function menu(e: MouseEvent, p: Playlist) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    nav.openMenu(e, playlistMenu(p, p.trackIds.map((i) => lib.trackById.get(i)).filter((t) => !!t), { x: r.right + 12, y: r.top }));
+  }
+  function add(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    nav.popover = { x: r.right + 12, y: r.top, id: null, value: "", add: [] };
+  }
 </script>
-<nav class="panel sb">
-  <button class="nb" class:on={nav.view.kind === "search"} title="Search (Ctrl+K)" aria-label="Search" onclick={() => nav.search()}><Icon name="search" size={20} /></button>
+<nav class="panel" class:collapsed style:width="{collapsed ? 52 : nav.ui.size.sidebar}px" aria-label="Library">
+  <div class="search"><SidebarItem icon="search" label="Search" {collapsed} onclick={() => (nav.searchOpen = true)} /></div>
+  <SidebarItem icon="disc" label="Albums" {collapsed} active={v.kind === "albums" || v.kind === "album"} onclick={go({ kind: "albums" })} />
+  <SidebarItem icon="users" label="Artists" {collapsed} active={v.kind === "artists" || v.kind === "artist"} onclick={go({ kind: "artists" })} />
+  <SidebarItem icon="music" label="Tracks" {collapsed} active={v.kind === "tracks"} onclick={go({ kind: "tracks" })} />
   <div class="sep"></div>
-  {#each items as it (it.k)}
-    <button class="nb" class:on={active(it.k)} title={it.label} aria-label={it.label} onclick={() => nav.go({ kind: it.k } as any)}><Icon name={it.icon} size={20} /></button>
-  {/each}
-  <div class="grow"></div>
-  <button class="nb" class:on={nav.view.kind === "settings"} title="Settings" aria-label="Settings" onclick={() => nav.go({ kind: "settings" })}><Icon name="settings" size={20} /></button>
+  <Scroll>
+    <div class="lists">
+      <SidebarItem icon="star" label={LIKED} sub={plural(lib.liked.size, "track")} {collapsed} active={v.kind === "liked"} onclick={go({ kind: "liked" })}
+        oncontextmenu={(e) => { if (lib.likedPlaylist) menu(e, lib.likedPlaylist); else e.preventDefault(); }} />
+      {#each playlists as p (p.id)}
+        <SidebarItem icon="playlist" label={p.name} sub={plural(p.trackIds.length, "track")} {collapsed} active={v.kind === "playlist" && v.id === p.id}
+          onclick={go({ kind: "playlist", id: p.id })} oncontextmenu={(e) => menu(e, p)} />
+      {/each}
+      <SidebarItem icon="plus" label="New Playlist" {collapsed} onclick={add} />
+    </div>
+  </Scroll>
+  <div class="foot">
+    <button class="nav-btn" style="width:36px;height:34px" onclick={() => (nav.ui.collapsed = !collapsed)} use:tip={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
+      <Icon name={collapsed ? "layout-sidebar-inactive" : "layout-sidebar"} />
+    </button>
+    {#if !collapsed}<span>{app.scan.running ? `Scanning ${app.scan.done} / ${app.scan.total || "?"}` : plural(app.tracks.length, "track")}</span>{/if}
+  </div>
 </nav>
 <style>
-  .sb { width: 56px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; flex: none; background: var(--bg-primary); }
-  .nb { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 8px; border: 1px solid transparent; background: none; color: var(--text-2); }
-  .nb:hover { background: var(--nav-hover); color: var(--text); }
-  .nb.on { background: var(--nav-pressed); color: var(--toggled); border-color: var(--border); }
-  .sep { height: 1px; width: 28px; background: var(--border); margin: 4px 0; }
-  .grow { flex: 1; }
+  nav { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 6px; }
+  .collapsed { align-items: center; }
+  .search { width: 100%; flex: none; margin-bottom: 6px; padding: 1px 0; border-radius: 6px; background: var(--bg2); }
+  .collapsed .search { width: auto; }
+  .sep { flex: none; width: 100%; margin: 4px 0; border-bottom: 1px solid var(--border); }
+  .lists { display: flex; flex-direction: column; gap: 2px; }
+  .collapsed :global(.wrap) { width: 36px; }
+  .foot { flex: none; display: flex; align-items: flex-end; }
+  .foot span { margin: 0 6px 6px auto; font-size: 12px; color: var(--text2); }
 </style>

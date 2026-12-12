@@ -1,88 +1,132 @@
 <script lang="ts">
-  import { app, player } from "../core";
+  // controls.rs: song, play buttons with scrubber, volume and panels
   import { PLAYER_MIN_DB } from "../../shared/defaults";
-  import Art from "./Art.svelte";
-  import Icon from "./Icon.svelte";
-  import { fmtTime, nav } from "./nav.svelte";
+  import { app, player } from "../core";
+  import { goArtist, toggleLike } from "./actions";
+  import { albumKeyOf, lib } from "./library.svelte";
+  import { fmtTime, nav, type Menu } from "./nav.svelte";
+  import Art from "./ui/Art.svelte";
+  import Handle from "./ui/Handle.svelte";
+  import Icon from "./ui/Icon.svelte";
+  import Slider from "./ui/Slider.svelte";
+  import { tip } from "./ui/tip.svelte";
 
   const t = $derived(player.current);
+  const liked = $derived(!!t && lib.liked.has(t.id));
+  const dur = $derived(player.durationSec || t?.durationSec || 0);
+  let scrub = $state<number | null>(null);
+  const pos = $derived(Math.min(scrub ?? player.timeSec, dur || Infinity));
+  function release() { if (scrub !== null) { player.seek(scrub); scrub = null; } }
+
+  // Evenly spread in dB; the bottom is mute.
   const db = $derived(app.settings.playerVolumeDb);
   const muted = $derived(db <= PLAYER_MIN_DB);
-  let prevDb = -40;
-  let scrub = $state<number | null>(null);
-  const dur = $derived(player.durationSec || t?.durationSec || 0);
-  const pos = $derived(scrub ?? player.timeSec);
-
+  let before = -40;
   function setDb(v: number) {
     if (!Number.isFinite(v)) return;
     v = Math.min(0, Math.max(PLAYER_MIN_DB, v));
-    if (v > PLAYER_MIN_DB) prevDb = v;
+    if (v > PLAYER_MIN_DB) before = v;
     app.settings.playerVolumeDb = v;
   }
-  function toggleMute() {
-    if (muted) setDb(prevDb);
-    else { prevDb = db; app.settings.playerVolumeDb = PLAYER_MIN_DB; }
+  function mute() {
+    if (muted) setDb(before);
+    else { before = db; app.settings.playerVolumeDb = PLAYER_MIN_DB; }
   }
   const dbText = $derived(muted ? "Muted" : `${db.toFixed(1)} dB`);
-  const wv = $derived(app.windowsVolume);
-  const cycleRepeat = () => (player.repeat = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off");
+  const win = $derived(app.windowsVolume);
+  let volHover = $state(false);
+  let volEl: HTMLDivElement;
+  const tipX = $derived.by(() => { volHover; const r = volEl?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
+  const wheel = (n: HTMLElement) => {
+    const f = (e: WheelEvent) => { e.preventDefault(); setDb(db + (e.deltaY < 0 ? 1 : -1)); };
+    n.addEventListener("wheel", f, { passive: false });
+    return { destroy: () => n.removeEventListener("wheel", f) };
+  };
+
+  let preview = $state(false);
+  const rep = $derived(player.repeat);
+  const repeats: Menu = $derived([
+    { label: "Off", checked: rep === "off", run: () => (player.repeat = "off") },
+    { label: "Repeat", checked: rep === "all", run: () => (player.repeat = "all") },
+    { label: "Repeat One", checked: rep === "one", run: () => (player.repeat = "one") },
+  ]);
 </script>
-<footer class="bar">
-  <div class="panel now">
-    <Art id={t?.hasArt ? t.id : null} size={48} radius={6} />
-    <div class="meta">
-      {#if t}<span class="ellipsis title">{t.title}</span><span class="ellipsis muted">{t.artist}</span>
-      {:else}<span class="muted">Nothing playing</span>{/if}
-    </div>
+<footer>
+  <div class="panel left" style:width="{nav.ui.size.left}px">
+    {#if t}
+      <button class="cover" aria-label="Go to album" onclick={() => nav.go({ kind: "album", key: albumKeyOf(t) })} onpointerenter={() => (preview = t.hasArt)} onpointerleave={() => (preview = false)}><Art id={t.hasArt ? t.id : null} size={36} radius={4} /></button>
+      <div class="tx"><div class="ellipsis b">{t.title}</div><button class="ellipsis ar" onclick={() => goArtist(t)}>{t.artist}</button></div>
+      <button class="star" class:liked onclick={() => toggleLike([t.id])} use:tip={liked ? "Unlike" : "Like"}><Icon name={liked ? "star-filled" : "star"} size={14} /></button>
+    {:else}<div class="b idle">SoundEqualVolume</div>{/if}
   </div>
+  <Handle panel="left" side="left" />
   <div class="panel mid">
-    <div class="ctl">
-      <button class="icon-btn" class:on={player.shuffle} onclick={() => (player.shuffle = !player.shuffle)} aria-label="Shuffle" title="Shuffle"><Icon name="shuffle" /></button>
-      <button class="icon-btn" onclick={() => player.prev()} aria-label="Previous" disabled={!t}><Icon name="prev" /></button>
-      <button class="icon-btn play" onclick={() => player.toggle()} aria-label={player.playing ? "Pause" : "Play"} disabled={!t}><Icon name={player.playing ? "pause" : "play"} size={20} /></button>
-      <button class="icon-btn" onclick={() => player.next()} aria-label="Next" disabled={!t}><Icon name="next" /></button>
-      <button class="icon-btn" class:on={player.repeat === "all"} class:one={player.repeat === "one"} onclick={cycleRepeat} aria-label="Repeat {player.repeat}" title="Repeat: {player.repeat}"><Icon name={player.repeat === "one" ? "repeat1" : "repeat"} /></button>
+    <div class="times">
+      <span class="pos">{fmtTime(pos, true)}</span><span class="dur">{fmtTime(dur, true)}</span>
+      <div class="ctl">
+        <button class="sm" class:on={player.shuffle} aria-pressed={player.shuffle} onclick={() => (player.shuffle = !player.shuffle)} use:tip={"Shuffle"}><Icon name="arrows-shuffle" size={14} /></button>
+        <button class="pb" style="width:30px" disabled={!t} onclick={() => player.prev()} use:tip={"Previous Track"}><Icon name="player-track-prev" /></button>
+        <button class="pb" style="width:32px" disabled={!t} onclick={() => player.toggle()} use:tip={player.playing ? "Pause" : "Play"}><Icon name={player.playing ? "player-pause" : "player-play"} /></button>
+        <button class="pb" style="width:30px" disabled={!t} onclick={() => player.next()} use:tip={"Next Track"}><Icon name="player-track-next" /></button>
+        <button class="sm" class:on={rep === "all"} class:one={rep === "one"} onclick={() => (player.repeat = rep === "off" ? "all" : rep === "all" ? "one" : "off")}
+          oncontextmenu={(e) => nav.openMenu(e, repeats)} use:tip={rep === "off" ? "Repeat: Off" : rep === "all" ? "Repeat" : "Repeat One"}><Icon name={rep === "one" ? "repeat-once" : "repeat"} size={14} /></button>
+      </div>
+      <span class="rem">-{fmtTime(Math.max(0, Math.floor(dur) - Math.floor(pos)), true)}</span>
     </div>
-    <div class="seek">
-      <span class="tm">{fmtTime(pos)}</span>
-      <input type="range" class="slider" min="0" max={dur || 1} step="0.1" value={pos} disabled={!t}
-        style="--p:{dur ? (pos / dur) * 100 : 0}%"
-        oninput={(e) => (scrub = +e.currentTarget.value)}
-        onchange={(e) => { player.seek(+e.currentTarget.value); scrub = null; }} aria-label="Seek" />
-      <span class="tm">{fmtTime(dur)}</span>
-    </div>
+    <Slider label="Position" text={fmtTime(pos)} value={pos} max={dur || 1} step={0.1} disabled={!t} oninput={(v) => (scrub = v)} onrelease={release} />
   </div>
-  <div class="panel right">
-    <div class="vol">
-      <button class="icon-btn" onclick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Restore previous level" : "Mute"}><Icon name={muted ? "mute" : "volume"} /></button>
-      <input type="range" class="slider" min={PLAYER_MIN_DB} max="0" step="0.5" value={db} style="--p:{((db - PLAYER_MIN_DB) / -PLAYER_MIN_DB) * 100}%"
-        oninput={(e) => setDb(+e.currentTarget.value)} aria-label="Player volume" title="Player volume, in dB" />
-      <span class="db">{dbText}</span>
+  <Handle panel="right" side="right" />
+  <div class="panel right" style:width="{nav.ui.size.right}px">
+    <div class="in">
+      <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={14} /></button>
+      <div class="vol" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
+        <Slider label="Player volume" text={dbText} value={db} min={PLAYER_MIN_DB} max={0} step={0.5} oninput={setDb} />
+      </div>
+      <button class="sq" class:on={app.settings.eqEnabled} onclick={() => (nav.settings = nav.settings === "equalizer" ? null : "equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
+      <div class="div"></div>
+      <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={14} /></button>
     </div>
-    <div class="win muted" title="Windows output volume (read only)">
-      {#if wv.available}Windows {Math.round(wv.scalar * 100)}% · {wv.db.toFixed(1)} dB{wv.muted ? " · muted" : ""}{:else}Windows volume unavailable{/if}
-    </div>
-    <button class="icon-btn" class:on={nav.queueOpen} onclick={() => (nav.queueOpen = !nav.queueOpen)} aria-label="Queue" title="Queue"><Icon name="queue" /></button>
   </div>
 </footer>
+{#if volHover}
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{win.available ? `Windows ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "Windows volume unavailable"}</div>
+{/if}
+{#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>
-  .bar { display: grid; grid-template-columns: 280px 1fr 400px; gap: var(--gap); height: 76px; flex: none; }
-  .now { display: flex; align-items: center; gap: 12px; padding: 0 14px; min-width: 0; }
-  .meta { display: flex; flex-direction: column; min-width: 0; }
-  .title { font-weight: 600; }
-  .mid { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 16px; min-width: 0; }
-  .ctl { display: flex; justify-content: center; gap: 6px; }
-  .play { color: var(--text); }
-  .seek { display: flex; align-items: center; gap: 10px; }
-  .tm { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-2); min-width: 40px; text-align: center; }
-  .seek .slider { flex: 1; }
-  .right { display: flex; align-items: center; gap: 10px; padding: 0 12px; }
-  .vol { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-  .vol .slider { flex: 1; min-width: 60px; }
-  .db { width: 62px; font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; }
-  .win { font-size: 11px; width: 92px; line-height: 1.2; }
-  .slider { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; margin: 0; cursor: pointer; }
-  .slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--slider-fg) var(--p), var(--slider-bg) var(--p)); }
-  .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--text); margin-top: -4px; }
-  .slider:disabled { opacity: .4; cursor: default; }
+  footer { flex: none; display: flex; height: 60px; }
+  .left { flex: 0 10 auto; min-width: 120px; display: flex; gap: 10px; padding: 12px 12px 6px; }
+  .cover { flex: none; height: 36px; }
+  .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 15px; line-height: 18px; margin-top: -1px; }
+  .tx > * { max-width: 100%; }
+  .b { font-weight: 700; }
+  .idle { font-size: 15px; line-height: 36px; }
+  .ar { font-size: 14px; color: var(--text2); }
+  .star { flex: none; margin: 6px 0 auto; padding: 5px; border-radius: 4px; color: var(--text2); }
+  .star:hover { background: var(--nav-hover); }
+  .star.liked { color: var(--primary); }
+
+  .mid { flex: 1 0 330px; min-width: 0; padding: 0 13px; font-size: 15px; line-height: 16px; font-weight: 600; }
+  .times { position: relative; display: flex; align-items: flex-end; height: 30px; margin: 6px 0; }
+  .pos { margin-right: 6px; }
+  .dur { padding-left: 6px; border-left: 2px solid #4b5563; color: #cbd5e1; }
+  @media (max-width: 900px) { .dur { display: none; } }
+  .rem { margin-left: auto; }
+  .ctl { position: absolute; top: -1px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+  .ctl button { pointer-events: auto; display: flex; align-items: center; justify-content: center; }
+  .sm { width: 28px; height: 25px; margin: 3px 6px 0; border-radius: 3px; }
+  .sm:first-child { margin-left: 0; } .sm:last-child { margin-right: 0; }
+  .pb { height: 28px; border-radius: 4px; border: 1px solid transparent; }
+  .sm:hover, .pb:hover, .sq:hover { background: var(--nav-hover); }
+  .sm:active, .pb:active, .sq:active { background: var(--pb-active); }
+  .pb:disabled { background: none; }
+  .on { color: var(--toggled); }
+  .one { color: var(--repeat-one); }
+
+  .right { flex: 0 1 auto; min-width: 180px; display: flex; }
+  .in { display: flex; width: 100%; margin: auto 0; padding: 0 18px 2px; }
+  .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 25px; height: 25px; margin-top: 2px; border-radius: 3px; }
+  .vol { flex: 1; min-width: 50px; margin: 0 4px; padding-top: 11px; }
+  .div { flex: none; width: 1px; height: 24px; margin: 3px 4px 0; background: var(--border); }
+  .vt { position: fixed; bottom: 48px; z-index: 80; transform: translateX(-50%); max-width: none; text-align: center; line-height: 20px; white-space: nowrap; }
+  .big { position: fixed; left: 12px; bottom: 72px; z-index: 80; pointer-events: none; border-radius: 10px; box-shadow: var(--shadow-md); }
 </style>

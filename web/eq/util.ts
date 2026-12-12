@@ -1,10 +1,29 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
 import { computeLevel } from "../../shared/math";
-import type { CurveData, MathResult, Settings } from "../../shared/types";
+import type { CurveData, Filter, MathResult, Settings } from "../../shared/types";
 import { api, app, player } from "../core";
 
 export const SR = 48000;
-export const SERIES = ["#7fb0ff", "#f0a868", "#63c58d", "#c792ea", "#ff7b9c", "#5fd1d1", "#e6d36a", "#9aa3c7"];
+/** Volume groups, in order. Fixed filters are blue. */
+export const SERIES = ["#e0a458", "#63c58d", "#c792ea", "#ff7b9c", "#5fd1d1", "#e6d36a", "#d98f6c", "#9aa3c7"];
+export const FIXED = "#507fc4";
+export const groupColor = (i: number) => SERIES[i % SERIES.length];
+
+/** What the server accepts. */
+export const MAX_GAIN = 20, MIN_Q = 0.1, MAX_Q = 20, MIN_FREQ = 20, MAX_FREQ = 20000, MAX_FILTERS = 32;
+
+/** "fixed" or the id of a volume group. */
+export type SetId = string;
+export const filtersOf = (set: SetId): Filter[] => (set === "fixed" ? app.settings.fixedFilters : (app.settings.groups.find((g) => g.id === set)?.filters ?? []));
+/** Run a change to one set; a change to a volume group makes the preset Custom. */
+export function change(set: SetId, fn: (f: Filter[]) => void) {
+  fn(filtersOf(set));
+  if (set !== "fixed") app.settings.preset = "custom";
+}
+const trim = (x: number, d: number) => String(+x.toFixed(d));
+export const formatHz = (f: number) => (f >= 1000 ? `${trim(f / 1000, 2)} kHz` : `${Math.round(f)} Hz`);
+export const formatDb = (g: number) => `${g > 0 ? "+" : ""}${trim(Math.abs(g) < 0.05 ? 0 : g, 1)} dB`;
+export const formatQ = (q: number) => trim(q, 2);
 
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 export const fmt = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.005 ? 0 : x).toFixed(d) : "-");

@@ -3,6 +3,7 @@
   import { PRESETS } from "../../shared/defaults";
   import type { EarPoint, ReplayGainMode } from "../../shared/types";
   import { app, player } from "../core";
+  import Slider from "../player/ui/Slider.svelte";
   import NumInput from "./NumInput.svelte";
   import { atLevel, fmt, sgn } from "./util";
 
@@ -65,7 +66,8 @@
     step = 0; quiet = null; loud = null; loopSaved = null; songId = null; boosts = {};
   }
   const cancel = () => end(true);
-  onDestroy(() => { if (step > 0) end(true); });
+  // also runs when the tab changes or the settings window closes
+  onDestroy(() => end(true));
 
   const point = (): EarPoint => ({ levelDb: app.live.levelDb, boosts: { ...boosts } });
   function saveQuiet() {
@@ -102,7 +104,7 @@
 
 {#if saved && step === 0}
   <div class="saved">
-    <label class="chk"><input type="checkbox" checked={saved.enabled}
+    <label class="chk"><input class="check" type="checkbox" checked={saved.enabled}
       onchange={(e) => { if (app.settings.setByEar) app.settings.setByEar.enabled = (e.currentTarget as HTMLInputElement).checked; }} />
       Use my Set by ear result</label>
     <span class="muted">Quiet: level {fmt(saved.quiet.levelDb, 1)} dB, {Object.entries(saved.quiet.boosts).map(([k, v]) => `${k} ${sgn(v)}`).join(", ")}.
@@ -115,10 +117,10 @@
   <p class="muted">Tune the bass and treble by ear at two volumes. Only the difference between the two levels matters, so errors in the gear specs cancel out.
     Nothing here starts playback or changes the volume: you do both.</p>
   {#if !cur}<p class="warn">Load a song in the player first (queue it, then pause).</p>{/if}
-  {#if !eqOn}<p class="warn">Volume EQ is switched off. Switch it on above to tune by ear.</p>{/if}
+  {#if !eqOn}<p class="warn">Volume EQ is switched off. Switch on the equalizer and the volume groups (Presets) first.</p>{/if}
   <button class="btn primary" onclick={start} disabled={!cur || !eqOn}>{saved ? "Redo Set by ear" : "Start Set by ear"}</button>
 {:else}
-  <ol class="steps"><li class:on={step === 1}>1 Quiet</li><li class:on={step === 2}>2 Loud</li><li class:on={step === 3}>3 Review</li></ol>
+  <ol class="steps">{#each ["Quiet", "Loud", "Review"] as n, i}<li class:on={step === i + 1} aria-current={step === i + 1 ? "step" : null}>{i + 1} {n}</li>{/each}</ol>
 
   {#if step < 3}
     <div class="box">
@@ -146,8 +148,7 @@
         {@const [lo, hi] = range(g.id)}
         <div class="row sl">
           <span class="nm">{g.name}</span>
-          <input type="range" min={lo} max={hi} step="0.1" value={boosts[g.id] ?? 0}
-            oninput={(e) => setBoost(g.id, Number((e.currentTarget as HTMLInputElement).value))} />
+          <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(boosts[g.id] ?? 0)} dB`} value={boosts[g.id] ?? 0} min={lo} max={hi} step={0.1} oninput={(v) => setBoost(g.id, v)} /></span>
           <NumInput value={boosts[g.id] ?? 0} min={lo - 6} max={hi + 6} step={0.1} decimals={1} onchange={(v) => setBoost(g.id, v)} />
           <span class="muted">dB</span>
         </div>
@@ -182,16 +183,16 @@
 {/if}
 
 <style>
-  .warn { color: var(--warn); margin: 6px 0; }
-  .box { background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
-  p { margin: 4px 0 8px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
-  .sl input[type="range"] { flex: 1; min-width: 160px; accent-color: var(--slider-fg); }
-  .nm { width: 6em; }
-  .steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0 0 8px; }
-  .steps li { padding: 3px 10px; border-radius: 12px; background: var(--secondary); color: var(--text-2); font-size: 12px; }
+  p, .box, .saved { font-size: 14px; line-height: 21px; }
+  p { margin: 0 0 10px; }
+  .box { padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
+  .row + p { margin-top: 12px; }
+  .sld { flex: 1; min-width: 160px; }
+  .nm { width: 90px; font-weight: 600; }
+  .steps { display: flex; gap: 2px; width: max-content; list-style: none; margin: 0 0 12px; padding: 2px; border: 1px solid var(--elev-border); border-radius: 6px; background: var(--bg2); }
+  .steps li { padding: 3px 12px 2px; border-radius: 4px; font-size: 12px; color: var(--text2); }
   .steps li.on { background: var(--primary); color: var(--primary-text); }
-  .saved { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 10px; font-size: 13px; }
-  .chk { display: inline-flex; gap: 6px; align-items: center; }
-  .num { font-variant-numeric: tabular-nums; }
+  .saved { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
+  .chk { display: inline-flex; gap: 8px; align-items: center; font-size: 15px; }
 </style>

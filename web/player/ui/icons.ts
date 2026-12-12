@@ -1,0 +1,92 @@
+// Hummingbird's icon files (Tabler Icons, MIT), bundled as text. Licence next to them in web/assets/icons.
+import i_adjustments from "../../assets/icons/adjustments.svg" with { type: "text" };
+import i_arrow_left from "../../assets/icons/arrow-left.svg" with { type: "text" };
+import i_arrow_right from "../../assets/icons/arrow-right.svg" with { type: "text" };
+import i_arrows_shuffle from "../../assets/icons/arrows-shuffle.svg" with { type: "text" };
+import i_books from "../../assets/icons/books.svg" with { type: "text" };
+import i_check from "../../assets/icons/check.svg" with { type: "text" };
+import i_chevron_down from "../../assets/icons/chevron-down.svg" with { type: "text" };
+import i_chevron_right from "../../assets/icons/chevron-right.svg" with { type: "text" };
+import i_chevron_up from "../../assets/icons/chevron-up.svg" with { type: "text" };
+import i_circle_plus from "../../assets/icons/circle-plus.svg" with { type: "text" };
+import i_disc from "../../assets/icons/disc.svg" with { type: "text" };
+import i_dots_vertical from "../../assets/icons/dots-vertical.svg" with { type: "text" };
+import i_folder_search from "../../assets/icons/folder-search.svg" with { type: "text" };
+import i_layout_grid_inactive from "../../assets/icons/layout-grid-inactive.svg" with { type: "text" };
+import i_layout_grid from "../../assets/icons/layout-grid.svg" with { type: "text" };
+import i_layout_list_inactive from "../../assets/icons/layout-list-inactive.svg" with { type: "text" };
+import i_layout_list from "../../assets/icons/layout-list.svg" with { type: "text" };
+import i_layout_sidebar_inactive from "../../assets/icons/layout-sidebar-inactive.svg" with { type: "text" };
+import i_layout_sidebar from "../../assets/icons/layout-sidebar.svg" with { type: "text" };
+import i_menu_2 from "../../assets/icons/menu-2.svg" with { type: "text" };
+import i_music from "../../assets/icons/music.svg" with { type: "text" };
+import i_pencil from "../../assets/icons/pencil.svg" with { type: "text" };
+import i_player_pause from "../../assets/icons/player-pause.svg" with { type: "text" };
+import i_player_play from "../../assets/icons/player-play.svg" with { type: "text" };
+import i_player_track_next from "../../assets/icons/player-track-next.svg" with { type: "text" };
+import i_player_track_prev from "../../assets/icons/player-track-prev.svg" with { type: "text" };
+import i_playlist_add from "../../assets/icons/playlist-add.svg" with { type: "text" };
+import i_playlist_x from "../../assets/icons/playlist-x.svg" with { type: "text" };
+import i_playlist from "../../assets/icons/playlist.svg" with { type: "text" };
+import i_plus from "../../assets/icons/plus.svg" with { type: "text" };
+import i_power from "../../assets/icons/power.svg" with { type: "text" };
+import i_refresh from "../../assets/icons/refresh.svg" with { type: "text" };
+import i_repeat_once from "../../assets/icons/repeat-once.svg" with { type: "text" };
+import i_repeat from "../../assets/icons/repeat.svg" with { type: "text" };
+import i_search from "../../assets/icons/search.svg" with { type: "text" };
+import i_selector from "../../assets/icons/selector.svg" with { type: "text" };
+import i_star_filled from "../../assets/icons/star-filled.svg" with { type: "text" };
+import i_star from "../../assets/icons/star.svg" with { type: "text" };
+import i_trash from "../../assets/icons/trash.svg" with { type: "text" };
+import i_users from "../../assets/icons/users.svg" with { type: "text" };
+import i_volume_off from "../../assets/icons/volume-off.svg" with { type: "text" };
+import i_volume from "../../assets/icons/volume.svg" with { type: "text" };
+import i_x from "../../assets/icons/x.svg" with { type: "text" };
+
+const clean = (s: string) => s.replace(/<!--[\s\S]*?-->/g, "").trim();
+export const icons = {
+  "adjustments": clean(i_adjustments),
+  "arrow-left": clean(i_arrow_left),
+  "arrow-right": clean(i_arrow_right),
+  "arrows-shuffle": clean(i_arrows_shuffle),
+  "books": clean(i_books),
+  "check": clean(i_check),
+  "chevron-down": clean(i_chevron_down),
+  "chevron-right": clean(i_chevron_right),
+  "chevron-up": clean(i_chevron_up),
+  "circle-plus": clean(i_circle_plus),
+  "disc": clean(i_disc),
+  "dots-vertical": clean(i_dots_vertical),
+  "folder-search": clean(i_folder_search),
+  "layout-grid-inactive": clean(i_layout_grid_inactive),
+  "layout-grid": clean(i_layout_grid),
+  "layout-list-inactive": clean(i_layout_list_inactive),
+  "layout-list": clean(i_layout_list),
+  "layout-sidebar-inactive": clean(i_layout_sidebar_inactive),
+  "layout-sidebar": clean(i_layout_sidebar),
+  "menu-2": clean(i_menu_2),
+  "music": clean(i_music),
+  "pencil": clean(i_pencil),
+  "player-pause": clean(i_player_pause),
+  "player-play": clean(i_player_play),
+  "player-track-next": clean(i_player_track_next),
+  "player-track-prev": clean(i_player_track_prev),
+  "playlist-add": clean(i_playlist_add),
+  "playlist-x": clean(i_playlist_x),
+  "playlist": clean(i_playlist),
+  "plus": clean(i_plus),
+  "power": clean(i_power),
+  "refresh": clean(i_refresh),
+  "repeat-once": clean(i_repeat_once),
+  "repeat": clean(i_repeat),
+  "search": clean(i_search),
+  "selector": clean(i_selector),
+  "star-filled": clean(i_star_filled),
+  "star": clean(i_star),
+  "trash": clean(i_trash),
+  "users": clean(i_users),
+  "volume-off": clean(i_volume_off),
+  "volume": clean(i_volume),
+  "x": clean(i_x),
+};
+export type IconName = keyof typeof icons;

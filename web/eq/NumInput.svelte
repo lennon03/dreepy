@@ -47,5 +47,5 @@
   onfocus={() => (focused = true)} {oninput} {onblur} {onkeydown} />
 
 <style>
-  .num { padding: 4px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+  .num { text-align: right; }
 </style>

@@ -1,0 +1,43 @@
+<script lang="ts">
+  // settings/library.rs
+  import { api, app } from "../core";
+  import { report } from "./actions";
+  import { nav, plural } from "./nav.svelte";
+  import Icon from "./ui/Icon.svelte";
+  import { tip } from "./ui/tip.svelte";
+  let path = $state("");
+  let busy = $state(false);
+  async function pick() { busy = true; try { await api.pickFolder(); } catch (e) { report(e); } busy = false; }
+  async function add() { try { await api.addFolder(path.trim()); path = ""; } catch (e) { report(e); } }
+  const remove = (id: number, p: string) => (nav.confirm = { title: "Remove folder", message: `Remove ${p} from the library? Your files are not deleted.`, label: "Remove", run: () => void api.removeFolder(id).catch(report) });
+  const s = $derived(app.scan);
+</script>
+<div class="col">
+  <div>
+    <div class="hd"><span class="sec-title">Scanning</span><button class="btn primary" disabled={busy} onclick={pick}><Icon name="circle-plus" size={14} />Add Folders</button></div>
+    <div class="sec-sub">Folders that are searched for music.</div>
+  </div>
+  <div class="rows">
+    {#each app.folders as f (f.id)}
+      <div class="row"><Icon name="folder-search" /><span class="ellipsis">{f.path}</span><button class="btn minimal" onclick={() => remove(f.id, f.path)} use:tip={"Remove"}><Icon name="trash" size={14} /></button></div>
+    {:else}<div class="row none">No folders yet.</div>{/each}
+  </div>
+  <form class="typed" onsubmit={(e) => { e.preventDefault(); if (path.trim()) void add(); }}>
+    <input class="input" bind:value={path} placeholder="Or type a path, such as D:\Music" aria-label="Folder path" /><button class="btn" disabled={!path.trim()}>Add</button>
+  </form>
+  <div class="lab">
+    <div class="t">Scan again<small>{s.running ? `Scanning ${s.done} / ${s.total || "?"}` : s.error ? s.error : `${plural(app.tracks.length, "track")} in the library.`}</small></div>
+    <button class="btn" onclick={() => api.scan().catch(report)} disabled={s.running || !app.folders.length}><Icon name="refresh" size={14} />Rescan</button>
+  </div>
+</div>
+<style>
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .hd { display: flex; align-items: center; justify-content: space-between; }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 8px 6px 12px; font-size: 14px; border: 1px solid var(--border); background: var(--bg2); }
+  .row + .row { border-top: 0; }
+  .row:first-child { border-radius: 6px 6px 0 0; } .row:last-child { border-radius: 0 0 6px 6px; } .row:only-child { border-radius: 6px; }
+  .row > :global(.icon) { color: var(--text2); }
+  .row .ellipsis { flex: 1; }
+  .none { color: var(--text2); }
+  .typed { display: flex; gap: 8px; }
+</style>

@@ -3,7 +3,8 @@
   import type { CurveKind, Filter, PresetId, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
   import NumInput from "./NumInput.svelte";
-  import { SERIES } from "./util";
+  import Icon from "../player/ui/Icon.svelte";
+  import { groupColor, MAX_FILTERS, MAX_GAIN } from "./util";
 
   const presetIds = ["airpods-pro-3", "iso226-2003"] as const;
 
@@ -16,6 +17,7 @@
     fn();
     app.settings.preset = "custom";
   }
+  const s = $derived(app.settings);
   const newFilter = (): Filter => ({ freq: 1000, q: 1, gainDb: 3 });
   function addGroup() {
     edit(() => {
@@ -35,86 +37,70 @@
   }
 </script>
 
+{#snippet band(f: Filter, gain: string, apply: (fn: () => void) => void, remove: () => void)}
+  <div class="row">
+    <label>Freq (Hz)<NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} onchange={(v) => apply(() => (f.freq = v))} /></label>
+    <label>Q<NumInput value={f.q} min={0.1} max={20} step={0.01} onchange={(v) => apply(() => (f.q = v))} /></label>
+    <label>{gain}<NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} onchange={(v) => apply(() => (f.gainDb = v))} /></label>
+    <button class="btn minimal end" aria-label="Remove filter" onclick={remove}><Icon name="trash" size={14} /></button>
+  </div>
+{/snippet}
+
 <div class="presets">
   {#each presetIds as id}
-    <button class="card" class:on={app.settings.preset === id} onclick={() => choose(id)}>
-      <b>{PRESETS[id].name}</b>
-      <span class="muted">{PRESETS[id].note}</span>
-    </button>
+    <button class="card" class:on={s.preset === id} aria-pressed={s.preset === id} onclick={() => choose(id)}><b>{PRESETS[id].name}</b><span>{PRESETS[id].note}</span></button>
   {/each}
-  <div class="card" class:on={app.settings.preset === "custom"}>
-    <b>Custom</b>
-    <span class="muted">Set when you edit a group below.</span>
-  </div>
+  <div class="card still" class:on={s.preset === "custom"}><b>Custom</b><span>Set when you edit a group.</span></div>
 </div>
-<p class="muted note">AirPods Pro 3: Apple's fitted powers: bass 1.41, treble 1.13. The 18 dB assumes every volume step is the same size; the real dB per step is unknown.</p>
+<p class="sec-sub note">The 18 dB assumes every volume step is the same size; the real dB per step is unknown.</p>
 
-<h3 class="sub">Volume groups</h3>
-<label class="sw"><input type="checkbox" checked={app.settings.volumeEqEnabled} onchange={(e) => (app.settings.volumeEqEnabled = (e.currentTarget as HTMLInputElement).checked)} /> Volume EQ on (changes the sound)</label>
-{#each app.settings.groups as g, gi (g.id)}
+<div class="sec"><span class="sec-title">Volume groups</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.volumeEqEnabled} /></label></div>
+{#each s.groups as g, gi (g.id)}
   <div class="grp">
     <div class="row">
-      <i class="dotc" style:background={SERIES[gi % SERIES.length]}></i>
-      <input class="input name" value={g.name} aria-label="Group name"
-        oninput={(e) => { const v = (e.currentTarget as HTMLInputElement).value; if (v.trim()) edit(() => (g.name = v)); }} />
+      <i style:background={groupColor(gi)}></i>
+      <input class="input name" value={g.name} maxlength="100" aria-label="Group name"
+        oninput={(e) => { const v = e.currentTarget.value; if (v.trim()) edit(() => (g.name = v)); }} />
+      <button class="btn minimal end" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>
+    </div>
+    <div class="row">
       <label>Curve
-        <select class="input" value={g.curve}
-          onchange={(e) => edit(() => (g.curve = (e.currentTarget as HTMLSelectElement).value as CurveKind))}>
-          <option value="power">Power</option>
-          <option value="steady">Steady</option>
-          <option value="fast">Fast start</option>
+        <select class="input" value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
+          <option value="power">Power</option><option value="steady">Steady</option><option value="fast">Fast start</option>
         </select>
       </label>
-      <label>Power
-        <NumInput value={g.power} min={0.2} max={4} step={0.01} onchange={(v) => edit(() => (g.power = v))} />
-      </label>
-      <label>Full at (dB below flat)
-        <NumInput value={g.fullAtDb} min={1} max={80} step={1} decimals={1} onchange={(v) => edit(() => (g.fullAtDb = v))} />
-      </label>
-      <button class="btn danger" onclick={() => removeGroup(gi)} disabled={app.settings.groups.length <= 1}>Remove group</button>
+      <label class:dim={g.curve !== "power"}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} title="Used by the Power curve" onchange={(v) => edit(() => (g.power = v))} /></label>
+      <label>Full at (dB below flat)<NumInput value={g.fullAtDb} min={1} max={80} step={1} decimals={1} onchange={(v) => edit(() => (g.fullAtDb = v))} /></label>
     </div>
-    {#if g.curve !== "power"}<p class="muted note">Power is kept but not used by the {g.curve === "steady" ? "steady" : "fast start"} curve.</p>{/if}
-    <div class="flt">
-      {#each g.filters as f, fi}
-        <div class="row">
-          <label>Freq (Hz)<NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} onchange={(v) => edit(() => (f.freq = v))} /></label>
-          <label>Q<NumInput value={f.q} min={0.1} max={20} step={0.01} onchange={(v) => edit(() => (f.q = v))} /></label>
-          <label>Max gain (dB)<NumInput value={f.gainDb} min={-24} max={24} step={0.1} decimals={1} onchange={(v) => edit(() => (f.gainDb = v))} /></label>
-          <button class="btn" onclick={() => edit(() => g.filters.splice(fi, 1))} disabled={g.filters.length <= 1}>Remove filter</button>
-        </div>
-      {/each}
-      <button class="btn" onclick={() => edit(() => g.filters.push(newFilter()))}>Add filter</button>
-    </div>
+    {#each g.filters as f, fi}{@render band(f, "Max gain (dB)", edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
+    <button class="btn" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
   </div>
 {/each}
-<button class="btn" onclick={addGroup}>Add group</button>
+<button class="btn" disabled={s.groups.length >= 20} onclick={addGroup}><Icon name="circle-plus" size={14} />Add group</button>
 
-<h3 class="sub">Fixed filters <span class="muted">(never change with volume)</span></h3>
-<label class="sw"><input type="checkbox" checked={app.settings.fixedEnabled} onchange={(e) => (app.settings.fixedEnabled = (e.currentTarget as HTMLInputElement).checked)} /> Fixed filters on (changes the sound)</label>
-<div class="flt">
-  {#each app.settings.fixedFilters as f, fi}
-    <div class="row">
-      <label>Freq (Hz)<NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} onchange={(v) => (f.freq = v)} /></label>
-      <label>Q<NumInput value={f.q} min={0.1} max={20} step={0.01} onchange={(v) => (f.q = v)} /></label>
-      <label>Gain (dB)<NumInput value={f.gainDb} min={-24} max={24} step={0.1} decimals={1} onchange={(v) => (f.gainDb = v)} /></label>
-      <button class="btn" onclick={() => app.settings.fixedFilters.splice(fi, 1)}>Remove</button>
-    </div>
-  {/each}
-  <button class="btn" onclick={() => app.settings.fixedFilters.push(newFilter())}>Add fixed filter</button>
+<div class="sec"><span class="sec-title">Fixed filters</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.fixedEnabled} /></label></div>
+<p class="sec-sub note">These never change with volume.</p>
+<div class="grp">
+  {#each s.fixedFilters as f, fi}{@render band(f, "Gain (dB)", (fn) => fn(), () => s.fixedFilters.splice(fi, 1))}{/each}
+  <button class="btn" disabled={s.fixedFilters.length >= MAX_FILTERS} onclick={() => s.fixedFilters.push(newFilter())}><Icon name="plus" size={14} />Add filter</button>
 </div>
 
 <style>
-  .sw { display: flex; flex-direction: row; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 13px; color: var(--text); }
-  .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
-  .card { display: flex; flex-direction: column; gap: 2px; text-align: left; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; color: var(--text); }
-  .card.on { border-color: var(--primary-border); background: var(--row-selected); }
-  .note { margin: 6px 0; font-size: 12px; }
-  .sub { margin: 14px 0 8px; font-size: 14px; }
-  .grp { background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; margin-bottom: 8px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 6px; }
-  label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-2); }
-  .flt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-  .name { width: 11em; align-self: end; }
-  select.input { width: auto; padding: 4px 6px; }
-  .dotc { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .card { display: flex; flex-direction: column; padding: 8px 12px; font-size: 14px; border-radius: 6px; border: 1px solid transparent; background: var(--bg2); }
+  .card:not(.still):hover { background: var(--nav-hover); }
+  .card.on { background: var(--row-sel); border-color: var(--primary); }
+  .card b { font-weight: 600; }
+  .card span { font-size: 12px; color: var(--text2); line-height: 17px; }
+  .note { margin: 6px 0 10px; }
+  .sec { display: flex; align-items: center; margin: 18px 0 8px; }
+  .sec + .note { margin-top: -8px; }
+  .sw { flex-direction: row; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; color: var(--text); }
+  .grp { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
+  .row { width: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text2); }
+  .dim { opacity: .5; }
+  i { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+  .name { width: 200px; font-weight: 600; }
+  .end { margin-left: auto; }
 </style>

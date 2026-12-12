@@ -38,14 +38,13 @@
     <tr class="sum"><td>Final level (level + clip cut)</td><td class="n">{fmt(live.finalLevelDb, 2)} dB</td></tr>
   </tbody>
 </table>
-<p class="muted note">Live from the same function the audio uses.</p>
 
 <style>
-  table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 13px; }
-  td, th { padding: 3px 8px; border-bottom: 1px solid var(--border); text-align: left; }
-  th { color: var(--text-2); font-weight: 500; font-size: 12px; }
-  .n { text-align: right; font-variant-numeric: tabular-nums; }
-  th:not(:first-child) { text-align: right; }
-  .sum td { font-weight: 600; border-bottom-color: var(--border); }
-  .note { font-size: 12px; margin: 0; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 12px; font-size: 14px; line-height: 20px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+  td, th { padding: 4px 12px 5px; text-align: left; font-weight: 400; }
+  tr:nth-child(even) td { background: var(--row-alt); }
+  th { font-weight: 600; border-bottom: 1px solid var(--border); }
+  td:first-child { color: var(--text2); }
+  .n, th:not(:first-child) { text-align: right; }
+  tr.sum td { font-weight: 600; color: var(--text); background: var(--row-current); }
 </style>

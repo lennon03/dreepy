@@ -1,55 +1,67 @@
 <script lang="ts">
+  // queue.rs: click selects, double click plays, drag moves
   import { player } from "../core";
-  import Art from "./Art.svelte";
-  import Icon from "./Icon.svelte";
-  import VirtualList from "./VirtualList.svelte";
-  import { fmtTime, nav, openMenu } from "./nav.svelte";
-  let list = $state<{ scrollToIndex(i: number): void }>();
-  let dragFrom = $state(-1);
-  let dragOver = $state(-1);
-  $effect(() => { player.index; list?.scrollToIndex(player.index); });
+  import { queueMenu } from "./actions";
+  import { fmtTime, nav } from "./nav.svelte";
+  import Art from "./ui/Art.svelte";
+  import Icon from "./ui/Icon.svelte";
+  import { tip } from "./ui/tip.svelte";
+  import VirtualList from "./ui/VirtualList.svelte";
+  import ViewHeader from "./ViewHeader.svelte";
+  const TYPE = "text/x-sev-queue";
+  let list = $state<{ reveal(i: number): void }>();
+  let picked = $state(-1);
+  let from = $state(-1);
+  let over = $state<{ i: number; below: boolean } | null>(null);
+  $effect(() => { list?.reveal(player.index); });
+  $effect(() => { player.queue.length; picked = -1; });
+  function drop(e: DragEvent, i: number) {
+    e.preventDefault();
+    const f = from, to = i + (over?.below ? 1 : 0);
+    from = -1; over = null;
+    if (f >= 0) { player.move(f, to > f ? to - 1 : to); picked = -1; }
+  }
 </script>
-<aside class="panel q">
-  <div class="head"><h2>Queue</h2><span class="grow"></span>
-    <button class="btn" onclick={() => player.clear()} disabled={!player.queue.length}><Icon name="trash" size={14} /> Clear</button>
-    <button class="icon-btn" onclick={() => (nav.queueOpen = false)} aria-label="Close queue"><Icon name="close" /></button>
-  </div>
-  <div class="body">
-    {#if !player.queue.length}<div class="empty">The queue is empty.</div>
-    {:else}
-      <VirtualList bind:this={list} items={player.queue} rowHeight={56} overscan={4}>
-        {#snippet row(t, i)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class="item" class:cur={i === player.index} class:over={dragOver === i && dragFrom !== i} draggable="true"
-            ondragstart={(e) => { dragFrom = i; e.dataTransfer?.setData("text/plain", String(i)); }}
-            ondragover={(e) => { if (dragFrom >= 0) { e.preventDefault(); dragOver = i; } }}
-            ondrop={(e) => { e.preventDefault(); if (dragFrom >= 0) player.move(dragFrom, i); dragFrom = dragOver = -1; }}
-            ondragend={() => { dragFrom = dragOver = -1; }}
-            ondblclick={() => player.jumpTo(i)} oncontextmenu={(e) => openMenu(e, [t])}>
-            <Art id={t.hasArt ? t.id : null} size={40} radius={4} />
-            <button class="txt" onclick={() => player.jumpTo(i)}><span class="ellipsis t">{t.title}</span><span class="ellipsis muted">{t.artist}</span></button>
-            <span class="muted dur">{fmtTime(t.durationSec)}</span>
-            <button class="icon-btn rm" onclick={() => player.removeAt(i)} aria-label="Remove from queue"><Icon name="close" size={14} /></button>
-          </div>
-        {/snippet}
-      </VirtualList>
-    {/if}
-  </div>
+<aside class="panel" style:width="{nav.ui.size.queue}px" aria-label="Queue">
+  <ViewHeader title="Queue" back={false}>
+    {#snippet rights()}
+      <div class="nav-group"><button class="btn lg minimal" onclick={() => player.clear()} disabled={!player.queue.length}><Icon name="trash" size={14} />Clear</button></div>
+      <div class="nav-group"><button class="nav-btn" onclick={() => (nav.ui.queueOpen = false)} use:tip={"Close"}><Icon name="x" /></button></div>
+    {/snippet}
+  </ViewHeader>
+  <VirtualList bind:this={list} items={player.queue} rowHeight={60}>
+    {#snippet row(t, i)}
+      <div class="it" class:alt={i % 2 === 1} class:cur={i === player.index} class:sel={i === picked} class:drag={i === from}
+        class:up={over?.i === i && !over.below} class:dn={over?.i === i && over.below} role="button" tabindex="0" draggable="true"
+        ondragstart={(e) => { from = i; e.dataTransfer?.setData(TYPE, String(i)); }}
+        ondragover={(e) => { if (from < 0) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); over = { i, below: e.clientY - r.top > 30 }; }}
+        ondrop={(e) => drop(e, i)} ondragend={() => { from = -1; over = null; }}
+        onclick={() => (picked = i)} ondblclick={() => player.jumpTo(i)}
+        onkeydown={(e) => { if (e.key === "Enter") player.jumpTo(i); else if (e.key === "Delete") player.removeAt(i); }}
+        oncontextmenu={(e) => { picked = i; nav.openMenu(e, queueMenu(t, i)); }}>
+        <Art id={t.hasArt ? t.id : null} size={36} radius={4} />
+        <div class="tx">
+          <div class="ellipsis t">{t.title}</div>
+          <div class="l2"><span class="ellipsis">{t.artist}</span><span class="d">{fmtTime(t.durationSec, true)}</span></div>
+        </div>
+      </div>
+    {/snippet}
+  </VirtualList>
 </aside>
 <style>
-  .q { display: flex; flex-direction: column; width: 320px; min-height: 0; }
-  .head { display: flex; align-items: center; gap: 8px; padding: 12px; height: 56px; border-bottom: 1px solid var(--border); }
-  h2 { font-size: 18px; }
-  .grow { flex: 1; }
-  .body { flex: 1; min-height: 0; }
-  .item { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 8px 0 12px; }
-  .item:hover { background: var(--row-hover); }
-  .item.cur { background: var(--row-current); }
-  .item.cur .t { color: var(--toggled); }
-  .item.over { box-shadow: inset 0 2px 0 var(--primary); }
-  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; background: none; border: 0; text-align: left; padding: 0; }
-  .t { font-weight: 600; }
-  .dur { font-variant-numeric: tabular-nums; font-size: 13px; }
-  .rm { visibility: hidden; width: 26px; height: 26px; }
-  .item:hover .rm { visibility: visible; }
+  aside { flex: none; display: flex; flex-direction: column; }
+  .it { position: relative; display: flex; gap: 11px; height: 60px; padding: 12px 14px; cursor: pointer; }
+  .alt { background: var(--row-alt); }
+  .cur { background: var(--row-current); }
+  .it:hover { background: var(--row-hover); }
+  .it.sel { background: var(--row-sel); }
+  .it.sel.alt { background: var(--row-sel-alt); }
+  .it:active { background: var(--row-active); }
+  .drag { opacity: .5; }
+  .up::before, .dn::before { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--primary); pointer-events: none; z-index: 1; }
+  .up::before { top: -1px; } .dn::before { bottom: -1px; }
+  .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px; line-height: 18px; margin-top: -1px; }
+  .t { font-weight: 700; }
+  .l2 { display: flex; font-size: 14px; color: var(--text2); }
+  .d { margin-left: auto; padding-left: 6px; }
 </style>
