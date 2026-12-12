@@ -4,13 +4,89 @@ Branch: `claude/ui-ux-v2` (all work goes here).
 Scope: Library settings, Equalizer (Preview, EQ, Set by ear), Main settings, Find my volume. Not the player.
 
 ## Phases
-- [ ] 1. Review: write `ui_findingsV2.txt` (repo root), benchmarked against t3-visual-design
+- [x] 1. Review: write `ui_findingsV2.txt` (repo root), benchmarked against t3-visual-design
 - [ ] 2. A/B switch: dev-only variant picker so each finding's options can be flipped live
 - [ ] 3. Implement findings one by one (Opus implementer subagent per finding), options A/B/C behind the picker
 - [ ] 4. Final pass: check, screenshots, summary for the human
 
-## Findings done (phase 3)
-(none yet)
+## Findings queue (phase 3), in order. Tick each when committed and pushed.
+Ids are from ui_findingsV2.txt. "(A/B)" = build every option behind the variant picker.
+- [ ] A1
+- [ ] A2
+- [ ] S3
+- [ ] S4
+- [ ] S1
+- [ ] S2
+- [ ] A4
+- [ ] A5
+- [ ] G8
+- [ ] A3
+- [ ] A6
+- [ ] G4
+- [ ] G5
+- [ ] G0(A/B)
+- [ ] G2(A/B)
+- [ ] G3
+- [ ] G1(A/B)
+- [ ] E1
+- [ ] E2
+- [ ] E3(A/B)
+- [ ] G6
+- [ ] G7
+- [ ] G11
+- [ ] T1
+- [ ] T2
+- [ ] T3
+- [ ] T4
+- [ ] T5
+- [ ] T6
+- [ ] L1
+- [ ] L2(A/B)
+- [ ] L3
+- [ ] L4
+- [ ] L5
+- [ ] L6
+- [ ] L7
+- [ ] E4
+- [ ] E5
+- [ ] E6
+- [ ] E7
+- [ ] E8(A/B)
+- [ ] E9
+- [ ] E10(A/B)
+- [ ] E11
+- [ ] E12
+- [ ] E13
+- [ ] S5
+- [ ] S6
+- [ ] S7
+- [ ] S8
+- [ ] S9
+- [ ] S10(A/B)
+- [ ] S11
+- [ ] M1
+- [ ] M2(A/B)
+- [ ] M3
+- [ ] M4
+- [ ] M5
+- [ ] M6
+- [ ] M7
+- [ ] M8
+- [ ] M9
+- [ ] M10
+- [ ] M11(A/B)
+- [ ] F1
+- [ ] F2
+- [ ] F3
+- [ ] F4
+- [ ] U1
+- [ ] U2
+- [ ] U3
+- [ ] U4
+- [ ] G9
+- [ ] G10
+- [ ] A7
+- [ ] A8
 
 ## Notes for the next run
 - Run app: `SEV_DATA_DIR=<scratch>/data bun server/main.ts --dev --no-window` (port 4477), add a folder of generated wavs.

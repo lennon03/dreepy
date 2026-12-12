@@ -1,0 +1,452 @@
+UI / UX FINDINGS, V2
+Scope:  Library settings, Equalizer (Preview, EQ, Set by ear), Main settings, Find my volume. Not the player.
+Date:   2026-12-12, commit 79c068e (v0.8.1). Line numbers are from that commit.
+Bar:    lennon03/t3-visual-design (the T3 Code settings pages). Goal: on par with it or better.
+
+How it was checked: the app running with its own empty data and two test songs, at 1280x860, 1280x2600 (whole
+page) and 800x700, the T3 mockups opened side by side at 1280x860 and measured with getComputedStyle, and reading
+the code.
+  [seen]  seen or measured in the running app
+  [code]  read in the code, not tried
+Contrast is calculated from theme.css. The usual minimum (WCAG AA) is 4.5 for text and 3 for controls and lines.
+Priority: HIGH = misleads, loses work or blocks someone. MED = clearly confusing or ugly. LOW = polish.
+
+About V1 (ui_findings.txt, commit 0fcb7ea): almost nothing in it has been fixed since. Every V1 item is still
+open; this file takes them over, with new ids, so V1 can be dropped. Where a V2 item is mostly a V1 item, its
+old id is in [brackets].
+
+
+==================================================
+0. WHAT T3 DOES THAT DREEPY DOES NOT (THE DESIGN LANGUAGE TO MATCH)
+==================================================
+Measured on light/settings-general.html and its siblings.
+
+  T3                                                   Dreepy now
+  ---------------------------------------------------  -------------------------------------------------------
+  One settings window: left nav, breadcrumb             Four separate browser-style tabs (Library settings,
+  "Settings / General", close button.                   Equalizer, Main settings, Find my volume), each with
+                                                        its own header. Opening one can push another aside.
+  Content column about 848 px wide, centred.            Column up to 1100 px; label-left / control-right rows
+                                                        span 1070 px, so the eye crosses an empty page.
+  Section title OUTSIDE the card, 16 px / 600.          Section title 18 px / 700, no card. Page title 16/400,
+                                                        weaker than the sections inside it.
+  Each section is ONE rounded card (radius 12, 1 px     Rows float on the page, divided by faint full-width
+  border), rows inside it divided by 1 px lines.        lines (1.27 contrast). Some sections have a card
+                                                        (Volume markers, Live math), others not (Gear).
+  Row = title 14/500 + description 12-13 muted on the   Row = label 15/400 + "hint" 14 that often starts with
+  left, ONE control on the right, fixed width.          the unit ("dB, 0 is 100%."). Some rows put the control
+                                                        right next to the label (Gear profile), most on the far
+                                                        right, so the same section has two layouts.
+  On / off is always a small switch (30 x 18).          Six different on / off controls (see G2).
+  Selects are 32 px tall, one style, chevron right.     Selects at 28, 32 and 34 px; the Target select's text
+                                                        runs under its chevron.
+  "Restore defaults" lives quietly in the page header,  "Reset to defaults" is a red button at the bottom of a
+  with a reset icon.                                    long page, after the developer tables.
+  An (i) icon next to a title for the rare long         Explanations are in sentences above every block, or
+  explanation; descriptions are one line.               only in a hover tooltip that keyboards never see.
+  Grouping by meaning: General, Appearance, ...         Grouping by history: Gear next to Live math next to
+  "Advanced" things are in Labs / Maintenance.          Updates next to Export.
+  Generous, regular rhythm: card padding 16, rows       Gaps of 4, 6, 8, 10, 12, 16 and 20 px mixed on one page.
+  about 60 px, 24 px between cards.
+
+The fastest way to "on par" is to copy this frame (G0) and then fix the content inside it.
+
+
+==================================================
+1. TOP 12, IN THE ORDER I WOULD FIX THEM
+==================================================
+  1. G0   One settings frame like T3: nav on the left, cards with rows, 848 px column
+  2. A1   Space plays / pauses the music even when a button has focus
+  3. S1   Set by ear: "Done" throws away a result that is not saved; "Saved" stays up after new edits
+  4. S3   The mouse wheel over a volume slider changes the real volume while you scroll the page
+  5. A2   Dialogs and menus do not take keyboard focus
+  6. E1   The yellow line means two different things in Preview and EQ
+  7. E2   With the equalizer off, the graphs still draw it as working
+  8. G1   Removing a group, marker or filter has no confirmation and no undo nearby
+  9. A4   Grey text (3.35) and input hints (2.36) are too faint
+ 10. E3   The tabs are named after the wrong thing: the volume boost is edited in "Preview"
+ 11. T1   Words the user is never given in plain language (Flat at, Full at, Power, u, Send, Step...)
+ 12. G2   Six ways to show on / off; use one switch
+
+
+==================================================
+2. GENERAL: ALL PAGES
+==================================================
+
+G0  HIGH  There is no settings frame; each page invents its own. [seen]
+    The four settings pages open as browser-style tabs next to "Library". Each has a header bar with a plain
+    title at x=22 while the content below is centred in a 1100 px column, so the title and the content do not
+    share a left edge. There is no breadcrumb, no way to see all settings at once, and no search.
+    T3 puts all of it in one window with a left nav and a breadcrumb.
+    Options:
+      A. One "Settings" tab with a left nav: Library, Gear & volume, Equalizer, Set by ear, Advanced, About.
+         Find my volume opens inside Gear & volume (as T3 opens sub-pages). The player bar's three buttons open
+         this tab at the matching page.
+      B. Keep the separate tabs, but give each page the T3 body: 848 px column, section title outside, card
+         with rows, page title on the same left edge as the column.
+    A is the real fix; B is the cheap one and is needed for A anyway.
+    Files: App.svelte:39, TabStrip.svelte, EqSettings.svelte, LibraryPage.svelte, FindVolume.svelte
+
+G1  HIGH  Delete asks in some places and not in others. [V1 G1, seen for groups]
+    Asks: EQ profile, gear profile, Set by ear result, library folder, "Reset" bands, default markers.
+    Does not ask: volume group, volume marker, filter, band, "Start over" in Set by ear.
+    Options:
+      A. A toast "Group removed. Undo" for 6 s, for everything that does not ask today (T3 uses toasts).
+      B. The app's confirm dialog for every delete that holds work.
+    Files: Groups.svelte:63, Markers.svelte:99, SetByEar.svelte:180
+
+G2  MED   Six ways to show on / off. [V1 G2, seen]
+    Power icon button (equalizer), checkbox after the word "On" (EQ card), checkbox before text (gear,
+    "Step"), coloured dot or a click on empty space (groups), a click on the edge of the type box (filters,
+    bands), and an On / Off button (Updates).
+    Options:
+      A. A T3-style switch (30 x 18 track, round thumb) for every "this is on" setting; checkboxes only
+         to select items in a list (Set by ear markers).
+      B. Keep checkboxes, but always the same: box on the right of a row, the label on the left.
+    Files: theme.css:131 (.check), Groups.svelte:57, FilterType.svelte:16, FixedCard.svelte, Updates.svelte
+
+G3  MED   Clicking empty space turns things off. [V1 G3, seen]
+    A click on the background of a group switches it off and changes the sound. Comes with G2.
+    Fix: the switch in the group header, nothing on the background.
+
+G4  MED   Type scale: seven sizes and the page title is the weakest. [V1 G4, G9, seen]
+    11, 12, 13, 14, 15, 16, 18 px. Page title 16/400, section title 18/700, the level readout 18/700.
+    T3 uses: 16/600 section, 14/500 row title, 13 description, 12 small. One body weight, one medium, one semibold.
+    Fix: page title 16/600 in a breadcrumb ("Settings / Equalizer"), section 16/600, row 14/500, hint 13
+    muted, small 12. Remove 11, 15 and 18 from the settings pages.
+    Files: theme.css:149-156 (.sec-title, .lab), EqSettings.svelte:107
+
+G5  MED   Spacing has no rhythm. [V1 G10, seen]
+    Gaps of 4 to 20 px mixed; rows 34 to 56 px tall; the EQ tab uses the thick native scrollbar (content
+    jumps 15 px when switching from Preview); Volume markers sit in a card, Gear above it does not.
+    Fix: 8 px grid. Card padding 16, rows min 56 with 12 px vertical padding, 24 between cards, 32 between
+    sections. Thin scrollbar everywhere. Files: Peq.svelte:195, EqSettings.svelte:126-130
+
+G6  MED   The level readout in the header has no label, and % is only half respected. [V1 G5, G6, seen]
+    "67.0 / 67.0 dB" or "100%" stands alone. With % chosen these still say dB: Flat at ("Dangerously high ·
+    67 dB"), "Set to the level now (67 dB)", the Volume change graph's x axis, "Volume capped at 67 dB",
+    the result cards. The % / dB switch shows up three times (header, Preview, Volume markers).
+    Fix: header reads "Level 67.0 dB · flat at 67" (or "100% of your range"); one switch, in the header
+    only; use fmtLevel() everywhere a level is shown.
+
+G7  MED   Tooltips: two styles, none on keyboard focus, and needed text only in tooltips. [V1 G7, code]
+    Fix: use the app tooltip everywhere and also show it on focus (tip.svelte.ts); move anything you need
+    to know into the row description or an (i) icon like T3.
+
+G8  MED   Things you can click or type in barely show. [V1 G8, calculated]
+    Input fill vs page 1.42, slider track 1.41, dividers 1.27, empty checkbox 1.42.
+    Fix: 1 px border on inputs and selects (about #3a3a40, 3:1 against the card), cards with a 1 px border
+    like T3, dividers only inside cards.
+
+G9  LOW   Names and capitals of the same action differ. [V1 G11]
+    "Add Folders" / "Add group" / "Add marker" / "Add band"; "Pre Gain (auto)" / "Preamp"; "Defaults",
+    "Reset to defaults", "Reset" (which empties). Plus icon in a circle for some, plain plus for others.
+    Fix: sentence case everywhere ("Add folders"), one plus icon, one word per meaning.
+
+G10 LOW   Library icon: "books" for the Library tab, also for Library settings in the player bar, while the
+    Library settings tab uses a folder icon. [V1 G12]  Fix: folder icon for Library settings everywhere.
+
+G11 MED   The red "System volume too high" icon in the header has no text. [seen in code, EqSettings.svelte:68]
+    A red triangle alone. Fix: a small pill "System 80%" next to it, with the tooltip kept.
+
+
+==================================================
+3. ACCESSIBILITY
+==================================================
+
+A1  HIGH  Space never presses a focused button. [V1 A1, code]
+    App.svelte:29 catches Space everywhere but inputs and selects, and plays / pauses the music.
+    Fix: skip the shortcut when a button, link, [role=switch|tab|slider|checkbox] or summary has focus.
+
+A2  HIGH  Dialogs and menus do not take focus, trap it, or give it back. [V1 A2, seen]
+    "Reset bands" opens and Tab goes to the page behind it. The band type menu has no arrow keys.
+    Fix: native <dialog> with showModal(); menus focus the first item, arrow keys, Escape returns focus.
+    File: Overlays.svelte:34, :63
+
+A3  MED   Number fields with no accessible name. [V1 A3]  NumRow.svelte:8, SetByEar.svelte:266.
+
+A4  HIGH  Text too faint. [V1 A4, calculated]
+      2.36  input placeholders ("Or type a path, such as D:\Music")
+      3.35  --text-off everywhere: switched-off groups, gear rows when "I don't know" is ticked, EQ labels when
+            the equalizer is off, disabled buttons
+      3.0   --eq-off lines
+      3.27  the blue primary button's edge against the page (it reads fine, but disabled primary is 1.9)
+      3.2 to 4.3  marker names under the preview slider (11 px at 70% opacity)
+    Fix: --text-off about #8f8f9b (5.6), placeholder the same; disabled = 60% opacity of the normal colour, not
+    a new grey; drop the .7 opacity on marker names.
+
+A5  MED   Focus is hard to see. [V1 A5]  1 px outline, inset, 1.45 on inputs.
+    Fix: one 2 px ring with a 2 px gap in --toggled, for everything. theme.css:86, :122
+
+A6  MED   Small click targets. [V1 A6]  Remove band 16 px, gain -/+ 20 px, undo / redo 26 px.
+    Fix: 24 px minimum; keep delete apart from the type menu.
+
+A7  LOW   Meaning only in colour. [V1 A7]  Response lines differ only in yellow vs blue; off bands only go grey.
+    Fix: dashed vs solid line, and an "off" label on switched-off cards.
+
+A8  LOW   Headings. [V1 A8]  "Set by ear results" is an h3 like its parent; EQ and Library section titles are
+    not headings. With G0 every card title becomes an h3 under one h2.
+
+
+==================================================
+4. WORDS (UX THAT IS TOO LONG OR CONFUSING)
+==================================================
+
+T1  HIGH  Terms never said in plain words. [V1 T1]
+    Flat at -> "No boost from"     Full at -> "Full boost at"     Level (group) -> "Full boost at (dB)"
+    Curve / Power 1.41 -> "Boost growth" with a small drawing     Pre Gain (auto) -> "Clipping protection"
+    Send -> "Apply to profile"     Step -> "Tune"     Target -> "Target curve"
+    "without a gain" -> "not measured yet"     u, u^p -> see M4
+
+T2  MED   One thing, several names. [V1 T2]
+    Bands = "EQ", "fixed filters", "bands", "filters". Volume part = "volume EQ", "group", "boost", "gains".
+    Fix: "EQ bands" and "volume boost", everywhere in the UI.
+
+T3  MED   Out of date text. [V1 T3, seen]
+    "Set by ear tunes the boost at two volumes" (any number now, Preview > Set by ear results).
+    "Use Quiet markers ... and Loud ones" (they are called Low and High).
+
+T4  MED   Units hidden at the start of hints. [V1 T4, seen]
+    "dB/Vrms", "Vrms at full volume.", "dB, 0 is 100%.", "%, shows a red warning at the top right ...".
+    Fix: unit as a suffix inside or right after the field; the hint becomes a real sentence:
+      IEM sensitivity      [121] dB/Vrms   "From the IEM's spec sheet."
+      DAC output           [4.1] Vrms      "At full volume."
+      DAC volume           [0]   dB        "0 is full volume."
+      System volume warning [60] %         "Warn when the system volume is this high."
+
+T5  MED   Every block opens with a paragraph. [V1 S5, M3, seen]
+    Main > Volume markers says the same thing three times. Set by ear says its first line twice (strip under
+    the tabs, then a paragraph that repeats it and adds three more sentences). Find my volume has three steps
+    and then a paragraph with a number field in the middle of a sentence.
+    T3 rule: one short description per row; longer text behind an (i).
+    Fix: one line each (see S5, M3, F2 for the text).
+
+T6  LOW   Developer words in the UI. [seen]
+    Updates: "Not a built copy / Updates work only in the built app". Export: "One JSON file: ..." and button
+    "Export JSON". Fix: "Updates are off in this copy (running from source)."; button "Export settings".
+
+
+==================================================
+5. LIBRARY SETTINGS
+==================================================
+
+L1  MED   "Scanning" is the wrong title for the folder list. [V1 L1, seen]  Fix: "Music folders", drop the line
+    under it.
+
+L2  MED   The page does not look like the other settings. [seen]
+    The folder row is a grey slab with a tiny trash icon at the far right of a 1070 px row; the path field is
+    a full-width input with a disabled "Add" button; "Add Folders" is a primary button in the title row.
+    So there are two ways to add, one primary, one disabled grey, 120 px apart.
+    Options:
+      A. T3 card: one row per folder (folder icon, path, "x tracks", a "Remove" ghost button on hover), and a
+         last row "+ Add folder" that opens the picker; "or type a path" as a small link that turns the row
+         into a field.
+      B. Keep the field, but put "Add folder..." (picker) and the field in one row, field first.
+
+L3  MED   "Measure all songs" does not say what or why. [V1 L2]
+    Fix: row "Even out loudness" / "2 songs not measured yet. Songs are also measured when played." / button
+    "Measure now".
+
+L4  LOW   Title and button say the same thing. [V1 L3]  "Scan again" + "Rescan".  Fix: row "Library" /
+    "2 tracks" / button "Scan again".
+
+L5  LOW   Failures list at most 20 files without saying there are more. [V1 L4] LibrarySettings.svelte:55
+L6  LOW   Progress is only text. A thin progress bar in the row. [V1 L5]
+L7  LOW   The empty state (no folders) is a bare input. Fix: an empty card with an icon, one sentence and the
+    primary "Add folder" button, the only primary button on the page.
+
+
+==================================================
+6. EQUALIZER: PREVIEW AND EQ
+==================================================
+
+E1  HIGH  Same graph, different meaning of the colours. [V1 E1, seen]
+               Preview                       EQ
+      yellow   IEM + EQ                      IEM without any EQ
+      blue     IEM + EQ + volume EQ          IEM (equalized)
+    Fix: three fixed colours: IEM (grey solid), with EQ bands (blue), with EQ + volume boost (yellow);
+    show the ones that matter per tab; same legend text both places. Peq.svelte:49, ResponseGraph.svelte:41
+
+E2  HIGH  With the equalizer off, the graphs still show it working. [V1 E2]
+    Fix: a banner at the top of each Equalizer page, "The equalizer is off  [Turn on]", graphs draw only the
+    IEM line, every card dims the same way.
+
+E3  HIGH  "Preview" is where you edit. [V1 E3, seen]
+    The volume groups (the heart of the app) are under the graph in a tab called Preview; at 1280x860 only the
+    top of the cards shows. The EQ tab does not mention them.
+    Options:
+      A. Tabs "Volume boost", "EQ bands", "Set by ear".
+      B. With G0-A, three nav entries under "Equalizer" with the same names.
+
+E4  MED   "Preview" four times on one screen. [V1 E4]  Fix: graph switch "Frequency response" / "Boost by
+    volume"; drop "Preview 100%, Bass 0.00 dB..." (see E12).
+
+E5  MED   Editing the built-in profile silently forks it. [V1 E5]  Fix: toast "Saved as a new profile: Custom
+    Roughly AirPods Pro 3  [Rename]".
+
+E6  MED   EQ toolbar crowded and wraps badly. [V1 E6, seen]
+    At 1280 the line breaks so "boosts +2.0 dB, 46.0 dB of room left" starts line 2, under the profile, far
+    from the Pre Gain field it explains. "Reset" (deletes all bands) looks like Import / Export.
+    Fix: row 1 profile select + undo / redo + a "..." menu (Import, Export, Remove all bands). Row 2 preamp
+    and clipping protection with their note.
+
+E7  MED   "Use currently set playing volume instead of slider". [V1 E7]  Fix: a switch "Follow the player
+    volume"; while on, the slider is visibly disabled.
+
+E8  MED   The level axis runs backwards (loud left, quiet right), unlike every slider in the app. [V1 E8, seen]
+    Options: A. Flip it (quiet left). B. Keep it, label the ends "louder" / "quieter".
+
+E9  LOW   New profiles are named "Custom 2"; Rename is a separate step. [V1 E9]  Open the name field after New.
+
+E10 MED   Group cards are loud and leave half the row empty. [seen]
+    Each group card has a 4 px coloured top bar, a coloured tinted header AND a full coloured border. Two cards
+    of 336 px sit on the left of a 1060 px row. T3 cards are neutral with colour used once.
+    Fix: neutral card with the 1 px border; colour only in the dot / switch and the name; cards share the row
+    (grid, min 320 px, auto-fill). Options: A. dot + name in colour. B. a 3 px left edge in colour.
+    File: Groups.svelte
+
+E11 LOW   Q and gain look like text, type and frequency look like fields. [V1 E11]  One field style for all four.
+E12 LOW   Graph details. [V1 E12, seen]
+    - Units stuck to numbers ("+80dB", "20Hz"); everywhere else has a space.
+    - The legend box sits over the plot (covers 55-65 dB at 20-100 Hz); move it above the plot as a row.
+    - Marker names at the top of "Volume change" collide with the edges ("Absolute zero" cut at the right,
+      "Dangerously high" over the y axis).
+    - Under the slider the marker names stagger onto two lines ("Dangerously high 67.0 dB" over "High 62.0 dB").
+    - Two decimals in "Bass 0.00 dB"; one is enough.
+E13 LOW   Group drop-down text sits higher than the number field next to it. [V1 E10] Groups.svelte:110
+
+
+==================================================
+7. EQUALIZER: SET BY EAR
+==================================================
+
+S1  HIGH  "Done" deletes an unsaved result without asking. [V1 S1] SetByEar.svelte:240
+    Fix: Done only after saving; before that, "Discard" asks.
+S2  HIGH  "Saved" stays up after new edits. [V1 S2] SetByEar.svelte:232
+    Fix: "Changes not saved" and Save becomes the primary button again.
+S3  HIGH  The wheel over the big slider changes the real volume while you scroll. [V1 S3]
+    Also Find my volume and Measure. Fix: wheel only when the slider has focus. LevelSlider.svelte, LevelScale.svelte
+S4  HIGH  Escape leaves the whole page mid-flow. [V1 S4] EqSettings.svelte:58  Escape stops the step first.
+S5  MED   Far too much text. [V1 S5, seen]
+    Start: "Play a song and set how much bass and treble you want at each volume." + [Start].
+    Step:  "Adjust until it sounds right at this volume." The rest behind "How it works".
+    Remove "ReplayGain is held on during this flow" and the grey strip under the tabs that repeats the title.
+S6  MED   "Load a song in the player first (queue it, then pause)." [V1 S6, seen]
+    Pausing is not needed; the disabled Start gives no way on. Fix: "Play a song first" + [Open library].
+S7  MED   The button that matters is far below the sliders. [V1 S7]  A sticky footer with Back / Next / Save.
+S8  MED   Save is offered before all steps were tuned. [V1 S8]  Mark untuned steps "not tuned, uses profile".
+S9  MED   Next stays grey without a loop and nothing says why. [V1 S9, seen]
+    "Next: go to Low (54 dB)" is greyed out; also "Set to the level now (67 dB)" x5 is greyed out with no reason.
+    Fix: one line under the slider "Set a loop first" (yellow, like the other reasons) and hide the five Set
+    buttons until they can be used.
+S10 MED   The markers list is a form, not a flow. [seen]
+    Five rows each with a dot, name, level, a "Step" checkbox and a long disabled button. T3 would show it
+    as a stepper: 1 Loop  2 Low  3 High  4 Result, with the active step highlighted.
+    Options: A. Horizontal stepper above one step card. B. Keep the list, but as a card with rows: switch
+    "Tune here" on the right, the "Set" button only on the active row.
+S11 LOW   Small things. [V1 S10]
+    "All markers" is plain text, not a button; "Stop for now / Done / Start over / Continue" are four words
+    for leave / come back; "Low 54.0 dB->High 62.0 dB" loses its spaces; boost sliders have no handle or 0
+    mark; the result card shows the fit as text to copy by hand.
+
+
+==================================================
+8. MAIN SETTINGS
+==================================================
+
+M1  MED   The Target name runs under the select's chevron. [V1 M1, seen]  Gear.svelte:99
+    "IEM diffuse field, tilt -0.4 dB/oct, +8 dB bass" is cut with no ellipsis. Fix: fixed 320 px select width
+    for every select on the page (T3 uses one width), real ellipsis, full name in the tooltip.
+
+M2  MED   Daily and rare settings on one long page, and the name does not say what is in it. [V1 M2, seen]
+    Gear, markers, preamp, live math (developer tables), updates, export and reset follow each other.
+    Options:
+      A. With G0-A: "Gear & volume" (gear, markers), "Advanced" (live math, export), "About" (updates),
+         "Restore defaults" in the header.
+      B. Same page, but cards: "Gear", "Volume markers", then a folded "Advanced" card for live math, export
+         and reset.
+
+M3  MED   Volume markers explain themselves three times. [V1 M3, seen]
+    Keep only: "Name the volumes you use. Music never plays louder than the loudest one."
+    The marker list is also a card inside a section with no card: make it the section's card.
+
+M4  MED   Live math is written as formulas with two decimals. [V1 M4, seen]
+    "d = flat at (67.0) - level, at least 0", "u", "u^p (curve)", "+121.00 dB", "Song loudness -10.00 dB"
+    with no song. Fix: "Below flat", "Share of full boost", "Boost"; one decimal; "no song" when none; fold it.
+
+M5  MED   The reset question is hard to read. [V1 M5]  ExportReset.svelte:16
+    Fix: a list. "Resets: gear, markers, preamp, warning level. Keeps: EQ profiles and Set by ear results."
+
+M6  LOW   The Preamp row is not a setting here. [V1 M6]  Edit it here, or remove the row.
+
+M7  LOW   "Import a file" asks for the kind first with an IEM / Target switch that looks like a setting.
+    [V1 M7, seen]  Fix: an "Import..." item at the bottom of the IEM and Target selects.
+
+M8  LOW   With % on, marker fields do not line up. [V1 M8]  Markers.svelte:97  Fixed suffix width.
+
+M9  LOW   "Defaults" next to "Add marker" replaces all markers (it asks). [V1 M9]  "Restore default markers",
+    as a ghost button at the end.
+
+M10 MED   "I don't know my sensitivity or DAC volume" leads nowhere obvious. [V1 M10, seen]
+    Ticked, it shows "Not set up yet." and a faint underlined "Find my volume" link 700 px to the right, and
+    three greyed-out rows (2.7 to 3.35 contrast) that cannot be used.
+    Fix: a switch row "I don't know my gear's numbers"; when on, the three rows are replaced by one row
+    "Set up by listening" with a primary [Find my volume] button.
+
+M11 LOW   Gear profile row: the select sits next to its label, every other row has its control on the right.
+    [seen]  T3 puts profile pickers in a context bar ("Applying settings for [All projects]"). Options:
+    A. "Gear profile [My gear v] [...]" as a context bar above the cards, Rename / New / Delete in "...".
+    B. A normal row, control on the right.
+
+
+==================================================
+9. FIND MY VOLUME
+==================================================
+
+F1  MED   Step 3 says "Press the button", but only Start is visible. [V1 F1, seen]
+    Fix: name the buttons; warn "Start plays a test song, quietly at first."
+F2  MED   A number field in the middle of a sentence. [V1 F2, seen]
+    "This volume is counted as [80] dB. That is an assumption, not a measurement. ..." between the steps and
+    the button. Fix: fold under "Advanced: assumed level 80 dB".
+F3  LOW   A whole tab for one task, and the tab stays open when done. [V1 F3]
+    Fix: with G0-A it is a sub-page of Gear & volume with a "<- Gear & volume" breadcrumb.
+F4  LOW   Two cards for one task, and Start alone in the second card with 40 px of padding. [seen]
+    Fix: one card: numbered steps on the left, Start (primary, lg) at the bottom right.
+
+
+==================================================
+10. UPDATES (IN MAIN SETTINGS)
+==================================================
+U1  LOW   "Latest release / Latest commit": say "Stable" / "Newest (may have bugs)". [V1 U1]
+U2  LOW   "Update automatically" is an On / Off button; use the switch (G2). [V1 U2]
+U3  LOW   The version comes first; "available" or an error is only in the small hint. [V1 U3]
+U4  LOW   In a dev copy the whole section is two lines of jargon (T6).
+
+
+==================================================
+11. WHAT IS GOOD, KEEP IT
+==================================================
+  - One dark theme, one button and field set; the settings clearly belong to the player.
+  - A group has the same colour in its card and in the graph.
+  - Measuring starts quietly and puts the old volume back; buttons that change the volume say so.
+  - The Set by ear draft survives leaving the page.
+  - Undo / redo on the EQ.
+  - At 800 px wide the pages still fit (Main settings rows stay readable).
+
+NOT CHECKED
+  Sound, a real screen reader, Windows high contrast, text zoom, very long names, many groups or bands,
+  large libraries, Linux / macOS builds, the light theme (the app has none; T3 is light, the bar is the
+  structure and rhythm, not the colours).
+
+
+==================================================
+12. HOW THE FIXES ARE DELIVERED (A/B)
+==================================================
+  Branch claude/ui-ux-v2. One commit per finding, message starting with its id ("A1: ...").
+  Where a finding lists options, every option is built and kept behind a dev switch:
+    - web/dev/variants.svelte.ts: variant("E10") returns "A" | "B" | ...; the choice is kept in localStorage.
+    - Ctrl+Shift+V opens a small panel listing every finding with options; pick one and the page updates live.
+    - docs/ui-v2/AB.md lists every switch, what each option does, and where the code is, so the losers can be
+      deleted in one pass once the human has chosen.
+  Findings with one obvious fix are built directly, with no switch.
+  Progress: docs/ui-v2/PROGRESS.md.
