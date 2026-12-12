@@ -8,7 +8,6 @@
   import Scroll from "../player/ui/Scroll.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import { tip } from "../player/ui/tip.svelte";
-  import BoostChart from "./BoostChart.svelte";
   import Gear from "./Gear.svelte";
   import Graph from "./Graph.svelte";
   import Groups from "./Groups.svelte";
@@ -104,10 +103,9 @@
           <section class="msec"><h3 class="sec-title">{mainSecs[3].title}</h3><LiveMath /></section>
           <section class="msec"><ExportReset /></section>
         {:else if nav.eq.tab === "preview"}
-          <section class="msec"><FixedCard onpeq={() => (nav.eq.tab = "peq")} /></section>
-          <section class="msec"><h3 class="sec-title">Volume change preview</h3><BoostChart /></section>
-          <section class="msec"><h3 class="sec-title">Profile</h3><Groups /></section>
           <section class="msec"><Preview onsetup={toRange} /></section>
+          <section class="msec"><FixedCard onpeq={() => (nav.eq.tab = "peq")} /></section>
+          <section class="msec"><h3 class="sec-title">Profile</h3><Groups /></section>
         {:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}
