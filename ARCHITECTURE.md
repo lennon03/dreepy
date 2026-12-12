@@ -1,0 +1,77 @@
+# Architecture contract
+
+`README.md` is the spec. This file says who owns what and how the parts talk.
+
+| Path | Holds |
+|---|---|
+| `shared/types.ts`, `shared/defaults.ts` | The contract. Do not change without asking the guide. |
+| `shared/math.ts` + test | All math, pure. The only copy. |
+| `server/` | Bun server. Entry `server/main.ts`; Windows volume alone in `server/windows-volume.ts`. |
+| `build.ts`, `package.json`, `tsconfig.json` | Dev and `.exe` build. |
+| `web/index.html`, `web/main.ts` | Mounts `web/App.svelte`. |
+| `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
+| `web/App.svelte`, `web/player/`, `web/theme.css` | Player UI and app shell. |
+| `web/eq/EqPage.svelte` + `web/eq/` | EQ page, mounted by `App.svelte` with no props. |
+
+Svelte 5 with runes. Stores are `.svelte.ts` files.
+
+## HTTP (JSON, same origin, 127.0.0.1 only; errors are `{ error: string }` with a 4xx/5xx)
+
+| Route | Meaning |
+|---|---|
+| `GET /api/settings` → `Settings` | Server caps `playerVolumeDb` at `START_MAX_PLAYER_DB` once per launch |
+| `PUT /api/settings` body `Settings` → `Settings` | Validate numbers and ranges; whole object |
+| `GET /api/folders` → `Folder[]` | |
+| `POST /api/folders` `{ path }` → `Folder` | Starts a scan |
+| `POST /api/folders/pick` → `Folder \| null` | Native folder dialog; null if cancelled |
+| `DELETE /api/folders/:id` | Drops its tracks from the database, never files |
+| `POST /api/scan` | Rescan; progress over `/ws` |
+| `GET /api/tracks` → `Track[]` | Whole library; client groups and searches |
+| `GET /api/tracks/:id/audio` | Range support, only inside library folders |
+| `GET /api/tracks/:id/art` | Embedded art or folder cover, 404 if none |
+| `GET /api/playlists` → `Playlist[]` | |
+| `POST /api/playlists` `{ name }` → `Playlist` | |
+| `PUT /api/playlists/:id` `{ name?, trackIds? }` → `Playlist` | |
+| `DELETE /api/playlists/:id` | |
+| `GET /api/curves` → `CurveInfo[]` | Built-in ids: `kasier`, `iem-df-tilt-0.4-bass-8`, `iem-df` |
+| `GET /api/curves/:id` → `CurveData` | |
+| `POST /api/curves` `{ name, kind, text }` → `CurveInfo` | Import a measurement or target |
+| `GET /ws` | `ServerMessage` |
+
+## Client core (`web/core/index.ts`)
+
+```ts
+export const app: {              // reactive ($state), import and read anywhere
+  ready: boolean; error: string | null;
+  settings: Settings;            // mutate freely; saved debounced, audio follows at once
+  windowsVolume: WindowsVolume;
+  scan: ScanStatus; folders: Folder[]; tracks: Track[]; playlists: Playlist[]; curves: CurveInfo[];
+  readonly live: MathResult;     // $derived from computeLevel(): what the audio chain is using now
+};
+export const player: {           // reactive
+  queue: Track[]; index: number; readonly current: Track | null;
+  playing: boolean; timeSec: number; durationSec: number; shuffle: boolean; repeat: "off" | "all" | "one";
+  loop: { startSec: number; endSec: number } | null;   // Set by ear passage loop
+  /** Set by ear: fixed group boosts by group id, replaces the volume curve while not null. */
+  boostOverride: Record<string, number> | null;
+  playTracks(tracks: Track[], startIndex?: number): void;
+  playNext(t: Track[]): void; addToQueue(t: Track[]): void; removeAt(i: number): void; move(from: number, to: number): void; clear(): void;
+  jumpTo(i: number): void; toggle(): void; next(): void; prev(): void; seek(sec: number): void;
+};
+export const api;                // typed wrappers for every route above; folder/playlist calls also refresh `app`
+```
+
+## Decisions the README leaves open
+
+- **Clip cut, one pass:** `d` and the boosts use the level before the cut. The cut is applied and shown after them (`finalLevelDb`).
+- **Peak boost** is the highest point of the combined response of fixed and volume filters, at least 0.
+- **Untagged songs** get `untaggedGainDb` so they are not 8 dB louder than tagged ones.
+- **Album mode** without an album tag uses the track gain.
+- **Set by ear** boosts are for a group's largest filter; its other filters scale in proportion.
+- **Launch volume** is capped at -40 dB. Playback never starts by itself.
+
+## Safety
+
+- Never call a Windows volume setter. Do not even bind one.
+- Never play audio while developing or testing. Never touch Equalizer APO files.
+- Tests and dev runs set `SEV_DATA_DIR` to a throwaway folder.

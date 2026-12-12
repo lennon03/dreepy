@@ -1,0 +1,145 @@
+# SoundEqualVolume
+
+A local music player with volume-dependent EQ: as you turn down, bass and treble rise, like AirPods do. At the "flat" level it adds nothing.
+
+Svelte front end, Bun back end, shipped as one Windows `.exe`. Status: **planned, nothing implemented yet.**
+
+## Scope
+
+**Version 1**
+- Player: folder scan, albums, artists, search, queue, playlists, ReplayGain (tags only)
+- EQ page: preview, presets, volume groups, fixed filters, gear, live math, trim, Set by ear
+- Reads the Windows volume live
+
+**Not in version 1:** lyrics, Last.fm, Discord, EQ for YouTube or other apps, Equalizer APO.
+
+**Roadmap**
+- [ ] Move the hearing-standard preset from ISO 226:2003 to **ISO 226:2023**. Needs the 2023 parameter tables from a trustworthy source; do not guess them. Refit the filters afterwards.
+- [ ] **Calculate ReplayGain for the library** (BS.1770 / EBU R128 loudness, -18 LUFS reference, track and album gain, true peak). Store results in our database first; writing tags into music files must be opt-in.
+- [ ] Optional third "Set by ear" point, to solve for the user's own power
+
+## Design reference
+
+Follow the layout, features and feel of [Hummingbird](https://github.com/hummingbird-player/hummingbird) (Rust/GPUI, Apache 2.0), reviewed at commit `1d7542a`. Its Rust code is a reference, not a dependency. If code or assets are ported, keep the Apache 2.0 licence text and credit it. Most useful there: `docs/screenshot.png`, `docs/theming.md`, `src/ui/library/`, `src/ui/equalizer/`, `src/playback/dsp/equalizer.rs`, `src/settings/replaygain.rs`.
+
+## Architecture
+
+- **Bun server**, bound to `127.0.0.1` only: library scan, `bun:sqlite`, audio with Range support, Windows volume, settings. Only serve files inside library folders the user added.
+- **Svelte UI**, imported as HTML and embedded with `bun build --compile --windows-hide-console`.
+- **Window:** Bun has none, so open Edge in app mode (`msedge --app=...`).
+- **Windows volume:** `bun:ffi` calling Core Audio, read about 10 times a second, pushed over WebSocket only on change. Bun's docs call `bun:ffi` experimental; if it is unstable, swap in a small N-API add-on. Keep it behind one module.
+  - `MMDeviceEnumerator` CLSID `BCDE0395-E52F-467C-8E3D-C4579291692E`, `IMMDeviceEnumerator` IID `A95664D2-9614-4F35-A746-DE8DB63617E6`, `IAudioEndpointVolume` IID `5CDF2C82-841E-4546-9722-0CF74078229A`
+  - Vtable slots: `GetDefaultAudioEndpoint` 4, `IMMDevice::Activate` 3, `GetMasterVolumeLevel` (dB) 8, `GetMasterVolumeLevelScalar` 9, `GetMute` 15, `GetVolumeRange` 20
+  - Seen on this PC: Dawn Pro 2 ranges from -60 to 0 dB; 16% is -26.4 dB
+- **Audio (Web Audio):** media element → ReplayGain → fixed filters → volume filters → clip cut → player volume → output. Use peaking `BiquadFilterNode`s and ramp changes over about 30 ms so nothing clicks.
+
+## The math
+
+All levels are in dB, so they add.
+
+### 1. Level at the ear
+
+| Term | Source | Default |
+|---|---|---|
+| IEM sensitivity | Gear setting, dB at 1 Vrms | 121 (Tanchjim Kasier spec) |
+| DAC output | `20·log10(Vrms)` | 4.1 Vrms = +12.3 (Dawn Pro 2 spec, 4.4 mm) |
+| DAC volume | Fixed by the user, not readable | 0 (100%) |
+| Windows volume | Live | e.g. -26.4 |
+| Player volume | Live | e.g. -18 |
+| Song loudness before gain | `-18 - track gain` from the tag | typical -10 if untagged |
+| ReplayGain applied | tag + preamp | makes the two song rows total -18 in track mode |
+| Clip cut | See step 4 | 0 or negative |
+| Trim | User correction of the estimate | 0 |
+
+`level = sum of the rows`
+
+121 + 12.3 = 133.3 dB is the top of the scale, not a real output: the amp runs out of power near 124 dB in this IEM.
+
+### 2. Distance below flat
+
+`d = max(0, flatAt - level)`, with `flatAt` = 80 dB by default.
+
+Trim fixes the dB estimate; `flatAt` is a preference.
+
+### 3. Boost
+
+For each group, `u = clamp(d / fullAt, 0, 1)`, then:
+
+- **Power:** `u^p`
+- **Steady:** `u`
+- **Fast start:** `(1 - e^(-3u)) / (1 - e^-3)`
+
+Each filter's gain is `maxGain × curve(u)`.
+
+### 4. Clip cut
+
+`cut = -max(0, peak boost of all filters + ReplayGain applied + player volume)`
+
+Compute the boost without the cut first, then apply the cut. One pass is enough. Windows volume comes after the digital signal, so it does not create headroom.
+
+### Presets
+
+All filters are peaking (RBJ).
+
+**AirPods Pro 3 (default).** The UI must say: "Apple's fitted powers: bass 1.41, treble 1.13".
+
+| Group | Filter | Max gain | Curve | Full at |
+|---|---|---|---|---|
+| Bass | 31 Hz, Q 0.36 | +9.7 dB | Power 1.41 | 18 dB below flat |
+| Treble | 9100 Hz, Q 1.5 | +6.0 dB | Power 1.13 | 18 dB below flat |
+
+Check values:
+
+| d | Bass | Treble |
+|---|---|---|
+| 5 | 1.59 | 1.41 |
+| 9 | 3.65 | 2.74 |
+| 15 | 7.50 | 4.88 |
+| 18+ | 9.70 | 6.00 |
+
+**Hearing standard (ISO 226:2003, 80 phon reference).** Steady curve, full at 30 dB below flat. Within about 0.4 dB of the standard at 50, 60 and 70 phon.
+
+| Group | Filter | Max gain |
+|---|---|---|
+| Bass | 20 Hz, Q 0.52 | +12.8 dB |
+| Bass | 89 Hz, Q 0.32 | +7.2 dB |
+| Upper mids | 3749 Hz, Q 0.3 | -1.4 dB |
+| Treble | 12359 Hz, Q 1.44 | +5.3 dB |
+
+**Default fixed filters (Kasier):** 450 Hz Q 0.7 +2 dB; 2600 Hz Q 3 -1 dB; 7000 Hz Q 1.5 -3 dB.
+
+### What is measured and what is assumed
+- The AirPods shape and powers are fitted to 5 measurements in `data/airpods-pro-3`. The powers are per macOS volume **step**.
+- Dividing by 18 dB assumes every step is the same size. The 18 itself comes from matching Apple's bass to ISO 226:2003. The real dB per step is unknown.
+- Below 4/16 nothing was measured, so the boost is held at its maximum.
+- Kasier and Dawn values are manufacturer specs, not measurements of these units.
+
+## EQ page
+
+- **Preview:** response with the dashed target on top, difference from target below, and a vertical volume slider on the right. Toggles for no EQ, fixed EQ and volume EQ. The slider previews by default and can follow the live level.
+- **Target alignment:** the target files are near 0 dB and the measurements near 60 dB. Shift the target by the mean difference over 300 Hz to 3 kHz, log spaced (61.0 dB for Kasier with the tilted target).
+- **Boost by volume:** each group's boost against level, with a dot at the current level.
+- **Volume groups:** curve, power, full-at, and any number of filters (frequency, Q, max gain). Add and remove groups. Editing a preset makes it Custom.
+- **Fixed filters:** never change with volume.
+- **Gear:** IEM file, target file, sensitivity, DAC volts, DAC volume, flat at, trim.
+- **Live math:** every row of step 1 with its current dB, adding up to the level, then `d`, `u`, `u^p` and the resulting bass and treble, then the clip cut. It must use the same function as the audio path, never a second copy.
+- **Player volume slider:** evenly spread in dB (about -60 to 0, with mute at the bottom), not linear amplitude.
+
+### Set by ear
+1. At the quietest normal volume, adjust bass and treble until it sounds right. Save `level_q`, `boost_q`.
+2. Repeat at the loudest **comfortable** volume, not 100%. Save `level_l`, `boost_l`.
+3. Between them, per group: `boost = boost_l + (boost_q - boost_l) × ((level_l - level) / (level_l - level_q))^p`, clamped to the two ends. Use Apple's powers by default.
+
+Only the difference between the levels matters, so errors in the gear specs cancel out. Lock ReplayGain on, loop the same passage at both volumes, warn if the song has no ReplayGain tag, and require the two levels to be at least 6 dB apart.
+
+## Setup on this PC
+- Dawn Pro 2 at 100%, 4.4 mm. Windows cannot see the DAC's own volume. Keep Windows low (about 16%): full volume would be dangerously loud.
+- The same fixed filters must not also be active on the Dawn.
+- Leave `C:\Program Files\EqualizerAPO\config\peace.txt` empty while using this player, or the EQ doubles.
+
+## Data
+- `data/kasier.csv`: Tanchjim Kasier on a B&K 5128. The absolute level is arbitrary; only the shape is used.
+- `data/targets/iem-df-tilt-0.4-bass-8.txt`: Headphones.com IEM diffuse field, -0.4 dB/octave tilt, +8 dB bass (default target)
+- `data/targets/iem-df.txt`: the same without tilt or bass
+- `data/airpods-pro-3/NN_16.csv`: AirPods Pro 3 at that macOS volume step, normalized, so loudness differences are lost
+- `data/iso226-2003-reference.js`: ISO 226:2003 tables and formula

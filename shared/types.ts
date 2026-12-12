@@ -1,0 +1,129 @@
+// Shared contract between server, audio core, player UI and EQ page. See ARCHITECTURE.md.
+// Every level and gain is in dB unless the name says otherwise.
+
+// ---------- Library ----------
+export interface Track {
+  id: number;
+  title: string;
+  artist: string;
+  albumArtist: string;
+  album: string;
+  trackNo: number | null;
+  discNo: number | null;
+  year: number | null;
+  genre: string | null;
+  durationSec: number;
+  /** Normalised to the -18 LUFS reference (R128 tags already converted). null = no tag. */
+  trackGainDb: number | null;
+  albumGainDb: number | null;
+  hasArt: boolean;
+  format: string; // "flac", "mp3", ...
+  addedAt: number; // epoch ms
+}
+export interface Folder { id: number; path: string }
+export interface Playlist { id: number; name: string; trackIds: number[] }
+export interface ScanStatus { running: boolean; done: number; total: number; error: string | null }
+
+// ---------- Windows volume ----------
+export interface WindowsVolume {
+  /** false when Core Audio could not be read: assume db = 0 (the loudest case, so no boost). */
+  available: boolean;
+  db: number;
+  scalar: number; // 0..1
+  muted: boolean;
+  minDb: number;
+  maxDb: number;
+}
+
+// ---------- EQ ----------
+/** RBJ peaking filter. */
+export interface Filter { freq: number; q: number; gainDb: number }
+/** gainDb is the gain at full boost. */
+export type CurveKind = "power" | "steady" | "fast";
+export interface VolumeGroup {
+  id: string; // "bass", "treble", "upper-mids", or a generated id
+  name: string;
+  curve: CurveKind;
+  power: number; // used by "power", and kept when another curve is picked
+  fullAtDb: number; // dB below flat where the boost is full
+  filters: Filter[];
+}
+export type PresetId = "airpods-pro-3" | "iso226-2003" | "custom";
+
+/** Set by ear. Boosts are per group id, in dB of the group's largest filter; the others scale with it. */
+export interface EarPoint { levelDb: number; boosts: Record<string, number> }
+export interface SetByEar {
+  enabled: boolean;
+  quiet: EarPoint;
+  loud: EarPoint;
+  powers: Record<string, number>;
+}
+
+export interface Gear {
+  iemCurveId: string;
+  targetCurveId: string;
+  sensitivityDb: number; // dB SPL at 1 Vrms
+  dacVrms: number;
+  dacVolumeDb: number;
+  flatAtDb: number;
+  trimDb: number;
+}
+
+export type ReplayGainMode = "off" | "track" | "album";
+export interface Settings {
+  version: 1;
+  eqEnabled: boolean; // master switch
+  fixedEnabled: boolean;
+  volumeEqEnabled: boolean;
+  preset: PresetId;
+  groups: VolumeGroup[];
+  fixedFilters: Filter[];
+  setByEar: SetByEar | null;
+  gear: Gear;
+  replayGainMode: ReplayGainMode;
+  preampDb: number;
+  untaggedLoudnessDb: number; // assumed loudness of a song without a tag
+  untaggedGainDb: number; // gain applied to a song without a tag
+  playerVolumeDb: number; // PLAYER_MIN_DB..0; PLAYER_MIN_DB means muted
+}
+
+export interface CurveInfo { id: string; name: string; kind: "iem" | "target"; builtIn: boolean }
+export interface CurveData extends CurveInfo { points: [freqHz: number, db: number][] }
+
+// ---------- The math (README "The math"), implemented once in shared/math.ts ----------
+export interface LevelInput {
+  settings: Settings;
+  windowsVolumeDb: number;
+  /** null when nothing is loaded: treated like an untagged song. */
+  track: Pick<Track, "trackGainDb" | "albumGainDb"> | null;
+  sampleRate: number;
+}
+export interface LevelRow { id: string; label: string; db: number }
+export interface GroupResult {
+  id: string;
+  name: string;
+  curve: CurveKind;
+  power: number;
+  u: number;
+  shaped: number; // curve(u), 0..1
+  boostDb: number; // gain of the group's largest filter
+  filters: Filter[]; // with the gain to use now
+}
+export interface MathResult {
+  rows: LevelRow[]; // step 1 without the clip cut; they add up to levelDb
+  levelDb: number;
+  belowFlatDb: number; // d
+  groups: GroupResult[];
+  fixed: Filter[]; // [] when switched off
+  replayGainDb: number; // applied
+  playerVolumeDb: number;
+  peakBoostDb: number; // highest point of the combined response, >= 0
+  clipCutDb: number; // <= 0
+  finalLevelDb: number; // levelDb + clipCutDb
+}
+
+// ---------- WebSocket /ws, server to client ----------
+export type ServerMessage =
+  | { type: "windowsVolume"; volume: WindowsVolume } // on connect, then only on change
+  | { type: "scan"; status: ScanStatus } // library changed when running goes false
+  | { type: "curves" };
