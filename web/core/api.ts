@@ -1,7 +1,7 @@
 // Typed wrappers for every route in ARCHITECTURE.md. Folder and playlist calls also refresh `app`.
-import type { CurveData, CurveInfo, Folder, Playlist, ReplayGainStatus, Settings, Track } from "../../shared/types";
+import type { CurveData, CurveInfo, Folder, Playlist, ReplayGainStatus, Settings, Track, UpdateStatus } from "../../shared/types";
 import { artUrl, audioUrl, request } from "./http";
-import { refreshCurves, refreshFolders, refreshLibrary, refreshPlaylists, refreshTracks } from "./store.svelte";
+import { flushSettings, refreshCurves, refreshFolders, refreshLibrary, refreshPlaylists, refreshTracks } from "./store.svelte";
 
 export const api = {
   getSettings: () => request<Settings>("GET", "/api/settings"),
@@ -49,6 +49,23 @@ export const api = {
   async deletePlaylist(id: number) {
     await request<void>("DELETE", `/api/playlists/${id}`);
     await refreshPlaylists();
+  },
+
+  getUpdate: () => request<UpdateStatus>("GET", "/api/update"),
+  setUpdate: (patch: { auto?: boolean; channel?: "release" | "commit" }) => request<UpdateStatus>("PUT", "/api/update", patch),
+  checkUpdate: () => request<UpdateStatus>("POST", "/api/update/check"),
+  installUpdate: () => request<UpdateStatus>("POST", "/api/update/install"),
+  /** Saves the settings, restarts the app and reloads the page once the new build answers. Throws if it does not within a minute. */
+  async restartUpdate() {
+    const before = (await request<UpdateStatus>("GET", "/api/update")).build;
+    await flushSettings();
+    await request<void>("POST", "/api/update/restart");
+    const same = (b: UpdateStatus["build"]) => b?.version === before?.version && b?.commit === before?.commit && b?.time === before?.time;
+    for (const end = Date.now() + 60_000; Date.now() < end; ) {
+      await new Promise((r) => setTimeout(r, 1000));
+      try { if (!same((await request<UpdateStatus>("GET", "/api/update")).build)) { location.reload(); return; } } catch {} // down for a moment
+    }
+    throw new Error("Dreepy did not start again. Open it yourself.");
   },
 
   getCurves: () => request<CurveInfo[]>("GET", "/api/curves"),

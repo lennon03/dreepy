@@ -1,14 +1,19 @@
 import { readFileSync } from "node:fs";
 import type { ServerMessage } from "../shared/types";
 import { DATA_DIR, DEV, HOST, NO_WINDOW, PORT } from "./config";
-import { embedded } from "./embedded.gen";
+import { build, embedded } from "./embedded.gen";
 import { fail, isLocalHost, isLocalOrigin, json, parseRange } from "./http-util";
 import { openWindow, pickFolder } from "./window";
 
 const URL_BASE = `http://${HOST}:${PORT}/`;
 const IS_EXE = embedded !== null;
+const UPDATED = process.argv.includes("--updated"); // started by the app itself after an update
 
-// ---------- child processes: the folder dialog, and the loudness of one file ----------
+// ---------- child processes: the version, the folder dialog, and the loudness of one file ----------
+if (process.argv.includes("--version")) {
+  process.stdout.write(JSON.stringify(build) + "\n");
+  process.exit(0);
+}
 if (process.argv.includes("--pick-folder")) {
   const { runFolderDialog } = await import("./folder-dialog");
   process.exit(runFolderDialog());
@@ -29,7 +34,7 @@ async function instanceRunning(): Promise<boolean> {
     return false;
   }
 }
-if (await instanceRunning()) {
+if (!UPDATED && await instanceRunning()) {
   if (!NO_WINDOW) openWindow(URL_BASE, DATA_DIR);
   process.exit(0);
 }
@@ -43,6 +48,7 @@ const { listCurves, getCurve, addCurve } = await import("./curves");
 const { replayGainStatus, startMeasuring, cancelMeasuring, measureTrack } = await import("./measure");
 const { startSystemVolume, getSystemVolume } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
+const update = await import("./update");
 
 loadSettings();
 
@@ -211,6 +217,26 @@ async function route(req: Request, url: URL): Promise<Response> {
         if (m === "DELETE") return deletePlaylist(id) ? json({ ok: true }) : fail(404, "not found");
       }
       break;
+    case "update":
+      if (!p1) {
+        if (m === "GET") return json(update.getUpdateStatus());
+        if (m === "PUT") {
+          const b = await body(req);
+          try { update.setUpdateConfig(b); } catch (e) { return fail(400, errorMessage(e)); }
+          return json(update.getUpdateStatus());
+        }
+      } else if (p1 === "check" && m === "POST") {
+        if (!update.getUpdateStatus().supported) return fail(409, update.getUpdateStatus().reason ?? "updates are not available");
+        update.checkNow();
+        return json(update.getUpdateStatus());
+      } else if (p1 === "install" && m === "POST") {
+        if (!update.installNow()) return fail(409, "there is no update to install");
+        return json(update.getUpdateStatus());
+      } else if (p1 === "restart" && m === "POST") {
+        if (!update.restartNow((): Promise<unknown> => server.stop(true))) return fail(409, "no update is installed yet");
+        return json({ ok: true });
+      }
+      break;
     case "curves":
       if (!p1) {
         if (m === "GET") return json(listCurves());
@@ -231,10 +257,10 @@ async function route(req: Request, url: URL): Promise<Response> {
       }
       break;
   }
-  return fail(res && ["settings", "folders", "replaygain", "scan", "tracks", "playlists", "curves"].includes(res) ? 405 : 404, "not found");
+  return fail(res && ["settings", "folders", "replaygain", "scan", "tracks", "playlists", "curves", "update"].includes(res) ? 405 : 404, "not found");
 }
 
-const server = Bun.serve<Record<string, never>>({
+const listen = () => Bun.serve<Record<string, never>>({
   hostname: HOST,
   port: PORT,
   maxRequestBodySize: 16 * 1024 * 1024,
@@ -260,6 +286,7 @@ const server = Bun.serve<Record<string, never>>({
       ws.subscribe("all");
       ws.send(JSON.stringify({ type: "windowsVolume", volume: getSystemVolume() } satisfies ServerMessage));
       ws.send(JSON.stringify({ type: "scan", status: getScanStatus() } satisfies ServerMessage));
+      ws.send(JSON.stringify({ type: "update", status: update.getUpdateStatus() } satisfies ServerMessage));
     },
     close() {
       sockets = Math.max(0, sockets - 1);
@@ -268,12 +295,22 @@ const server = Bun.serve<Record<string, never>>({
     message() {},
   },
 });
+// The old copy may still be letting go of the port for a moment after an update.
+let server!: ReturnType<typeof listen>;
+for (let tries = 0; !server; tries++) {
+  try { server = listen(); } catch (e) {
+    if (!UPDATED || (e as { code?: string }).code !== "EADDRINUSE" || tries >= 50) throw e;
+    await Bun.sleep(200);
+  }
+}
 
 console.log(`Dreepy on ${URL_BASE} (data: ${DATA_DIR})`);
 onScanStatus((status) => publish({ type: "scan", status }));
 startSystemVolume((volume) => publish({ type: "windowsVolume", volume }));
+update.onUpdateStatus((status) => publish({ type: "update", status }));
+update.initUpdates();
 void startScan();
-if (!NO_WINDOW) openWindow(URL_BASE, DATA_DIR);
+if (!NO_WINDOW && !UPDATED) openWindow(URL_BASE, DATA_DIR); // after an update the open page reconnects by itself
 if (autoQuit && process.platform === "win32") (await import("./window-icon")).keepWindowIcon("Dreepy");
 armQuit(45_000); // the window has this long to connect for the first time
 void everConnected;

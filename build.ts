@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { buildWeb } from "./build-web";
+import { canPackAppImage, makeAppImage } from "./appimage";
 import { fixExeIcon } from "./fix-exe-icon";
 
 const root = import.meta.dir;
@@ -60,8 +61,13 @@ for (const [id, p] of Object.entries(dataEntries)) {
   dataLines.push(`  ${JSON.stringify(id)}: d${n},`);
   n++;
 }
+// Which version this is, for the updater.
+const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: root }).stdout.toString().trim();
+const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version as string;
+const buildInfo = { version, commit: git("rev-parse", "HEAD"), time: Number(git("show", "-s", "--format=%ct", "HEAD")) };
+if (!/^[0-9a-f]{40}$/.test(buildInfo.commit) || !Number.isInteger(buildInfo.time)) throw new Error("the build needs a git checkout to know its commit");
 try {
-writeFileSync(genPath, `${imports.join("\n")}\nexport const embedded: { web: Record<string, { type: string; file: string }>; data: Record<string, string> } | null = {\n web: {\n${webLines.join("\n")}\n },\n data: {\n${dataLines.join("\n")}\n },\n};\n`);
+writeFileSync(genPath, `${imports.join("\n")}\nexport const embedded: { web: Record<string, { type: string; file: string }>; data: Record<string, string> } | null = {\n web: {\n${webLines.join("\n")}\n },\n data: {\n${dataLines.join("\n")}\n },\n};\nexport const build: { version: string; commit: string; time: number } | null = ${JSON.stringify(buildInfo)};\n`);
   for (const { target, file } of wanted.flatMap((os) => TARGETS[os as Os])) {
     console.log(`compiling ${file}...`);
     // Bun can only set the exe icon when the build runs on Windows.
@@ -73,6 +79,17 @@ writeFileSync(genPath, `${imports.join("\n")}\nexport const embedded: { web: Rec
     );
     if (proc.exitCode !== 0) throw new Error(`compile failed for ${target} (exit ${proc.exitCode})`);
     if (target.includes("windows") && icon.length) fixExeIcon(join(dist, file));
+  }
+  // Linux builds are shipped as AppImages (made on Linux; CI does it). Elsewhere the raw binaries stay.
+  if (wanted.includes("linux")) {
+    const arches = { "Dreepy-linux-x64": "x86_64", "Dreepy-linux-arm64": "aarch64" } as const;
+    if (canPackAppImage()) {
+      for (const [raw, arch] of Object.entries(arches)) {
+        console.log(`packing Dreepy-${arch}.AppImage...`);
+        await makeAppImage(root, join(dist, raw), arch, join(dist, `Dreepy-${arch}.AppImage`));
+        rmSync(join(dist, raw), { force: true });
+      }
+    } else console.log("the Linux AppImages must be made on Linux with squashfs-tools (mksquashfs); CI does it. The raw binaries are kept.");
   }
 } finally {
   writeFileSync(genPath, stub);

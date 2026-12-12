@@ -7,7 +7,9 @@
 | `shared/types.ts`, `shared/defaults.ts` | The contract. Do not change without asking the guide. |
 | `shared/math.ts` + test | All math, pure. The only copy. |
 | `server/` | Bun server. Entry `server/main.ts`; system volume behind `server/system-volume.ts`, one read-only reader per OS. |
-| `build.ts`, `package.json`, `tsconfig.json` | Dev and `.exe` build. |
+| `build.ts`, `appimage.ts`, `package.json`, `tsconfig.json` | Dev and `.exe` build; `build.ts` also writes the version and commit into `server/embedded.gen.ts`. `appimage.ts` packs the Linux AppImages (pinned runtime plus `mksquashfs`). |
+| `server/update.ts`, `server/update-pick.ts` + tests | Self-update from GitHub releases; `pickUpdate()` is the pure choice of release. State in `DATA_DIR/update.json`. |
+| `.github/workflows/release.yml`, `.github/*.sh` | CI: build, smoke test, draft release, publish. |
 | `web/index.html`, `web/main.ts` | Mounts `web/App.svelte`. |
 | `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
 | `web/App.svelte`, `web/player/`, `web/theme.css` | Player UI and app shell. |
@@ -40,7 +42,12 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 | `GET /api/curves` → `CurveInfo[]` | Built-in ids: `kasier`, `iem-df-tilt-0.4-bass-8`, `iem-df` |
 | `GET /api/curves/:id` → `CurveData` | |
 | `POST /api/curves` `{ name, kind, text }` → `CurveInfo` | Import a measurement or target |
-| `GET /ws` | `ServerMessage` |
+| `GET /api/update` → `UpdateStatus` | Updater state (also pushed over `/ws`) |
+| `PUT /api/update` `{ auto?, channel? }` → `UpdateStatus` | `channel` is `release` or `commit`; turning auto on or changing the channel checks at once |
+| `POST /api/update/check` → `UpdateStatus` | Checks (and installs, when auto is on); progress over `/ws`. 409 if unsupported |
+| `POST /api/update/install` → `UpdateStatus` | Installs the update that was found; 409 if none |
+| `POST /api/update/restart` | Only when installed: stops the server, starts the new copy with `--updated`, exits. 409 otherwise |
+| `GET /ws` | `ServerMessage` (`windowsVolume`, `scan`, `curves`, `update`) |
 
 ## Client core (`web/core/index.ts`)
 
@@ -73,6 +80,7 @@ export const api;                // typed wrappers for every route above; folder
 - **A gain never changes while its song plays.** There is no album mode.
 - **Set by ear** boosts are for a group's largest filter (by absolute value); its other filters scale in proportion. A result is kept in `settings.earResults` (global, newest first, 30 at most) and fitted by `earFit()` in `shared/math.ts` to a power curve that is full at the quietest level (least squares over all points); while the flow runs, `earBoostAt()` blends the steps' gains for what you hear. The draft lives in `web/eq/earSession.svelte.ts`.
 - **The built-in profile** (`BUILTIN_ID`, `app3`) is never edited: `forkBuiltin()` (`shared/profiles.ts`) moves an edit of it into a new profile. The client does it in an effect (`init()` in the store, before the save), the server in `validateSettings`, which also puts a pristine built-in first, migrates the old `custom` profile and is idempotent.
+- **Updates:** the exe's version and commit are in `embedded.gen.ts` (`build`); `Dreepy --version` prints it as JSON. `--updated` marks a restart after an update: no second-instance check, no new window, and the port is retried for a few seconds. A new file is downloaded beside the app, checked (SHA-256 from GitHub, size, and its own `--version`), then swapped in; the old file is kept as `.old` until the next start. Release tags are `v<version>`; commit builds are pre-releases tagged `commit-<unix time>-<sha7>`.
 - **Launch volume** is capped at -40 dB. Playback never starts by itself.
 
 ## Safety

@@ -256,6 +256,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## AppImage runtime (https://github.com/AppImage/type2-runtime, release 20251108)
+
+The Linux AppImages start with this runtime, unchanged (MIT). It statically contains squashfuse (BSD-2-Clause), libfuse (LGPL-2.1), zstd and musl (MIT).
+
 ## Inter (web/assets/fonts, https://github.com/rsms/inter)
 
 Copyright 2016 The Inter Project Authors. Version 4.000. Licensed under the SIL Open Font License, Version 1.1: http://scripts.sil.org/OFL

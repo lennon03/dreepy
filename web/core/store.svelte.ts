@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "../../shared/defaults";
 import { computeLevel } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import type {
-  CurveInfo, Folder, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, WindowsVolume,
+  CurveInfo, Folder, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
 } from "../../shared/types";
 import { Engine } from "./engine";
 import { artUrl, audioUrl, request } from "./http";
@@ -42,6 +42,10 @@ class App {
   tracks = $state<Track[]>([]);
   playlists = $state<Playlist[]>([]);
   curves = $state<CurveInfo[]>([]);
+  /** The updater, pushed by the server; null until it has said. */
+  update = $state<UpdateStatus | null>(null);
+  /** The "installed, restart" toast was closed. */
+  updateToastClosed = $state(false);
   /** The profile the built-in one was just forked into (an edit of it), until the user switches by hand. */
   forked = $state<string | null>(null);
 
@@ -92,9 +96,9 @@ async function saveNow(keepalive = false) {
     app.error = `Could not save settings: ${(e as Error).message}`;
   }
 }
-function flushSettings() {
+export function flushSettings() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  void saveNow(true);
+  return saveNow(true);
 }
 
 async function loadSettings(): Promise<boolean> {
@@ -133,6 +137,7 @@ function connectWs() {
       app.scan = m.status;
       if (was && !m.status.running) void refreshLibrary();
     } else if (m.type === "curves") void refreshCurves().catch(() => {});
+    else if (m.type === "update") app.update = m.status;
   };
   sock.onclose = () => {
     if (ws === sock) ws = null;

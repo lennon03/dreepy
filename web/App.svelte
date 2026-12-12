@@ -1,6 +1,7 @@
 <script lang="ts">
   import "./theme.css";
-  import { app, init, player } from "./core";
+  import { api, app, init, player } from "./core";
+  import { report } from "./player/actions";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
   import FindVolume from "./eq/FindVolume.svelte";
@@ -59,6 +60,13 @@
 {#if app.error}
   <div class="toast" role="alert"><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
 {/if}
+{#if app.update?.phase === "ready" && !app.updateToastClosed}
+  <div class="toast quiet" class:up={app.error} role="status">
+    <span>Dreepy {app.update.available?.label} is installed. It starts the next time you open the app.</span>
+    <button class="btn sm" onclick={() => api.restartUpdate().catch(report)}>Restart now</button>
+    <button class="nav-btn" onclick={() => (app.updateToastClosed = true)} aria-label="Dismiss"><Icon name="x" size={14} /></button>
+  </div>
+{/if}
 <Overlays />
 <style>
   .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
@@ -67,4 +75,6 @@
   .tabpage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
   main { flex: 1; min-width: 0; }
   .toast { position: fixed; right: 12px; bottom: 78px; z-index: 75; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; font-size: 14px; background: #291817; border: 1px solid #3f2423; border-radius: 6px; color: #f2e8e8; user-select: text; box-shadow: var(--shadow-md); }
+  .toast.quiet { background: var(--bg2); border-color: var(--border); color: var(--text); user-select: none; }
+  .toast.up { bottom: 138px; }
 </style>

@@ -39,13 +39,13 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 | Platform | Status | Build | Output in `dist/` |
 |---|---|---|---|
 | Windows | Supported | `bun run build` | `Dreepy.exe` |
-| Linux | Built, **never run** | `bun run build linux` | `Dreepy-linux-x64`, `-arm64` |
+| Linux | Built, **never run** | `bun run build linux` (on Linux with `squashfs-tools`) | `Dreepy-x86_64.AppImage`, `Dreepy-aarch64.AppImage`. On other systems the build keeps the raw `Dreepy-linux-x64`, `-arm64`; the AppImages are made by CI |
 | macOS | Built, **never run** | `bun run build macos` | `Dreepy-macos-arm64`, `-x64` |
 | Web (PWA) | Planned: basically the same app. Not built | | |
 
 `bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time.
 
-**Sharing these builds means following the GPL.** The AAC decoder built into them is GPL-2.0. They are fine for personal use; see [THIRD_PARTY.md](THIRD_PARTY.md).
+**Sharing these builds means following the GPL.** The AAC decoder built into them is GPL-2.0. The source of every build is this public repository. See [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ### Linux and macOS
 | Part | Linux | macOS |
@@ -55,11 +55,14 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 | Folder dialog | Not yet: type the path | Not yet: type the path |
 | Data folder | `$XDG_DATA_HOME` or `~/.local/share` | `~/Library/Application Support` |
 
-To run a downloaded build, make it executable first:
+To run the AppImage, make it executable first:
 
 ```sh
-chmod +x Dreepy-linux-x64
+chmod +x Dreepy-x86_64.AppImage
+./Dreepy-x86_64.AppImage
 ```
+
+It needs no FUSE library, but it needs `fusermount` (package `fuse3`, or `fuse`). Without it, run it with `--appimage-extract-and-run`; then it cannot update itself. The folder where the app lives must be writable, or it cannot update itself.
 
 On macOS the builds are not signed with a developer certificate, so also remove the download block:
 
@@ -67,7 +70,20 @@ On macOS the builds are not signed with a developer certificate, so also remove 
 xattr -d com.apple.quarantine Dreepy-macos-arm64
 ```
 
+(also `chmod +x` it first.)
+
 Still to check on real machines: that each build starts, that the volume is read correctly, and that the dB value of each volume step matches what you hear, since the EQ depends on it.
+
+## Updates
+
+The app updates itself from this repository's GitHub releases. It checks a few seconds after start and every 6 hours, downloads the new file beside the app, checks its SHA-256 and that it starts, then swaps it in. The new version starts the next time you open the app, or at once with "Restart now" (this stops the music). Settings are in Main settings, Updates.
+
+- **Latest release** (default): the newest `v<version>` release, if its version is higher than yours. Never goes back.
+- **Latest commit**: the newest build of the `main` branch (a `commit-<time>-<sha>` pre-release). Only the newest 3 are kept.
+- **Update automatically** can be turned off: "Check now" then only checks, and "Install" installs.
+- Only a built copy updates. On Linux that is the AppImage; the folder it lives in must be writable. The checks use GitHub without signing in, which allows 60 per hour per address.
+
+To publish a release: raise `version` in `package.json` (for example to `0.8.0`), commit, tag it `v0.8.0` and push the tag. The `Release` workflow checks the tag matches `package.json`, builds every platform, tests them and publishes the release once everything is in. Every push to `main` publishes a commit build the same way.
 
 ### Web version (PWA)
 Basically the same app, installable from the browser: a static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.

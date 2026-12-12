@@ -20,6 +20,7 @@
   import Preamp from "./Preamp.svelte";
   import Preview from "./Preview.svelte";
   import SetByEar from "./SetByEar.svelte";
+  import Updates from "./Updates.svelte";
   import { FIXED, fmt, fmtLevel, groupColor } from "./util";
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
@@ -92,6 +93,7 @@
           <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
           <section class="msec"><Preamp /></section>
           <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><LiveMath /></section>
+          <section class="msec"><h3 class="sec-title">Updates</h3><Updates /></section>
           <section class="msec"><ExportReset /></section>
         {:else if nav.eq.tab === "preview"}
           <section class="msec"><Preview onsetup={toRange} /></section>

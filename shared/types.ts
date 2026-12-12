@@ -152,4 +152,20 @@ export interface MathResult {
 export type ServerMessage =
   | { type: "windowsVolume"; volume: WindowsVolume } // on connect, then only on change
   | { type: "scan"; status: ScanStatus } // library changed when running goes false
-  | { type: "curves" };
+  | { type: "curves" }
+  | { type: "update"; status: UpdateStatus }; // on connect, then on change (progress is throttled)
+
+// ---------- Updates (GET /api/update, and the "update" message) ----------
+export interface BuildInfo { version: string; commit: string; time: number }
+export interface UpdateStatus {
+  supported: boolean;
+  reason: string | null; // why not, when unsupported
+  build: BuildInfo | null; // the running build
+  auto: boolean;
+  channel: "release" | "commit";
+  phase: "idle" | "checking" | "available" | "downloading" | "ready";
+  progress: number; // 0..1 while downloading
+  available: { label: string; time: number } | null; // the update found; once ready, the installed one
+  checkedAt: number | null;
+  error: string | null;
+}
