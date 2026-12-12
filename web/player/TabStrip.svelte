@@ -1,17 +1,22 @@
 <script lang="ts">
-  // Library and Equalizer as two browser-style tabs; shown while the equalizer is open.
+  // Library, Library settings and Equalizer as browser-style tabs; shown while one of the last two is open.
   import { nav } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
-  const onEq = $derived(nav.settings === "equalizer");
+  const extra = $derived([
+    ...(nav.open.library ? [{ id: "library", label: "Library settings", icon: "folder-search" }] as const : []),
+    ...(nav.open.equalizer ? [{ id: "equalizer", label: "Equalizer", icon: "adjustments" }] as const : []),
+  ]);
 </script>
 <div class="strip" role="tablist" aria-label="Pages">
-  <div class="tab" class:on={!onEq}>
-    <button role="tab" aria-selected={!onEq} onclick={() => (nav.settings = null)}><Icon name="books" size={16} />Library</button>
+  <div class="tab" class:on={!nav.settings}>
+    <button role="tab" aria-selected={!nav.settings} onclick={() => (nav.settings = null)}><Icon name="books" size={16} />Library</button>
   </div>
-  <div class="tab" class:on={onEq} onauxclick={(e) => { if (e.button === 1) nav.closeEq(); }} role="presentation">
-    <button role="tab" aria-selected={onEq} onclick={() => nav.openEq()}><Icon name="adjustments" size={16} />Equalizer</button>
-    <button class="x" aria-label="Close equalizer" onclick={() => nav.closeEq()}><Icon name="x" size={14} /></button>
-  </div>
+  {#each extra as t (t.id)}
+    <div class="tab" class:on={nav.settings === t.id} onauxclick={(e) => { if (e.button === 1) nav.closeTab(t.id); }} role="presentation">
+      <button role="tab" aria-selected={nav.settings === t.id} onclick={() => nav.openTab(t.id)}><Icon name={t.icon} size={16} />{t.label}</button>
+      <button class="x" aria-label="Close {t.label}" onclick={() => nav.closeTab(t.id)}><Icon name="x" size={14} /></button>
+    </div>
+  {/each}
 </div>
 <style>
   .strip { flex: none; display: flex; align-items: flex-end; height: 34px; margin-bottom: -6px; }

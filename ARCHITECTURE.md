@@ -11,7 +11,7 @@
 | `web/index.html`, `web/main.ts` | Mounts `web/App.svelte`. |
 | `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
 | `web/App.svelte`, `web/player/`, `web/theme.css` | Player UI and app shell. |
-| `web/eq/EqSettings.svelte` + `web/eq/` | Equalizer, shown inside the settings window and unmounted when left. |
+| `web/eq/EqSettings.svelte` + `web/eq/` | Equalizer, shown in its own tab and unmounted when left. |
 
 Svelte 5 with runes. Stores are `.svelte.ts` files.
 

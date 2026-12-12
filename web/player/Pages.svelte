@@ -56,7 +56,7 @@
   {:else if !app.tracks.length}
     <div class="empty">
       <div>{app.scan.running ? "Scanning your music..." : "No music yet."}</div>
-      <button class="btn primary lg" onclick={() => (nav.settings = "library")}><Icon name="circle-plus" size={14} />Add Folders</button>
+      <button class="btn primary lg" onclick={() => nav.openTab("library")}><Icon name="circle-plus" size={14} />Add Folders</button>
     </div>
   {:else if kind === "albums"}
     {#if grid}<AlbumGrid albums={gridAlbums} sub={(a) => a.artist} memo="albums-grid" />

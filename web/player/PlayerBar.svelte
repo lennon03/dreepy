@@ -58,7 +58,7 @@
       <button class="cover" aria-label="Go to album" onclick={() => nav.go({ kind: "album", key: albumKeyOf(t) })} onpointerenter={() => (preview = t.hasArt)} onpointerleave={() => (preview = false)}><Art id={t.hasArt ? t.id : null} size={36} radius={4} /></button>
       <div class="tx"><div class="ellipsis b">{t.title}</div><button class="ellipsis ar" onclick={() => goArtist(t)}>{t.artist}</button></div>
       <button class="star" class:liked onclick={() => toggleLike([t.id])} use:tip={liked ? "Unlike" : "Like"}><Icon name={liked ? "star-filled" : "star"} size={14} /></button>
-    {:else}<div class="b idle">Dreepy</div>{/if}
+    {/if}
   </div>
   <Handle panel="left" side="left" />
   <div class="panel mid">
@@ -83,7 +83,7 @@
       <div class="vol" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={db} min={PLAYER_MIN_DB} max={0} step={0.5} oninput={setDb} />
       </div>
-      <button class="sq" onclick={() => (nav.settings = nav.settings === "library" ? null : "library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
+      <button class="sq" onclick={() => { if (nav.settings === "library") nav.settings = null; else nav.openTab("library"); }} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
       <button class="sq" class:on={app.settings.eqEnabled} onclick={() => nav.toggleEq("tweak")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
       <button class="sq" onclick={() => nav.toggleEq("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
       <div class="div"></div>
@@ -102,7 +102,6 @@
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 15px; line-height: 18px; margin-top: -1px; }
   .tx > * { max-width: 100%; }
   .b { font-weight: 700; }
-  .idle { font-size: 15px; line-height: 36px; }
   .ar { font-size: 14px; color: var(--text2); }
   .star { flex: none; margin: 6px 0 auto; padding: 5px; border-radius: 4px; color: var(--text2); }
   .star:hover { background: var(--nav-hover); }

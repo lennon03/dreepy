@@ -11,7 +11,7 @@
   import PlaylistView from "./player/PlaylistView.svelte";
   import QueuePanel from "./player/QueuePanel.svelte";
   import Search from "./player/Search.svelte";
-  import SettingsWindow from "./player/SettingsWindow.svelte";
+  import LibraryPage from "./player/LibraryPage.svelte";
   import Sidebar from "./player/Sidebar.svelte";
   import TabStrip from "./player/TabStrip.svelte";
   import Handle from "./player/ui/Handle.svelte";
@@ -31,10 +31,10 @@
 </script>
 <svelte:window onkeydown={onkey} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
-  {#if nav.eqOpen}<TabStrip />{/if}
-  <!-- The equalizer is a whole page of its own; the player bar stays. -->
-  {#if nav.settings === "equalizer"}
-  <div class="eq"><EqSettings /></div>
+  {#if nav.open.library || nav.open.equalizer}<TabStrip />{/if}
+  <!-- The settings tabs are whole pages of their own; the player bar stays. -->
+  {#if nav.settings}
+  <div class="tabpage">{#if nav.settings === "equalizer"}<EqSettings />{:else}<LibraryPage />{/if}</div>
   {:else}
   <div class="main">
     <Sidebar />
@@ -53,7 +53,6 @@
   {/if}
   <PlayerBar />
 </div>
-{#if nav.settings && nav.settings !== "equalizer"}<SettingsWindow />{/if}
 {#if nav.searchOpen}<Search />{/if}
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
 {#if app.error}
@@ -64,7 +63,7 @@
   .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .main { flex: 1; min-height: 0; display: flex; }
   .gap { flex: none; width: 6px; }
-  .eq { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tabpage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
   main { flex: 1; min-width: 0; }
   .toast { position: fixed; right: 12px; bottom: 78px; z-index: 75; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; font-size: 14px; background: #291817; border: 1px solid #3f2423; border-radius: 6px; color: #f2e8e8; user-select: text; box-shadow: var(--shadow-md); }
 </style>

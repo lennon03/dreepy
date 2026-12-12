@@ -289,14 +289,14 @@
   .lg { display: flex; align-items: center; height: 172px; }
   .ln { display: flex; align-items: center; height: 32px; }
   .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding-bottom: 8px; }
-  .band { flex: none; width: 116px; display: flex; flex-direction: column; gap: 10px; }
-  .type { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px; border: 1px solid var(--elev-border); border-radius: 8px; background: var(--bg2); }
+  .band { flex: none; width: 88px; display: flex; flex-direction: column; gap: 10px; }
+  .type { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px; border: 1px solid var(--elev-border); border-radius: 8px; }
   .kind { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 26px; border-radius: 6px; color: var(--text); }
   .kind:hover { background: var(--nav-hover); }
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
-  .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; background: var(--bg2); }
+  .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; }
   .stepper { width: 100%; }
-  .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 100%; border-radius: 7px; color: var(--text2); }
+  .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; border-radius: 7px; color: var(--text2); }
   .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
   .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
   .band.off .vert, .band.off .stepper, .band.off .box { opacity: .45; }

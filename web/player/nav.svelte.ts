@@ -5,7 +5,7 @@ export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
 export type SettingsTab = "library" | "equalizer";
-export type EqPage = "home" | "main" | "tweak";
+export type EqPage = "main" | "tweak";
 export type EqTab = "preview" | "peq" | "ear" | "graph";
 
 export interface MenuItem { label: string; icon?: IconName; run: () => void; confirm?: string; checked?: boolean }
@@ -34,10 +34,10 @@ class Nav {
   stack = $state<View[]>([]);
   ahead = $state<View[]>([]);
   settings = $state<SettingsTab | null>(null);
-  /** The equalizer is open as a tab beside the library. */
-  eqOpen = $state(false);
+  /** Which pages are open as a tab beside the library. */
+  open = $state<Record<SettingsTab, boolean>>({ library: false, equalizer: false });
   /** Where the equalizer is, kept while its tab is open. */
-  eq = $state<{ page: EqPage; tab: EqTab }>({ page: "home", tab: "preview" });
+  eq = $state<{ page: EqPage; tab: EqTab }>({ page: "tweak", tab: "preview" });
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
   addTo = $state<number[] | null>(null);
@@ -51,25 +51,20 @@ class Nav {
       $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
     });
   }
-  /** Without a page, the equalizer opens where it was left. */
-  openEq(page?: EqPage) {
-    if (page) this.eq = { page, tab: "preview" };
-    this.eqOpen = true;
-    this.settings = "equalizer";
+  /** Show a tab as it was left, opening it if needed. */
+  openTab(t: SettingsTab) { this.open[t] = true; this.settings = t; }
+  closeTab(t: SettingsTab) {
+    this.open[t] = false;
+    if (this.settings === t) this.settings = null;
   }
   /** For the player bar buttons: open a page, or leave it when it is already shown. */
   toggleEq(page: EqPage) {
     if (this.settings === "equalizer" && this.eq.page === page) this.settings = null;
-    else this.openEq(page);
-  }
-  closeEq() {
-    this.eqOpen = false;
-    if (this.settings === "equalizer") this.settings = null;
-    this.eq = { page: "home", tab: "preview" };
+    else { this.eq = { page, tab: "preview" }; this.openTab("equalizer"); }
   }
   go(v: View) {
     this.menu = null;
-    if (this.settings === "equalizer") this.settings = null; // leave the equalizer page
+    this.settings = null; // leave the settings tabs
     if (JSON.stringify(v) === JSON.stringify(this.view)) return;
     this.stack.push(this.view);
     if (this.stack.length > 50) this.stack.shift();
@@ -77,7 +72,7 @@ class Nav {
     this.view = v;
   }
   back() {
-    if (this.settings === "equalizer") { this.settings = null; return; }
+    if (this.settings) { this.settings = null; return; }
     const v = this.stack.pop();
     if (v) { this.ahead.push(this.view); this.view = v; }
   }

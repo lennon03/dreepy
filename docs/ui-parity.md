@@ -64,7 +64,7 @@ The app never sets a rem size, so gpui's default of 16 px applies: `text_xs` 12,
 | Modal | src/ui/components/modal.rs:55 | overlay #0000007A, radius 8 |
 | Search | src/ui/search.rs:80, components/palette.rs:165, palette/finder.rs:571 | 550x500, input 44 high weight 600, 8 gap, results radius 8, groups 12 px, arrows and Enter |
 | Scrollbar | src/ui/components/scrollbar.rs | 4 wide, 10 on hover, radius 5, #686871, min thumb 20 |
-| Settings window | src/ui/settings.rs:74,278, window_header.rs:76,154 | 1024x700, padding 6, title row 30, close 30x30 red on hover, sidebar 225 padding 8, content radius 6 padding 16 |
+| Settings window | src/ui/settings.rs:74,278, window_header.rs:76,154 | 1024x700, padding 6, title row 30, close 30x30 red on hover, sidebar 225 padding 8, content radius 6 padding 16. Here: Library settings is a tab, not a window |
 | Section header | src/ui/components/section_header.rs:36 | title 18 px bold in a 30 row, subtitle 14 px |
 | Label, checkbox | src/ui/components/label.rs:50, checkbox.rs:23 | 15 px with 14 px subtext; box 20 radius 4 |
 | Equalizer header | src/ui/settings/equalizer.rs:35 | padding 16, power and Reset buttons, gap 8, Reset asks again for 3 s |
