@@ -164,7 +164,15 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     { id: "replayGain", label: "ReplayGain", db: replayGain },
     { id: "trim", label: "Trim", db: num(gear.trimDb) },
   ];
-  const levelDb = rows.reduce((a, r) => a + r.db, 0);
+  let levelDb = rows.reduce((a, r) => a + r.db, 0);
+
+  // Volume cap: the level never goes past the loudest of the user's range
+  const maxDb = num(s.hearingRange?.maxDb, Infinity);
+  const capCutDb = levelDb > maxDb ? maxDb - levelDb : 0;
+  if (capCutDb < 0) {
+    rows.push({ id: "cap", label: "Volume cap", db: capCutDb });
+    levelDb = maxDb;
+  }
 
   // Distance below flat
   const belowFlatDb = Math.max(0, num(gear.flatAtDb, 80) - levelDb);
@@ -225,5 +233,6 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     peakBoostDb,
     clipCutDb,
     finalLevelDb: levelDb + clipCutDb,
+    capCutDb,
   };
 }

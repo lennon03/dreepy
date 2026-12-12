@@ -32,7 +32,8 @@ export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
 /** A level at the ear as the user wants it shown: a percentage of their range, or dB. */
 export function fmtLevel(db: number): string {
   const r = app.settings.hearingRange;
-  return r && app.settings.levelUnit === "percent" ? `${Math.round(levelPercent(db, r))}%` : `${fmt(db, 1)} dB`;
+  const min = r?.minDb ?? null; // a percentage needs both ends
+  return r && min !== null && app.settings.levelUnit === "percent" ? `${Math.round(levelPercent(db, { minDb: min, maxDb: r.maxDb }))}%` : `${fmt(db, 1)} dB`;
 }
 
 /**
@@ -44,7 +45,8 @@ export function atLevel(
   levelDb: number,
   opts: { settings?: Settings; override?: Record<string, number> | null } = {},
 ): MathResult {
-  const settings = opts.settings ?? app.settings;
+  // a what-if at a chosen level: the volume cap would move the base and give the wrong level
+  const settings = { ...(opts.settings ?? app.settings), hearingRange: null };
   const base = computeLevel({ settings, windowsVolumeDb: 0, track: player.current, sampleRate: SR }).levelDb;
   return computeLevel(
     { settings, windowsVolumeDb: levelDb - base, track: player.current, sampleRate: SR },

@@ -91,7 +91,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.hearingRange}<br />Level {fmtLevel(app.live.levelDb)}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.hearingRange}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at your loudest)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

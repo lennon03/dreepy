@@ -30,11 +30,12 @@
 
   let follow = $state(false);
   const mine = $derived(app.settings.hearingRange);
-  const range = $derived<[number, number]>(mine ? [mine.minDb, mine.maxDb] : levelRange());
+  const range = $derived<[number, number]>(mine ? [mine.minDb ?? Math.min(levelRange()[0], mine.maxDb - 10), mine.maxDb] : levelRange());
+  const percent = $derived(mine !== null && mine.minDb !== null); // both ends are needed for %
   let slider = $state(untrack(() => app.live.levelDb));
   const level = $derived(follow ? app.live.levelDb : clamp(slider, range[0], range[1]));
   // In percent one step is 1%.
-  const step = $derived(mine && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 100 : 0.5);
+  const step = $derived(percent && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 100 : 0.5);
 
   // Local only: picks what is drawn, never the real switches.
   let showFixed = $state(true);
@@ -122,9 +123,9 @@
 
 <div class="level">
   <LevelSlider label="Preview level" value={level} min={range[0]} max={range[1]} {step} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
-  {#if mine}
+  {#if percent}
     <div class="unit"><Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} /></div>
-  {:else}
+  {:else if !mine}
     <button class="btn" onclick={onsetup}>Set my range</button>
   {/if}
 </div>

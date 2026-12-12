@@ -200,3 +200,15 @@ test("a measured loudness replaces the one implied by the tag", () => {
     computeLevel({ settings, windowsVolumeDb: 0, track, sampleRate: 48000 }).levelDb;
   expect(level({ trackGainDb: 4, albumGainDb: null, loudnessLufs: -26 })).toBeCloseTo(level({ trackGainDb: 4, albumGainDb: null }) - 4, 6);
 });
+
+test("the range's loudest caps the volume", () => {
+  const s = clone();
+  const open = computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 });
+  s.hearingRange = { minDb: null, maxDb: open.levelDb - 12 };
+  const r = computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 });
+  expect(r.capCutDb).toBeCloseTo(-12, 9);
+  expect(r.levelDb).toBeCloseTo(open.levelDb - 12, 9);
+  expect(r.rows.reduce((a, x) => a + x.db, 0)).toBeCloseTo(r.levelDb, 9);
+  const quiet = computeLevel({ settings: s, windowsVolumeDb: -40, track: tagged, sampleRate: 48000 });
+  expect(quiet.capCutDb).toBe(0);
+});

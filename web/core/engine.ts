@@ -1,4 +1,4 @@
-// Web Audio chain: element -> ReplayGain -> fixed filters -> volume filters -> clip cut -> player volume -> destination.
+// Web Audio chain: element -> ReplayGain -> fixed filters -> volume filters -> clip cut and volume cap -> player volume -> destination.
 // Plain class, no reactivity. It only ever receives a MathResult computed by shared/math.ts.
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import type { Filter, MathResult } from "../../shared/types";
@@ -119,7 +119,7 @@ export class Engine {
   private targets(live: MathResult): Targets {
     const pv = fin(live.playerVolumeDb, PLAYER_MIN_DB);
     const vol = pv <= PLAYER_MIN_DB ? 0 : Math.min(1, lin(pv));
-    const cutDb = Math.min(0, fin(live.clipCutDb, 0));
+    const cutDb = Math.min(0, fin(live.clipCutDb, 0)) + Math.min(0, fin(live.capCutDb, 0));
     const clean = (f: Filter): Filter => ({
       freq: Math.min(Math.max(fin(f.freq, 1000), 10), this.sampleRate / 2 * 0.99),
       q: Math.min(Math.max(fin(f.q, 1), 0.01), 1000),

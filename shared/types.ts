@@ -80,7 +80,8 @@ export interface Gear {
 }
 
 /** The quietest and loudest level at the ear the user listens at, measured with the test song. */
-export interface HearingRange { minDb: number; maxDb: number }
+/** maxDb is also the volume cap. minDb is null when the quietest level was skipped. */
+export interface HearingRange { minDb: number | null; maxDb: number }
 export type LevelUnit = "percent" | "db";
 
 export type ReplayGainMode = "off" | "track" | "album";
@@ -136,6 +137,7 @@ export interface MathResult {
   peakBoostDb: number; // highest point of the combined response, >= 0
   clipCutDb: number; // <= 0
   finalLevelDb: number; // levelDb + clipCutDb
+  capCutDb: number; // <= 0, cut that holds the level at the range's loudest
 }
 
 // ---------- WebSocket /ws, server to client ----------

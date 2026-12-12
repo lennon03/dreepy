@@ -45,7 +45,8 @@ class App {
   live: MathResult = $derived.by(() =>
     computeLevel(
       {
-        settings: this.settings,
+        // no cap while the range is measured with the test song, or it could never be raised
+        settings: player.testing && player.measuring ? { ...this.settings, hearingRange: null } : this.settings,
         // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
         track: player.testing ? TEST_TRACK : player.current,
@@ -153,6 +154,7 @@ class Player {
   loop = $state<{ startSec: number; endSec: number } | null>(null);
   boostOverride = $state<Record<string, number> | null>(null);
   testing = $state(false); // the test song is playing instead of the queue
+  measuring = $state(false); // "My range" is being measured
 
   private heard: boolean[] = []; // aligned with queue, for shuffle
   private history: number[] = []; // positions played, for prev in shuffle
