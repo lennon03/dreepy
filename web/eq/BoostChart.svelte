@@ -35,6 +35,12 @@
   const flat = $derived(flatAt(app.settings));
   const live = $derived(app.live);
 
+  const SHADE_DB = 2.5; // how far to each side a marker's colour reaches, at most half way to the next marker
+  const shades = $derived(marks.map((m, i) => {
+    const reach = (other: number) => Math.min(SHADE_DB, Math.abs(m.db - (marks[other]?.db ?? Infinity)) / 2);
+    const px = PW / (range[1] - range[0]);
+    return { ...m, left: reach(i - 1) * px, right: reach(i + 1) * px };
+  }));
   // names at the top, on a lower line when they would run into each other
   const named = $derived.by(() => {
     const ends: number[] = [];
@@ -52,18 +58,25 @@
 <div class="plot" bind:clientWidth={W}><svg width={W} height={H} role="img" aria-label="Boost by volume">
   <defs>
     {#each marks as m}
-      <linearGradient id="rise-{m.key}" x1="0" x2="0" y1="0" y2="1">
+      <!-- solid next to the marker, then fading out sideways -->
+      <linearGradient id="left-{m.key}">
         <stop offset="0" stop-color={m.color} stop-opacity="0" />
-        <stop offset="1" stop-color={m.color} stop-opacity=".5" />
+        <stop offset=".6" stop-color={m.color} stop-opacity=".55" />
+        <stop offset="1" stop-color={m.color} stop-opacity=".55" />
+      </linearGradient>
+      <linearGradient id="right-{m.key}">
+        <stop offset="0" stop-color={m.color} stop-opacity=".55" />
+        <stop offset=".4" stop-color={m.color} stop-opacity=".55" />
+        <stop offset="1" stop-color={m.color} stop-opacity="0" />
       </linearGradient>
     {/each}
   </defs>
   <svg x={X0} y={T} width={PW} height={PH}>
-    <!-- each marker's colour fills up to the next one, the last to the end -->
-    {#each marks as m, i}
-      {@const from = x(m.db) - X0}
-      <rect x={from} width={Math.max(0, (marks[i + 1] ? x(marks[i + 1]!.db) - X0 : PW) - from)} height={PH} fill="url(#rise-{m.key})" />
-      <line x1={from} x2={from} y1="0" y2={PH} class="at" stroke={m.color} />
+    {#each shades as m}
+      {@const at = x(m.db) - X0}
+      <rect x={at - m.left} width={m.left} height={PH} fill="url(#left-{m.key})" />
+      <rect x={at} width={m.right} height={PH} fill="url(#right-{m.key})" />
+      <line x1={at} x2={at} y1="0" y2={PH} class="at" stroke={m.color} />
     {/each}
   </svg>
   {#each yt as v}
