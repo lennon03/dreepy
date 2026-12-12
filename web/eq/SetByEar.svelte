@@ -25,6 +25,8 @@
   );
   const gap = $derived(quiet ? live.levelDb - quiet.levelDb : 0);
 
+  /** "Bass +9.7, Mids +3.0": saved boosts are keyed by group id, shown by the group's name. */
+  const listBoosts = (b: Record<string, number>) => Object.entries(b).map(([id, v]) => `${app.settings.groups.find((g) => g.id === id)?.name ?? id} ${sgn(v)}`).join(", ");
   function push() { player.boostOverride = { ...boosts }; }
   function setBoost(id: string, v: number) { boosts[id] = v; push(); }
   /** Start the sliders from the preset curve at the current level. */
@@ -97,8 +99,8 @@
     <label class="chk"><input class="check" type="checkbox" checked={saved.enabled}
       onchange={(e) => { if (app.settings.setByEar) app.settings.setByEar.enabled = (e.currentTarget as HTMLInputElement).checked; }} />
       Use my Set by ear result</label>
-    <span class="muted">Quiet: level {fmt(saved.quiet.levelDb, 1)} dB, {Object.entries(saved.quiet.boosts).map(([k, v]) => `${k} ${sgn(v)}`).join(", ")}.
-      Loud: level {fmt(saved.loud.levelDb, 1)} dB, {Object.entries(saved.loud.boosts).map(([k, v]) => `${k} ${sgn(v)}`).join(", ")}.</span>
+    <span class="muted">Quiet: level {fmt(saved.quiet.levelDb, 1)} dB, {listBoosts(saved.quiet.boosts)}.
+      Loud: level {fmt(saved.loud.levelDb, 1)} dB, {listBoosts(saved.loud.boosts)}.</span>
     <button class="btn danger" onclick={() => (app.settings.setByEar = null)}>Delete result</button>
   </div>
 {/if}
@@ -161,8 +163,8 @@
   {:else if quiet && loud}
     <div class="box">
       <p><b>Step 3.</b> Between the two points each group follows its curve. Check and save.</p>
-      <p class="muted">Quiet: level {fmt(quiet.levelDb, 1)} dB, {Object.entries(quiet.boosts).map(([k, v]) => `${k} ${sgn(v)}`).join(", ")}.<br />
-        Loud: level {fmt(loud.levelDb, 1)} dB, {Object.entries(loud.boosts).map(([k, v]) => `${k} ${sgn(v)}`).join(", ")}.<br />
+      <p class="muted">Quiet: level {fmt(quiet.levelDb, 1)} dB, {listBoosts(quiet.boosts)}.<br />
+        Loud: level {fmt(loud.levelDb, 1)} dB, {listBoosts(loud.boosts)}.<br />
         Powers: Apple's by default (bass 1.41, treble 1.13), else the group's own.</p>
       <div class="row">
         <button class="btn primary" onclick={finish}>Save and use</button>
