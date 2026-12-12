@@ -1,6 +1,5 @@
 <script lang="ts">
   // settings.rs: a 1024x700 window over the player. Nothing behind it is blocked, so the bottom bar stays usable.
-  import EqSettings from "../eq/EqSettings.svelte";
   import LibrarySettings from "./LibrarySettings.svelte";
   import { nav, type SettingsTab } from "./nav.svelte";
   import PlaybackSettings from "./PlaybackSettings.svelte";
@@ -12,7 +11,6 @@
   const tabs: { id: SettingsTab; label: string; icon: IconName }[] = [
     { id: "library", label: "Library", icon: "books" },
     { id: "playback", label: "Playback", icon: "player-play" },
-    { id: "equalizer", label: "Equalizer", icon: "adjustments" },
   ];
   const BAR = 72; // bottom bar and gaps, never covered
   let vw = $state(innerWidth), vh = $state(innerHeight);
@@ -39,8 +37,7 @@
       {#each tabs as t (t.id)}<SidebarItem icon={t.icon} label={t.label} active={nav.settings === t.id} onclick={() => (nav.settings = t.id)} />{/each}
     </nav>
     <section class="panel">
-      {#if nav.settings === "equalizer"}<EqSettings />
-      {:else}<Scroll memo={"settings:" + nav.settings}><div class="pad">{#if nav.settings === "library"}<LibrarySettings />{:else}<PlaybackSettings />{/if}</div></Scroll>{/if}
+      <Scroll memo={"settings:" + nav.settings}><div class="pad">{#if nav.settings === "library"}<LibrarySettings />{:else}<PlaybackSettings />{/if}</div></Scroll>
     </section>
   </div>
 </div>

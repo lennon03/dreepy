@@ -11,12 +11,12 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 - EQ page: preview, presets, volume groups, fixed filters, gear, live math, trim, Set by ear
 - Reads the system volume live
 
+**ReplayGain tagging:** Library settings can tag the songs that have no gain, using [rsgain](https://github.com/complexlogic/rsgain) (install it yourself: on your `PATH` or next to the app). It runs `rsgain custom -s i -l -18 -c p -t -m 0 -q` (plus `-O` to read the result), track gain only. Each file is tagged as a copy, checked, then swapped in; tagged files are never touched. Songs whose gain was held back by clipping protection are marked "capped".
+
 **Not in version 1:** lyrics, Last.fm, Discord, EQ for YouTube or other apps, Equalizer APO.
 
 **Roadmap**
 - [ ] Move the hearing-standard preset from ISO 226:2003 to **ISO 226:2023**. Needs the 2023 parameter tables from a trustworthy source; do not guess them. Refit the filters afterwards.
-- [ ] **Calculate ReplayGain for the library** (BS.1770 / EBU R128 loudness, -18 LUFS reference, track and album gain, true peak). Store results in our database first.
-- [ ] **Write ReplayGain tags into music files.** Needed eventually, so other players get the same loudness. It must be opt-in, and must not damage the audio or the other tags.
 - [ ] **Double-check version 1.** It was only checked lightly:
   - UI against Hummingbird: sizes, colours, fonts and behaviour are a rough match, not compared in detail
   - Everything with sound: playback, volume ramps, ReplayGain, song changes, clip cut, Set by ear

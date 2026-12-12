@@ -1,7 +1,8 @@
 <script lang="ts">
-  // settings/equalizer.rs: header, then the graph. The parts Hummingbird does not have are tabs in the same style.
+  // The equalizer page: a header with Back to home, then one tab at a time.
   import { DEFAULT_FIXED, PRESETS } from "../../shared/defaults";
   import { app } from "../core";
+  import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -18,8 +19,8 @@
   import { FIXED, fmt, groupColor } from "./util";
 
   const tabs = [
+    { id: "peq", label: "PEQ", sub: "" },
     { id: "graph", label: "Graph", sub: "Click the curve to add a band, drag to move, scroll to change Q. Right click deletes." },
-    { id: "peq", label: "PEQ", sub: "The same bands as Graph, edited as columns." },
     { id: "preview", label: "Preview", sub: "Your IEM with the EQ against the target, at any level. Nothing here changes the sound." },
     { id: "volume", label: "By volume", sub: "How much each group adds as the level drops below flat." },
     { id: "groups", label: "Presets", sub: "The volume presets, their groups, and the fixed filters." },
@@ -29,7 +30,7 @@
     { id: "ear", label: "Set by ear", sub: "Tune the boost by ear at two volumes." },
   ] as const;
   type Tab = (typeof tabs)[number]["id"];
-  let tab = $state<Tab>("graph");
+  let tab = $state<Tab>("peq");
   let set = $state("fixed");
   const s = $derived(app.settings);
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
@@ -45,45 +46,62 @@
     s.fixedFilters = structuredClone(DEFAULT_FIXED);
   }
 </script>
-<div class="hd">
-  <div class="l1">
-    <span class="sec-title">Equalizer</span>
-    <div class="r">
+<svelte:window onkeydown={(e) => {
+  if (e.key !== "Escape" || e.defaultPrevented || nav.searchOpen || nav.addTo || nav.menu || nav.confirm) return;
+  if (!(e.target as HTMLElement).closest("input, select, textarea")) nav.settings = null;
+}} />
+<header class="panel hd">
+  <div class="pill">
+    <select class="input" aria-label="IEM" value={s.gear.iemCurveId} onchange={(e) => (s.gear.iemCurveId = e.currentTarget.value)}>
+      {#each app.curves.filter((c) => c.kind === "iem") as c}<option value={c.id}>{c.name}</option>{/each}
+    </select>
+    <button class="home" onclick={() => (nav.settings = null)}><Icon name="arrow-back-up" size={16} />Back to home</button>
+  </div>
+  <div class="tabs"><Seg label="Equalizer pages" value={tab} options={[...tabs]} onpick={(v) => (tab = v)} /></div>
+  <div class="r">
+    <span class="now">{app.live.belowFlatDb > 0 ? `${fmt(app.live.belowFlatDb, 1)} dB below flat` : "At or above flat"}</span>
+    <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
+    <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups"}>{armed ? "Click to confirm reset" : "Reset"}</button>
+  </div>
+</header>
+{#if tab === "peq"}
+  <Peq />
+{:else}
+  <section class="panel body">
+    <div class="sub">
+      <span class="sec-sub">{tabs.find((t) => t.id === tab)?.sub}</span>
       {#if tab === "graph"}
         <span class="add">Click adds to</span>
         <div class="sets"><Seg label="Click adds to" value={target} options={[{ id: "fixed", label: "Fixed", color: FIXED }, ...s.groups.map((g, i) => ({ id: g.id, label: g.name, color: groupColor(i) }))]} onpick={(v) => (set = v)} /></div>
       {/if}
-      <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
-      <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups"}>{armed ? "Click to confirm reset" : "Reset"}</button>
     </div>
-  </div>
-  <div class="sec-sub">{tabs.find((t) => t.id === tab)?.sub}</div>
-  <div class="l2">
-    <Seg label="Equalizer pages" value={tab} options={[...tabs]} onpick={(v) => (tab = v)} />
-    <span>{app.live.belowFlatDb > 0 ? `Now ${fmt(app.live.belowFlatDb, 1)} dB below flat` : "Now at or above flat"}</span>
-  </div>
-</div>
-{#if tab === "graph"}
-  <div class="line"></div>
-  <Graph {target} />
-{:else}
-  <div class="line"></div>
-  <Scroll memo={"eq:" + tab}><div class="pad">
-    {#if tab === "peq"}<Peq />{:else if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups />
-    {:else if tab === "gear"}<Gear />{:else if tab === "math"}<LiveMath />{:else if tab === "range"}<HearingRange />{:else}<SetByEar />{/if}
-  </div></Scroll>
+    <div class="line"></div>
+    {#if tab === "graph"}
+      <Graph {target} />
+    {:else}
+      <Scroll memo={"eq:" + tab}><div class="pad">
+        {#if tab === "preview"}<Preview onsetup={() => (tab = "range")} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups />
+        {:else if tab === "gear"}<Gear />{:else if tab === "math"}<LiveMath />{:else if tab === "range"}<HearingRange />{:else}<SetByEar />{/if}
+      </div></Scroll>
+    {/if}
+  </section>
 {/if}
 <style>
-  .hd { flex: none; padding: 16px 16px 10px; }
-  .l1 { display: flex; align-items: center; min-height: 30px; gap: 12px; }
-  .r { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .hd { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; }
+  .pill { display: flex; align-items: center; gap: 6px; padding: 3px; border: 1px solid var(--elev-border); border-radius: 999px; background: var(--bg2); }
+  .pill select { max-width: 190px; border-radius: 999px; }
+  .home { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .home:hover { background: var(--nav-hover); }
+  .tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tabs > :global(.seg) { width: max-content; }
+  .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .now { font-size: 12px; color: var(--text2); white-space: nowrap; }
+  .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .sub { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 16px; }
+  .sub .sec-sub { flex: 1; min-width: 0; margin: 0; }
   .add { font-size: 14px; white-space: nowrap; }
   .sets { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .sets > :global(.seg) { width: max-content; }
-  .sec-sub { margin-top: 4px; }
-  .l2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
-  .l2 span { font-size: 12px; color: var(--text2); white-space: nowrap; }
-  @media (max-width: 900px) { .l2 span { display: none; } }
   .line { flex: none; height: 1px; background: var(--border); }
-  .pad { padding: 16px; user-select: text; }
+  .pad { max-width: 1100px; margin: 0 auto; padding: 16px; user-select: text; }
 </style>

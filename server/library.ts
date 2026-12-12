@@ -1,7 +1,8 @@
 import { readdir, stat } from "node:fs/promises";
 import { realpathSync, statSync, existsSync } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { parseFile } from "music-metadata";
+import { parseFile, type IAudioMetadata } from "music-metadata";
+import { isGainCapped } from "../shared/math";
 import type { Folder, ScanStatus, Track } from "../shared/types";
 import { db } from "./db";
 
@@ -28,12 +29,13 @@ interface TrackRow {
   id: number; title: string; artist: string; album_artist: string; album: string;
   track_no: number | null; disc_no: number | null; year: number | null; genre: string | null;
   duration: number; track_gain: number | null; album_gain: number | null; has_art: number; format: string; added_at: number;
+  track_peak: number | null; loudness: number | null;
 }
-const COLS = "id, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at";
+const COLS = "id, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak, loudness";
 const toTrack = (r: TrackRow): Track => ({
   id: r.id, title: r.title, artist: r.artist, albumArtist: r.album_artist, album: r.album,
   trackNo: r.track_no, discNo: r.disc_no, year: r.year, genre: r.genre, durationSec: r.duration,
-  trackGainDb: r.track_gain, albumGainDb: r.album_gain, hasArt: r.has_art === 1, format: r.format, addedAt: r.added_at,
+  trackGainDb: r.track_gain, albumGainDb: r.album_gain, hasArt: r.has_art === 1, format: r.format, addedAt: r.added_at, loudnessLufs: r.loudness, capped: isGainCapped(r.track_gain, r.track_peak),
 });
 export const listTracks = (): Track[] => (db.query(`SELECT ${COLS} FROM tracks ORDER BY id`).all() as TrackRow[]).map(toTrack);
 export const listFolders = (): Folder[] => db.query("SELECT id, path FROM folders ORDER BY id").all() as Folder[];
@@ -129,17 +131,17 @@ function r128(native: Record<string, { id: string; value: unknown }[]> | undefin
 const fin = (x: number | null | undefined): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
 const int = (x: number | null | undefined): number | null => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.floor(x) : null);
 
-const UPSERT = `INSERT INTO tracks (folder_id, path, mtime, size, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+const UPSERT = `INSERT INTO tracks (folder_id, path, mtime, size, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(path) DO UPDATE SET folder_id=excluded.folder_id, mtime=excluded.mtime, size=excluded.size, title=excluded.title, artist=excluded.artist,
  album_artist=excluded.album_artist, album=excluded.album, track_no=excluded.track_no, disc_no=excluded.disc_no, year=excluded.year, genre=excluded.genre,
- duration=excluded.duration, track_gain=excluded.track_gain, album_gain=excluded.album_gain, has_art=excluded.has_art, format=excluded.format`;
+ duration=excluded.duration, track_gain=excluded.track_gain, album_gain=excluded.album_gain, has_art=excluded.has_art, format=excluded.format, track_peak=excluded.track_peak, loudness=NULL`;
 
 async function indexFile(folderId: number, f: Found, coverDirs: Map<string, boolean>): Promise<void> {
   const md = await parseFile(f.path, { duration: true });
   const c = md.common;
   const ext = extname(f.path).slice(1).toLowerCase();
-  const trackGain = fin(c.replayGainTrackGain?.dB) ?? r128(md.native as never, "R128_TRACK_GAIN");
+  const trackGain = gainTag(md);
   const albumGain = fin(c.replayGainAlbumGain?.dB) ?? r128(md.native as never, "R128_ALBUM_GAIN");
   const dir = dirname(f.path);
   let dirCover = coverDirs.get(dir);
@@ -150,8 +152,33 @@ async function indexFile(folderId: number, f: Found, coverDirs: Map<string, bool
     folderId, f.path, f.mtime, f.size,
     c.title || basename(f.path, extname(f.path)), artist, c.albumArtist || artist, c.album || "Unknown Album",
     int(c.trackNumber), int(c.discNumber), int(c.year), c.genres?.[0] ?? null,
-    fin(md.format.duration) ?? 0, trackGain, albumGain, hasArt ? 1 : 0, ext, Date.now(),
+    fin(md.format.duration) ?? 0, trackGain, albumGain, hasArt ? 1 : 0, ext, Date.now(), fin(c.replayGainTrackPeak?.ratio) ?? matroska(md, "REPLAYGAIN_PEAK"),
   );
+}
+
+/** The track gain tag of a parsed file, against the -18 LUFS reference. */
+export function gainTag(md: IAudioMetadata): number | null {
+  return fin(md.common.replayGainTrackGain?.dB) ?? matroska(md, "REPLAYGAIN_GAIN") ?? r128(md.native as never, "R128_TRACK_GAIN");
+}
+
+/** In WebM, rsgain writes REPLAYGAIN_GAIN and _PEAK on the track, which the parser does not map. */
+function matroska(md: IAudioMetadata, name: string): number | null {
+  const tag = md.native.matroska?.find((t) => t.id.toUpperCase() === `TRACK:${name}`);
+  return tag ? fin(parseFloat(String(tag.value))) : null;
+}
+
+// Formats rsgain can tag; raw .aac has no place for tags.
+export function untaggedTrackIds(): number[] {
+  return (db.query("SELECT id FROM tracks WHERE track_gain IS NULL AND format != 'aac' ORDER BY id").all() as { id: number }[]).map((r) => r.id);
+}
+
+/** Read one file again after it was tagged. `loudness` is what rsgain measured, if known. */
+export async function reindexTrack(id: number, loudness: number | null): Promise<void> {
+  const row = db.query("SELECT folder_id, path FROM tracks WHERE id = ?").get(id) as { folder_id: number; path: string } | null;
+  if (!row) return;
+  const s = statSync(row.path);
+  await indexFile(row.folder_id, { path: row.path, mtime: Math.floor(s.mtimeMs), size: s.size }, new Map());
+  if (loudness !== null) db.query("UPDATE tracks SET loudness = ? WHERE id = ?").run(loudness, id);
 }
 
 let scanning: Promise<void> | null = null;

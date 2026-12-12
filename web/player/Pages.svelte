@@ -26,7 +26,7 @@
   ];
   const trackCols: Col<Track>[] = [
     { id: "no", label: "#", width: 75, text: (t) => (t.trackNo ? String(t.trackNo) : ""), by: (t) => (t.discNo ?? 1) * 1000 + (t.trackNo ?? 0) },
-    { id: "title", label: "Title", width: 350, text: (t) => t.title, by: (t) => t.title },
+    { id: "title", label: "Title", width: 350, text: (t) => (t.capped ? `${t.title}  (capped)` : t.title), by: (t) => t.title },
     { id: "album", label: "Album", width: 250, text: (t) => t.album, by: (t) => t.album },
     { id: "artist", label: "Artist", width: 225, text: (t) => t.artist, by: (t) => t.artist },
     { id: "length", label: "Length", width: 100, text: (t) => fmtTime(t.durationSec), by: (t) => t.durationSec },

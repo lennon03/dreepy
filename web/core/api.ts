@@ -1,5 +1,5 @@
 // Typed wrappers for every route in ARCHITECTURE.md. Folder and playlist calls also refresh `app`.
-import type { CurveData, CurveInfo, Folder, Playlist, Settings, Track } from "../../shared/types";
+import type { CurveData, CurveInfo, Folder, Playlist, ReplayGainStatus, Settings, Track } from "../../shared/types";
 import { artUrl, audioUrl, request } from "./http";
 import { refreshCurves, refreshFolders, refreshLibrary, refreshPlaylists, refreshTracks } from "./store.svelte";
 
@@ -23,6 +23,10 @@ export const api = {
     await refreshLibrary();
   },
   scan: () => request<void>("POST", "/api/scan"),
+
+  replayGain: () => request<ReplayGainStatus>("GET", "/api/replaygain"),
+  tagUntagged: (skipId: number | null) => request<ReplayGainStatus>("POST", "/api/replaygain", { skipId }),
+  cancelTagging: () => request<ReplayGainStatus>("DELETE", "/api/replaygain"),
 
   getTracks: () => request<Track[]>("GET", "/api/tracks"),
   refreshTracks,

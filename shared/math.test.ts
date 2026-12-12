@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS, PRESETS } from "./defaults";
 import type { Settings } from "./types";
 import {
-  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, setByEarBoost, targetShift, levelPercent,
+  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, setByEarBoost, targetShift, levelPercent, isGainCapped,
 } from "./math";
 
 const clone = (): Settings => structuredClone(DEFAULT_SETTINGS);
@@ -184,4 +184,19 @@ test("level as a percentage of the user's range", () => {
   expect(levelPercent(60, range)).toBe(50);
   expect(levelPercent(80, range)).toBe(100);
   expect(levelPercent(90, range)).toBe(125);
+});
+
+test("spots a gain held back by clipping protection", () => {
+  expect(isGainCapped(6.02, 0.5)).toBe(true); // on the limit
+  expect(isGainCapped(4, 0.5)).toBe(false); // room to spare
+  expect(isGainCapped(0, 1.05)).toBe(true); // held at 0
+  expect(isGainCapped(-7, 1.05)).toBe(false); // turned down anyway
+  expect(isGainCapped(3, null)).toBe(false);
+});
+
+test("a measured loudness replaces the one implied by the tag", () => {
+  const settings = clone();
+  const level = (track: { trackGainDb: number; albumGainDb: null; loudnessLufs?: number }) =>
+    computeLevel({ settings, windowsVolumeDb: 0, track, sampleRate: 48000 }).levelDb;
+  expect(level({ trackGainDb: 4, albumGainDb: null, loudnessLufs: -26 })).toBeCloseTo(level({ trackGainDb: 4, albumGainDb: null }) - 4, 6);
 });

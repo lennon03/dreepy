@@ -35,6 +35,7 @@ const { loadSettings, getSettings, putSettings, validateSettings, errorMessage }
 const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt, MIME } = await import("./library");
 const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
 const { listCurves, getCurve, addCurve } = await import("./curves");
+const { replayGainStatus, startTagging, cancelTagging } = await import("./rsgain");
 const { startSystemVolume, getSystemVolume } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
 
@@ -141,6 +142,14 @@ async function route(req: Request, url: URL): Promise<Response> {
         return json({ ok: true });
       }
       break;
+    case "replaygain":
+      if (m === "GET") return json(replayGainStatus());
+      if (m === "DELETE") { cancelTagging(); return json(replayGainStatus()); }
+      if (m === "POST") {
+        const b = await body(req);
+        try { return json(startTagging(typeof b.skipId === "number" ? b.skipId : null)); } catch (e) { return fail(409, errorMessage(e)); }
+      }
+      break;
     case "scan":
       if (m === "POST") { void startScan(); return json(getScanStatus()); }
       break;
@@ -207,7 +216,7 @@ async function route(req: Request, url: URL): Promise<Response> {
       }
       break;
   }
-  return fail(res && ["settings", "folders", "scan", "tracks", "playlists", "curves"].includes(res) ? 405 : 404, "not found");
+  return fail(res && ["settings", "folders", "replaygain", "scan", "tracks", "playlists", "curves"].includes(res) ? 405 : 404, "not found");
 }
 
 const server = Bun.serve<Record<string, never>>({

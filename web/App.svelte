@@ -2,6 +2,7 @@
   import "./theme.css";
   import { app, init, player } from "./core";
   import AddTo from "./player/AddTo.svelte";
+  import EqSettings from "./eq/EqSettings.svelte";
   import AlbumView from "./player/AlbumView.svelte";
   import ArtistView from "./player/ArtistView.svelte";
   import { nav } from "./player/nav.svelte";
@@ -29,6 +30,10 @@
 </script>
 <svelte:window onkeydown={onkey} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
+  <!-- The equalizer is a whole page of its own; the player bar stays. -->
+  {#if nav.settings === "equalizer"}
+  <div class="eq"><EqSettings /></div>
+  {:else}
   <div class="main">
     <Sidebar />
     {#if nav.ui.collapsed}<div class="gap"></div>{:else}<Handle panel="sidebar" side="left" />{/if}
@@ -43,9 +48,10 @@
     </main>
     {#if nav.ui.queueOpen}<Handle panel="queue" side="right" /><QueuePanel />{/if}
   </div>
+  {/if}
   <PlayerBar />
 </div>
-{#if nav.settings}<SettingsWindow />{/if}
+{#if nav.settings && nav.settings !== "equalizer"}<SettingsWindow />{/if}
 {#if nav.searchOpen}<Search />{/if}
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
 {#if app.error}
@@ -56,6 +62,7 @@
   .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .main { flex: 1; min-height: 0; display: flex; }
   .gap { flex: none; width: 6px; }
+  .eq { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
   main { flex: 1; min-width: 0; }
   .toast { position: fixed; right: 12px; bottom: 78px; z-index: 75; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; font-size: 14px; background: #291817; border: 1px solid #3f2423; border-radius: 6px; color: #f2e8e8; user-select: text; box-shadow: var(--shadow-md); }
 </style>

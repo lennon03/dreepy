@@ -1,6 +1,7 @@
 <script lang="ts">
   // settings/library.rs
-  import { api, app } from "../core";
+  import type { ReplayGainStatus } from "../../shared/types";
+  import { api, app, player } from "../core";
   import { report } from "./actions";
   import { nav, plural } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -11,6 +12,24 @@
   async function add() { try { await api.addFolder(path.trim()); path = ""; } catch (e) { report(e); } }
   const remove = (id: number, p: string) => (nav.confirm = { title: "Remove folder", message: `Remove ${p} from the library? Your files are not deleted.`, label: "Remove", run: () => void api.removeFolder(id).catch(report) });
   const s = $derived(app.scan);
+
+  // ----- ReplayGain tagging -----
+  let rg = $state<ReplayGainStatus | null>(null);
+  // Read again when the library changes, and once a second while tagging.
+  $effect(() => { app.tracks; api.replayGain().then((r) => (rg = r)).catch(report); });
+  $effect(() => {
+    if (!rg?.running) return;
+    const timer = setInterval(async () => {
+      try { rg = await api.replayGain(); if (!rg.running) await api.refreshTracks(); } catch (e) { report(e); }
+    }, 1000);
+    return () => clearInterval(timer);
+  });
+  const tag = () => (nav.confirm = {
+    title: "Write ReplayGain tags",
+    message: `rsgain will write tags into ${plural(rg!.untagged, "music file")} that have none. Files that already have a gain are not touched.`,
+    label: "Write tags",
+    run: () => void api.tagUntagged(player.current?.id ?? null).then((r) => (rg = r)).catch(report),
+  });
 </script>
 <div class="col">
   <div>
@@ -29,8 +48,20 @@
     <div class="t">Scan again<small>{s.running ? `Scanning ${s.done} / ${s.total || "?"}` : s.error ? s.error : `${plural(app.tracks.length, "track")} in the library.`}</small></div>
     <button class="btn" onclick={() => api.scan().catch(report)} disabled={s.running || !app.folders.length}><Icon name="refresh" size={14} />Rescan</button>
   </div>
+  {#if rg}
+    <div class="lab">
+      <div class="t">ReplayGain tags<small>{rg.running ? `Tagging ${rg.done} / ${rg.total}` : !rg.available ? "Needs rsgain: put it on your PATH or next to the app." : rg.untagged ? `${plural(rg.untagged, "song")} without a tag.` : "Every song has a tag."}</small></div>
+      {#if rg.running}<button class="btn" onclick={() => api.cancelTagging().catch(report)}>Stop</button>
+      {:else}<button class="btn" onclick={tag} disabled={!rg.available || !rg.untagged || s.running}>Tag untagged songs</button>{/if}
+    </div>
+    {#if rg.failed.length}
+      <div class="sec-sub">{plural(rg.failed.length, "file")} left unchanged:</div>
+      <ul class="failed">{#each rg.failed.slice(0, 20) as f}<li>{f}</li>{/each}</ul>
+    {/if}
+  {/if}
 </div>
 <style>
+  .failed { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text2); overflow-wrap: anywhere; user-select: text; }
   .col { display: flex; flex-direction: column; gap: 12px; }
   .hd { display: flex; align-items: center; justify-content: space-between; }
   .row { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 8px 6px 12px; font-size: 14px; border: 1px solid var(--border); background: var(--bg2); }

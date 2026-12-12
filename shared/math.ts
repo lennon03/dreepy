@@ -107,6 +107,13 @@ export function targetShift(iemPoints: [number, number][], targetPoints: [number
   return s / fr.length;
 }
 
+/** True when rsgain's clipping protection (-c p, -m 0) held the gain back: it sits exactly on the peak limit. */
+export function isGainCapped(gainDb: number | null, peak: number | null): boolean {
+  if (gainDb === null || peak === null || !(peak > 0) || gainDb < 0) return false;
+  const peakDb = 20 * Math.log10(peak);
+  return Math.abs(gainDb + peakDb) <= 0.02 || (gainDb === 0 && peakDb > 0);
+}
+
 // ---------- Level ----------
 /** Where `levelDb` lies in the user's range: 0 = quietest, 100 = loudest. Outside the range it goes below 0 or above 100. */
 export function levelPercent(levelDb: number, range: { minDb: number; maxDb: number }): number {
@@ -136,7 +143,8 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   const t = input.track;
   const trackGain = t && Number.isFinite(t.trackGainDb as number) ? (t.trackGainDb as number) : null;
   const albumGain = t && Number.isFinite(t.albumGainDb as number) ? (t.albumGainDb as number) : null;
-  const songLoudness = trackGain !== null ? REFERENCE_LUFS - trackGain : num(s.untaggedLoudnessDb, -10);
+  // A measured loudness wins: a capped gain does not say how loud the song is.
+  const songLoudness = trackGain !== null ? num(t?.loudnessLufs, REFERENCE_LUFS - trackGain) : num(s.untaggedLoudnessDb, -10);
   let replayGain = 0;
   if (s.replayGainMode !== "off") {
     const tag = s.replayGainMode === "album" ? (albumGain ?? trackGain) : trackGain;

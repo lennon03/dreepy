@@ -62,7 +62,7 @@
     <div class="elev dlg" role="alertdialog" aria-label={c.title}>
       <div class="sec-title">{c.title}</div>
       <p class="sec-sub">{c.message}</p>
-      <div><button class="btn" onclick={() => (nav.confirm = null)}>Cancel</button><button class="btn danger" onclick={() => { nav.confirm = null; c.run(); }}>{c.label}</button></div>
+      <div><button class="btn" onclick={() => (nav.confirm = null)}>Cancel</button><button class="btn danger" onclick={() => { const run = c.run; nav.confirm = null; run(); }}>{c.label}</button></div>
     </div>
   </div>
 {/if}

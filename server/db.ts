@@ -30,3 +30,8 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
 );
 CREATE TABLE IF NOT EXISTS curves (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL);
 `);
+
+// Added later: the peak (to spot capped gain) and the loudness measured while tagging.
+if (!(db.query("PRAGMA table_info(tracks)").all() as { name: string }[]).some((c) => c.name === "track_peak")) {
+  db.exec("ALTER TABLE tracks ADD COLUMN track_peak REAL; ALTER TABLE tracks ADD COLUMN loudness REAL; UPDATE tracks SET mtime = 0;"); // re-read every file once
+}

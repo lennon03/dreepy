@@ -25,6 +25,8 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 | `POST /api/folders` `{ path }` → `Folder` | Starts a scan |
 | `POST /api/folders/pick` → `Folder \| null` | Native folder dialog; null if cancelled |
 | `DELETE /api/folders/:id` | Drops its tracks from the database, never files |
+| `GET /api/replaygain` → `ReplayGainStatus` | rsgain found, songs without a gain, progress |
+| `POST /api/replaygain` `{ skipId? }` / `DELETE` | Tag songs that have no gain (writes files) / stop |
 | `POST /api/scan` | Rescan; progress over `/ws` |
 | `GET /api/tracks` → `Track[]` | Whole library; client groups and searches |
 | `GET /api/tracks/:id/audio` | Range support, only inside library folders |

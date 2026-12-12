@@ -47,6 +47,7 @@ class Nav {
   }
   go(v: View) {
     this.menu = null;
+    if (this.settings === "equalizer") this.settings = null; // leave the equalizer page
     if (JSON.stringify(v) === JSON.stringify(this.view)) return;
     this.stack.push(this.view);
     if (this.stack.length > 50) this.stack.shift();
@@ -54,6 +55,7 @@ class Nav {
     this.view = v;
   }
   back() {
+    if (this.settings === "equalizer") { this.settings = null; return; }
     const v = this.stack.pop();
     if (v) { this.ahead.push(this.view); this.view = v; }
   }

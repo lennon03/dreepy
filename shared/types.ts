@@ -19,6 +19,16 @@ export interface Track {
   hasArt: boolean;
   format: string; // "flac", "mp3", ...
   addedAt: number; // epoch ms
+  /** Measured loudness, known only for songs tagged from this app. */
+  loudnessLufs?: number | null;
+  /** Clipping protection held this song's gain back, so it plays below the reference. */
+  capped?: boolean;
+}
+export interface ReplayGainStatus {
+  available: boolean; // rsgain was found
+  untagged: number; // songs without a track gain
+  running: boolean; done: number; total: number;
+  failed: string[];
 }
 export interface Folder { id: number; path: string }
 export interface Playlist { id: number; name: string; trackIds: number[] }
@@ -101,7 +111,7 @@ export interface LevelInput {
   settings: Settings;
   windowsVolumeDb: number;
   /** null when nothing is loaded: treated like an untagged song. */
-  track: Pick<Track, "trackGainDb" | "albumGainDb"> | null;
+  track: Pick<Track, "trackGainDb" | "albumGainDb" | "loudnessLufs"> | null;
   sampleRate: number;
 }
 export interface LevelRow { id: string; label: string; db: number }
