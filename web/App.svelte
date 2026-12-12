@@ -13,6 +13,7 @@
   import Search from "./player/Search.svelte";
   import SettingsWindow from "./player/SettingsWindow.svelte";
   import Sidebar from "./player/Sidebar.svelte";
+  import TabStrip from "./player/TabStrip.svelte";
   import Handle from "./player/ui/Handle.svelte";
   import Icon from "./player/ui/Icon.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
@@ -30,6 +31,7 @@
 </script>
 <svelte:window onkeydown={onkey} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
+  {#if nav.eqOpen}<TabStrip />{/if}
   <!-- The equalizer is a whole page of its own; the player bar stays. -->
   {#if nav.settings === "equalizer"}
   <div class="eq"><EqSettings /></div>

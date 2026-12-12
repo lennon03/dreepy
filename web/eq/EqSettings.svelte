@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import { DEFAULT_FIXED, DEFAULT_GROUPS } from "../../shared/defaults";
   import { app } from "../core";
-  import { nav } from "../player/nav.svelte";
+  import { nav, type EqTab } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -35,13 +35,10 @@
     { title: "My range", sub: "Your volume markers. The loudest one caps the volume." },
     { title: "Live math", sub: "Live from the same function the audio uses." },
   ];
-  type Tab = (typeof tabs)[number]["id"];
-  let page = $state<"home" | "main" | "tweak">("home");
-  let tab = $state<Tab>("peq"); // remembered while the equalizer is open
-  const cur = $derived(tabs.find((t) => t.id === tab));
+  const cur = $derived(tabs.find((t) => t.id === nav.eq.tab));
   let rangeEl = $state<HTMLElement>();
   async function toRange() {
-    page = "main";
+    nav.eq.page = "main";
     await tick();
     rangeEl?.scrollIntoView({ block: "start" });
   }
@@ -66,16 +63,13 @@
 <svelte:window onkeydown={(e) => {
   if (e.key !== "Escape" || e.defaultPrevented || nav.searchOpen || nav.addTo || nav.menu || nav.confirm) return;
   if ((e.target as HTMLElement).closest("input, select, textarea")) return;
-  if (page === "home") nav.settings = null;
-  else page = "home";
+  if (nav.eq.page === "home") nav.settings = null;
+  else nav.eq.page = "home";
 }} />
 <header class="panel hd">
-  <div class="pill">
-    <button class="home" onclick={() => (nav.settings = null)}><Icon name="arrow-back-up" size={16} />Back to home</button>
-    {#if page !== "home"}<button class="home" onclick={() => (page = "home")}>&lsaquo; Equalizer</button>{/if}
-  </div>
-  <h2>{page === "main" ? "Main settings" : page === "tweak" ? "Tweaking" : "Equalizer"}</h2>
-  {#if page === "tweak"}<Seg label="Tweaking" value={tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (tab = v)} />{/if}
+  {#if nav.eq.page !== "home"}<div class="pill"><button class="home" onclick={() => (nav.eq.page = "home")}>&lsaquo; Equalizer</button></div>{/if}
+  <h2>{nav.eq.page === "main" ? "Main settings" : nav.eq.page === "tweak" ? "Tweaking" : "Equalizer"}</h2>
+  {#if nav.eq.page === "tweak"}<Seg label="Tweaking" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
   <div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now">{app.live.belowFlatDb > 0 ? `${fmt(app.live.belowFlatDb, 1)} dB below flat` : "At or above flat"}</span>
@@ -83,36 +77,36 @@
     <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups for this profile"}>{armed ? "Click to confirm reset" : "Reset"}</button>
   </div>
 </header>
-{#if page === "tweak" && tab === "peq"}
+{#if nav.eq.page === "tweak" && nav.eq.tab === "peq"}
   <Peq />
 {:else}
   <section class="panel body">
-    {#if page === "tweak" && cur}
+    {#if nav.eq.page === "tweak" && cur}
       <div class="sub">
         <span class="sec-sub">{cur.sub}</span>
-        {#if tab === "graph"}
+        {#if nav.eq.tab === "graph"}
           <span class="add">Click adds to</span>
           <div class="sets"><Seg label="Click adds to" value={target} options={[{ id: "fixed", label: "Fixed", color: FIXED }, ...s.groups.map((g, i) => ({ id: g.id, label: g.name, color: groupColor(i) }))]} onpick={(v) => (set = v)} /></div>
         {/if}
       </div>
       <div class="line"></div>
     {/if}
-    {#if page === "tweak" && tab === "graph"}
+    {#if nav.eq.page === "tweak" && nav.eq.tab === "graph"}
       <Graph {target} />
     {:else}
-      <Scroll memo={"eq:" + (page === "tweak" ? tab : page)}><div class="pad">
-        {#if page === "home"}<Home onopen={(p) => (page = p)} />
-        {:else if page === "main"}
+      <Scroll memo={"eq:" + (nav.eq.page === "tweak" ? nav.eq.tab : nav.eq.page)}><div class="pad">
+        {#if nav.eq.page === "home"}<Home onopen={(p) => (nav.eq.page = p)} />
+        {:else if nav.eq.page === "main"}
           <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><p class="sec-sub">{mainSecs[0].sub}</p><Gear /></section>
           <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><HearingRange /></section>
           <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><p class="sec-sub">{mainSecs[2].sub}</p><LiveMath /></section>
-        {:else if tab === "preview"}<Preview onsetup={toRange} />{:else if tab === "volume"}<BoostChart />{:else if tab === "groups"}<Groups onpeq={() => (tab = "peq")} />{:else}<SetByEar />{/if}
+        {:else if nav.eq.tab === "preview"}<Preview onsetup={toRange} />{:else if nav.eq.tab === "volume"}<BoostChart />{:else if nav.eq.tab === "groups"}<Groups onpeq={() => (nav.eq.tab = "peq")} />{:else}<SetByEar />{/if}
       </div></Scroll>
     {/if}
   </section>
 {/if}
 <style>
-  .hd { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; }
+  .hd { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; min-height: 56px; }
   .pill { display: flex; align-items: center; gap: 6px; padding: 3px; border: 1px solid var(--elev-border); border-radius: 999px; background: var(--bg2); }
   .home { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
   .home:hover { background: var(--nav-hover); }

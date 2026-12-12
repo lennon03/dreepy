@@ -166,6 +166,8 @@ Check values:
 
 ## EQ page
 
+It opens as a tab beside the library: the Library tab is one click away, and the x (or middle click) closes it.
+
 Two pages behind the equalizer home: **Main settings** (Gear, My range, Live math, one scrolling page) and **Tweaking** (tabs: EQ, Profiles, Set by ear, Preview, By volume).
 
 - **PEQ:** the band editor for the profile's fixed filters (volume groups are edited under Profiles), with columns with gain, frequency, Q and an on/off switch, the type picked from a menu, plus preamp, undo, and import / export in the Equalizer APO text format. No AutoEQ, and nothing is written to the DAC.

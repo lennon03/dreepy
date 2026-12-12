@@ -5,6 +5,8 @@ export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
 export type SettingsTab = "library" | "equalizer";
+export type EqPage = "home" | "main" | "tweak";
+export type EqTab = "peq" | "groups" | "ear" | "preview" | "volume" | "graph";
 
 export interface MenuItem { label: string; icon?: IconName; run: () => void; confirm?: string; checked?: boolean }
 export type Menu = (MenuItem | "sep")[];
@@ -32,6 +34,10 @@ class Nav {
   stack = $state<View[]>([]);
   ahead = $state<View[]>([]);
   settings = $state<SettingsTab | null>(null);
+  /** The equalizer is open as a tab beside the library. */
+  eqOpen = $state(false);
+  /** Where the equalizer is, kept while its tab is open. */
+  eq = $state<{ page: EqPage; tab: EqTab }>({ page: "home", tab: "peq" });
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
   addTo = $state<number[] | null>(null);
@@ -44,6 +50,12 @@ class Nav {
     $effect.root(() => {
       $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
     });
+  }
+  openEq() { this.eqOpen = true; this.settings = "equalizer"; }
+  closeEq() {
+    this.eqOpen = false;
+    if (this.settings === "equalizer") this.settings = null;
+    this.eq = { page: "home", tab: "peq" };
   }
   go(v: View) {
     this.menu = null;
