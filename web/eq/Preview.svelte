@@ -5,7 +5,7 @@
   import { app } from "../core";
   import Seg from "../player/ui/Seg.svelte";
   import LevelSlider from "./LevelSlider.svelte";
-  import { SR, atLevel, clamp, fmt, fmtLevel, levelRange, loadCurve, logX, niceStep, path, sgn } from "./util";
+  import { SR, atLevel, clamp, fmt, fmtLevel, levelRange, loadCurve, logX, marksOf, niceStep, path, sgn } from "./util";
 
   let { onsetup }: { onsetup: () => void } = $props();
 
@@ -30,7 +30,8 @@
 
   let follow = $state(false);
   const mine = $derived(app.settings.hearingRange);
-  const range = $derived<[number, number]>(mine ? [mine.minDb ?? Math.min(levelRange()[0], mine.maxDb - 10), mine.maxDb] : levelRange());
+  const marks = $derived(mine ? marksOf(mine) : []);
+  const range = $derived<[number, number]>(mine ? [mine.minDb ?? Math.min(levelRange()[0], mine.maxDb - 10, ...marks.map((m) => m.db)), mine.maxDb] : levelRange());
   const percent = $derived(mine !== null && mine.minDb !== null); // both ends are needed for %
   let slider = $state(untrack(() => app.live.levelDb));
   const level = $derived(follow ? app.live.levelDb : clamp(slider, range[0], range[1]));
@@ -122,13 +123,21 @@
 </div>
 
 <div class="level">
-  <LevelSlider label="Preview level" value={level} min={range[0]} max={range[1]} {step} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
+  <LevelSlider label="Preview level" value={level} min={range[0]} max={range[1]} {step} {marks} text={fmtLevel(level)} oninput={(v) => { follow = false; slider = v; }} />
   {#if percent}
     <div class="unit"><Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} /></div>
   {:else if !mine}
     <button class="btn" onclick={onsetup}>Set my range</button>
   {/if}
 </div>
+
+{#if marks.length}
+  <div class="marks" role="group" aria-label="Your markers">
+    {#each marks as m}
+      <button class="btn" class:primary={!follow && Math.abs(level - m.db) < 0.05} onclick={() => { follow = false; slider = m.db; }}>{m.name} <small>{fmtLevel(m.db)}</small></button>
+    {/each}
+  </div>
+{/if}
 
 <div class="foot">
   <span><i class="sw resp"></i>With EQ</span>
@@ -157,6 +166,8 @@
   .tip { fill: var(--text); font-size: 12px; }
   .level { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
   .unit { flex: none; width: 90px; }
+  .marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .marks small { opacity: 0.7; }
   .foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--text2); margin-top: 8px; }
   .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: middle; }
   .sw.resp { border-color: var(--toggled); }

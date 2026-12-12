@@ -81,7 +81,8 @@ export interface Gear {
 
 /** The quietest and loudest level at the ear the user listens at, measured with the test song. */
 /** maxDb is also the volume cap. minDb is null when the quietest level was skipped. */
-export interface HearingRange { minDb: number | null; maxDb: number }
+/** The three markers in between are optional, and only shown. */
+export interface HearingRange { minDb: number | null; lowDb?: number | null; midDb?: number | null; highDb?: number | null; maxDb: number }
 export type LevelUnit = "percent" | "db";
 
 export type ReplayGainMode = "off" | "track" | "album";

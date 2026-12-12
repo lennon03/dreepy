@@ -1,6 +1,6 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
 import { computeLevel, levelPercent } from "../../shared/math";
-import type { CurveData, Filter, MathResult, Settings } from "../../shared/types";
+import type { CurveData, Filter, HearingRange, MathResult, Settings } from "../../shared/types";
 import { api, app, player } from "../core";
 
 export const SR = 48000;
@@ -28,6 +28,23 @@ export const formatQ = (q: number) => trim(q, 2);
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 export const fmt = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.005 ? 0 : x).toFixed(d) : "-");
 export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
+
+/** The markers of "My range", quietest first. */
+export const MARKS = [
+  { key: "minDb", name: "Barely audible", help: "Lower the volume until you can only just follow the song." },
+  { key: "lowDb", name: "Low", help: "Raise it to a quiet level that is still enjoyable." },
+  { key: "midDb", name: "Mid", help: "Raise it to your normal, enjoyable level." },
+  { key: "highDb", name: "High", help: "Raise it to a loud level that is still enjoyable." },
+  { key: "maxDb", name: "Dangerously high", help: "Raise it slowly to the loudest you still enjoy and will ever allow, not the loudest possible. The player never goes past this." },
+] as const;
+
+/** The markers the user has set. */
+export function marksOf(r: HearingRange) {
+  return MARKS.flatMap((m) => {
+    const db = r[m.key];
+    return typeof db === "number" ? [{ key: m.key, name: m.name, db }] : [];
+  });
+}
 
 /** A level at the ear as the user wants it shown: a percentage of their range, or dB. */
 export function fmtLevel(db: number): string {

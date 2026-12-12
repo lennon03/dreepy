@@ -187,7 +187,7 @@ Check values:
 - **Player volume slider:** evenly spread in dB (about -60 to 0, with mute at the bottom), not linear amplitude.
 
 ### My range
-A built-in test song (made in code, played through the same chain as music) is used to mark the loudest comfortable volume and, optionally, the quietest. The loudest is a volume cap: the player turns itself down so the estimated level never goes past it (the cap is off only while measuring). With both ends, levels can be shown as a percentage between the two, or in dB.
+A built-in test song (made in code, played through the same chain as music) is used to mark five volumes: barely audible, low, mid, high and dangerously high (the most you will allow). Only the last is required; the set ones show in the preview. The loudest is a volume cap: the player turns itself down so the estimated level never goes past it (the cap is off only while measuring). With both ends, levels can be shown as a percentage between the two, or in dB.
 
 ### Set by ear
 1. At the quietest normal volume, adjust bass and treble until it sounds right. Save `level_q`, `boost_q`.

@@ -1,29 +1,33 @@
 <script lang="ts">
-  // The user's loudest and (optionally) quietest volume, found with the built-in test song. The loudest caps the volume;
-  // with both ends, levels can be shown as a percentage.
+  // The user's volume markers, found with the built-in test song. Only the loudest is required: it caps the volume.
+  // With both ends, levels can be shown as a percentage.
   import { onDestroy } from "svelte";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { app, player } from "../core";
   import Seg from "../player/ui/Seg.svelte";
   import LevelSlider from "./LevelSlider.svelte";
-  import { fmt, fmtLevel } from "./util";
+  import { MARKS, fmt, fmtLevel, marksOf } from "./util";
 
   const MIN_SPAN_DB = 10;
   const START_DB = -50;
-  let step = $state(0); // 0 idle, 1 quietest, 2 loudest
-  let minDb = $state<number | null>(null); // null: skipped
+  let step = $state(0); // 0 idle, else 1 + index into MARKS
+  let got = $state<(number | null)[]>([]); // per marker; null: skipped
   let before: number | null = null;
 
   const live = $derived(app.live);
   const saved = $derived(app.settings.hearingRange);
-  const span = $derived(minDb === null ? Infinity : live.levelDb - minDb);
+  const mark = $derived(MARKS[step - 1]);
+  const last = $derived(step === MARKS.length);
+  // each marker must be louder than the ones before it, and the loudest well above barely audible
+  const floor = $derived(Math.max(-Infinity, ...got.slice(0, step - 1).filter((v) => v !== null)));
+  const needed = $derived(Math.max(floor + 0.5, last && typeof got[0] === "number" ? got[0] + MIN_SPAN_DB : -Infinity));
   const win = $derived(app.windowsVolume);
   const vol = $derived(app.settings.playerVolumeDb);
 
   function start() {
     before = app.settings.playerVolumeDb;
     app.settings.playerVolumeDb = Math.min(before, START_DB); // never starts louder than it was
-    minDb = null;
+    got = [];
     step = 1;
     player.measuring = true;
     void player.startTest();
@@ -38,22 +42,25 @@
   // also runs when the tab changes or the settings window closes
   onDestroy(end);
 
-  function saveMin() { minDb = app.live.levelDb; step = 2; }
-  function skipMin() { minDb = null; step = 2; }
+  function record(db: number | null) {
+    got[step - 1] = db;
+    step++;
+  }
   function saveMax() {
-    if (span < MIN_SPAN_DB) return;
-    app.settings.hearingRange = { minDb, maxDb: app.live.levelDb };
+    const [minDb = null, lowDb = null, midDb = null, highDb = null] = got;
+    app.settings.hearingRange = { minDb, lowDb, midDb, highDb, maxDb: app.live.levelDb };
     app.settings.levelUnit = minDb === null ? "db" : "percent";
     end();
   }
 </script>
 
 {#if step === 0}
-  <p class="muted">Play a test song and mark the loudest volume you listen at. The player then never goes louder than that, so you cannot blast it by accident.
-    You can also mark your quietest: levels are then shown as a percentage, 0% your quietest and 100% your loudest.</p>
+  <p class="muted">Play a test song and mark your volumes, from barely audible to dangerously high. Only the last one is required: the player never goes louder than it, so you cannot blast it by accident.
+    With barely audible marked too, levels are shown as a percentage between those two. The markers show in the preview.</p>
   {#if saved}
     <div class="box">
-      <p>{saved.minDb === null ? `Volume capped at ${fmt(saved.maxDb, 1)} dB` : `Your range: ${fmt(saved.minDb, 1)} to ${fmt(saved.maxDb, 1)} dB, capped at the loudest`}. Now at {fmtLevel(live.levelDb)}.</p>
+      <p>Volume capped at {fmt(saved.maxDb, 1)} dB. Now at {fmtLevel(live.levelDb)}.</p>
+      <p class="muted small">{marksOf(saved).map((m) => `${m.name}: ${fmtLevel(m.db)}`).join(" · ")}</p>
       <div class="row">
         {#if saved.minDb !== null}
           <span>Show levels as</span>
@@ -67,23 +74,15 @@
   <button class="btn primary" onclick={start}>{saved ? "Measure again" : "Set my range"}</button>
 {:else}
   <div class="box">
-    {#if step === 1}
-      <p><b>Step 1 of 2: quietest (optional).</b> Lower the volume until you can only just follow the song.</p>
-    {:else}
-      <p><b>Step 2 of 2: loudest.</b> Raise the volume slowly to the loudest you are <b>comfortable</b> with, not the loudest possible.</p>
-    {/if}
+    <p><b>Step {step} of {MARKS.length}: {mark.name.toLowerCase()}{last ? "" : " (optional)"}.</b> {mark.help}</p>
     <LevelSlider label="Test volume" value={vol} min={PLAYER_MIN_DB} max={0} step={1} text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`}
       oninput={(v) => (app.settings.playerVolumeDb = v)} />
     <p class="muted small">This is the player volume. System volume also counts{win.available ? ` (now ${Math.round(win.scalar * 100)}%)` : ""}: change it if the slider runs out, and lower the slider first.</p>
-    {#if step === 2 && span < MIN_SPAN_DB}<p class="warn">Raise it at least {MIN_SPAN_DB} dB above your quietest (now {fmt(span, 1)} dB).</p>{/if}
+    {#if live.levelDb < needed && player.testing && step > 1}<p class="warn">Raise it {fmt(needed - live.levelDb, 1)} dB more: it has to be above the markers before it.</p>{/if}
     <div class="row">
-      {#if step === 1}
-        <button class="btn primary" onclick={saveMin} disabled={!player.testing}>This is my quietest</button>
-        <button class="btn" onclick={skipMin}>Skip</button>
-      {:else}
-        <button class="btn primary" onclick={saveMax} disabled={!player.testing || vol <= PLAYER_MIN_DB || span < MIN_SPAN_DB}>This is my loudest</button>
-        <button class="btn" onclick={() => (step = 1)}>Back</button>
-      {/if}
+      <button class="btn primary" onclick={() => (last ? saveMax() : record(app.live.levelDb))} disabled={!player.testing || vol <= PLAYER_MIN_DB || live.levelDb < needed}>This is {mark.name.toLowerCase()}</button>
+      {#if !last}<button class="btn" onclick={() => record(null)}>Skip</button>{/if}
+      {#if step > 1}<button class="btn" onclick={() => step--}>Back</button>{/if}
       <button class="btn" onclick={() => void (player.testing ? player.stopTest() : player.startTest())}>{player.testing ? "Stop test song" : "Play test song"}</button>
       <button class="btn" onclick={end}>Cancel</button>
     </div>

@@ -83,7 +83,11 @@ function hearingRange(x: unknown): HearingRange | null {
   if (x === undefined || x === null) return null; // settings saved before this existed
   if (!isObj(x)) throw new Bad("hearingRange must be an object or null");
   const minDb = x.minDb === null ? null : num(x.minDb, "hearingRange.minDb", -300, 300);
-  return { minDb, maxDb: num(x.maxDb, "hearingRange.maxDb", minDb ?? -300, 300, true) };
+  const mark = (v: unknown, name: string) => (v === undefined || v === null ? null : num(v, `hearingRange.${name}`, -300, 300));
+  return {
+    minDb, lowDb: mark(x.lowDb, "lowDb"), midDb: mark(x.midDb, "midDb"), highDb: mark(x.highDb, "highDb"),
+    maxDb: num(x.maxDb, "hearingRange.maxDb", minDb ?? -300, 300, true),
+  };
 }
 
 /** Returns a clean Settings or throws Error with a message. Unknown keys are dropped. */
