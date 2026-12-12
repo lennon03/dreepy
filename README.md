@@ -26,6 +26,10 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 - [ ] Test the Linux and macOS builds, and add their folder dialogs (see Platforms)
 - [ ] Web version with limited features (see Platforms)
 - [ ] Optional third "Set by ear" point, to solve for the user's own power
+- [ ] **Nicer top bar** (later). Today: the browser's own title bar, forced dark. Options, smallest first:
+  - Install as an Edge app and use window controls overlay: the content reaches the top, with only the window buttons in the corner. Needs a one-time install and a toggle in the title bar; try this first (untested)
+  - Our own window with WebView2 (built into Windows 11): fully custom bar; replaces how the window opens, Windows only
+  - Move to Electron or Tauri: fully custom on all platforms; changes how the app is built (Electron is much bigger, Tauri adds Rust)
 
 ## Platforms
 
