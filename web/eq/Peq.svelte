@@ -8,10 +8,10 @@
 <script lang="ts">
   // Edits the profile's fixed filters, laid out like a hardware PEQ editor. Volume groups are edited under Preview.
   import { untrack } from "svelte";
-  import { DEFAULT_FIXED } from "../../shared/defaults";
+  import { BUILTIN_ID } from "../../shared/defaults";
   import { combinedResponseDb, gearName, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
   import { formatPeq, parsePeq } from "../../shared/peqtext";
-  import type { CurveData, Filter, FilterType } from "../../shared/types";
+  import type { CurveData, Filter, FilterType as FType } from "../../shared/types";
   import { app } from "../core";
   import { tip } from "../player/ui/tip.svelte";
   import { nav } from "../player/nav.svelte";
@@ -19,7 +19,8 @@
   import FreqGraph from "./FreqGraph.svelte";
   import NumInput from "./NumInput.svelte";
   import EqProfileBar from "./EqProfileBar.svelte";
-  import { change, clamp, filtersOf, fmt, KIND_ICON, KINDS, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
+  import FilterType from "./FilterType.svelte";
+  import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
 
   const s = $derived(app.settings);
   const bands = $derived(filtersOf("fixed"));
@@ -57,7 +58,7 @@
   const setFreq = (i: number, v: number) => edit(i, (f) => (f.freq = clamp(v, MIN_FREQ, MAX_FREQ)));
   const setQ = (i: number, v: number) => edit(i, (f) => (f.q = clamp(Math.round(v * 100) / 100, MIN_Q, MAX_Q)));
   const toggle = (i: number) => edit(i, (f) => { if (f.enabled === false) delete f.enabled; else f.enabled = false; });
-  const setType = (i: number, v: string) => edit(i, (f) => { if (v === "pk") delete f.type; else f.type = v as FilterType; });
+  const setType = (i: number, v: string) => edit(i, (f) => { if (v === "pk") delete f.type; else f.type = v as FType; });
   const addBand = () => change("fixed", (l) => { if (l.length < MAX_FILTERS) l.push({ freq: 1000, q: 1, gainDb: 0 }); });
   const removeBand = (i: number) => change("fixed", (l) => l.splice(i, 1));
 
@@ -76,7 +77,8 @@
   $effect(() => {
     const id = s.profileId;
     untrack(() => {
-      if (id !== historyOf) { history.length = 0; undone.length = 0; historyOf = id; }
+      // forking the built-in profile keeps the history, so the first edit can be undone
+      if (id !== historyOf) { if (!(historyOf === BUILTIN_ID && id === app.forked)) { history.length = 0; undone.length = 0; } historyOf = id; }
       record(snapshot());
       sync();
     });
@@ -110,11 +112,11 @@
   const preTip = "The cut applied now. It only starts when the boosts could clip, because the player volume is near full.";
   const preNote = $derived(!s.eqEnabled ? "equalizer is off" : !s.fixedEnabled ? "EQ bands are off" : app.live.clipCutDb === 0 ? `boosts +${fmt(app.live.peakBoostDb, 1)} dB, ${fmt(room, 1)} dB of room left` : `boosts +${fmt(app.live.peakBoostDb, 1)} dB`);
 
-  // ----- reset, files -----
+  // ----- reset (a blank EQ), files -----
   function reset() {
     nav.confirm = {
-      title: "Reset bands", message: "Reset the bands to their defaults?", label: "Reset",
-      run: () => change("fixed", (l) => l.splice(0, l.length, ...structuredClone(DEFAULT_FIXED))),
+      title: "Reset bands", message: "Remove all EQ bands from this profile?", label: "Reset",
+      run: () => change("fixed", (l) => l.splice(0, l.length)),
     };
   }
   function save() {
@@ -165,16 +167,8 @@
       <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
       <div class="bands">
         {#each bands as f, i (i)}
-          {@const cur = KINDS.find(([k]) => k === (f.type ?? "pk")) ?? KINDS[0]}
           <div class="band" class:off={f.enabled === false}>
-            <div class="type" role="group" aria-label={`Band ${i + 1} type`}>
-              <button class="kind" aria-haspopup="menu" aria-label={`Band ${i + 1} type: ${cur[1]}`} title={cur[1]}
-                onclick={(e) => nav.openMenuAt(e, KINDS.map(([kind, name]) => ({ label: name, curve: KIND_ICON[kind], checked: kind === cur[0], run: () => setType(i, kind) })))}>
-                <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={KIND_ICON[cur[0]]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-                <Icon name="chevron-down" size={12} />
-              </button>
-              <button class="ic" aria-label={`Remove band ${i + 1}`} onclick={() => removeBand(i)}><Icon name="x" size={12} /></button>
-            </div>
+            <FilterType {f} label={`Band ${i + 1}`} ontype={(kind) => setType(i, kind)} onremove={() => removeBand(i)} ontoggle={() => toggle(i)} />
             <div class="gain">
               <input class="vert" type="range" min={-MAX_GAIN} max={MAX_GAIN} step="0.1" value={f.gainDb} style:--part={(f.gainDb + MAX_GAIN) / (2 * MAX_GAIN)} aria-label={`Band ${i + 1} gain`} oninput={(e) => setGain(i, +e.currentTarget.value)} />
               <div class="stepper bare">
@@ -185,7 +179,6 @@
             </div>
             <div class="box"><NumInput value={f.freq} min={MIN_FREQ} max={MAX_FREQ} step={10} decimals={0} width="100%" title={`Band ${i + 1} frequency in Hz`} onchange={(v) => setFreq(i, v)} /></div>
             <div class="box bare"><NumInput value={f.q} min={MIN_Q} max={MAX_Q} step={0.1} decimals={2} width="100%" title={`Band ${i + 1} Q`} onchange={(v) => setQ(i, v)} /></div>
-            <button class="switch" class:on={f.enabled !== false} role="switch" aria-checked={f.enabled !== false} aria-label={`Band ${i + 1} on`} onclick={() => toggle(i)}></button>
           </div>
         {/each}
         <button class="add" disabled={bands.length >= MAX_FILTERS} onclick={addBand}><Icon name="circle-plus" size={16} />Add band</button>
@@ -217,10 +210,6 @@
   .ln { display: flex; align-items: center; height: 32px; }
   .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding-bottom: 8px; }
   .band { flex: none; width: 88px; display: flex; flex-direction: column; gap: 10px; }
-  .type { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px; border: 1px solid var(--elev-border); border-radius: 8px; }
-  /* the left margin matches the remove button and the gap, so the type sits in the middle of the box */
-  .kind { margin-left: 22px; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 26px; border-radius: 6px; color: var(--text); }
-  .kind:hover { background: var(--nav-hover); }
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
   .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; }
   .stepper { width: 100%; }
@@ -229,18 +218,19 @@
   .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
   .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
   .editor.dim { opacity: .5; } /* still editable */
-  .editor.dim .band.off :is(.vert, .stepper, .box) { opacity: .75; } /* off bands stay a little dimmer, without compounding */
-  .band.off .vert, .band.off .stepper, .band.off .box { opacity: .45; }
+  /* off: the whole column is grey (still editable) */
+  .band.off .vert { --primary: var(--text-off); }
+  .band.off .vert::-webkit-slider-thumb { background: var(--text-off); }
+  .band.off :is(.stepper, .box) { color: var(--text-off); border-color: color-mix(in srgb, var(--text-off) 45%, transparent); }
+  .band.off .bare { border-color: transparent; }
+  .band.off :is(.stepper, .box) :global(.input) { color: var(--text-off); }
+  .band.off .stepper button { color: var(--text-off); }
 
   .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 20px; height: 136px; margin: 0; background: none; cursor: pointer; }
   .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--track) 0); }
   .vert::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-left: -6px; border: 2px solid var(--primary); border-radius: 6px; background: var(--text); }
   .vert:disabled { opacity: .45; cursor: default; }
 
-  .switch { align-self: flex-end; position: relative; flex: none; width: 34px; height: 18px; border-radius: 9px; background: var(--secondary-hover); }
-  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }
-  .switch.on { background: var(--primary); }
-  .switch.on::after { left: 18px; }
   .add { flex: none; align-self: stretch; width: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
   .add:disabled { opacity: .5; pointer-events: none; }

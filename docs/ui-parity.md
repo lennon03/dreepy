@@ -67,7 +67,7 @@ The app never sets a rem size, so gpui's default of 16 px applies: `text_xs` 12,
 | Settings window | src/ui/settings.rs:74,278, window_header.rs:76,154 | 1024x700, padding 6, title row 30, close 30x30 red on hover, sidebar 225 padding 8, content radius 6 padding 16. Here: Library settings is a tab, not a window |
 | Section header | src/ui/components/section_header.rs:36 | title 18 px bold in a 30 row, subtitle 14 px |
 | Label, checkbox | src/ui/components/label.rs:50, checkbox.rs:23 | 15 px with 14 px subtext; box 20 radius 4 |
-| Equalizer header | src/ui/settings/equalizer.rs:35 | padding 16, power and Reset buttons, gap 8, Reset asks again for 3 s |
+| Equalizer header | src/ui/settings/equalizer.rs:35 | padding 16, power button (no Reset any more), gap 8 |
 | EQ graph | src/ui/equalizer/graph.rs:29-39,348, mapping.rs:6-10 | full bleed #242425, 20 Hz to 20 kHz log, +-30 dB, grid every 6 dB, labels 12 px, curve 2 px |
 | EQ handles | src/ui/equalizer/graph.rs | radius 8, ring 1.5, hover ring 11, hit 16, curve hit 8; click adds, drag moves (Shift fine), wheel Q x1.08, right click deletes, readout pill above |
 | Band editor | src/ui/equalizer/band_editor.rs:96 | 260 wide, padding 10, gap 10, under the handle by 10, 8 from the edges, delete 12 px icon, "Band N" |

@@ -2,6 +2,7 @@
 import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "../../shared/defaults";
 import { computeLevel } from "../../shared/math";
+import { forkBuiltin } from "../../shared/profiles";
 import type {
   CurveInfo, Folder, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, WindowsVolume,
 } from "../../shared/types";
@@ -41,6 +42,8 @@ class App {
   tracks = $state<Track[]>([]);
   playlists = $state<Playlist[]>([]);
   curves = $state<CurveInfo[]>([]);
+  /** The profile the built-in one was just forked into (an edit of it), until the user switches by hand. */
+  forked = $state<string | null>(null);
 
   /** What the audio chain is using now. */
   live: MathResult = $derived.by(() =>
@@ -500,6 +503,13 @@ export async function init(): Promise<void> {
       player.queue.map((t) => t.id);
       player.index;
       untrack(() => void player.measureQueue());
+    });
+    // the built-in profile is never edited: an edit of it moves to a new profile (before the save below, so the file never holds the edit in it)
+    $effect(() => {
+      const s = app.settings;
+      s.profileId; JSON.stringify([s.groups, s.fixedFilters]); // watched, deep
+      if (!settingsLoaded) return;
+      untrack(() => { const id = "p" + Date.now().toString(36); if (forkBuiltin(s, id)) app.forked = id; });
     });
     // debounced settings save
     $effect(() => {

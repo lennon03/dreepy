@@ -10,9 +10,9 @@
   import Seg from "../player/ui/Seg.svelte";
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
-  import { clamp, fmt, fmtLevel, marksOf, setMarkers } from "./util";
+  import { bounds as bound, clamp, fmt, fmtLevel, HIGH, LOW, marksOf, setMarkers } from "./util";
 
-  const START_DB = -50, MAX_MARKERS = 20, LOW = -20, HIGH = 120;
+  const START_DB = -50, MAX_MARKERS = 20;
   let measuring = $state<string | null>(null); // id of the marker being measured
   let before: number | null = null;
 
@@ -23,11 +23,7 @@
   const percent = $derived(percentRange(s.markers) !== null);
   const showPct = $derived(percent && s.levelUnit === "percent");
   const mark = $derived(list.find((m) => m.id === measuring));
-  // other markers stay below the cap; the cap stays above the others, so editing one can never raise the cap
-  function bounds(id: string): [number, number] {
-    const top = list.at(-1), second = list.at(-2);
-    return top?.id === id ? [second ? second.db + 1 : LOW, HIGH] : [LOW, top ? top.db - 1 : HIGH];
-  }
+  const bounds = (id: string) => bound(s.markers, id);
   const limits = $derived(measuring ? bounds(measuring) : [0, 0]);
   const win = $derived(app.windowsVolume);
   const vol = $derived(s.playerVolumeDb);

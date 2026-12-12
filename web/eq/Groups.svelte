@@ -1,12 +1,12 @@
 <script lang="ts">
   import { flatAt, fullAtDbOf } from "../../shared/math";
-  import type { CurveKind, Filter, FilterType, VolumeGroup } from "../../shared/types";
+  import type { CurveKind, Filter, FilterType as FType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
   import NumInput from "./NumInput.svelte";
   import EqProfileBar from "./EqProfileBar.svelte";
   import Icon from "../player/ui/Icon.svelte";
-  import { nav } from "../player/nav.svelte";
-  import { groupColor, KIND_ICON, KINDS, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
+  import FilterType from "./FilterType.svelte";
+  import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
 
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
@@ -28,30 +28,18 @@
     });
   }
   function removeGroup(i: number) {
-    const id = app.settings.groups[i].id;
     edit(() => app.settings.groups.splice(i, 1));
-    if (app.settings.setByEar) {
-      delete app.settings.setByEar.quiet.boosts[id];
-      delete app.settings.setByEar.loud.boosts[id];
-    }
   }
 </script>
 
 {#snippet band(f: Filter, apply: (fn: () => void) => void, remove: () => void)}
-  {@const cur = KINDS.find(([k]) => k === (f.type ?? "pk")) ?? KINDS[0]}
   <div class="band" class:off={f.enabled === false}>
-    <div class="type">
-      <button class="kind" aria-haspopup="menu" aria-label={`Filter type: ${cur[1]}`} title={cur[1]}
-        onclick={(e) => nav.openMenuAt(e, KINDS.map(([kind, name]) => ({ label: name, curve: KIND_ICON[kind], checked: kind === cur[0], run: () => apply(() => { if (kind === "pk") delete f.type; else f.type = kind as FilterType; }) })))}>
-      <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={KIND_ICON[cur[0]]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-      <Icon name="chevron-down" size={12} />
-      </button>
-      <button class="x" aria-label="Remove filter" title="Remove filter" onclick={remove}><Icon name="x" size={12} /></button>
-    </div>
+    <FilterType {f} label="Filter" onremove={remove}
+      ontype={(kind) => apply(() => { if (kind === "pk") delete f.type; else f.type = kind as FType; })}
+      ontoggle={() => apply(() => { if (f.enabled === false) delete f.enabled; else f.enabled = false; })} />
     <NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="100%" title="Frequency in Hz" onchange={(v) => apply(() => (f.freq = v))} />
     <NumInput value={f.q} min={0.1} max={20} step={0.01} width="100%" title="Q" onchange={(v) => apply(() => (f.q = v))} />
     <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" onchange={(v) => apply(() => (f.gainDb = v))} />
-    <span class="cell"><input class="check" type="checkbox" aria-label="Filter on" checked={f.enabled !== false} onchange={(e) => { const on = e.currentTarget.checked; apply(() => { if (on) delete f.enabled; else f.enabled = false; }); }} /></span>
   </div>
 {/snippet}
 
@@ -82,7 +70,7 @@
       {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
     </div>
     <div class="filters">
-      <div class="labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span><span>On</span></div>
+      <div class="labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span></div>
       <div class="bands">
         {#each g.filters as f, fi}{@render band(f, edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
         <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
@@ -109,20 +97,15 @@
   .filters { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .labels, .band { display: flex; flex-direction: column; gap: 6px; }
   .labels { flex: none; width: 62px; font-size: 12px; color: var(--text2); }
-  .labels span, .cell { display: flex; align-items: center; height: 32px; }
-  .cell { justify-content: center; }
+  .labels span { display: flex; align-items: center; height: 32px; }
   .band { flex: none; width: 88px; }
   .band > :global(*) { height: 32px; }
   /* no fill, so they are as dark as the card; only the type and the frequency have a border */
   .band :global(.input) { min-width: 0; text-align: center; padding-inline: 4px; background: none; border-radius: 8px; }
-  .band > :global(.input:nth-child(2)), .type { border: 1px solid var(--elev-border); border-radius: 8px; }
-  .type { display: flex; align-items: center; gap: 2px; padding: 0 2px; }
-  .kind, .x { display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px; }
-  /* the left margin matches the remove button and the gap, so the type sits in the middle of the box */
-  .kind { flex: 1; min-width: 0; margin-left: 22px; }
-  .x { flex: none; padding: 0 4px; color: var(--text2); }
-  .kind:hover, .x:hover { background: var(--nav-hover); color: var(--text); }
-  .band.off > :global(.input), .band.off .type { opacity: .45; }
+  .band > :global(.input:nth-child(2)) { border: 1px solid var(--elev-border); border-radius: 8px; }
+  /* off: the whole column is grey, still editable */
+  .band.off > :global(.input) { color: var(--text-off); }
+  .band.off > :global(.input:nth-child(2)) { border-color: color-mix(in srgb, var(--text-off) 45%, transparent); }
   .bands { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; }
   .add { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; text-align: center; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
@@ -130,7 +113,6 @@
   .head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
   .dim { opacity: .5; }
-  .kind { gap: 4px; }
   i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--group); }
   .name { flex: 1; min-width: 0; font-weight: 600; }
 </style>

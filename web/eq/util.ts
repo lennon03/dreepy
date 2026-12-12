@@ -1,6 +1,6 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
-import { capDb, computeLevel, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
-import type { CurveData, Filter, Marker, MathResult, Settings } from "../../shared/types";
+import { capDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
+import type { CurveData, EarResult, Filter, Marker, MathResult, Settings, VolumeGroup } from "../../shared/types";
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
@@ -144,4 +144,48 @@ export function niceStep(span: number, target = 5): number {
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const n = raw / mag;
   return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag;
+}
+
+/** A marker's level stays within these: between the lowest and highest a level can be. */
+export const LOW = -20, HIGH = 120;
+/** Where a marker may be set: other markers stay below the cap; the cap stays above the others, so editing one can never raise the cap. */
+export function bounds(markers: Marker[], id: string): [number, number] {
+  const list = sortedMarkers(markers), top = list.at(-1), second = list.at(-2);
+  return top?.id === id ? [second ? second.db + 1 : LOW, HIGH] : [LOW, top ? top.db - 1 : HIGH];
+}
+
+// ----- Set by ear results -----
+/** The group's gain at full boost: its largest enabled filter (by size, with its sign), as computeLevel takes it. */
+export const largestGain = (g: VolumeGroup) => g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
+/** The marker the quiet point was taken at, when it still has that level: the groups can then say "Full at" it. */
+export function earMarker(r: EarResult): Marker | null {
+  const m = app.settings.markers.find((x) => x.id === r.quiet.marker);
+  return m && Math.abs(m.db - r.quiet.levelDb) <= 0.05 ? m : null;
+}
+/** One row per group of a result: its boosts, the fit, and the group in the active profile (sendable: Send can change it). */
+export function earRows(r: EarResult) {
+  const s = app.settings, flat = flatAt(s);
+  return Object.keys(r.quiet.boosts).filter((id) => id in r.loud.boosts).map((id) => {
+    const group = s.groups.find((g) => g.id === id);
+    const bq = r.quiet.boosts[id]!, bl = r.loud.boosts[id]!;
+    const fit = earFit(r.quiet.levelDb, r.loud.levelDb, flat, bq, bl);
+    return { id, name: group?.name ?? r.names[id] ?? id, group, bq, bl, fit, sendable: !!group && !!fit && largestGain(group) !== 0 };
+  });
+}
+/** Puts the fitted gain, power and full at of a result into this profile's groups. Returns how many groups changed. */
+export function sendEar(r: EarResult): number {
+  const s = app.settings, flat = flatAt(s), at = earMarker(r);
+  let n = 0;
+  for (const row of earRows(r)) {
+    if (!row.sendable) continue;
+    const g = row.group!, fit = row.fit!, k = fit.gainDb / largestGain(g);
+    for (const f of g.filters) f.gainDb = fit.gainDb === 0 ? 0 : clamp(Math.round(f.gainDb * k * 10) / 10, -MAX_GAIN, MAX_GAIN) + 0;
+    g.curve = "power";
+    if (fit.power !== null) g.power = fit.power;
+    if (at) { g.fullAtMarker = at.id; delete g.fullAtLevelDb; } else { g.fullAtLevelDb = r.quiet.levelDb; delete g.fullAtMarker; }
+    g.fullAtDb = flat - r.quiet.levelDb;
+    n++;
+  }
+  player.boostOverride = null;
+  return n;
 }

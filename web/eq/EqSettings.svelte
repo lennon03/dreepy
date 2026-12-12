@@ -1,7 +1,6 @@
 <script lang="ts">
   // The equalizer's two tabs: Main settings, and the Equalizer with its tabs. The player bar has a button for each.
   import { tick } from "svelte";
-  import { DEFAULT_FIXED, DEFAULT_GROUPS } from "../../shared/defaults";
   import { flatAt, percentRange } from "../../shared/math";
   import { app } from "../core";
   import { nav, type EqTab } from "../player/nav.svelte";
@@ -12,6 +11,7 @@
   import Gear from "./Gear.svelte";
   import Graph from "./Graph.svelte";
   import Groups from "./Groups.svelte";
+  import EarHistory from "./EarHistory.svelte";
   import ExportReset from "./ExportReset.svelte";
   import FixedCard from "./FixedCard.svelte";
   import Markers from "./Markers.svelte";
@@ -53,16 +53,6 @@
   const vol = $derived(app.windowsVolume);
   const volPct = $derived(vol.available && !vol.muted && Math.round(vol.scalar * 100) >= s.volumeWarnPercent ? Math.round(vol.scalar * 100) : null);
   const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%)`);
-
-  let armed = $state(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function reset() {
-    clearTimeout(timer);
-    if (!armed) { armed = true; timer = setTimeout(() => (armed = false), 3000); return; }
-    armed = false;
-    s.groups = structuredClone(DEFAULT_GROUPS);
-    s.fixedFilters = structuredClone(DEFAULT_FIXED);
-  }
 </script>
 <svelte:window onkeydown={(e) => {
   if (e.key !== "Escape" || e.defaultPrevented || nav.searchOpen || nav.addTo || nav.menu || nav.confirm) return;
@@ -77,7 +67,6 @@
     <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / flat"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(flatAt(s), 1)} dB`}</span>
     {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
     <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
-    <button class="btn" class:danger={armed} onclick={reset} use:tip={"Default bands and groups for this profile"}>{armed ? "Click to confirm reset" : "Reset"}</button>
   </div>
 </header>
 {#if page === "tweak" && nav.eq.tab === "peq"}
@@ -106,7 +95,7 @@
           <section class="msec"><ExportReset /></section>
         {:else if nav.eq.tab === "preview"}
           <section class="msec"><Preview onsetup={toRange} /></section>
-          <section class="msec"><h3 class="sec-title">Profile</h3><Groups /></section>
+          <section class="msec"><h3 class="sec-title">Profile</h3><Groups /><EarHistory /></section>
           <section class="msec"><FixedCard onpeq={() => (nav.eq.tab = "peq")} /></section>
         {:else}<SetByEar />{/if}
       </div></Scroll>

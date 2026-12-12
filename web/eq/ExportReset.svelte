@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Export of all settings, and the reset of this page's settings.
-  import { DEFAULT_SETTINGS } from "../../shared/defaults";
+  // Export of all settings, and the reset of this page's settings (the EQ goes back to the built-in profile).
+  import { BUILTIN_ID, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS } from "../../shared/defaults";
+  import { switchProfile } from "../../shared/profiles";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
   import { exportSettings } from "./export";
@@ -12,14 +13,15 @@
     try { await exportSettings(); } catch (err) { exportError = `Export failed: ${(err as Error).message}`; }
   }
 
-  const ask = () => (nav.confirm = { title: "Reset to defaults", message: "Reset this EQ profile's groups, EQ and Set by ear, this gear profile's gear and markers, and the gains?", label: "Reset", run: reset });
+  const ask = () => (nav.confirm = { title: "Reset to defaults", message: `Switch to the built-in profile "${DEFAULT_PROFILE_NAME}" (your own profiles and Set by ear results stay), and reset this gear profile's gear and markers, and the gains?`, label: "Reset", run: reset });
   function reset() {
     const d = structuredClone(DEFAULT_SETTINGS);
     const s = app.settings;
     foldCap();
     player.boostOverride = null;
     s.eqEnabled = d.eqEnabled; s.fixedEnabled = d.fixedEnabled; s.volumeEqEnabled = d.volumeEqEnabled;
-    s.groups = d.groups; s.fixedFilters = d.fixedFilters; s.setByEar = null;
+    app.forked = null;
+    switchProfile(s, BUILTIN_ID); // the defaults are the built-in profile; the others stay
     s.markers = d.markers; s.levelUnit = d.levelUnit; s.volumeWarnPercent = d.volumeWarnPercent;
     s.gear = d.gear; // the active gear profile's content; the other profiles stay
     s.preampDb = d.preampDb;

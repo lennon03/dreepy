@@ -4,11 +4,14 @@
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
 
-  let { label, profiles, activeId, onpick, onadd, onremove, onrename }: {
+  let { label, profiles, activeId, onpick, onadd, onremove, onrename, locked = false, full }: {
     label: string; profiles: { id: string; name: string }[]; activeId: string;
     onpick: (id: string) => void; onadd: () => void; onremove: () => void; onrename: (name: string) => void;
+    locked?: boolean; // the active one is built in: no rename, no delete
+    full?: boolean; // no more New; by default when the list holds the most
   } = $props();
 
+  const lockTip = "Built in: any change is saved in a new profile";
   const active = $derived(profiles.find((p) => p.id === activeId));
   let renaming = $state(false);
   const focus = (n: HTMLInputElement) => { n.focus(); n.select(); };
@@ -31,9 +34,9 @@
       {#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
     </select>
   {/if}
-  <button class="btn" onclick={() => (renaming = true)}>Rename</button>
-  <button class="btn" disabled={profiles.length >= MAX_PROFILES} onclick={onadd} title="New one, copied from this one"><Icon name="plus" size={14} />New</button>
-  <button class="btn minimal" aria-label={`Delete ${label.toLowerCase()}`} disabled={profiles.length <= 1} onclick={remove}><Icon name="trash" size={14} /></button>
+  <button class="btn" disabled={locked} title={locked ? lockTip : ""} onclick={() => (renaming = true)}>Rename</button>
+  <button class="btn" disabled={full ?? profiles.length >= MAX_PROFILES} onclick={onadd} title="New one, copied from this one"><Icon name="plus" size={14} />New</button>
+  <button class="btn minimal" aria-label={`Delete ${label.toLowerCase()}`} disabled={locked || profiles.length <= 1} title={locked ? lockTip : ""} onclick={remove}><Icon name="trash" size={14} /></button>
 </div>
 
 <style>

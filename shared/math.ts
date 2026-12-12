@@ -1,5 +1,5 @@
 // All math, pure, no DOM. The only copy: the audio chain and the EQ page both use this.
-import type { CurveKind, EarPoint, Filter, Gear, GearKind, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
+import type { CurveKind, Filter, Gear, GearKind, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
 import { FALLBACK_GAIN_DB, FALLBACK_LOUDNESS, PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
@@ -16,27 +16,20 @@ export function curveShape(kind: CurveKind, power: number, u: number): number {
 }
 
 /**
- * Set by ear boost for one group at `levelDb`, or null when there is no data for the group
- * or the two levels are (nearly) equal. Result is in dB of the group's largest filter.
+ * Fits a group's curve to a Set by ear result. The group is full at the quiet level, so its boost is gain * u^p
+ * with u = (flat - level) / (flat - quiet). Gain = the boost at quiet; p comes from the boost at loud.
+ * power null = keep the group's own (nothing to fit: loud is at or above flat, or the boost is about 0).
+ * exact: the fitted curve gives the loud boost within 0.3 dB. null when quiet is not below flat or loud is not above quiet.
  */
-export function setByEarBoost(
-  levelDb: number,
-  quiet: EarPoint,
-  loud: EarPoint,
-  groupId: string,
-  power: number,
-): number | null {
-  const bq = quiet?.boosts?.[groupId];
-  const bl = loud?.boosts?.[groupId];
-  if (!Number.isFinite(bq) || !Number.isFinite(bl)) return null;
-  const lq = num(quiet.levelDb, NaN);
-  const ll = num(loud.levelDb, NaN);
-  if (!Number.isFinite(lq) || !Number.isFinite(ll) || !Number.isFinite(levelDb)) return null;
-  const span = ll - lq;
-  if (Math.abs(span) < 0.01) return null;
-  const t = clamp((ll - levelDb) / span, 0, 1);
-  const p = num(power, 1) > 0 ? power : 1;
-  return bl + (bq - bl) * Math.pow(t, p);
+export function earFit(quietDb: number, loudDb: number, flatDb: number, bq: number, bl: number): { gainDb: number; power: number | null; exact: boolean } | null {
+  if (![quietDb, loudDb, flatDb, bq, bl].every(Number.isFinite) || quietDb >= flatDb || loudDb <= quietDb) return null;
+  const round = (x: number, d: number) => Math.round(x * d) / d;
+  const gainDb = round(bq, 10);
+  if (loudDb >= flatDb || Math.abs(bq) < 0.05) return { gainDb, power: null, exact: Math.abs(bl) <= 0.3 };
+  const ratio = bl / bq;
+  const u = (flatDb - loudDb) / (flatDb - quietDb);
+  const power = round(clamp(ratio <= 0 ? 4 : Math.log(ratio) / Math.log(u), 0.2, 4), 100);
+  return { gainDb, power, exact: Math.abs(gainDb * Math.pow(u, power) - bl) <= 0.3 };
 }
 
 // ---------- Filters ----------
@@ -230,7 +223,6 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
 
   // Groups
   const volumeOn = s.eqEnabled && s.volumeEqEnabled;
-  const sbe = s.setByEar && s.setByEar.enabled ? s.setByEar : null;
   const groups: GroupResult[] = s.groups.map((g) => {
     const fullAt = fullAtDbOf(g, s);
     const u = belowFlatDb <= 0 ? 0 : fullAt > 0 ? clamp(belowFlatDb / fullAt, 0, 1) : 1;
@@ -242,7 +234,6 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
 
     let explicit: number | null = null;
     if (boostOverride && Number.isFinite(boostOverride[g.id])) explicit = boostOverride[g.id];
-    else if (sbe) explicit = setByEarBoost(levelDb, sbe.quiet, sbe.loud, g.id, sbe.powers?.[g.id] ?? power);
     if (explicit !== null) {
       boostDb = explicit;
       boostFactor = largest !== 0 ? explicit / largest : 0;

@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { EarPoint, EqProfile, Filter, Gear, GearProfile, Marker, Settings, SetByEar, VolumeGroup } from "../shared/types";
-import { DEFAULT_MARKERS, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB, ZERO_MARKER } from "../shared/defaults";
-import { MAX_PROFILES } from "../shared/profiles";
+import type { EarPoint, EarResult, EqProfile, Filter, Gear, GearProfile, Marker, Settings, VolumeGroup } from "../shared/types";
+import { BUILTIN_ID, DEFAULT_FIXED, DEFAULT_GROUPS, DEFAULT_MARKERS, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB, ZERO_MARKER } from "../shared/defaults";
+import { forkBuiltin, isBuiltinContent, MAX_PROFILES } from "../shared/profiles";
 import { DATA_DIR } from "./config";
 
 class Bad extends Error {}
@@ -69,17 +69,23 @@ function earPoint(x: unknown, n: string): EarPoint {
   if (!isObj(x)) throw new Bad(`${n} must be an object`);
   return {
     levelDb: num(x.levelDb, `${n}.levelDb`, -300, 300),
+    ...(typeof x.marker === "string" && x.marker.length <= 64 ? { marker: x.marker } : {}),
+    name: str(x.name, `${n}.name`, 100),
     boosts: record(x.boosts, `${n}.boosts`, (v, m) => num(v, m, -40, 40)),
   };
 }
-function setByEar(x: unknown): SetByEar | null {
-  if (x === null) return null;
-  if (!isObj(x)) throw new Bad("setByEar must be an object or null");
+function earResult(x: unknown, n: string): EarResult {
+  if (!isObj(x)) throw new Bad(`${n} must be an object`);
+  if (!isObj(x.names)) throw new Bad(`${n}.names must be an object`);
+  const names = x.names, keys = Object.keys(names);
+  if (keys.length > 64 || keys.includes("__proto__")) throw new Bad(`${n}.names invalid`);
   return {
-    enabled: bool(x.enabled, "setByEar.enabled"),
-    quiet: earPoint(x.quiet, "setByEar.quiet"),
-    loud: earPoint(x.loud, "setByEar.loud"),
-    powers: record(x.powers, "setByEar.powers", (v, m) => num(v, m, 0, 20, true)),
+    id: str(x.id, `${n}.id`, 64),
+    at: num(x.at, `${n}.at`, 0, 1e15),
+    song: str(x.song, `${n}.song`, 300),
+    names: Object.fromEntries(keys.map((k) => [k, str(names[k], `${n}.names.${k}`, 100)])),
+    quiet: earPoint(x.quiet, `${n}.quiet`),
+    loud: earPoint(x.loud, `${n}.loud`),
   };
 }
 
@@ -90,7 +96,6 @@ function profile(x: unknown, n: string): EqProfile {
     name: str(x.name, `${n}.name`, 100),
     groups: arr(x.groups, `${n}.groups`, 20).map((v, i) => group(v, `${n}.groups[${i}]`)),
     fixedFilters: filters(x.fixedFilters, `${n}.fixedFilters`),
-    setByEar: setByEar(x.setByEar),
   };
 }
 
@@ -170,12 +175,24 @@ export function validateSettings(x: unknown): Settings {
   if (!isObj(g)) throw new Bad("gear must be an object");
   const groups = arr(x.groups, "groups", 20).map((v, i) => group(v, `groups[${i}]`));
   const fixedFilters = filters(x.fixedFilters, "fixedFilters");
-  const ear = setByEar(x.setByEar);
-  let profiles = arr(x.profiles ?? [], "profiles", MAX_PROFILES).map((v, i) => profile(v, `profiles[${i}]`));
-  // settings saved before profiles: what they held becomes the default profile
-  if (!profiles.length) profiles = [{ id: "custom", name: DEFAULT_PROFILE_NAME, groups, fixedFilters, setByEar: ear }];
-  // the default profile used to be called Custom
-  for (const p of profiles) if (p.id === "custom" && p.name === "Custom") p.name = DEFAULT_PROFILE_NAME;
+  let profiles = arr(x.profiles ?? [], "profiles", 100).map((v, i) => profile(v, `profiles[${i}]`));
+  // settings saved before profiles: what they held becomes one profile (id "custom"), like the first profile of old
+  if (!profiles.length) profiles = [{ id: "custom", name: DEFAULT_PROFILE_NAME, groups, fixedFilters }];
+  let active = profiles.find((p) => p.id === x.profileId)?.id ?? profiles[0]!.id;
+  // the old default profile (id "custom") is gone when it still holds the defaults, else it is kept under a new name
+  const oldNames = new Set(["Custom", DEFAULT_PROFILE_NAME]);
+  profiles = profiles.filter((p) => {
+    if (p.id !== "custom") return true;
+    const own = p.id === active ? { groups, fixedFilters } : p;
+    if (isBuiltinContent(own)) { if (p.id === active) active = BUILTIN_ID; return false; }
+    if (p.id === active) { p.groups = groups; p.fixedFilters = fixedFilters; }
+    if (oldNames.has(p.name)) p.name = "Custom " + DEFAULT_PROFILE_NAME;
+    return true;
+  });
+  // the built-in profile is always first and as it ships
+  profiles = [{ id: BUILTIN_ID, name: DEFAULT_PROFILE_NAME, groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED) }, ...profiles.filter((p) => p.id !== BUILTIN_ID)];
+  const profileId = profiles.some((p) => p.id === active) ? active : BUILTIN_ID;
+  const earResults = arr(x.earResults ?? [], "earResults", 30).map((v, i) => earResult(v, `earResults[${i}]`));
   let migrated: { markers: Marker[]; hadMin: boolean } | null = null;
   if (x.markers === undefined) migrated = migrateMarkers(x.hearingRange);
   const list = migrated ? migrated.markers : markers(x.markers);
@@ -186,8 +203,7 @@ export function validateSettings(x: unknown): Settings {
   if (!gearProfiles.length) gearProfiles = [{ id: "gear1", name: "My gear", gear: structuredClone(main), markers: structuredClone(list), volumeWarnPercent }];
   if (x.lowMarginDb === undefined && !migrated) for (const m of [list, ...gearProfiles.map((p) => p.markers)]) addZeroMarker(m);
   const gearProfileId = gearProfiles.find((p) => p.id === x.gearProfileId)?.id ?? gearProfiles[0]!.id;
-  const profileId = profiles.find((p) => p.id === x.profileId)?.id ?? profiles[0]!.id;
-  return {
+  const out: Settings = {
     version: 1,
     eqEnabled: bool(x.eqEnabled, "eqEnabled"),
     fixedEnabled: bool(x.fixedEnabled, "fixedEnabled"),
@@ -196,7 +212,7 @@ export function validateSettings(x: unknown): Settings {
     profileId,
     groups,
     fixedFilters,
-    setByEar: ear,
+    earResults,
     markers: list,
     levelUnit: migrated && !migrated.hadMin ? "db" : oneOf(x.levelUnit ?? "db", "levelUnit", ["percent", "db"] as const),
     volumeWarnPercent,
@@ -207,6 +223,13 @@ export function validateSettings(x: unknown): Settings {
     preampDb: num(x.preampDb, "preampDb", -30, 30),
     playerVolumeDb: num(x.playerVolumeDb, "playerVolumeDb", PLAYER_MIN_DB, 0),
   };
+  // the built-in profile is active but its groups or filters were changed: they move to a new profile
+  if (profileId === BUILTIN_ID) {
+    let id = "p" + Date.now().toString(36);
+    while (profiles.some((p) => p.id === id)) id += "x";
+    forkBuiltin(out, id);
+  }
+  return out;
 }
 
 export function errorMessage(e: unknown): string {

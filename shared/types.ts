@@ -60,17 +60,13 @@ export interface VolumeGroup {
   fullAtMarker?: string; // the boost is full at this marker (below flat)
   filters: Filter[];
 }
-/** A saved EQ: its volume groups, fixed filters and Set by ear. */
-export interface EqProfile { id: string; name: string; groups: VolumeGroup[]; fixedFilters: Filter[]; setByEar: SetByEar | null }
+/** A saved EQ: its volume groups and fixed filters. */
+export interface EqProfile { id: string; name: string; groups: VolumeGroup[]; fixedFilters: Filter[] }
 
-/** Set by ear. Boosts are per group id, in dB of the group's largest filter; the others scale with it. */
-export interface EarPoint { levelDb: number; boosts: Record<string, number> }
-export interface SetByEar {
-  enabled: boolean;
-  quiet: EarPoint;
-  loud: EarPoint;
-  powers: Record<string, number>;
-}
+/** One point of a Set by ear result: the level at the ear (the marker's) and the boost chosen per group id, in dB of the group's largest filter. */
+export interface EarPoint { levelDb: number; marker?: string; name: string; boosts: Record<string, number> }
+/** A saved Set by ear result. `names` are the group names at the time, so a result still reads when the group is gone. */
+export interface EarResult { id: string; at: number; song: string; names: Record<string, string>; quiet: EarPoint; loud: EarPoint }
 
 export type GearKind = "iem" | "headphones" | "speakers";
 export interface Gear {
@@ -102,7 +98,7 @@ export interface Settings {
   profileId: string;
   groups: VolumeGroup[];
   fixedFilters: Filter[];
-  setByEar: SetByEar | null;
+  earResults: EarResult[]; // Set by ear results, newest first, at most 30
   gearProfiles: GearProfile[]; // the active one's saved entry may be behind; gear, markers and volumeWarnPercent below are what is used
   gearProfileId: string;
   markers: Marker[];

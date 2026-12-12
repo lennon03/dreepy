@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS } from "./defaults";
 import type { Settings } from "./types";
 import {
-  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, setByEarBoost, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, capDb, percentRange, sortedMarkers,
+  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, capDb, percentRange, sortedMarkers,
 } from "./math";
 
 const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [] }); // no markers: no cap, flat at gear.flatAtDb
@@ -105,19 +105,6 @@ describe("level rows and clip cut", () => {
 });
 
 describe("Set by ear", () => {
-  const quiet = { levelDb: 40, boosts: { bass: 8, treble: 4 } };
-  const loud = { levelDb: 60, boosts: { bass: 1, treble: 0 } };
-  test("endpoints and clamping", () => {
-    expect(setByEarBoost(40, quiet, loud, "bass", 1.41)).toBeCloseTo(8, 9);
-    expect(setByEarBoost(60, quiet, loud, "bass", 1.41)).toBeCloseTo(1, 9);
-    expect(setByEarBoost(20, quiet, loud, "bass", 1.41)).toBeCloseTo(8, 9);
-    expect(setByEarBoost(95, quiet, loud, "bass", 1.41)).toBeCloseTo(1, 9);
-    expect(setByEarBoost(50, quiet, loud, "bass", 1)).toBeCloseTo(4.5, 9);
-  });
-  test("equal levels and missing data fall back", () => {
-    expect(setByEarBoost(70, { levelDb: 70, boosts: { bass: 5 } }, { levelDb: 70, boosts: { bass: 1 } }, "bass", 1)).toBeNull();
-    expect(setByEarBoost(70, quiet, loud, "nope", 1)).toBeNull();
-  });
   test("override replaces the curve and scales other filters", () => {
     const s = clone();
     s.groups = [{ id: "bass", name: "Bass", curve: "steady", power: 1, fullAtDb: 30, filters: [{ freq: 20, q: 0.52, gainDb: 12.8 }, { freq: 89, q: 0.32, gainDb: 7.2 }] }];
@@ -127,12 +114,37 @@ describe("Set by ear", () => {
     expect(bass.filters[0].gainDb).toBeCloseTo(6.4, 9);
     expect(bass.filters[1].gainDb).toBeCloseTo(7.2 * 6.4 / 12.8, 9);
   });
-  test("enabled setByEar is used", () => {
-    const s = clone();
-    s.setByEar = { enabled: true, quiet, loud, powers: {} };
-    const r = computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 });
-    expect(r.levelDb).toBeGreaterThan(60); // beyond the loud end
-    expect(r.groups[0].boostDb).toBeCloseTo(1, 9);
+  test("earFit: gain is the quiet boost, power from the loud boost", () => {
+    const f = earFit(54, 62, 67, 9, 3)!;
+    expect(f.gainDb).toBe(9);
+    expect(f.power).toBeCloseTo(Math.log(3 / 9) / Math.log(5 / 13), 2);
+    expect(f.exact).toBe(true);
+  });
+  test("earFit: nothing to fit gives null or keeps the power", () => {
+    expect(earFit(70, 75, 67, 9, 3)).toBeNull(); // quiet at or above flat
+    expect(earFit(54, 54, 67, 9, 3)).toBeNull(); // loud not above quiet
+    expect(earFit(54, 50, 67, 9, 3)).toBeNull();
+    expect(earFit(54, 67, 67, 9, 0.1)).toEqual({ gainDb: 9, power: null, exact: true }); // loud at flat
+    expect(earFit(54, 67, 67, 9, 2)!.exact).toBe(false);
+    expect(earFit(54, 62, 67, 0.02, 0)).toEqual({ gainDb: 0, power: null, exact: true }); // about no boost
+  });
+  test("earFit: a louder or opposite boost at loud is clamped, and said to be inexact", () => {
+    expect(earFit(54, 62, 67, 4, -2)).toMatchObject({ power: 4, exact: false });
+    expect(earFit(54, 62, 67, 4, 8)).toMatchObject({ power: 0.2, exact: false });
+    expect(earFit(54, 62, 67, 4, 0)).toMatchObject({ power: 4 });
+  });
+  test("earFit round trip through computeLevel: both boosts come back", () => {
+    for (const [bq, bl] of [[9.7, 4], [6, 4.9], [-4, -1], [8, 0.8]] as const) {
+      const s = clone();
+      const flat = s.gear.flatAtDb, quiet = flat - 18, loud = flat - 7;
+      const fit = earFit(quiet, loud, flat, bq, bl)!;
+      expect(fit.exact).toBe(true);
+      s.groups = [{ id: "g", name: "G", curve: "power", power: fit.power!, fullAtDb: flat - quiet, filters: [{ freq: 100, q: 1, gainDb: fit.gainDb }] }];
+      const base = computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 }).levelDb;
+      const at = (lvl: number) => computeLevel({ settings: s, windowsVolumeDb: lvl - base, track: tagged, sampleRate: 48000 }).groups[0]!.boostDb;
+      expect(at(quiet)).toBeCloseTo(bq, 1);
+      expect(Math.abs(at(loud) - bl)).toBeLessThan(0.3);
+    }
   });
 });
 

@@ -8,8 +8,10 @@ export const REFERENCE_LUFS = -18;
 export const FALLBACK_LOUDNESS = -10;
 export const FALLBACK_GAIN_DB = -8;
 
+/** Id of the built-in profile: always there, never changed (an edit is saved in a new profile). */
+export const BUILTIN_ID = "app3";
 /** The first profile: Apple's fitted powers for the AirPods Pro 3 (bass 1.41, treble 1.13). */
-/** Name of the profile every install starts with (id "custom"). */
+/** Name of the built-in profile. */
 export const DEFAULT_PROFILE_NAME = "Roughly AirPods Pro 3";
 export const DEFAULT_GROUPS: VolumeGroup[] = [
   { id: "bass", name: "Bass", curve: "power", power: 1.41, fullAtDb: 18, filters: [{ freq: 31, q: 0.36, gainDb: 9.7 }] },
@@ -52,11 +54,11 @@ export const DEFAULT_SETTINGS: Settings = {
   eqEnabled: true,
   fixedEnabled: true,
   volumeEqEnabled: true,
-  profiles: [{ id: "custom", name: DEFAULT_PROFILE_NAME, groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED), setByEar: null }],
-  profileId: "custom",
+  profiles: [{ id: BUILTIN_ID, name: DEFAULT_PROFILE_NAME, groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED) }],
+  profileId: BUILTIN_ID,
   groups: structuredClone(DEFAULT_GROUPS),
   fixedFilters: structuredClone(DEFAULT_FIXED),
-  setByEar: null,
+  earResults: [],
   gearProfiles: [{ id: "gear1", name: "My gear", gear: structuredClone(DEFAULT_GEAR), markers: structuredClone(DEFAULT_MARKERS), volumeWarnPercent: 60 }],
   gearProfileId: "gear1",
   markers: structuredClone(DEFAULT_MARKERS),

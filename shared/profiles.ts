@@ -1,7 +1,9 @@
-// EQ profiles and gear profiles. The active one is edited in settings (groups / fixedFilters / setByEar, or gear / markers / volumeWarnPercent),
+// EQ profiles and gear profiles. The active one is edited in settings (groups / fixedFilters, or gear / markers / volumeWarnPercent),
 // which is what the audio uses; its saved entry is brought up to date before anything switches away from it.
+import { BUILTIN_ID, DEFAULT_FIXED, DEFAULT_GROUPS, DEFAULT_PROFILE_NAME } from "./defaults";
 import type { EqProfile, GearProfile, Settings } from "./types";
 
+/** Limits the New button only: the built-in profile does not count, and a fork ignores it. */
 export const MAX_PROFILES = 20;
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -14,14 +16,15 @@ interface Kind<P extends Named> {
   load: (s: Settings, p: P) => void;
   prefix: string;
   first: number; // the number of the first added profile
+  locked?: (id: string) => boolean; // never changed or removed: the built-in profile
 }
 
 const eq: Kind<EqProfile> = {
   list: (s) => s.profiles,
   active: (s) => s.profileId,
-  content: (s) => copy({ groups: s.groups, fixedFilters: s.fixedFilters, setByEar: s.setByEar }),
-  load: (s, p) => { s.profileId = p.id; s.groups = p.groups; s.fixedFilters = p.fixedFilters; s.setByEar = p.setByEar; },
-  prefix: "Custom", first: 2,
+  content: (s) => copy({ groups: s.groups, fixedFilters: s.fixedFilters }),
+  load: (s, p) => { s.profileId = p.id; s.groups = p.groups; s.fixedFilters = p.fixedFilters; },
+  prefix: "Custom", first: 2, locked: (id) => id === BUILTIN_ID,
 };
 const gear: Kind<GearProfile> = {
   list: (s) => s.gearProfiles,
@@ -33,7 +36,7 @@ const gear: Kind<GearProfile> = {
 
 function store<P extends Named>(k: Kind<P>, s: Settings) {
   const p = k.list(s).find((x) => x.id === k.active(s));
-  if (p) Object.assign(p, k.content(s));
+  if (p && !k.locked?.(p.id)) Object.assign(p, k.content(s));
 }
 function switchTo<P extends Named>(k: Kind<P>, s: Settings, id: string) {
   const p = k.list(s).find((x) => x.id === id);
@@ -44,19 +47,19 @@ function switchTo<P extends Named>(k: Kind<P>, s: Settings, id: string) {
 /** A new profile starts as a copy of the active one, and becomes active. */
 function add<P extends Named>(k: Kind<P>, s: Settings, id: string) {
   const list = k.list(s);
-  if (list.length >= MAX_PROFILES) return;
+  if (list.filter((p) => !k.locked?.(p.id)).length >= MAX_PROFILES) return;
   store(k, s);
   let n = k.first;
   while (list.some((p) => p.name === `${k.prefix} ${n}`)) n++;
   list.push({ id, name: `${k.prefix} ${n}`, ...k.content(s) } as unknown as P);
   k.load(s, copy(list.at(-1)!));
 }
-/** Removes the active profile; the last one stays. */
+/** Removes the active profile, and goes to the built-in one if there is one; the last one and the built-in stay. */
 function remove<P extends Named>(k: Kind<P>, s: Settings) {
   const list = k.list(s);
-  if (list.length <= 1) return;
+  if (list.length <= 1 || k.locked?.(k.active(s))) return;
   list.splice(list.findIndex((p) => p.id === k.active(s)), 1);
-  k.load(s, copy(list[0]!));
+  k.load(s, copy(list.find((p) => k.locked?.(p.id)) ?? list[0]!));
 }
 
 /** A copy of the settings with both active profiles' saved entries up to date. */
@@ -72,3 +75,25 @@ export const removeProfile = (s: Settings) => remove(eq, s);
 export const switchGear = (s: Settings, id: string) => switchTo(gear, s, id);
 export const addGear = (s: Settings, id: string) => add(gear, s, id);
 export const removeGear = (s: Settings) => remove(gear, s);
+
+/** Same value whatever the order of the keys. */
+const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+/** True when the groups and fixed filters are the built-in profile's. */
+export const isBuiltinContent = (c: { groups: unknown; fixedFilters: unknown }) => canon({ groups: c.groups, fixedFilters: c.fixedFilters }) === canon({ groups: DEFAULT_GROUPS, fixedFilters: DEFAULT_FIXED });
+
+/**
+ * The built-in profile is never edited: when it is active and the groups or fixed filters are not its own,
+ * they are saved in a new profile ("Custom Roughly AirPods Pro 3"), which becomes active. Only profileId is set,
+ * so the objects being edited stay the same. Returns true when it forked.
+ */
+export function forkBuiltin(s: Settings, id: string): boolean {
+  if (s.profileId !== BUILTIN_ID || isBuiltinContent(s)) return false;
+  const base = "Custom " + DEFAULT_PROFILE_NAME;
+  let name = base, n = 2;
+  while (s.profiles.some((p) => p.name === name)) name = `${base} (${n++})`;
+  s.profiles.push({ id, name, ...copy({ groups: s.groups, fixedFilters: s.fixedFilters }) });
+  const b = s.profiles.find((p) => p.id === BUILTIN_ID);
+  if (b) { b.groups = structuredClone(DEFAULT_GROUPS); b.fixedFilters = structuredClone(DEFAULT_FIXED); }
+  s.profileId = id;
+  return true;
+}

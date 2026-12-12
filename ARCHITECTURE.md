@@ -12,7 +12,7 @@
 | `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
 | `web/App.svelte`, `web/player/`, `web/theme.css` | Player UI and app shell. |
 | `web/eq/EqSettings.svelte` + `web/eq/` | Main settings and Equalizer, and `FindVolume.svelte` (a tab opened from the Gear settings); each is shown in its own tab and unmounted when left. |
-| `shared/profiles.ts`, `shared/gear.ts` | EQ and gear profiles (one generic implementation); unknown-gear calibration. |
+| `shared/profiles.ts`, `shared/gear.ts` | EQ and gear profiles (one generic implementation), the built-in profile fork; unknown-gear calibration. |
 
 Svelte 5 with runes. Stores are `.svelte.ts` files.
 
@@ -56,7 +56,7 @@ export const player: {           // reactive
   queue: Track[]; index: number; readonly current: Track | null;
   playing: boolean; timeSec: number; durationSec: number; shuffle: boolean; repeat: "off" | "all" | "one";
   loop: { startSec: number; endSec: number } | null;   // Set by ear passage loop
-  /** Set by ear: fixed group boosts by group id, replaces the volume curve while not null. */
+  /** Set by ear: fixed group boosts by group id, replaces the volume curve while not null (only during the flow). */
   boostOverride: Record<string, number> | null;
   playTracks(tracks: Track[], startIndex?: number): void;
   playNext(t: Track[]): void; addToQueue(t: Track[]): void; removeAt(i: number): void; move(from: number, to: number): void; clear(): void;
@@ -71,7 +71,8 @@ export const api;                // typed wrappers for every route above; folder
 - **Peak boost** is the highest point of the combined response of fixed and volume filters, at least 0.
 - **Songs without a gain** are measured before they play (a short child process of the app, `--measure`, decodes the file and measures it; files are never written to). The player also measures the other such songs in the queue in the background. If that fails they get a fixed -8 dB, so they are not 8 dB louder than the others.
 - **A gain never changes while its song plays.** There is no album mode.
-- **Set by ear** boosts are for a group's largest filter; its other filters scale in proportion.
+- **Set by ear** boosts are for a group's largest filter (by absolute value); its other filters scale in proportion. A result is kept in `settings.earResults` (global, newest first, 30 at most) and fitted by `earFit()` in `shared/math.ts` to a power curve that is full at the quiet level; nothing follows the level live any more.
+- **The built-in profile** (`BUILTIN_ID`, `app3`) is never edited: `forkBuiltin()` (`shared/profiles.ts`) moves an edit of it into a new profile. The client does it in an effect (`init()` in the store, before the save), the server in `validateSettings`, which also puts a pristine built-in first, migrates the old `custom` profile and is idempotent.
 - **Launch volume** is capped at -40 dB. Playback never starts by itself.
 
 ## Safety
