@@ -73,7 +73,9 @@ try {
   for (const { target, file } of wanted.flatMap((os) => TARGETS[os as Os])) {
     console.log(`compiling ${file}...`);
     await writeGenerated(target.replace("bun-", ""));
-    const flags = target.includes("windows") ? ["--windows-hide-console"] : [];
+    // Bun can only set the exe icon when the build runs on Windows.
+    const icon = process.platform === "win32" ? [`--windows-icon=${join(root, "web", "icon.ico")}`] : [];
+    const flags = target.includes("windows") ? ["--windows-hide-console", ...icon] : [];
     const proc = Bun.spawnSync(
       ["bun", "build", "--compile", `--target=${target}`, ...flags, join(root, "server", "main.ts"), "--outfile", join(dist, file)],
       { cwd: root, stdout: "inherit", stderr: "inherit" },

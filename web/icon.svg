@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    
+    <clipPath id="playhead-clip">
+      <path d="M 164 88 C 164 62 192 46 214 59 L 446 227 C 468 240 468 272 446 285 L 214 453 C 192 466 164 450 164 424 Z" />
+    </clipPath>
+  </defs>
+
+  
+  
+  <g>
+    <path d="M 185 162 L 82 126 C 64 120 56 138 69 152 L 154 226 Z" fill="#23433D" stroke="#23433D" stroke-width="14" stroke-linejoin="round" />
+    <path d="M 185 162 L 82 126 C 64 120 56 138 69 152 L 154 226 Z" fill="#469686" />
+    
+    <path d="M 134 144 L 82 126 C 64 120 56 138 69 152 L 114 191 C 117 172 123 156 134 144 Z" fill="#DF4C73" />
+  </g>
+
+  
+  <g>
+    <path d="M 176 238 L 94 236 C 77 236 74 254 90 262 L 172 288 Z" fill="#23433D" stroke="#23433D" stroke-width="14" stroke-linejoin="round" />
+    <path d="M 176 238 L 94 236 C 77 236 74 254 90 262 L 172 288 Z" fill="#DF4C73" />
+  </g>
+
+  
+  <g>
+    <path d="M 178 276 L 116 306 C 102 313 107 331 124 331 L 184 316 Z" fill="#23433D" stroke="#23433D" stroke-width="14" stroke-linejoin="round" />
+    <path d="M 178 276 L 116 306 C 102 313 107 331 124 331 L 184 316 Z" fill="#DF4C73" />
+  </g>
+
+  
+  <g clip-path="url(#playhead-clip)">
+    
+    <rect x="0" y="0" width="512" height="512" fill="#439383" />
+
+    
+    <polygon points="150,40 278,40 220,256 278,472 150,472" fill="#2F665B" />
+
+    
+    <polygon points="278,40 480,40 480,256 220,256" fill="#52A695" />
+
+    
+    <polygon points="220,256 480,256 480,472 278,472" fill="#3B8475" />
+
+    
+    <polygon points="164,195 224,256 164,295" fill="#234B43" opacity="0.55" />
+  </g>
+
+  
+  <circle cx="268" cy="256" r="38" fill="#FFFFFF" />
+  <circle cx="268" cy="256" r="18" fill="#244841" />
+</svg>

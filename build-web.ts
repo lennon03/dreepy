@@ -25,6 +25,7 @@ export async function buildWeb(opts: { minify: boolean; dev?: boolean }): Promis
     files.set(name, { path: name, type: out.type, bytes: new Uint8Array(await out.arrayBuffer()) });
   }
   if (!files.has("/app.css")) files.set("/app.css", { path: "/app.css", type: "text/css", bytes: new Uint8Array() });
+  files.set("/icon.svg", { path: "/icon.svg", type: "image/svg+xml", bytes: new Uint8Array(await Bun.file(join(root, "web", "icon.svg")).arrayBuffer()) });
   files.set("/", { path: "/", type: "text/html;charset=utf-8", bytes: new Uint8Array(await Bun.file(join(root, "web", "index.html")).arrayBuffer()) });
   return files;
 }
