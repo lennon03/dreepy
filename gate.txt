@@ -56,6 +56,16 @@ IDEA 3: LUFS GATES WITH ISO 226:2023 WEIGHTING
             rsgain cannot do it, so the app would need its own scanner.
   Not now. If it is tried, it should be an experiment next to LUFS, compared by ear.
 
+FOR A CHROME EXTENSION
+  An extension that puts this EQ on YouTube and other sites cannot measure the sound first,
+  so it would need idea 2, live gates.
+  Building block: https://www.npmjs.com/package/@audio/weighting-k (MIT)
+    - Only the K-weighting filter of LUFS, at any sample rate
+    - Works block by block on live sound: .ms() gives the K-weighted mean square of each
+      block and leaves the sound itself unchanged
+    - The 0.4 second blocks and the two gates would still be ours to write
+    - .coefs() gives the filter itself; for idea 3 it would be swapped for an ISO 226 one
+
 WHEN TO LOOK AT THIS AGAIN
-  - The app gets radio, streaming or sound from other apps: idea 2
+  - The app gets radio, streaming or sound from other apps, or a Chrome extension: idea 2
   - Bass-heavy songs keep sounding quieter than the rest: idea 3

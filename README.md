@@ -25,9 +25,12 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
   - Player features: search, playlists, queue editing, menus, shortcuts, folder picker
   - Real music: tags, cover art, large libraries, switching audio device
 - [ ] Test the Linux and macOS builds, and add their folder dialogs (see Platforms)
-- [ ] Web version with limited features (see Platforms)
+- [ ] PWA (installable web version): basically the same app, plus a warning not to change the system volume (see Platforms)
 - [ ] Reconsider the rsgain implementation
 - [ ] **Look again at the EQ preamp and Pre Gain logic.** It isn't clear to the user when the sound clips, or when the app turns it down to prevent that. Two similar names (Preamp is set by the user, Pre Gain is automatic), and the cut assumes every song peaks at full scale, so it can cut more than needed. See step 4 of the math.
+- [ ] **Two experimental ways to measure a song's loudness**, next to LUFS, which stays the default. Each still gives one gain for the whole song. Compare them by ear, starting with the songs where they disagree most:
+  - **ISO 226-weighted loudness:** LUFS with the same blocks and gates, but the ISO 226:2023 equal-loudness curve instead of K-weighting. It may judge bass-heavy songs better at low volume. Needs one fixed listening level (the flat level) and a shifted scale, so an average song keeps its volume. Not a standard, and unproven for music; details in [gate.txt](gate.txt)
+  - **Loudest parts:** the loudness of the loudest 10% of 3-second windows, so choruses match between songs. Songs with one big moment would play quieter overall
 - [ ] Optional third "Set by ear" point, to solve for the user's own power
 - [ ] **Nicer top bar** (later). Today: the browser's own title bar, forced dark. Options, smallest first:
   - Install as an Edge app and use window controls overlay: the content reaches the top, with only the window buttons in the corner. Needs a one-time install and a toggle in the title bar; try this first (untested)
@@ -41,7 +44,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 | Windows | Supported | `bun run build` | `Dreepy.exe` |
 | Linux | Built, **never run** | `bun run build linux` | `Dreepy-linux-x64`, `-arm64` |
 | macOS | Built, **never run** | `bun run build macos` | `Dreepy-macos-arm64`, `-x64` |
-| Web (hosted) | Possible, with limited features. Not built | | |
+| Web (PWA) | Planned: basically the same app. Not built | | |
 
 `bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time. The build also downloads the official rsgain release files into `vendor/` and checks their hashes.
 
@@ -69,16 +72,18 @@ xattr -d com.apple.quarantine Dreepy-macos-arm64
 
 Still to check on real machines: that each build starts, that the volume is read correctly, and that the dB value of each volume step matches what you hear, since the EQ depends on it.
 
-### Web version (limited)
-A static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.
+### Web version (PWA)
+Basically the same app, installable from the browser: a static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.
 
 | Feature | On the web |
 |---|---|
 | EQ page, profiles, live math | Yes |
 | Playback and EQ | Yes, for files picked in the browser. They stay on the device and are not uploaded |
-| System volume | No browser can read it: set it by hand, and update it when it changes |
+| System volume | No browser can read it: set it once by hand, then leave it alone and use the player volume |
 | Library | Re-picked on each visit; Chromium browsers may be able to remember a folder |
 | Playlists, settings, imported curves | Stored in the browser |
+
+**System volume warning:** the EQ is only right while the system volume stays where it was set. The PWA says so, and flashes red (or something like it) when a volume key is pressed, with a way to enter the new volume. Limits to check: a page can only see volume keys on some systems and while it has focus, and never sees changes made with the taskbar slider, a headset or most phone buttons. So the reminder must always be visible, not only the flash.
 
 ## Design reference
 
