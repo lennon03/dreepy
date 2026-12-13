@@ -42,7 +42,7 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
   and the user can switch between them while listening.
 - [x] 5. (Sonnet) 4-channel BRIR stereo convolution: load a 4-channel BRIR (LL, LR, RL, RR) and
   convolve the stereo signal with it, as an on/off option in the equalizer chain.
-- [ ] 6. (Sonnet) Desktop app gain modes: in settings, gain "High" / "Mid" / "Low" / custom.
+- [x] 6. (Sonnet) Desktop app gain modes: in settings, gain "High" / "Mid" / "Low" / custom.
   Starts at High = 0 dB attenuation (so e.g. Windows notifications don't come up very loud).
   Gain mode sets the EQ preamp directly. Remove the volume slider in the desktop app; keep the
   volume icon: hover shows the data, click opens gain mode. Remove sensitivity / DAC output /
