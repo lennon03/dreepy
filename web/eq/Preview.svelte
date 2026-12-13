@@ -51,7 +51,7 @@
   .views { max-width: 420px; margin-bottom: 12px; }
   .graph { min-width: 0; margin-bottom: 4px; }
   .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
-  .read { min-width: 5em; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .read { min-width: 5em; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .unit { width: 120px; }
   label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
   .follow { min-height: 24px; margin-left: auto; } /* a 24 px tall target */

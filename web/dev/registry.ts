@@ -18,3 +18,13 @@ defineVariant("A6", "Where a band's remove button goes", [
   { id: "B", label: "B: In the type menu", note: "Last item of the type menu, after a line; no remove button in sight" },
   { id: "C", label: "C: In the type box", note: "24 px x at the right end of the type box, type menu moved to the left, the on / off space between them" },
 ]);
+
+defineVariant("G4", "Page title and hint size", [
+  { id: "A", label: "A: 16 / 13", note: "Page title 16/600 (\"Settings / Equalizer\", as strong as a section title), hints 13 px (recommended)" },
+  { id: "B", label: "B: T3 exact", note: "Breadcrumb 14/500 as in T3's settings header, hints 12 px as T3's descriptions" },
+]);
+
+defineVariant("G4R", "Level readout in the header", [
+  { id: "A", label: "A: 16/600", note: "As strong as the page title, no longer louder (recommended)" },
+  { id: "B", label: "B: 14/500", note: "Quiet, like a row title; the number stops being the loudest thing on the page" },
+]);

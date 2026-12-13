@@ -34,7 +34,7 @@
 
 <style>
   .ls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; }
-  .step { width: 34px; height: 34px; font-size: 18px; }
+  .step { width: 34px; height: 34px; font-size: 16px; }
   .track { position: relative; flex: 1; min-width: 0; }
   input { appearance: none; display: block; width: 100%; height: 34px; margin: 0; background: none; cursor: pointer; }
   input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--primary) calc(12px + var(--part) * (100% - 24px)), var(--range-track) 0); }
@@ -46,5 +46,5 @@
   input::-moz-range-progress { height: 10px; border-radius: 5px; background: var(--primary); }
   input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--primary); background: var(--text); }
   /* a fixed width: the track must not change length while the number changes */
-  output { flex: none; width: 96px; line-height: 34px; text-align: right; white-space: nowrap; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  output { flex: none; width: 96px; line-height: 34px; text-align: right; white-space: nowrap; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>

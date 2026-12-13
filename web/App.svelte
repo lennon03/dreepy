@@ -25,6 +25,7 @@
   void init();
   const v = $derived(nav.view);
   $effect(() => { document.documentElement.dataset.g8 = variant("G8"); }); // G8: picks the edge tokens in theme.css
+  $effect(() => { document.documentElement.dataset.g4 = variant("G4"); document.documentElement.dataset.g4r = variant("G4R"); }); // G4: the type scale tokens in theme.css
 
   const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
   // A focused control takes Space itself (A1). Option A: only when the keyboard moved focus there; a control
@@ -87,6 +88,7 @@
   .main { flex: 1; min-height: 0; display: flex; }
   .gap { flex: none; width: 6px; }
   .tabpage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tabpage :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
   main { flex: 1; min-width: 0; }
   .toast { position: fixed; right: 12px; bottom: 78px; z-index: 75; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; font-size: 14px; background: #291817; border: 1px solid #3f2423; border-radius: 6px; color: #f2e8e8; user-select: text; box-shadow: var(--shadow-md); }
   .toast.quiet { background: var(--bg2); border-color: var(--border); color: var(--text); user-select: none; }

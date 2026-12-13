@@ -20,8 +20,9 @@
   .link span { display: flex; flex-direction: column; }
   .link .open { flex: none; flex-direction: row; align-items: center; gap: 4px; color: var(--text2); }
   .link:hover .open { color: var(--text); }
-  .link small { font-size: 12px; color: var(--text2); }
+  .link b { font-weight: 500; line-height: 20px; }
+  .link small { font-size: var(--fs-hint); line-height: var(--lh-hint); color: var(--text2); }
   .sec { display: flex; align-items: center; margin: 0 0 8px; }
-  .sw { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; color: var(--text); }
+  .sw { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; color: var(--text); }
   .dim { opacity: .6; }
 </style>

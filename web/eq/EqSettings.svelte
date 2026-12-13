@@ -57,7 +57,7 @@
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd">
-  <h2>{page === "main" ? "Main settings" : "Equalizer"}</h2>
+  <h2 class="page-title"><span class="crumb">Settings /</span> {page === "main" ? "Main" : "Equalizer"}</h2>
   {#if page === "tweak"}<Seg label="Equalizer" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
   <div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
@@ -102,10 +102,9 @@
 {/if}
 <style>
   .hd { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; min-height: 56px; }
-  h2 { margin: 0 0 0 6px; font-size: 16px; }
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .warn { display: flex; flex: none; color: var(--error); }
-  .now { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .now { font-size: var(--fs-readout); font-weight: var(--fw-readout); line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .unit { width: 120px; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .sub { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 16px; }
@@ -117,6 +116,6 @@
   .msec { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--line); }
   .msec:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
   .msec h3 { margin: 0 0 12px; }
-  .msec h3 + p { margin: -10px 0 12px; }
+  .msec h3 + p { margin: -8px 0 12px; }
   .pad { max-width: 1100px; margin: 0 auto; padding: 16px; user-select: text; }
 </style>

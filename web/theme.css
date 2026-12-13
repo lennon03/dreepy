@@ -1,6 +1,7 @@
 /* Values from Hummingbird's default theme and components (Apache 2.0, see THIRD_PARTY.md and docs/ui-parity.md). */
 @font-face { font-family: "Inter"; font-weight: 300; src: url("./assets/fonts/Inter-Light.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 400; src: url("./assets/fonts/Inter-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("./assets/fonts/Inter-Medium.otf") format("opentype"); }
 @font-face { font-family: "Inter"; font-weight: 600; src: url("./assets/fonts/Inter-SemiBold.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 700; src: url("./assets/fonts/Inter-Bold.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 800; src: url("./assets/fonts/Inter-ExtraBold.ttf") format("truetype"); }
@@ -68,11 +69,23 @@
   --range-track: #60606a; /* 3:1 on --bg1, the thumb and the filled part carry the value */
   --line: #3a3a40; /* card edges and dividers: 1.7:1 on --bg1, decoration, not a control */
 
+  /* Settings type scale (G4). A (recommended): page title 16/600, hints 13/18. B: T3 exact, breadcrumb 14/500, hints 12/18.
+     The header level readout: A 16/600 like the page title, B 14/500 like a row title. */
+  --fs-page: 16px;
+  --fw-page: 600;
+  --fs-hint: 13px;
+  --lh-hint: 18px;
+  --fs-readout: 16px;
+  --fw-readout: 600;
+
   --shadow-sm: 0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a;
   --shadow-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
 }
 /* G8 option B (A/B picker; delete once chosen) */
 :root[data-g8="B"] { --control-border: #46464e; --control-border-hover: #5c5c64; --range-track: #46464e; --line: #303035; }
+/* G4 options B (A/B picker; delete once chosen) */
+:root[data-g4="B"] { --fs-page: 14px; --fw-page: 500; --fs-hint: 12px; }
+:root[data-g4r="B"] { --fs-readout: 14px; --fw-readout: 500; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -157,9 +170,13 @@ select option { background: var(--elev); color: var(--text); }
 .tipbox { font-size: 14px; max-width: 260px; padding: 4px 8px 5px; color: var(--text2); box-shadow: var(--shadow-sm); pointer-events: none; }
 
 /* section_header.rs, label.rs */
-.sec-title { font-size: 18px; font-weight: 700; line-height: 30px; }
-.sec-sub { font-size: 14px; color: var(--text2); }
+/* G4, the settings type scale (T3's): page title, section 16/600, row title 14/500, hint muted, small 12.
+   Body and control text stay 14/400. Only the settings pages use these classes. */
+.page-title { margin: 0 0 0 6px; font-size: var(--fs-page); font-weight: var(--fw-page); line-height: 24px; }
+.page-title .crumb { color: var(--text2); font-weight: 400; }
+.sec-title { font-size: 16px; font-weight: 600; line-height: 24px; }
+.sec-sub { font-size: var(--fs-hint); line-height: var(--lh-hint); color: var(--text2); }
 .lab { display: flex; gap: 6px; }
-.lab > .t { flex: 1; min-width: 0; font-size: 15px; }
-.lab > .t > small { display: block; font-size: 14px; color: var(--text2); }
+.lab > .t { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; line-height: 20px; }
+.lab > .t > small { display: block; font-size: var(--fs-hint); font-weight: 400; line-height: var(--lh-hint); color: var(--text2); }
 .lab > :not(.t) { margin-block: auto; flex: none; }

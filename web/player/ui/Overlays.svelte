@@ -160,6 +160,6 @@
   .menu:focus { outline: none; }
   .dlg { margin: auto; width: min(420px, calc(100vw - 24px)); max-width: none; padding: 12px 16px 16px; border-radius: 8px; color: var(--text); }
   .dlg::backdrop { background: #0000007a; }
-  .dlg p { margin: 4px 0 16px; overflow-wrap: anywhere; user-select: text; }
+  .dlg p { margin: 4px 0 16px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; user-select: text; } /* the message is the body, not a hint */
   .tt { position: fixed; z-index: 80; }
 </style>

@@ -11,5 +11,5 @@
 </div>
 <style>
   .col { display: flex; flex-direction: column; gap: 10px; }
-  .val { font-variant-numeric: tabular-nums; }
+  .val { font-size: 14px; font-variant-numeric: tabular-nums; }
 </style>
