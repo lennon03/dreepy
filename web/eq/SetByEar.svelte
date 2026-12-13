@@ -17,6 +17,7 @@
   import NumInput from "./NumInput.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
   import { bounds, clamp, fmt, fmtLevel, largestGain, marksOf, sgn } from "./util";
+  import { remove } from "./remove";
 
   const MIN_GAP_DB = 6, STEP_GAP_DB = 1, MAX_RESULTS = 30, TOL_DB = 1;
   let active = $state(false); // the flow is open (else: start, or continue the draft)
@@ -162,6 +163,18 @@
       : { title: "Discard result", message: "Discard this Set by ear? The gains you set are not saved.", label: "Discard", run: finish };
   }
 
+  /** "Start over" drops the unfinished draft. G1: undo toast or confirm (A/B picker), see remove.ts. */
+  function startOver() {
+    remove({ done: "Unfinished Set by ear removed.", title: "Start over", label: "Start over",
+      message: "Throw away the unfinished Set by ear? The gains you set in it are not saved.",
+      run: () => {
+        const was = ear.draft;
+        if (!was) return null;
+        ear.draft = null;
+        return { undo: () => (ear.draft = was), valid: () => ear.draft === null };
+      } });
+  }
+
   // ----- the big level slider, locked to the neighbouring steps -----
   const lock = $derived.by(() => {
     if (!st) return null;
@@ -191,7 +204,7 @@
       {#if cur && !sameSong}<p class="warn">Load the same song to continue: {ear.draft.song}.</p>{/if}
       <div class="row">
         <button class="btn primary" onclick={resume} disabled={!cur || !eqOn || !sameSong}>Continue</button>
-        <button class="btn" onclick={() => (ear.draft = null)}>Start over</button>
+        <button class="btn" onclick={startOver}>Start over</button>
       </div>
     </div>
   {:else}

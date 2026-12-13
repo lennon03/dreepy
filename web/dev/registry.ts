@@ -43,3 +43,8 @@ defineVariant("G2", "On / off controls", [
   { id: "A", label: "A: Switch", note: "T3's switch (30 x 18, round thumb, blue when on) at the right end of the row for every on / off setting; check boxes only pick items in a list (Set by ear steps) (recommended)" },
   { id: "B", label: "B: Check box", note: "The app's check box, in the same place every time: label on the left, box at the right end of the row" },
 ]);
+
+defineVariant("G1", "Removing a group, marker, filter, band", [
+  { id: "A", label: "A: Undo toast", note: "Removed at once; a toast \"Band 3 removed. Undo\" stays 6 s (longer while the pointer or focus is on it) and Undo puts it back where it was. Volume group, marker, group filter, EQ band, Set by ear Start over (recommended)" },
+  { id: "B", label: "B: Confirm", note: "The app's confirm dialog asks before each of those removes" },
+]);

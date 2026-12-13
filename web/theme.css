@@ -15,8 +15,10 @@
   --border: #282829ac;
   --inner-border: #545459ac;
   --art-bg: #313135;
-  --text: #f1f2f4;
-  --text2: #b1b3b9;
+  --text-base: #f1f2f4; /* the plain values, for a part that resets --text inside a greyed box (Groups) */
+  --text: var(--text-base);
+  --text2-base: #b1b3b9;
+  --text2: var(--text2-base);
   --text-off: #8f8f9b; /* 5.9:1 on --bg1 */
   --placeholder: #9898a4; /* 4.6:1 on the --bg3 input fill */
 

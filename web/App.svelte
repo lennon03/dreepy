@@ -1,7 +1,6 @@
 <script lang="ts">
   import "./theme.css";
-  import { api, app, init, player } from "./core";
-  import { report } from "./player/actions";
+  import { init, player } from "./core";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
   import FindVolume from "./eq/FindVolume.svelte";
@@ -18,8 +17,8 @@
   import Sidebar from "./player/Sidebar.svelte";
   import TabStrip from "./player/TabStrip.svelte";
   import Handle from "./player/ui/Handle.svelte";
-  import Icon from "./player/ui/Icon.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
+  import Toasts from "./player/ui/Toasts.svelte";
   import VariantPanel from "./dev/VariantPanel.svelte";
   import { variant } from "./dev/variants.svelte";
 
@@ -77,16 +76,7 @@
 </div>
 {#if nav.searchOpen}<Search />{/if}
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
-{#if app.error}
-  <div class="toast" role="alert"><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
-{/if}
-{#if app.update?.phase === "ready" && !app.updateToastClosed}
-  <div class="toast quiet" class:up={app.error} role="status">
-    <span>Dreepy {app.update.available?.label} is installed. It starts the next time you open the app.</span>
-    <button class="btn sm" onclick={() => api.restartUpdate().catch(report)}>Restart now</button>
-    <button class="nav-btn" onclick={() => (app.updateToastClosed = true)} aria-label="Dismiss"><Icon name="x" size={14} /></button>
-  </div>
-{/if}
+<Toasts />
 <Overlays />
 <VariantPanel />
 <style>
@@ -98,7 +88,4 @@
   :is(.tabpage, .frame) :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
   :is(.tabpage, .frame) :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
   main { flex: 1; min-width: 0; }
-  .toast { position: fixed; right: 12px; bottom: 78px; z-index: 75; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; font-size: 14px; background: #291817; border: 1px solid #3f2423; border-radius: 6px; color: #f2e8e8; user-select: text; box-shadow: var(--shadow-md); }
-  .toast.quiet { background: var(--bg2); border-color: var(--border); color: var(--text); user-select: none; }
-  .toast.up { bottom: 138px; }
 </style>

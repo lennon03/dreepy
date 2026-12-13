@@ -24,6 +24,7 @@
   import Switch from "../player/ui/Switch.svelte";
   import RemoveBand from "./RemoveBand.svelte";
   import { variant } from "../dev/variants.svelte";
+  import { removeFilter } from "./remove";
   import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
 
   const s = $derived(app.settings);
@@ -64,7 +65,7 @@
   const toggle = (i: number) => edit(i, (f) => { if (f.enabled === false) delete f.enabled; else f.enabled = false; });
   const setType = (i: number, v: string) => edit(i, (f) => { if (v === "pk") delete f.type; else f.type = v as FType; });
   const addBand = () => change("fixed", (l) => { if (l.length < MAX_FILTERS) l.push({ freq: 1000, q: 1, gainDb: 0 }); });
-  const removeBand = (i: number) => change("fixed", (l) => l.splice(i, 1));
+  const removeBand = (i: number) => removeFilter("fixed", i); // G1: undo toast or confirm
 
   // ----- undo / redo -----
   const snapshot = () => JSON.stringify({ groups: s.groups, fixedFilters: s.fixedFilters, preampDb: s.preampDb });

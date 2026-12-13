@@ -9,6 +9,7 @@
   import Switch from "../player/ui/Switch.svelte";
   import RemoveBand from "./RemoveBand.svelte";
   import { variant } from "../dev/variants.svelte";
+  import { remove, removeFilter, spliceOut } from "./remove";
   import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
 
   const edit = (fn: () => void) => fn();
@@ -21,6 +22,7 @@
     if (v === "custom") { const at = fullLevel(g); delete g.fullAtMarker; g.fullAtLevelDb = at; } // starts from what was used
     else { g.fullAtMarker = v; delete g.fullAtLevelDb; g.fullAtDb = fullAtDbOf({ fullAtDb: g.fullAtDb, fullAtMarker: v }, s); } // the distance stays as the fallback
   }
+  const MAX_GROUPS = 20;
   const newFilter = (): Filter => ({ freq: 1000, q: 1, gainDb: 3 });
   function addGroup() {
     edit(() => {
@@ -31,8 +33,12 @@
     });
   }
   const toggleGroup = (g: VolumeGroup) => edit(() => { if (g.enabled === false) delete g.enabled; else g.enabled = false; });
+  // G1: undo toast or confirm (A/B picker), see remove.ts
   function removeGroup(i: number) {
-    edit(() => app.settings.groups.splice(i, 1));
+    const g = app.settings.groups[i];
+    if (!g) return;
+    remove({ done: `Group "${g.name}" removed.`, title: "Remove group", message: `Remove the group "${g.name}" and its filters?`,
+      run: () => spliceOut(() => app.settings.groups, i, MAX_GROUPS) });
   }
 </script>
 
@@ -79,14 +85,14 @@
     <div class="filters">
       <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
       <div class="bands">
-        {#each g.filters as f, fi}{@render band(f, `${g.name} filter ${fi + 1}`, edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
+        {#each g.filters as f, fi}{@render band(f, `${g.name} filter ${fi + 1}`, edit, () => removeFilter(g.id, fi))}{/each}
         <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
       </div>
     </div>
   </div>
 {/each}
 </div>
-<button class="btn addg" disabled={s.groups.length >= 20} onclick={addGroup}><Icon name="circle-plus" size={14} />Add group</button>
+<button class="btn addg" disabled={s.groups.length >= MAX_GROUPS} onclick={addGroup}><Icon name="circle-plus" size={14} />Add group</button>
 
 <style>
   /* One card per group, side by side; the settings inside are stacked, label left and value right. */
@@ -123,7 +129,7 @@
   .band.off > :global(.input) { color: var(--text-off); }
   .band.off > :global(.input:nth-child(2)) { border-color: color-mix(in srgb, var(--text-off) 45%, transparent); }
   /* group off: the switches keep the normal thumb colours (the grey above is for text), the :root --text / --text2 */
-  .grp.off :global(:is(.sw, .hit)) { --text: #f1f2f4; --text2: #b1b3b9; }
+  .grp.off :global(:is(.sw, .hit)) { --text: var(--text-base); --text2: var(--text2-base); }
   /* and a filter's switch keeps its own state at 60% (A4), so an "on" filter does not read as playing */
   .grp.off .on { opacity: .6; }
   /* 4 px of room (taken back by the margin) so the scroller does not cut the focus ring */
