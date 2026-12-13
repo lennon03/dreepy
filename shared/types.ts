@@ -82,6 +82,7 @@ export interface Gear {
   iemCurveId: string;
   targetCurveId: string;
   startingGainDb: number; // the most the gear can reach: max theoretical level in dB SPL (sensitivity + amp output at full volume)
+  estimated?: boolean; // the exact sensitivity and amp output are not known: 90 dB at the system volume warning, and the loudest marker is no volume cap
   maxFrom?: "specs" | "db"; // how the max level is set: from the sensitivity and amp output, or typed in as dB
   sensitivityDb?: number; // dB/Vrms, for maxFrom "specs"
   ampVrms?: number; // the amp's output at full volume, Vrms, for maxFrom "specs"

@@ -1,7 +1,7 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
 import { curveShape, capDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
 import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Settings, VolumeGroup } from "../../shared/types";
-import { PLAYER_MIN_DB } from "../../shared/defaults";
+import { ESTIMATED_WARN_DB, PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
 import { modeGainDb } from "../../shared/gain";
@@ -105,7 +105,7 @@ function lowDb(): number {
 
 /** Range of the preview's level slider: up to the cap. */
 export function previewRange(): [number, number] {
-  const s = app.settings, hi = capDb(s.markers) ?? flatAt(s) + 6;
+  const s = app.settings, hi = s.gear.estimated ? ESTIMATED_WARN_DB : (capDb(s.markers) ?? flatAt(s) + 6);
   return [Math.min(lowDb(), hi - 5), hi];
 }
 

@@ -4,6 +4,8 @@ export const PLAYER_MIN_DB = -60;
 /** Every launch starts at or below this, whatever was saved. The DAC sits at 100%. */
 export const START_MAX_PLAYER_DB = -40;
 export const REFERENCE_LUFS = -18;
+/** Gear without exact specs: the level at the ear, in dB, when the system volume is at the warning. */
+export const ESTIMATED_WARN_DB = 90;
 /** Used only when a song could not be measured, so a song has no gain: assumed loudness and the gain applied (-10 - 8 = -18). */
 export const FALLBACK_LOUDNESS = -10;
 export const FALLBACK_GAIN_DB = -8;
@@ -39,6 +41,7 @@ export const DEFAULT_GEAR: Gear = {
   iemCurveId: "kasier",
   targetCurveId: "iem-df-tilt-0.4-bass-8",
   startingGainDb: 133.3, // Kasier (121 dB/Vrms) on a Dawn 2 (4.1 Vrms): 121 + 20 log10(4.1)
+  estimated: false,
   maxFrom: "specs",
   sensitivityDb: 121,
   ampVrms: 4.1,

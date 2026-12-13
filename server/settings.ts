@@ -174,6 +174,7 @@ function gear(g: Record<string, unknown>, n: string, list: Marker[], migrating: 
     iemCurveId: str(g.iemCurveId, `${n}.iemCurveId`, 100),
     targetCurveId: str(g.targetCurveId, `${n}.targetCurveId`, 100),
     startingGainDb: startingGain(g, n),
+    estimated: g.estimated === undefined ? false : bool(g.estimated, `${n}.estimated`),
     maxFrom: oneOf(g.maxFrom ?? "specs", `${n}.maxFrom`, ["specs", "db"] as const),
     sensitivityDb: g.sensitivityDb === undefined ? DEFAULT_GEAR.sensitivityDb! : num(g.sensitivityDb, `${n}.sensitivityDb`, 0, 200),
     ampVrms: g.ampVrms === undefined ? DEFAULT_GEAR.ampVrms! : num(g.ampVrms, `${n}.ampVrms`, 0.01, 100),

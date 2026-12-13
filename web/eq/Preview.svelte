@@ -27,11 +27,13 @@
 
   const shownEar = $derived(previewEar());
   const tooLoud = $derived(!preview.follow && app.live.levelDb > range[1] + 0.05); // the playing level is above what the slider can set: syncing to it is not possible
+  const inexact = $derived(!features.systemVolume || !!app.settings.gear.estimated || app.settings.gear.maxFrom === "db"); // the level is a guess, not a measurement
   const ovr = $derived(preview.follow ? undefined : null);
 </script>
 
 <div class="set-card pad">
 <div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Frequency response preview" }, { id: "volume", label: "Volume change preview" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
+{#if inexact}<p class="warn inexact">{preview.view === "response" ? "The volume in this graph is not accurate" : "The volume change in this preview is not accurate"}: {features.systemVolume ? "the exact sensitivity and amp output of your gear are not set (Gear settings)." : "the web version cannot read your system volume or amp, so the levels are estimates."}</p>{/if}
 <div class="graph">
   {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart target={shownEar} />{/if}
 </div>
@@ -64,6 +66,7 @@
 </div>
 
 <style>
+  .inexact { margin: 0 0 8px; font-size: 13px; }
   .views { max-width: 420px; margin-bottom: 16px; }
   .graph { min-width: 0; margin-bottom: 4px; }
   .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }

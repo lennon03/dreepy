@@ -20,7 +20,8 @@
   const live = $derived(app.live);
   const s = $derived(app.settings);
   const list = $derived(marksOf(s.markers)); // quietest first, with colours
-  const cap = $derived(capDb(s.markers));
+  const estimated = $derived(!!s.gear.estimated); // gear without exact specs: the loudest marker is no volume cap
+  const cap = $derived(estimated ? null : capDb(s.markers));
   const percent = $derived(percentRange(s.markers) !== null);
   const showPct = $derived(percent && s.levelUnit === "percent");
   const mark = $derived(list.find((m) => m.id === measuring));
@@ -89,16 +90,16 @@
 </script>
 
 {#if !measuring}
-  <p class="sec-sub">The loudest marker caps the volume: the player never goes louder than it, so you cannot blast it by accident. Markers show in the preview and can be used for Flat at and Full at.</p>
+  <p class="sec-sub">{estimated ? "The gear specs are not exact, so no marker caps the volume (the system volume warning is the limit)." : "The loudest marker caps the volume: the player never goes louder than it, so you cannot blast it by accident."} Markers show in the preview and can be used for Flat at and Full at.</p>
   <div class="set-card">
-    <div class="set-row">{#if cap !== null}Volume capped at {fmt(cap, 0)} dB. Now at {fmtLevel(live.levelDb)}.{:else}No markers, so the volume is not capped.{/if}</div>
+    <div class="set-row">{#if cap !== null}Volume capped at {fmt(cap, 0)} dB. Now at {fmtLevel(live.levelDb)}.{:else}{estimated ? "No marker volume cap (gear specs not exact)." : "No markers, so the volume is not capped."}{/if}</div>
     {#each list as m (m.id)}
       {@const [lo, hi] = bounds(m.id)}
       <div class="set-row marker">
         <i style:background={m.color}></i>
         <input class="input name" value={m.name} maxlength="40" aria-label="Marker name" style:color={m.color}
           onchange={(e) => rename(e, m.id)} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-        {#if m.id === list.at(-1)?.id}<span class="muted small">volume cap</span>{/if}
+        {#if !estimated && m.id === list.at(-1)?.id}<span class="muted small">volume cap</span>{/if}
         <span class="grow"></span>
         <NumInput value={m.db} min={lo} max={hi} step={1} decimals={0} onchange={(v) => set(m.id, v)} title={`${m.name}, dB`} />
         <span class="muted">dB{showPct ? ` · ${fmtLevel(m.db)}` : ""}</span>

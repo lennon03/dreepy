@@ -272,3 +272,15 @@ test("full at a marker is the distance below flat, with fullAtDb as the fallback
   expect(r(50).u).toBeCloseTo(1, 9);
   expect(r(60).u).toBeCloseTo(0.5, 9);
 });
+
+describe("estimated gear", () => {
+  test("a song at the reference loudness is 90 dB at the system volume warning, and the loudest marker is no cap", () => {
+    const s = structuredClone(DEFAULT_SETTINGS);
+    s.gear.estimated = true;
+    s.volumeWarnPercent = 40;
+    const r = computeLevel({ settings: { ...s, playerVolumeDb: 0 }, windowsVolumeDb: 20 * Math.log10(0.4), sampleRate: 48000, track: { trackGainDb: 0, loudnessLufs: -18 } });
+    expect(r.levelDb).toBeCloseTo(90, 5);
+    const loud = computeLevel({ settings: { ...s, playerVolumeDb: 0 }, windowsVolumeDb: 0, sampleRate: 48000, track: { trackGainDb: 0, loudnessLufs: -18 } });
+    expect(loud.levelDb).toBeGreaterThan(90);
+  });
+});
