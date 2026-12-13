@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The equalizer's two tabs: Main settings, and the Equalizer with its tabs. The player bar has a button for each.
+  // Two settings pages: Main settings (its parts Gear & volume, Advanced, About) and the Equalizer (Volume boost,
+  // EQ bands, Set by ear). The settings nav picks the part or tab; the player bar has a button for each page.
   import { tick } from "svelte";
   import { flatAt, percentRange } from "../../shared/math";
   import { app } from "../core";
@@ -23,7 +24,7 @@
   import SetByEar from "./SetByEar.svelte";
   import Updates from "./Updates.svelte";
   import PageTitle from "./PageTitle.svelte";
-  import { variant, variants } from "../dev/variants.svelte";
+  import { variants } from "../dev/variants.svelte";
   import { reveal } from "../motion";
   import { FIXED, fmt, fmtLevel, groupColor } from "./util";
 
@@ -42,16 +43,15 @@
     { title: "Live math", sub: "" },
   ];
   const cur = $derived(tabs.find((t) => t.id === nav.eq.tab));
-  // G0 option A: the settings nav picks the Equalizer tab and the part of Main settings (Gear & volume, Advanced, About)
-  const one = $derived(variant("G0") === "A");
-  const part = $derived(page === "tweak" ? null : one ? nav.main.page : "all");
-  const has = (p: string) => part === "all" || part === p;
+  // G0: the settings nav picks the Equalizer tab and the part of Main settings (Gear & volume, Advanced, About)
+  const part = $derived(page === "tweak" ? null : nav.main.page);
+  const has = (p: string) => part === p;
   let rangeEl = $state<HTMLElement>();
   // "Set markers" in the preview opens Main settings and leaves a flag: this page takes it once it shows
   $effect(() => {
     if (page !== "main" || !nav.toRange) return;
     nav.toRange = false;
-    nav.main.page = "gear"; // G0 option A: the markers are in Gear & volume
+    nav.main.page = "gear"; // the markers are in Gear & volume
     void tick().then(() => rangeEl?.scrollIntoView({ block: "start" }));
   });
   function toRange() { nav.toRange = true; nav.openTab("main"); }
@@ -66,8 +66,7 @@
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
-  <PageTitle b={page === "main" ? "Main" : "Equalizer"} />
-  {#if page === "tweak" && !one}<Seg label="Equalizer" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
+  <PageTitle />
   {#if part !== "advanced" && part !== "about"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / flat"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(flatAt(s), 1)} dB`}</span>
@@ -89,7 +88,7 @@
   </section>
 {:else}
   <section class="panel body">
-    <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page + (part === "all" ? "" : ":" + part))}><div class="set-col" class:wide={page === "tweak"}>
+    <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page + ":" + part)}><div class="set-col" class:wide={page === "tweak"}>
       {#if page === "main"}
         {#if has("gear")}
           <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>

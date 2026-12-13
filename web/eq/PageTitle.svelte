@@ -1,12 +1,10 @@
 <script lang="ts">
-  // The page title in a settings header: "Settings / <page>". G0 option A: the breadcrumb of the settings nav, and on a
-  // sub-page (Find my volume) a back button and a link to its parent. Option B: `b`, the page's own name.
-  import { variant } from "../dev/variants.svelte";
+  // The page title in a settings header (G0): the breadcrumb of the settings nav, "Settings / <page>", and on a
+  // sub-page (Find my volume) a back button and a link to its parent.
   import Icon from "../player/ui/Icon.svelte";
   import { tip } from "../player/ui/tip.svelte";
   import { crumbs } from "./SettingsNav.svelte";
-  let { b }: { b: string } = $props();
-  const c = $derived(variant("G0") === "A" ? crumbs() : { parents: [], page: b });
+  const c = $derived(crumbs());
   const up = $derived(c.parents.filter((p) => p.open).at(-1));
 </script>
 {#if up}<button class="btn minimal back" onclick={up.open} use:tip={`Back to ${up.label}`}><Icon name="arrow-left" size={16} /></button>{/if}

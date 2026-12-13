@@ -65,30 +65,12 @@
     if (v && m) m.name = v;
     e.currentTarget.value = m?.name ?? "";
   }
-  /** G1: undo toast or confirm (A/B picker), see remove.ts. Undo also gives Flat at and the groups' Full at their marker back. */
+  /** G1: the confirm dialog first, see remove.ts. */
   function without(id: string) {
     const m = s.markers.find((x) => x.id === id);
     if (!m) return;
-    remove({ done: `Marker "${m.name}" removed.`, title: "Remove marker", message: `Remove the marker "${m.name}"?`, run: () => {
-      const i = s.markers.findIndex((x) => x.id === id), gear = s.gear;
-      if (i < 0) return null;
-      const item = s.markers[i]!;
-      const flat = gear.flatAtMarker === id ? { flatAtMarker: id, flatAtDb: gear.flatAtDb } : null;
-      const groups = [s.groups, ...s.profiles.map((p) => p.groups)].flat().filter((g) => g.fullAtMarker === id)
-        .map((g) => ({ g, was: { fullAtMarker: id, fullAtDb: g.fullAtDb, fullAtLevelDb: g.fullAtLevelDb } }));
-      setMarkers(s.markers.filter((x) => x.id !== id));
-      const list = app.settings.markers; // setMarkers made a new list
-      return {
-        valid: () => app.settings.markers === list && list.length < MAX_MARKERS && !list.some((x) => x.id === id),
-        undo: () => {
-          list.splice(Math.min(i, list.length), 0, item);
-          if (flat && app.settings.gear === gear) put(gear, flat);
-          for (const { g, was } of groups) put(g, was);
-        },
-      };
-    } });
+    remove({ title: "Remove marker", message: `Remove the marker "${m.name}"?`, run: () => setMarkers(s.markers.filter((x) => x.id !== id)) });
   }
-  const put = (o: object, v: Record<string, unknown>) => { for (const [k, x] of Object.entries(v)) { if (x === undefined) delete (o as Record<string, unknown>)[k]; else (o as Record<string, unknown>)[k] = x; } };
   function add() {
     if (s.markers.length >= MAX_MARKERS) return;
     const v = sortedMarkers(s.markers);

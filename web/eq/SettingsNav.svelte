@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  // G0 option A: one Settings window with a left nav, like T3's settings. Each entry mounts the existing page
-  // (LibraryPage, EqSettings, FindVolume); only the frame is new. Option B (separate tabs) does not use this file.
+  // G0: one Settings window with a left nav, like T3's settings. Each entry mounts the existing page
+  // (LibraryPage, EqSettings, FindVolume); only the frame is new.
   import { nav, type EqTab, type MainPage } from "../player/nav.svelte";
   import type { IconName } from "../player/ui/icons";
 

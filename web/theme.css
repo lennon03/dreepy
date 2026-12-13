@@ -64,30 +64,25 @@
   --eq-dot: #a0a1ad;
   --eq-off: #7c7c8e; /* 4.6:1 on --bg1 */
 
-  /* Edges of things you can click or type in, slider tracks, card edges and divider lines (G8).
-     A (recommended): control edges 3:1 against the page (3.2) and a card (3.0). B: softer, 2:1, nearer T3's dark look. */
-  --control-border: #64646c;
-  --control-border-hover: #80808a;
-  --range-track: #60606a; /* 3:1 on --bg1, the thumb and the filled part carry the value */
-  --line: #3a3a40; /* card edges and dividers: 1.7:1 on --bg1, decoration, not a control */
+  /* Edges of things you can click or type in, slider tracks, card edges and divider lines (G8): soft, about 2:1,
+     near T3's quiet dark look. */
+  --control-border: #46464e;
+  --control-border-hover: #5c5c64;
+  --range-track: #46464e; /* the thumb and the filled part carry the value */
+  --line: #303035; /* card edges and dividers: decoration, not a control */
 
-  /* Settings type scale (G4). A (recommended): page title 16/600, hints 13/18. B: T3 exact, breadcrumb 14/500, hints 12/18.
-     The header level readout: A 16/600 like the page title, B 14/500 like a row title. */
-  --fs-page: 16px;
-  --fw-page: 600;
-  --fs-hint: 13px;
+  /* Settings type scale (G4): T3 exact, breadcrumb 14/500, hints 12/18.
+     The header level readout (G4R): 14/500, quiet like a row title. */
+  --fs-page: 14px;
+  --fw-page: 500;
+  --fs-hint: 12px;
   --lh-hint: 18px;
-  --fs-readout: 16px;
-  --fw-readout: 600;
+  --fs-readout: 14px;
+  --fw-readout: 500;
 
   --shadow-sm: 0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a;
   --shadow-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
 }
-/* G8 option B (A/B picker; delete once chosen) */
-:root[data-g8="B"] { --control-border: #46464e; --control-border-hover: #5c5c64; --range-track: #46464e; --line: #303035; }
-/* G4 options B (A/B picker; delete once chosen) */
-:root[data-g4="B"] { --fs-page: 14px; --fw-page: 500; --fs-hint: 12px; }
-:root[data-g4r="B"] { --fs-readout: 14px; --fw-readout: 500; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -183,14 +178,13 @@ select option { background: var(--elev); color: var(--text); }
 .lab > .t > small { display: block; font-size: var(--fs-hint); font-weight: 400; line-height: var(--lh-hint); color: var(--text2); }
 .lab > :not(.t) { margin-block: auto; flex: none; }
 
-/* G5 + G0 option B, the settings body (T3's, measured on settings-general / -maintenance): a centred column 848 wide
+/* G5, the settings body (T3's, measured on settings-general / -maintenance): a centred column 848 wide
    (896 with 24 px sides), 24 px on top, 48 below; sections 32 apart; a section is a title row (16/600, min 28 tall,
    inset 16 so it lines up with the row titles) 8 above its card; a card is radius 12 with a 1 px edge; rows are at
    least 56 tall with 12 / 16 padding and a 1 px line between them. Everything on an 8 px grid (4 inside a row).
-   Built for the separate settings tabs now; the one settings window (G0 option A) reuses the same classes. */
+   The Equalizer's three pages (Volume boost, EQ bands, Set by ear) use a wider 1100 column so the graphs stay big. */
 .set-col, .set-hd { --set-w: 848px; width: 100%; max-width: calc(var(--set-w) + 48px); margin: 0 auto; padding-inline: 24px; }
 .set-col.wide, .set-hd.wide { --set-w: 1100px; } /* graph pages: the Equalizer's three tabs */
-:root[data-g5="B"] :is(.set-col, .set-hd).wide { --set-w: 848px; } /* G5 option B (A/B picker; delete once chosen) */
 .set-col { display: flex; flex-direction: column; gap: 32px; padding-block: 24px 48px; user-select: text; }
 /* the page header: the page title on the column's left edge, the rest at its right edge */
 .set-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 56px; padding-block: 8px; }

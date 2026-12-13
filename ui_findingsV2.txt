@@ -450,3 +450,55 @@ NOT CHECKED
       deleted in one pass once the human has chosen.
   Findings with one obvious fix are built directly, with no switch.
   Progress: docs/ui-v2/PROGRESS.md.
+
+
+==================================================
+13. PROGRESS (SESSION OF 2026-12-12 / 13)
+==================================================
+Branch claude/ui-ux-v2, merged into main on 2026-12-13. One commit per finding, message starting with its id.
+The A/B picker stays in the app (Ctrl+Shift+V, or Settings > About > Design switches > Open) for the findings
+still to do; its list is empty until the next finding adds a switch.
+
+DONE (18 findings)
+  A1   Space presses a focused button. Picked A: only when the control was reached with Tab; after a mouse
+       click Space still plays / pauses.
+  A2   Dialogs are a native modal <dialog>: focus goes in (Cancel first), stays in, comes back after a keyboard
+       close. Menus: arrow keys, Home / End, first letter.
+  S3   The wheel moves a volume slider only once it has focus.
+  S4   Escape first stops a measurement, Find my volume or Set by ear ("Stop for now"); the next Escape leaves.
+  S1   Set by ear: before saving the button is "Discard" and asks; "Done" only after saving.
+  S2   Set by ear: "Changes not saved" after edits to a saved result; Save changes is primary; Discard asks.
+  A4   --text-off 5.9:1, placeholders 4.6:1, --eq-off 4.6:1; disabled / off = 60% opacity everywhere.
+  A5   One 2 px focus ring with a 2 px gap on every control, sliders and the EQ graph included.
+  G8   Fields, selects, check boxes, toggle groups, slider tracks, card edges and lines have visible edges.
+       Picked B: the softer edges (about 2:1), closer to T3.
+  A3   Every field, select and check box in the settings has an accessible name (108 checked).
+  A6   Every click target is at least 24 px. Picked B: removing a band or filter is the last item of its type
+       menu.
+  G4   One type scale: 16/600 sections, 14/500 rows. Picked B: exactly T3, breadcrumb 14/500 and hints 12.
+       G4R picked B: the header level readout is a quiet 14/500.
+  G5   T3's page body: 848 px column, section title outside, one card per section, rows of at least 56 px,
+       8 px grid, thin scrollbars. Picked A: the Equalizer pages use a 1100 px column for the graphs.
+  G0   Picked A: one Settings page with a left nav (Library, Gear & volume, Equalizer: Volume boost, EQ bands,
+       Set by ear, Advanced, About), breadcrumb header, icon rail below 1000 px. The tab strip is gone.
+       This also covers most of M2 option A and F3.
+  G2   Picked A: one T3-style switch for every "this is on" setting, at the right end of its row.
+  G3   A click on a group card's background no longer turns the group off; only its switch does.
+  G1   Picked B: every removal that did not ask (group, marker, filter, band, Set by ear "Start over") now asks
+       with the confirm dialog. The shared toast component (all app toasts) came with it.
+
+LEFT (56 findings), in this order
+  E1 E2 E3 G6 G7 G11 T1 T2 T3 T4 T5 T6 L1 L2 L3 L4 L5 L6 L7 E4 E5 E6 E7 E8 E9 E10 E11 E12 E13
+  S5 S6 S7 S8 S9 S10 S11 M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 F1 F2 F3 F4 U1 U2 U3 U4 G9 G10 A7 A8
+  Then a final pass: check, screenshots of every settings page, a short summary.
+  Next up: E1 (the yellow line means different things in Preview and EQ). It was stopped before it changed anything.
+
+NOTES FOR THE NEXT SESSION
+  - How each finding is done: docs/ui-v2/IMPLEMENTER.md (one implementer per finding, options behind the
+    picker, check, screenshots, one commit). Queue and notes: docs/ui-v2/PROGRESS.md. Picker: docs/ui-v2/AB.md.
+  - The dev server builds the web bundle only at start: restart it after changes.
+  - Tested in Chromium (Playwright), not in the desktop window. Not tried live: Escape during a running
+    measurement inside the new Settings page (it plays audio).
+  - Small open points seen on the way: after Escape stops a flow, or after a keyboard Undo / close, focus falls
+    back to the page body; disabled text in a switched-off area is about 3.9:1 (60% rule); the built-in
+    profile is still forked silently when a group is removed (E5).
