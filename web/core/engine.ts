@@ -1,4 +1,4 @@
-// Web Audio chain: element -> ReplayGain -> fixed filters -> volume filters -> clip cut and volume cap -> player volume -> destination.
+// Web Audio chain: element -> ReplayGain -> fixed filters -> volume filters -> clip cut and volume cap -> BRIR (optional) -> player volume -> destination.
 // Plain class, no reactivity. It only ever receives a MathResult computed by shared/math.ts.
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { shelfParts } from "../../shared/math";
@@ -30,6 +30,14 @@ export class Engine {
   private rg!: GainNode;
   private cut!: GainNode;
   private volume!: GainNode;
+  private brirIn!: GainNode; // stereo in (mono is widened)
+  private brirOut!: GainNode;
+  private brirWet: GainNode | null = null; // trim -> brirOut; null until a file is decoded
+  private brirSplit: ChannelSplitterNode | null = null;
+  private brirRaw: ArrayBuffer | null = null;
+  private brirOn = false;
+  private brirDb = 0;
+  private brirSeq = 0;
   private fixedSlots: Slot[] = [];
   private volSlots: Slot[] = [];
   private shelfSlots: Shelf[] = [];
@@ -55,6 +63,11 @@ export class Engine {
       this.rg = ctx.createGain();
       this.cut = ctx.createGain();
       this.volume = ctx.createGain();
+      this.brirIn = ctx.createGain();
+      this.brirOut = ctx.createGain();
+      this.brirIn.channelCount = 2;
+      this.brirIn.channelCountMode = "explicit";
+      this.brirIn.connect(this.brirOut); // bypass; the convolution is added by applyBrir()
       // Everything starts silent and at the correct values before anything is connected to the output.
       this.rg.gain.value = 1;
       this.cut.gain.value = 0;
@@ -64,6 +77,7 @@ export class Engine {
       this.volume.connect(ctx.destination);
       this.held = true;
       this.applyDirect(live);
+      if (this.brirRaw) void this.applyBrir(true).catch(() => {});
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
   }
@@ -95,7 +109,7 @@ export class Engine {
     const one = (n: AudioNode): [AudioNode, AudioNode] => [n, n];
     return [
       one(this.rg), ...this.fixedSlots.map((s) => one(s.node)), ...this.volSlots.map((s) => one(s.node)),
-      ...this.shelfSlots.map((s): [AudioNode, AudioNode] => [s.in, s.out]), one(this.cut), one(this.volume),
+      ...this.shelfSlots.map((s): [AudioNode, AudioNode] => [s.in, s.out]), one(this.cut), [this.brirIn, this.brirOut], one(this.volume),
     ];
   }
 
@@ -252,6 +266,67 @@ export class Engine {
     const vol = this.held ? 0 : tg.vol;
     this.rampTo(this.volume.gain, vol, vol < this.volume.gain.value ? 0 : dBoost);
     this.lastCutDb = tg.cutDb;
+  }
+
+  /**
+   * Stereo convolution with a BRIR: outL = L*LL + R*RL, outR = L*LR + R*RR. `raw` is a WAV with 4 channels (LL, LR, RL, RR),
+   * 2 (LL, RR) or 1 (both). Pass the same `raw` again to only change `on` or `gainDb`. Throws if it cannot be decoded.
+   */
+  async setBrir(raw: ArrayBuffer | null, on: boolean, gainDb: number): Promise<void> {
+    const changed = raw !== this.brirRaw;
+    this.brirRaw = raw;
+    this.brirOn = on && raw !== null;
+    this.brirDb = gainDb;
+    await this.applyBrir(changed);
+  }
+
+  /** Channel count of a WAV, or throws. Works without the audio chain. */
+  static async brirChannels(raw: ArrayBuffer): Promise<number> {
+    const b = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(raw.slice(0));
+    if (![1, 2, 4].includes(b.numberOfChannels)) throw new Error(`The file has ${b.numberOfChannels} channels. Use 4 (LL, LR, RL, RR), 2 or 1.`);
+    return b.numberOfChannels;
+  }
+
+  private async applyBrir(rebuild: boolean): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return; // start() calls this again
+    const seq = ++this.brirSeq;
+    if (rebuild) {
+      this.brirSplit?.disconnect();
+      this.brirWet?.disconnect();
+      this.brirSplit = this.brirWet = null;
+      if (this.brirRaw) {
+        const buf = await ctx.decodeAudioData(this.brirRaw.slice(0)); // resampled to the context's rate
+        if (seq !== this.brirSeq) return; // a newer call took over
+        const n = buf.numberOfChannels;
+        if (![1, 2, 4].includes(n)) throw new Error(`The file has ${n} channels. Use 4 (LL, LR, RL, RR), 2 or 1.`);
+        const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2), wet = ctx.createGain();
+        // [source ear channel, destination ear channel, channel of the file]; the file's order is LL, LR, RL, RR
+        const paths: [number, number, number][] = n === 4 ? [[0, 0, 0], [0, 1, 1], [1, 0, 2], [1, 1, 3]] : n === 2 ? [[0, 0, 0], [1, 1, 1]] : [[0, 0, 0], [1, 1, 0]];
+        for (const [from, to, ch] of paths) {
+          const c = ctx.createConvolver();
+          c.normalize = false; // before the buffer, or the response is scaled
+          const mono = ctx.createBuffer(1, buf.length, buf.sampleRate);
+          mono.copyToChannel(buf.getChannelData(ch), 0);
+          c.buffer = mono;
+          split.connect(c, from).connect(merge, 0, to);
+        }
+        merge.connect(wet).connect(this.brirOut);
+        this.brirSplit = split;
+        this.brirWet = wet;
+      }
+    }
+    if (this.brirWet) {
+      this.brirWet.gain.value = lin(this.brirDb);
+      // off: nothing feeds the convolvers, so they cost nothing and the signal goes the plain way
+      try { this.brirIn.disconnect(this.brirSplit!); } catch {}
+      try { this.brirIn.disconnect(this.brirOut); } catch {}
+      if (this.brirOn) this.brirIn.connect(this.brirSplit!);
+      else this.brirIn.connect(this.brirOut);
+    } else {
+      try { this.brirIn.disconnect(this.brirOut); } catch {}
+      this.brirIn.connect(this.brirOut);
+    }
   }
 
   /** Fade the output to silence; resolves once it is silent. */

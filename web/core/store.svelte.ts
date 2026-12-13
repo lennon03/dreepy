@@ -10,7 +10,7 @@ import { Engine } from "./engine";
 import { artUrl, audioUrl, request } from "./http";
 import { testSong } from "./testsong";
 
-const engine = new Engine();
+export const engine = new Engine();
 /** The test song is made at the reference loudness, so it counts as a song with no gain to apply. */
 const TEST_TRACK = { trackGainDb: 0 };
 let sampleRate = $state(48000);
@@ -532,6 +532,7 @@ export async function init(): Promise<void> {
 
   while (!(await loadSettings())) await new Promise((r) => setTimeout(r, 2000));
   await Promise.allSettled([refreshLibrary(), refreshCurves()]);
+  void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
   app.ready = true;
   if (app.error?.startsWith("Could not load")) app.error = null;
 }

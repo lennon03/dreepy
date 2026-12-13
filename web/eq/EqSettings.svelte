@@ -24,6 +24,7 @@
   import SetByEar from "./SetByEar.svelte";
   import AbStrip from "./AbStrip.svelte";
   import Updates from "./Updates.svelte";
+  import Brir from "./Brir.svelte";
   import PageTitle from "./PageTitle.svelte";
   import { variants } from "../dev/variants.svelte";
   import { FIXED, fmt, fmtLevel, groupColor } from "./util";
@@ -105,6 +106,7 @@
         <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>
         <EarHistory />
         <FixedCard onpeq={() => (nav.eq.tab = "peq")} />
+        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Stereo convolution</h3></div><Brir /></section>
       {:else}
         <section class="set-sec">{#if cur?.sub}<p class="sec-sub">{cur.sub}</p>{/if}<SetByEar /></section>
       {/if}
