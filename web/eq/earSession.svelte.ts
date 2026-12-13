@@ -12,9 +12,9 @@ export interface Draft {
   boosts: Record<string, Record<string, number>>; // by step id, then group id
   edited: Record<string, boolean>; // steps whose gains were changed
   confirmed: boolean;
-  cur: string; // "markers", "result" or a step id
+  cur: string; // "markers", "map" or "result"
   editing: string | null; // id of the result this draft saves into
-  showSlider: boolean;
+  plotted: { levelDb: number; boosts: Record<string, number> }[] | null; // the values shown on the volume change graph by "Plot values"
   resume: boolean; // opened from the history: the tab starts it by itself
 }
 export const ear = $state<{ draft: Draft | null }>({ draft: null });
@@ -29,7 +29,7 @@ export function defaultPick(): string[] {
   return ids.filter((x): x is string => !!x);
 }
 export function newDraft(): Draft {
-  return { songId: player.current?.id ?? null, song: songLabel(), loop: null, pick: defaultPick(), steps: [], boosts: {}, edited: {}, confirmed: false, cur: "markers", editing: null, showSlider: false, resume: false };
+  return { songId: player.current?.id ?? null, song: songLabel(), loop: null, pick: defaultPick(), steps: [], boosts: {}, edited: {}, confirmed: false, cur: "markers", editing: null, plotted: null, resume: false };
 }
 /** The preset curve's boosts at a level, for every group that can be tuned (pure: nothing is played or changed). */
 export function seedBoosts(db: number): Record<string, number> {
@@ -46,6 +46,6 @@ export function loadResult(r: EarResult) {
     const st = d.steps[i]!, seed = seedBoosts(st.db);
     d.boosts[st.id] = Object.fromEntries(Object.entries(seed).map(([id, v]) => [id, p.boosts[id] ?? v]));
   });
-  d.confirmed = true; d.cur = d.steps[0]!.id; d.editing = r.id; d.resume = true;
+  d.confirmed = true; d.cur = "map"; d.editing = r.id; d.resume = true;
   ear.draft = d;
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Set by ear: pick markers as steps, then tune each group by ear at every one. Between two markers you hear the blend of their gains.
+  // Set by ear: pick markers as steps, then map freely: change the volume and set each group's boost, in any order. Between two markers you hear the blend of their gains.
   // The draft lives in earSession (memory), so leaving the tab loses nothing. A saved result goes to the history (Preview, Profile).
   import { onDestroy, onMount, untrack } from "svelte";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
@@ -12,17 +12,15 @@
   import BoostChart from "./BoostChart.svelte";
   import EarCard from "./EarCard.svelte";
   import { ear, earGroups, newDraft, seedBoosts, songLabel, type Step } from "./earSession.svelte";
-  import LevelScale from "./LevelScale.svelte";
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
-  import { bounds, clamp, fmt, fmtLevel, largestGain, marksOf, sgn } from "./util";
+  import { bounds, clamp, fmt, largestGain, marksOf, sgn } from "./util";
   import { remove } from "./remove";
 
-  const MIN_GAP_DB = 6, STEP_GAP_DB = 1, MAX_RESULTS = 30, TOL_DB = 1;
+  const MIN_GAP_DB = 6, STEP_GAP_DB = 1, MAX_RESULTS = 30;
   let active = $state(false); // the flow is open (else: start, or continue the draft)
   let startVol: number | null = null; // the player volume when the flow was opened
-  let wanted = $state<number | null>(null); // the level the big slider was last moved to
 
   const s = $derived(app.settings);
   const d = $derived(ear.draft!); // only used while there is a draft
@@ -35,10 +33,10 @@
   const list = $derived(marksOf(s.markers)); // quietest first, with colours
   const sameSong = $derived(!!cur && (!d || d.songId === null || d.songId === cur.id));
   const loopDiffers = $derived(!!d?.loop && !!player.loop && (player.loop.startSec !== d.loop.startSec || player.loop.endSec !== d.loop.endSec));
-  const isStep = $derived(active && !!ear.draft && d.confirmed && d.cur !== "markers" && d.cur !== "result");
-  const idx = $derived(isStep ? d.steps.findIndex((x) => x.id === d.cur) : -1);
-  const st = $derived(idx >= 0 ? d.steps[idx]! : null);
-  const off = $derived(st ? lvl - st.db : 0); // > 0: louder than the marker
+  const isStep = $derived(active && !!ear.draft && d.confirmed && d.cur === "map");
+  // free mapping: the sliders edit the step nearest to the level you hear now; the markers only show what is still needed
+  const st = $derived(isStep && d.steps.length ? d.steps.reduce((a, b) => (Math.abs(b.db - lvl) < Math.abs(a.db - lvl) ? b : a)) : null);
+  const left = $derived(d?.steps.filter((x) => !d.edited[x.id]).length ?? 0);
   const saved = $derived(d?.editing ? s.earResults.find((x) => x.id === d.editing) : undefined);
 
   /** Moves the player volume so the level at the ear is `db`. Only called from a click that says where it goes. */
@@ -79,7 +77,7 @@
     player.boostOverride = null;
     if (active) player.loop = null;
     if (startVol !== null && s.playerVolumeDb > startVol) s.playerVolumeDb = startVol;
-    active = false; startVol = null; wanted = null;
+    active = false; startVol = null;
   }
   onMount(() => {
     const e = ear.draft;
@@ -117,12 +115,10 @@
     for (const x of steps) d.boosts[x.id] = { ...seedBoosts(x.db), ...(d.boosts[x.id] ?? {}) };
     d.steps = steps; d.confirmed = true;
     if (player.loop) d.loop = { ...player.loop };
-    d.cur = steps[0]!.id;
-    moveTo(steps[0]!.db);
+    d.cur = "map";
   }
 
   // ----- steps -----
-  function goStep(x: Step) { d.cur = x.id; moveTo(x.db); }
   function setBoost(id: string, v: number) { if (!st) return; (d.boosts[st.id] ??= {})[id] = v; d.edited[st.id] = true; }
   function reseed() { if (!st) return; d.boosts[st.id] = seedBoosts(st.db); d.edited[st.id] = true; }
   function range(id: string): [number, number] {
@@ -131,11 +127,8 @@
     const ext = Math.max(6, big * 2);
     return g && largestGain(g) < 0 ? [-ext, Math.min(3, ext / 4)] : [Math.max(-3, -ext / 4), ext];
   }
-  /** Between which steps the level is now: "between Low and Mid". */
-  const where = $derived.by(() => {
-    const lo = d?.steps.findLast((x) => x.db <= lvl), hi = d?.steps.find((x) => x.db > lvl);
-    return lo && hi ? `between ${lo.name} and ${hi.name}` : lo ? `above ${lo.name}` : hi ? `below ${hi.name}` : "";
-  });
+  /** Puts the values set so far (the steps that were edited) on the volume change graph. */
+  function plot() { d.plotted = d.steps.filter((x) => d.edited[x.id]).map((x) => ({ levelDb: x.db, boosts: { ...d.boosts[x.id] } })); }
   /** The points the draft would save now. */
   function points(): EarResult["points"] {
     return d.steps.map((x) => {
@@ -170,21 +163,6 @@
       run: () => (ear.draft = null) });
   }
 
-  // ----- the big level slider, locked to the neighbouring steps -----
-  const lock = $derived.by(() => {
-    if (!st) return null;
-    const below = s.markers.filter((m) => m.db < st.db).sort((a, b) => b.db - a.db)[0];
-    const lo = idx > 0 ? d.steps[idx - 1]! : below ? { name: below.name, db: below.db } : st;
-    const hi = idx < d.steps.length - 1 ? d.steps[idx + 1]! : st;
-    return { lo, hi };
-  });
-  function slide(v: number) {
-    if (!lock) return;
-    wanted = clamp(v, lock.lo.db, lock.hi.db);
-    moveTo(wanted);
-  }
-  const ran = $derived(wanted !== null && Math.abs(lvl - wanted) > 0.5 && (vol <= PLAYER_MIN_DB + 0.01 || vol >= -0.01));
-  const pts = $derived(d?.steps.map((x) => ({ levelDb: x.db, boosts: d.boosts[x.id] ?? {} })) ?? []);
 </script>
 
 <div class="ear">
@@ -208,23 +186,18 @@
 {:else}
   <div class="chips" role="tablist" aria-label="Steps">
     <button class="chip" class:on={d.cur === "markers"} onclick={() => (d.cur = "markers")}>Markers</button>
-    {#each d.confirmed ? d.steps : [] as x (x.id)}
-      <button class="chip" class:on={d.cur === x.id} style:color={x.color} onclick={() => goStep(x)}>{#if d.edited[x.id]}<Icon name="check" size={12} />{/if}{x.name} {fmt(x.db, 0)} dB</button>
-    {/each}
+    <button class="chip" class:on={d.cur === "map"} disabled={!d.confirmed} onclick={() => (d.cur = "map")}>Map</button>
     <button class="chip" class:on={d.cur === "result"} disabled={!d.confirmed} onclick={() => (d.cur = "result")}>Result</button>
   </div>
-  {#if d.confirmed}<p class="muted small">Pressing a marker moves the volume to it.</p>{/if}
 
   {#if d.cur === "markers"}
     <div class="set-card pad">
+      {@render volumeRow()}
       <p>Turn on the markers you want to tune at, play a 10 second loop, and set each marker to the right volume: move the volume until it feels right, then press Set.
         Use Quiet markers for your quietest normal volume and Loud ones for your loudest comfortable volume, not the maximum.</p>
       <p class="muted">Song: {d.song || "none"}. ReplayGain is held on during this flow.</p>
       {@render loopRow()}
-      <div class="row">
-        <LevelSlider label="Player volume" text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`} value={vol} min={PLAYER_MIN_DB} max={0} step={1} oninput={(v) => (s.playerVolumeDb = v)} />
-      </div>
-      <p class="muted small">Level now {fmtLevel(lvl)}. System volume also counts{app.windowsVolume.available ? ` (now ${Math.round(app.windowsVolume.scalar * 100)}%)` : ""}: change it if the slider runs out.</p>
+      <p class="muted small">Level now {fmt(lvl, 1)} dB. System volume also counts{app.windowsVolume.available ? ` (now ${Math.round(app.windowsVolume.scalar * 100)}%)` : ""}: change it if the slider runs out.</p>
       {#each list as m (m.id)}
         <div class="row mk">
           <i style:background={m.color}></i>
@@ -243,8 +216,7 @@
       {#if !groups.length}<p class="warn">No group in this profile has a filter that is on and not 0 dB, so there is nothing to tune.</p>{/if}
       {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
       <div class="row">
-        <button class="btn primary" onclick={confirm} disabled={chosen.length < 2 || spread < MIN_GAP_DB || tight || !groups.length || !cur || !player.loop}>Next: go to {chosen[0]?.name ?? "the first marker"} ({chosen[0] ? fmt(chosen[0].db, 0) : "-"} dB)</button>
-        <span class="muted">This changes the volume.</span>
+        <button class="btn primary" onclick={confirm} disabled={chosen.length < 2 || spread < MIN_GAP_DB || tight || !groups.length || !cur || !player.loop}>Next: map the sound</button>
         <button class="btn" onclick={end}>Stop for now</button>
       </div>
     </div>
@@ -253,8 +225,8 @@
       {#if changed}
         <p class="warn">Changes not saved. The result under Preview, Profile still has the gains you saved before.</p>
       {:else if saved}
-        <p>Saved under Preview, Profile. Send it from there at any time, or now. Pick a marker above to change its gains and save again: this result is updated.</p>
-        <EarCard r={saved} onedit={() => (d.cur = d.steps[0]!.id)} />
+        <p>Saved under Preview, Profile. Send it from there at any time, or now. Go back to Map to change the gains and save again: this result is updated.</p>
+        <EarCard r={saved} onedit={() => (d.cur = "map")} />
       {:else}
         <p>Not saved yet.</p>
       {/if}
@@ -270,7 +242,8 @@
     </div>
   {:else if st}
     <div class="set-card pad">
-      <p><b>{st.name}, {fmt(st.db, 0)} dB.</b> Play the loop and drag the sliders until bass and treble sound right at this volume. Between two markers you hear the blend of their gains.</p>
+      {@render volumeRow()}
+      <p>Change the volume as you like and set the boost of each group where it sounds off. Your adjustment goes to the marker nearest to the volume you hear. The list shows what is still needed.</p>
       <p class="muted">Song: {d.song || "none"}. ReplayGain is held on during this flow.</p>
       {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
       {#if untagged}<p class="warn">The loudness of this song could not be measured, so it is only guessed. Pick another song.</p>{/if}
@@ -280,11 +253,21 @@
           <button class="btn" onclick={() => (player.loop = { ...d.loop! })}>Restore that loop</button></p>
       {/if}
       {@render loopRow()}
-      {#if Math.abs(off) > TOL_DB}
-        <p class="muted">You hear {fmt(lvl, 1)} dB, {where}. {off > 0 ? (vol <= PLAYER_MIN_DB ? "The player volume ran out: lower the system volume." : "") : (vol >= 0 ? "The player volume ran out: raise the system volume." : "")}
-          <button class="btn" onclick={() => moveTo(st.db)}>Back to {st.name}</button></p>
-      {/if}
 
+      <div class="todo" aria-label="Markers to map">
+        {#each d.steps as x (x.id)}
+          <div class="row mk">
+            <i style:background={x.color}></i>
+            <span class="nm" style:color={x.color}>{x.name}</span>
+            <span class="num">{fmt(x.db, 0)} dB</span>
+            <span class:muted={!d.edited[x.id]}>{#if d.edited[x.id]}<Icon name="check" size={12} /> Done{:else}Still needed{/if}</span>
+            <button class="btn" onclick={() => moveTo(x.db)}>Go to this volume</button>
+          </div>
+        {/each}
+        <p class="muted small">{left ? `${left} still needed.` : "All markers are done."} Going to a volume is optional: use the slider.</p>
+      </div>
+
+      <p><b>Adjusting at {st.name}</b> <span class="muted">(nearest marker, {fmt(st.db, 0)} dB; you hear {fmt(lvl, 1)} dB)</span></p>
       {#each groups as g (g.id)}
         {@const [lo, hi] = range(g.id)}
         {@const v = d.boosts[st.id]?.[g.id] ?? 0}
@@ -297,38 +280,28 @@
       {/each}
       <div class="row">
         <button class="btn" onclick={reseed}>Start from the preset at this level</button>
-        <span class="num">Level now {fmt(lvl, 1)} dB, {st.name} is {fmt(st.db, 0)} dB</span>
+        <button class="btn" onclick={plot} disabled={left === d.steps.length}>Plot values</button>
       </div>
 
       <div class="graphs">
+        <div><h4>Volume change</h4><BoostChart level={lvl} points={d.plotted ?? undefined} /></div>
         <div><h4>Frequency response</h4><ResponseGraph level={lvl} override={player.boostOverride} /></div>
-        <div><h4>Volume change</h4><BoostChart level={lvl} points={pts} /></div>
       </div>
 
       <div class="row">
-        <button class="btn" onclick={() => (d.showSlider = !d.showSlider)}>{d.showSlider ? "Hide" : "Show"} volume slider</button>
-      </div>
-      {#if d.showSlider && lock}
-        <p class="muted small">From {lock.lo.name} to {lock.hi.name}. It moves the real player volume.</p>
-        <LevelScale label="Level at the ear" value={clamp(lvl, lock.lo.db, lock.hi.db)} min={lock.lo.db} max={lock.hi.db} step={0.1} marks={list.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(lvl)} oninput={slide} />
-        {#if ran}<p class="warn">The player volume ran out: change the system volume.</p>{/if}
-      {/if}
-
-      <div class="row">
-        {#if idx < d.steps.length - 1}
-          {@const nx = d.steps[idx + 1]!}
-          <button class="btn primary" onclick={() => goStep(nx)}>Next: {nx.name} ({fmt(nx.db, 0)} dB)</button>
-          <span class="muted">This changes the volume.</span>
-          <button class="btn" onclick={save}>{changed ? "Save changes" : "Save result"}</button>
-        {:else}
-          <button class="btn primary" onclick={save}>{changed ? "Save changes" : "Save result"}</button>
-        {/if}
+        <button class="btn primary" onclick={save}>{changed ? "Save changes" : "Save result"}</button>
         <button class="btn" onclick={end}>Stop for now</button>
       </div>
     </div>
   {/if}
 {/if}
 </div>
+
+{#snippet volumeRow()}
+  <div class="row first">
+    <LevelSlider label="Player volume" text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`} value={vol} min={PLAYER_MIN_DB} max={0} step={1} oninput={(v) => (s.playerVolumeDb = v)} />
+  </div>
+{/snippet}
 
 {#snippet loopRow()}
   <div class="row">
@@ -347,6 +320,7 @@
   .ear > .btn, .ear > .chips { margin-left: 16px; }
   .small { font-size: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
+  .row.first { margin-top: 0; }
   .row + p { margin-top: 16px; }
   .sld { flex: 1; min-width: 160px; }
   .nm { width: 90px; font-weight: 600; }
