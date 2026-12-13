@@ -140,18 +140,14 @@
     const level = Math.round(lvl), mk = d.steps.find((x) => Math.abs(x.db - level) < 0.5);
     const p: Plotted = { levelDb: level, ...(mk ? { marker: mk.id } : {}), name: mk?.name ?? `${level} dB`, boosts: Object.fromEntries(groups.map((g) => [g.id, d.now[g.id] ?? 0])) };
     d.plotted = [...d.plotted.filter((x) => x.levelDb !== level), p].sort((a, b) => a.levelDb - b.levelDb);
-    lastPlotDb = level;
   }
-  let lastPlotDb: number | null = null; // the level of the dot plotted last (else the quietest dot is "last")
-  const lastDot = $derived(d.plotted.find((x) => x.levelDb === lastPlotDb) ?? d.plotted[0]);
-  /** Quick check at the end: moves the player volume to the last dot's level and puts the sliders on its boosts. */
-  function goToLastDot() {
-    const p = lastDot;
-    if (!p) return;
+  /** Goes back to a plotted dot: the player volume (listening gain) moves to its level and the sliders (filter gains) to its boosts. */
+  function goTo(p: Plotted) {
     s.playerVolumeDb = Math.min(0, Math.max(PLAYER_MIN_DB, s.playerVolumeDb + (p.levelDb - lvl)));
     d.now = Object.fromEntries(groups.map((g) => [g.id, p.boosts[g.id] ?? 0]));
     d.touched = true;
   }
+  const dropDot = (p: Plotted) => { d.plotted = d.plotted.filter((x) => x !== p); };
   /** The points the draft would save now: the plotted dots. */
   function points(): EarResult["points"] {
     return d.plotted.map((p) => ({ levelDb: p.levelDb, ...(p.marker ? { marker: p.marker } : {}), name: p.name, boosts: Object.fromEntries(groups.map((g) => [g.id, p.boosts[g.id] ?? 0])) }));
@@ -327,9 +323,26 @@
       {/each}
       <div class="row">
         <button class="btn primary" onclick={plot}>Plot values</button>
-        <button class="btn" onclick={goToLastDot} disabled={!lastDot} title="Move the volume and the sliders to the dot plotted last, to check that every value is in line">Go to last dot{lastDot ? ` (${lastDot.levelDb} dB)` : ""}</button>
         <span class="muted">{d.plotted.length} plotted</span>
       </div>
+      {#if d.plotted.length}
+        <table class="dots num" aria-label="Plotted dots">
+          <thead><tr><th>Level</th><th>Listening gain</th>{#each groups as g (g.id)}<th>{g.name}</th>{/each}<th></th></tr></thead>
+          <tbody>
+            {#each d.plotted as p (p.levelDb)}
+              <tr class:here={Math.round(lvl) === p.levelDb}>
+                <td>{p.name}</td>
+                <td>{fmt(Math.min(0, Math.max(PLAYER_MIN_DB, vol + p.levelDb - lvl)), 0)} dB</td>
+                {#each groups as g (g.id)}<td>{sgn(p.boosts[g.id] ?? 0)} dB</td>{/each}
+                <td class="act">
+                  <button class="btn" onclick={() => goTo(p)} title="Set the volume and the sliders to this dot">Go to</button>
+                  <button class="btn" onclick={() => dropDot(p)} aria-label={`Remove the dot at ${p.levelDb} dB`} title="Remove this dot">×</button>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
 
       <div class="graphs">
         <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
@@ -361,6 +374,11 @@
 {/snippet}
 
 <style>
+  .dots { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+  .dots th { text-align: left; font-weight: 600; color: var(--text2); padding: 4px 8px; }
+  .dots td { padding: 4px 8px; border-top: 1px solid var(--eq-grid); }
+  .dots tr.here td { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .dots .act { text-align: right; white-space: nowrap; }
   /* block layout, so the paragraphs keep their own spacing; 8 px grid */
   .ear { font-size: 14px; line-height: 20px; }
   p { margin: 0 0 8px; }
