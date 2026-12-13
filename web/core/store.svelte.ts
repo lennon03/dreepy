@@ -159,8 +159,11 @@ class Player {
   private resumeAt = 0; // a restored position (after a reload): the next load of that song starts there
 
   /** After a reload: the saved queue, song and position, paused. Nothing loads until play is pressed. */
-  restore(saved: { ids: number[]; index: number; timeSec: number }, all: Track[]) {
+  restore(saved: { ids: number[]; index: number; timeSec: number; shuffle?: boolean; repeat?: "off" | "all" | "one"; loop?: { startSec: number; endSec: number } | null }, all: Track[]) {
     if (this.queue.length) return;
+    if (typeof saved.shuffle === "boolean") this.shuffle = saved.shuffle;
+    if (saved.repeat === "off" || saved.repeat === "all" || saved.repeat === "one") this.repeat = saved.repeat;
+    if (saved.loop && loopOk(saved.loop)) this.loop = saved.loop;
     const byId = new Map(all.map((t) => [t.id, t]));
     const cur = saved.ids[saved.index];
     const q = saved.ids.map((id) => byId.get(id)).filter((t): t is Track => !!t);
@@ -542,7 +545,7 @@ export async function init(): Promise<void> {
   if (app.error?.startsWith("Could not load")) app.error = null;
 }
 
-// The queue, song and position survive a reload of the page (they come back paused). Kept in this browser only.
+// The queue, song, position, shuffle, repeat and loop survive a reload of the page (they come back paused). Kept in this browser only.
 const PLAYBACK_KEY = "dreepy.playback";
 function restorePlayback() {
   try {
@@ -551,7 +554,7 @@ function restorePlayback() {
   } catch {}
   const save = () => {
     if (player.testing) return;
-    try { localStorage.setItem(PLAYBACK_KEY, JSON.stringify({ ids: player.queue.map((t) => t.id), index: player.index, timeSec: Math.round(player.timeSec * 10) / 10 })); } catch {}
+    try { localStorage.setItem(PLAYBACK_KEY, JSON.stringify({ ids: player.queue.map((t) => t.id), index: player.index, timeSec: Math.round(player.timeSec * 10) / 10, shuffle: player.shuffle, repeat: player.repeat, loop: player.loop })); } catch {}
   };
   setInterval(save, 2000);
   addEventListener("pagehide", save);

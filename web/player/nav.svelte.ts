@@ -1,5 +1,6 @@
 // UI-only state: current page, history, windows, menus and popovers. Panel sizes are kept in localStorage.
 import type { IconName } from "./ui/icons";
+import { persist } from "../core/persist.svelte";
 
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
@@ -55,6 +56,16 @@ class Nav {
     $effect.root(() => {
       $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
     });
+    // where the user was (page, history, settings page and tab) comes back after a reload
+    persist("dreepy.nav", () => ({ view: this.view, stack: this.stack, ahead: this.ahead, settings: this.settings, eqTab: this.eq.tab, mainPage: this.main.page }),
+      (v) => {
+        if (v.view?.kind) this.view = v.view;
+        if (Array.isArray(v.stack)) this.stack = v.stack;
+        if (Array.isArray(v.ahead)) this.ahead = v.ahead;
+        this.settings = v.settings ?? null;
+        if (v.eqTab) this.eq.tab = v.eqTab;
+        if (v.mainPage) this.main.page = v.mainPage;
+      });
   }
   /** Show a settings page in the Settings window, as it was left. */
   openTab(t: SettingsTab) { this.settings = t; }

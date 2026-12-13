@@ -1,3 +1,4 @@
+import { persist } from "../core/persist.svelte";
 // The Set by ear draft, kept in memory while the tab is left: the song, the loop, the markers used as steps and the gains made at each.
 import type { EarResult } from "../../shared/types";
 import { app, player } from "../core";
@@ -18,6 +19,8 @@ export interface Draft {
   resume: boolean; // opened from the history: the tab starts it by itself
 }
 export const ear = $state<{ draft: Draft | null }>({ draft: null });
+// an unfinished Set by ear (markers, plotted dots, loop) survives a reload; it comes back as "Continue"
+persist("dreepy.earDraft", () => ear.draft, (v) => { if (v && typeof v === "object") ear.draft = { ...v, resume: false }; });
 
 export const songLabel = () => (player.current ? `${player.current.artist} - ${player.current.title}` : "");
 /** The groups that can be tuned: the ones with an enabled filter that does something. */
