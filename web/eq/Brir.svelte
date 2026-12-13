@@ -3,7 +3,6 @@
   import { brir, chooseBrir, removeBrir, setBrir } from "../core/brir.svelte";
   import { report } from "../player/actions";
   import Switch from "../player/ui/Switch.svelte";
-  import NumInput from "./NumInput.svelte";
 
   let input: HTMLInputElement;
   const run = (p: Promise<unknown>) => void p.catch(report);
