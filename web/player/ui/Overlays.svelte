@@ -4,6 +4,7 @@
   import { nav, type MenuItem } from "../nav.svelte";
   import Icon from "./Icon.svelte";
   import { tipState } from "./tip.svelte";
+  import { pop } from "../../motion";
 
   let armed = $state<MenuItem | null>(null);
   let mw = $state(0), mh = $state(0), pw = $state(0), ph = $state(0), tw = $state(0);
@@ -105,7 +106,7 @@
 
 {#if m}
   <div class="veil" role="presentation" onpointerdown={() => (nav.menu = null)} oncontextmenu={(e) => { e.preventDefault(); nav.menu = null; }}></div>
-  <div class="elev menu" role="menu" tabindex="-1" bind:this={menuEl} onkeydown={menukey} bind:offsetWidth={mw} bind:offsetHeight={mh}
+  <div class="elev menu" role="menu" tabindex="-1" bind:this={menuEl} onkeydown={menukey} bind:offsetWidth={mw} bind:offsetHeight={mh} use:pop
     style:left="{Math.max(4, Math.min(m.x, innerWidth - mw - 4))}px" style:top="{Math.max(4, Math.min(m.y, innerHeight - mh - 4))}px">
     {#each m.items as i}
       {#if i === "sep"}<div class="sep"></div>

@@ -21,8 +21,10 @@
   import Toasts from "./player/ui/Toasts.svelte";
   import VariantPanel from "./dev/VariantPanel.svelte";
   import { variant } from "./dev/variants.svelte";
+  import { enter, pressFeedback } from "./motion";
 
   void init();
+  $effect(() => pressFeedback()); // Motion: buttons squeeze under the pointer
   const v = $derived(nav.view);
   $effect(() => { document.documentElement.dataset.g8 = variant("G8"); }); // G8: picks the edge tokens in theme.css
   $effect(() => { document.documentElement.dataset.g4 = variant("G4"); document.documentElement.dataset.g4r = variant("G4R"); }); // G4: the type scale tokens in theme.css
@@ -53,20 +55,23 @@
   <!-- The settings are whole pages of their own; the player bar stays. -->
   {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else if nav.settings === "volume"}<FindVolume />{:else}<LibraryPage />{/if}{/snippet}
   {#if nav.settings && variant("G0") === "A"}
-  <div class="frame"><SettingsNav /><div class="tabpage">{@render page()}</div></div>
+  <div class="frame"><SettingsNav /><div class="tabpage" use:enter>{@render page()}</div></div>
   {:else if nav.settings}
-  <div class="tabpage">{@render page()}</div>
+  <div class="tabpage" use:enter>{@render page()}</div>
   {:else}
-  <div class="main">
+  <div class="main" use:enter>
     <Sidebar />
     {#if nav.ui.collapsed}<div class="gap"></div>{:else}<Handle panel="sidebar" side="left" />{/if}
     <main class="panel">
       {#key v}
-        {#if v.kind === "album"}<AlbumView key={v.key} />
-        {:else if v.kind === "artist"}<ArtistView name={v.name} />
-        {:else if v.kind === "playlist"}<PlaylistView id={v.id} />
-        {:else if v.kind === "liked"}<PlaylistView id={null} />
-        {:else}<Pages kind={v.kind} />{/if}
+        <!-- Motion: each view fades and rises in when it opens -->
+        <div class="view" use:enter={{ y: 6, duration: 0.2 }}>
+          {#if v.kind === "album"}<AlbumView key={v.key} />
+          {:else if v.kind === "artist"}<ArtistView name={v.name} />
+          {:else if v.kind === "playlist"}<PlaylistView id={v.id} />
+          {:else if v.kind === "liked"}<PlaylistView id={null} />
+          {:else}<Pages kind={v.kind} />{/if}
+        </div>
       {/key}
     </main>
     {#if nav.ui.queueOpen}<Handle panel="queue" side="right" /><QueuePanel />{/if}
@@ -88,4 +93,6 @@
   :is(.tabpage, .frame) :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
   :is(.tabpage, .frame) :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
   main { flex: 1; min-width: 0; }
+  .view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+  .view > :global(*) { flex: 1; min-height: 0; }
 </style>

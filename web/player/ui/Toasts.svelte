@@ -5,6 +5,7 @@
   import { report } from "../actions";
   import Icon from "./Icon.svelte";
   import { undoToast } from "./toast.svelte";
+  import { enter } from "../../motion";
 
   const u = $derived(undoToast.cur);
   // the undo no longer fits (another profile, the list was replaced): the toast goes
@@ -15,10 +16,10 @@
 
 <div class="toasts">
   {#if app.error}
-    <div class="toast error" role="alert"><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
+    <div class="toast error" role="alert" use:enter={{ x: 24 }}><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
   {/if}
   {#if app.update?.phase === "ready" && !app.updateToastClosed}
-    <div class="toast" role="status">
+    <div class="toast" role="status" use:enter={{ x: 24 }}>
       <span>Dreepy {app.update.available?.label} is installed. It starts the next time you open the app.</span>
       <button class="btn" onclick={() => api.restartUpdate().catch(report)}>Restart now</button>
       <button class="nav-btn" onclick={() => (app.updateToastClosed = true)} aria-label="Dismiss"><Icon name="x" size={14} /></button>
@@ -27,7 +28,7 @@
   <!-- always there, so a screen reader hears the text when it appears -->
   <div class="live" role="status">
     {#if u}
-      <div class="toast" role="group" aria-label="Removed"
+      <div class="toast" role="group" aria-label="Removed" use:enter={{ x: 24 }}
         onpointerenter={() => { over = true; hold(); }} onpointerleave={() => { over = false; hold(); }}
         onfocusin={() => { inside = true; hold(); }} onfocusout={(e) => { inside = e.currentTarget.contains(e.relatedTarget as Node); hold(); }}>
         <span>{u.text}</span>

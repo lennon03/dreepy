@@ -24,6 +24,7 @@
   import Updates from "./Updates.svelte";
   import PageTitle from "./PageTitle.svelte";
   import { variant, variants } from "../dev/variants.svelte";
+  import { reveal } from "../motion";
   import { FIXED, fmt, fmtLevel, groupColor } from "./util";
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
@@ -91,21 +92,21 @@
     <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page + (part === "all" ? "" : ":" + part))}><div class="set-col" class:wide={page === "tweak"}>
       {#if page === "main"}
         {#if has("gear")}
-          <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
-          <section class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-          <section class="set-sec"><Preamp /></section>
+          <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
+          <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
+          <section use:reveal class="set-sec"><Preamp /></section>
         {/if}
-        {#if has("advanced")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
-        {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
-        {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
-        {#if has("advanced")}<section class="set-sec"><ExportReset /></section>{/if}
+        {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
+        {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
+        {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
+        {#if has("advanced")}<section use:reveal class="set-sec"><ExportReset /></section>{/if}
       {:else if nav.eq.tab === "preview"}
-        <section class="set-sec"><Preview onsetup={toRange} /></section>
-        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>
+        <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>
         <EarHistory />
         <FixedCard onpeq={() => (nav.eq.tab = "peq")} />
       {:else}
-        <section class="set-sec">{#if cur?.sub}<p class="sec-sub">{cur.sub}</p>{/if}<SetByEar /></section>
+        <section use:reveal class="set-sec">{#if cur?.sub}<p class="sec-sub">{cur.sub}</p>{/if}<SetByEar /></section>
       {/if}
     </div></Scroll>
   </section>
