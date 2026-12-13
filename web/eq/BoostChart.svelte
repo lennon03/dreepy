@@ -1,9 +1,10 @@
 <script lang="ts">
   import { earBoostAt, flatAt } from "../../shared/math";
+  import { curveInfo } from "../../shared/boostcurves";
   import type { EarResult } from "../../shared/types";
   import { app } from "../core";
   import { preview } from "./previewState.svelte";
-  import { atLevel, chartRange, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn } from "./util";
+  import { atLevel, chartRange, earFitAt, earRows, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn } from "./util";
 
   // Optional: `level` replaces the preview's level, and `points` (boosts chosen by ear at levels) replace the curves: the lines run straight between them, with a dot at each.
   // `target`: a Set by ear result whose boosts are drawn as hollow dots over the curves.
@@ -34,8 +35,13 @@
     const boost = p.boosts[g.id];
     return Number.isFinite(boost) && p.levelDb >= range[0] && p.levelDb <= range[1] ? [{ id: g.id, name: g.name, ci, levelDb: p.levelDb, boost: boost! }] : [];
   })));
+  // the fit of the chosen curve type to the target result, dashed, for the groups of this profile that are on
+  const fits = $derived(target && preview.showFit ? earRows(target, preview.fitKind).flatMap((row) => {
+    const ci = app.settings.groups.findIndex((g) => g.id === row.id);
+    return ci < 0 || row.group?.enabled === false || !row.fit ? [] : [{ id: row.id, ci, ys: curves.levels.map((l) => earFitAt(target, row, l)) }];
+  }) : []);
   const yr = $derived.by(() => {
-    const all = [0, ...curves.groups.flatMap((g) => g.ys), ...dots.map((d) => d.boost), ...(ear ? points!.flatMap((p) => ear.map(({ g }) => p.boosts[g.id] ?? 0)) : [])].filter(Number.isFinite);
+    const all = [0, ...curves.groups.flatMap((g) => g.ys), ...fits.flatMap((f) => f.ys), ...dots.map((d) => d.boost), ...(ear ? points!.flatMap((p) => ear.map(({ g }) => p.boosts[g.id] ?? 0)) : [])].filter(Number.isFinite);
     const lo = Math.min(...all), hi = Math.max(...all);
     const step = niceStep(hi - lo || 4, 4);
     return { lo: Math.floor(lo / step) * step, hi: Math.max(Math.ceil(hi / step) * step, step), step };
@@ -94,6 +100,7 @@
     {#each curves.groups as g, i}
       <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(g.ci)} />
     {/each}
+    {#each fits as f (f.id)}<path d={path(curves.levels.map(x), f.ys.map(y))} class="line fit" stroke={groupColor(f.ci)} />{/each}
     {#if ear}
       {#each ear as { g, ci }}
         {#each points! as p}{#if p.levelDb >= range[0] && p.levelDb <= range[1]}<circle cx={x(p.levelDb)} cy={y(p.boosts[g.id] ?? 0)} r="7" fill={groupColor(ci)} class="dot" />{/if}{/each}
@@ -115,6 +122,7 @@
   </svg>
   <div class="elev legend">
     {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i>{g.name}</span>{/each}
+    {#if fits.length}<span class="muted">Dashed: {curveInfo(preview.fitKind).label} fit</span>{/if}
   </div>
   {#if hover !== null}
     {@const hx = x(curves.levels[hover]!)}
@@ -140,6 +148,7 @@
   .flat { stroke: var(--eq-off); stroke-dasharray: 4 4; }
   text { fill: var(--text2); font-size: 12px; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+  .fit { stroke-dasharray: 6 4; opacity: 0.85; }
   .mk { font-weight: 600; paint-order: stroke; stroke: var(--bg1); stroke-width: 3px; }
   .now-line { stroke: var(--text); stroke-width: 1.5; }
   .dot { stroke: var(--bg1); stroke-width: 2; }
