@@ -51,7 +51,7 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
 - [x] 7. (Opus, experimental branch) Improve the power function calculation and add the curve
   functions from RawAccel's guide (end of
   https://github.com/RawAccelOfficial/rawaccel/blob/master/doc/Guide.md).
-- [ ] 8. (Opus, experimental branch) Experimental ISO 226 loudness weighting (roadmap.txt), for
+- [ ] 8. (PAUSED by the user, do later; WIP on `claude/iso226-wip`) (Opus, experimental branch) Experimental ISO 226 loudness weighting (roadmap.txt), for
   read-ahead scanning, for gain, and a Chrome extension for live streams. Follow the user's two
   specs in `docs/specs/`:
   `bun_js_scan_ahead_music_loudness_handoff_spec.txt` and
