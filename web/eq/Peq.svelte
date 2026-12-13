@@ -201,7 +201,7 @@
   .small, .hint { font-size: 12px; }
   .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 4px; border-radius: 4px; color: var(--text2); }
   .ic:hover { background: var(--nav-hover); color: var(--text); }
-  .ic:disabled { opacity: .35; pointer-events: none; }
+  .ic:disabled { opacity: .6; pointer-events: none; }
 
   .editor { flex: none; display: flex; gap: 14px; padding: 16px 0 0; margin-top: 12px; border-top: 1px solid var(--border); }
   .labels { flex: none; width: 70px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text2); }
@@ -217,7 +217,7 @@
   .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; border-radius: 7px; color: var(--text2); }
   .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
   .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
-  .editor.dim { opacity: .5; } /* still editable */
+  .editor.dim { opacity: .6; } /* still editable */
   /* off: the whole column is grey (still editable) */
   .band.off .vert { --primary: var(--text-off); }
   .band.off .vert::-webkit-slider-thumb { background: var(--text-off); }
@@ -229,11 +229,11 @@
   .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 20px; height: 136px; margin: 0; background: none; cursor: pointer; }
   .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--track) 0); }
   .vert::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-left: -6px; border: 2px solid var(--primary); border-radius: 6px; background: var(--text); }
-  .vert:disabled { opacity: .45; cursor: default; }
+  .vert:disabled { opacity: .6; cursor: default; }
 
   .add { flex: none; align-self: stretch; width: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
-  .add:disabled { opacity: .5; pointer-events: none; }
+  .add:disabled { opacity: .6; pointer-events: none; }
   .status { flex: none; margin: 0; padding: 10px 0 0; }
   @media (max-width: 700px) { .labels { display: none; } }
 </style>

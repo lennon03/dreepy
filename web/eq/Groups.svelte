@@ -124,10 +124,10 @@
   .bands { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; }
   .add { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; text-align: center; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
-  .add:disabled { opacity: .5; pointer-events: none; }
+  .add:disabled { opacity: .6; pointer-events: none; }
   .head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
-  .dim { opacity: .5; }
+  .dim { opacity: .6; }
   .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--group); }
   .name { flex: 1; min-width: 0; font-weight: 600; }
 </style>

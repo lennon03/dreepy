@@ -345,7 +345,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 8px; padding: 2px; border: 1px solid var(--elev-border); border-radius: 6px; background: var(--bg2); }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px 2px; border-radius: 4px; font-size: 12px; color: var(--text2); }
   .chip:hover:not(:disabled) { background: var(--nav-hover); }
-  .chip:disabled { opacity: .45; }
+  .chip:disabled { opacity: .6; }
   .chip.on { background: var(--primary); color: var(--primary-text) !important; }
   /* one above the other, so they have the same shape as in the preview */
   .graphs { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }

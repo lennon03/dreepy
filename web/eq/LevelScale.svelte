@@ -7,7 +7,7 @@
     value: number; min: number; max: number; step: number; label: string; text: string;
     marks?: Mark[]; oninput: (v: number) => void;
   } = $props();
-  const ROW = 15;
+  const ROW = 17;
   let W = $state(600);
   const set = (v: number) => oninput(Math.min(max, Math.max(min, v)));
   const part = (db: number) => (max > min ? (max - db) / (max - min) : 0); // from the left
@@ -29,7 +29,7 @@
   const names = $derived.by(() => {
     const ends: number[] = [];
     return shown.toReversed().map((m) => { // left to right
-      const half = (`${m.name} ${m.text}`.length * 6) / 2;
+      const half = (`${m.name} ${m.text}`.length * 6.6) / 2;
       const x = Math.min(W - half, Math.max(half, part(m.db) * W));
       let row = ends.findIndex((end) => end + 8 <= x - half);
       if (row < 0) row = ends.length;
@@ -70,8 +70,8 @@
   input::-moz-range-thumb { width: 14px; height: 20px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
   i { position: absolute; top: 4px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 1.5px; pointer-events: none; }
   .names { position: relative; margin-top: 2px; }
-  button { position: absolute; transform: translateX(-50%); padding: 0; font-size: 11px; line-height: 15px; white-space: nowrap; opacity: .7; }
-  button small { font-size: 11px; color: var(--text2); }
-  button.on { opacity: 1; font-weight: 600; }
-  button:hover { opacity: 1; }
+  button { position: absolute; transform: translateX(-50%); padding: 0; font-size: 12px; line-height: 17px; white-space: nowrap; }
+  button small { font-size: 12px; color: var(--text2); }
+  button.on { font-weight: 600; }
+  button:hover { text-decoration: underline; }
 </style>

@@ -23,5 +23,5 @@
   .link small { font-size: 12px; color: var(--text2); }
   .sec { display: flex; align-items: center; margin: 0 0 8px; }
   .sw { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; color: var(--text); }
-  .dim { opacity: .5; }
+  .dim { opacity: .6; }
 </style>

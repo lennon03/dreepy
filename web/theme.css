@@ -16,7 +16,8 @@
   --art-bg: #313135;
   --text: #f1f2f4;
   --text2: #b1b3b9;
-  --text-off: #676771;
+  --text-off: #8f8f9b; /* 5.9:1 on --bg1 */
+  --placeholder: #9898a4; /* 4.6:1 on the --bg3 input fill */
 
   --nav-hover: #35353e;
   --nav-active: #121214;
@@ -58,7 +59,7 @@
   --eq-fill: #5a85c54f;
   --eq-band: #7d8699;
   --eq-dot: #a0a1ad;
-  --eq-off: #5f5f71;
+  --eq-off: #7c7c8e; /* 4.6:1 on --bg1 */
 
   --shadow-sm: 0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a;
   --shadow-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
@@ -114,11 +115,11 @@ h1, h2, h3, p { margin: 0; font-size: inherit; font-weight: inherit; }
 .btn.minimal { background: none; border: 0; box-shadow: none; color: var(--text); }
 .btn.minimal:hover { background: #43434d80; }
 .btn.minimal:active { background: var(--secondary-active); }
-.btn:disabled { opacity: .5; pointer-events: none; }
+.btn:disabled { opacity: .6; pointer-events: none; } /* disabled: 60% of the normal colour, never a separate grey */
 
 /* textbox.rs, dropdown.rs */
 .input { width: 100%; font-size: 14px; line-height: 14px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: var(--bg3); color: var(--text); }
-.input::placeholder { color: var(--text-off); }
+.input::placeholder { color: var(--placeholder); }
 .input:focus-visible { outline: none; border-color: var(--inner-border); }
 select.input { appearance: none; width: auto; white-space: nowrap; overflow: hidden; padding-right: 32px; line-height: 18px; padding-block: 4px; cursor: pointer;
   background: var(--secondary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b1b3b9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E") no-repeat right 8px center; text-overflow: ellipsis; }
