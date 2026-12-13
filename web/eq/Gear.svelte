@@ -77,6 +77,7 @@
     <NumRow title="Starting gain" sub="dB SPL, the loudest your gear can get: sensitivity plus amp output at full volume." value={g.startingGainDb} min={60} max={200} step={0.5} onchange={(v) => (g.startingGainDb = v)} />
   </div>
   {/if}
+  {#if !isWeb}<!-- on web, Make it loud sets Flat at to the loud level -->
   <div class="lab set-row"><div class="t">Flat at<small>No boost at this level or louder.</small></div>
     <div class="flat">
       <select class="input" aria-label="Flat at" value={flatPick} onchange={(e) => pickFlat(e.currentTarget.value)}>
@@ -85,6 +86,7 @@
       </select>
       {#if flatPick === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
     </div></div>
+  {/if}
   <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
 </div>
 

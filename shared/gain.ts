@@ -54,8 +54,10 @@ export function setGain(s: Settings, db: number) {
   s.preampDb = clampGain(r1(db));
 }
 
-/** "Make it loud": the gain now is the user's loud. The level scale is set so it is LOUD_DB at 100% (the loudest marker, the cap, moves there), so it becomes High. */
+/** "Make it loud": the gain now is the user's loud. The level scale is set so it is LOUD_DB at 100% (the loudest marker, the cap, moves there), so it becomes High. Flat at follows that loudest marker: no boost from the loud level up. */
 export function calibrateLoud(s: Settings, systemDb = 0) {
   s.gear.comfortDb = LOUD_DB;
   calibrate(s, loudLevelDb(s, systemDb));
+  const cap = s.markers.reduce<(typeof s.markers)[number] | undefined>((a, m) => (!a || m.db > a.db ? m : a), undefined);
+  if (cap) s.gear.flatAtMarker = cap.id;
 }
