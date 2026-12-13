@@ -10,6 +10,7 @@
   import { goArtist, toggleLike } from "./actions";
   import { albumKeyOf, lib } from "./library.svelte";
   import { fmtTime, nav, type Menu } from "./nav.svelte";
+  import GainGauges from "./GainGauges.svelte";
   import Art from "./ui/Art.svelte";
   import Handle from "./ui/Handle.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -109,6 +110,7 @@
       <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
       <div class="div"></div>
       <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={14} /></button>
+      <GainGauges />
     </div>
   </div>
 </footer>
