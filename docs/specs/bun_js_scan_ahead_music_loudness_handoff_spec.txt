@@ -1,0 +1,381 @@
+================================================================================
+AGENT HANDOFF SPEC: BUN JS SCAN-AHEAD MUSIC LOUDNESS & ADAPTIVE ISO 226 PROCESSOR
+================================================================================
+
+1. ARCHITECTURE OVERVIEW (TWO-PASS SCAN-AHEAD PIPELINE)
+--------------------------------------------------------------------------------
+Unlike a real-time browser stream, local music files allow non-causal
+(scan-ahead) two-pass processing. This reuses the exact same K-weighted,
+ISO 226:2023, and anti-boom DSP core while eliminating causal attack lag,
+pumping, and clipping guesswork:
+
+1. Pass 1 - Scan-Ahead Analysis (Streaming Decode -> Sidechain Only):
+   - Stream-decodes the audio file into aligned Float32Array PCM frames (never
+     loading entire uncompressed 96 kHz albums into RAM at once).
+   - Runs sample-rate-agnostic ITU-R BS.1770 K-weighting, 2-stage gating (both
+     full-track integrated LUFS and a per-100 ms sliding timeline), spectral
+     tilt (bass-to-mid ratio) tracking, sibilance ratio tracking, and 4x
+     oversampled true-peak detection.
+   - Produces a compact JSON/binary Analysis Sidecar / Timeline Profile (one
+     control frame every 100 ms + track/album summary stats) cached in
+     bun:sqlite.
+
+2. Pass 2 - Gain & DSP Application (Multi-Mode Output):
+   - Zero-Phase / Predictive Control Curve: Smooths the Pass 1 timeline forward
+     and backward (or with a centered lookahead window) so gain and EQ
+     transitions glide smoothly BEFORE a chorus, beat drop, or quiet breakdown
+     arrives.
+   - Applies the user-selected output mode:
+     a) Broadband Static Gain Bake (constant gain shift to target LUFS + exact
+        peak protection).
+     b) Scan-Ahead Dynamic Gain + Adaptive ISO 226 EQ Bake (renders full
+        processed audio with predictive loudness leveling, ISO 226:2023 curve,
+        and anti-boom cleanup).
+     c) Non-Destructive Tagging Mode (writes standard ReplayGain 2.0 / R128
+        gain tags + custom spectral/ISO metadata tags without re-encoding).
+
+
+2. BUN JS TECH STACK, APIS & LIBRARIES
+--------------------------------------------------------------------------------
+- Runtime & CLI:
+  Bun (>= 1.2) + built-in util.parseArgs, Bun.Glob, Bun.file, Bun.write.
+  Native TypeScript execution, fast typed-array math, zero build step, and
+  `bun build --compile` support for a single binary.
+
+- Multi-Core Parallelism:
+  Native Bun.Worker pool to scan/process folders of music concurrently across
+  CPU cores (navigator.hardwareConcurrency) without blocking the main CLI.
+
+- Scan Cache:
+  Built-in bun:sqlite caching Pass 1 analysis keyed by
+  (filepath, mtime, size, configHash) so re-running with a different target LUFS
+  or EQ preset skips re-scanning.
+
+- Audio I/O (Primary):
+  ffmpeg + ffprobe via Bun.spawn streaming raw f32le PCM over stdin/stdout pipes.
+  Provides universal codec support (FLAC, MP3, WAV, M4A/AAC, Opus, OGG, ALAC),
+  preserves embedded album art & tags, and avoids native C++ node-gyp issues.
+
+- Audio I/O (Pure JS/WASM Fallback):
+  Custom zero-dep RIFF WAV DataView codec + @wasm-audio-decoders/flac,
+  mpg123-decoder, ogg-opus-decoder (optional fallback if ffmpeg is absent).
+
+- Metadata / Tagging:
+  music-metadata (read) + ffmpeg / node-taglib-sharp (write) for ReplayGain 2.0
+  (REPLAYGAIN_TRACK_GAIN, REPLAYGAIN_ALBUM_GAIN), Opus R128_TRACK_GAIN, and
+  custom profile tags.
+
+- Validation:
+  zod (validates CLI flags, JSON config files, cached analysis profiles, and
+  optional user-imported ISO 226:2023 Table 1 JSON).
+
+- Testing:
+  Built-in bun:test for offline unit tests (K-weighting tolerances, EBU R128
+  gating accuracy, zero-phase lookahead alignment, true-peak ceiling checks).
+
+CRITICAL BUN PIPE STREAMING REQUIREMENT (BYTE ALIGNMENT):
+When streaming raw 32-bit float PCM (-f f32le) from Bun.spawn's proc.stdout
+(ReadableStream<Uint8Array>), OS pipe chunks arrive at arbitrary byte lengths
+and memory offsets (NOT guaranteed to align on 4 * channels byte boundaries).
+- Implementation Rule: Build a dedicated PcmChunkFramer remainder buffer that
+  accumulates incoming Uint8Array bytes into a pre-allocated, 4-byte-aligned
+  ArrayBuffer (e.g., 4096 frames per block) and emits exact interleaved or
+  planar Float32Array blocks. Never construct Float32Array directly on raw pipe
+  chunks.
+
+
+3. PROJECT DIRECTORY BLUEPRINT
+--------------------------------------------------------------------------------
+src/
+├── cli/
+│   ├── index.ts                 # CLI entrypoint (scan, apply, tag, inspect, album-scan)
+│   └── workerPool.ts            # Bun.Worker pool manager + progress reporter
+├── io/
+│   ├── ffmpegPipe.ts            # Strategy A: Bun.spawn ffmpeg/ffprobe streaming f32le PCM
+│   ├── wasmDecoder.ts           # Strategy B: Pure WAV + WASM decoders fallback
+│   ├── pcmFramer.ts             # Byte-aligned remainder buffer -> fixed Float32Array frames
+│   ├── tagger.ts                # Non-destructive ReplayGain 2.0 / R128 & custom tagger
+│   └── cacheDb.ts               # bun:sqlite Pass 1 scan cache
+├── dsp/                         # Pure TypeScript DSP core (100% shared, zero I/O deps)
+│   ├── config/
+│   │   ├── schema.ts            # Zod schemas for all strategies, gain modes, parameters
+│   │   └── presets.ts           # Built-in presets (Pure Gain, Balanced Music, Anti-Boom, etc.)
+│   ├── metering/
+│   │   ├── kWeighting.ts        # Sample-rate-aware ITU-R BS.1770-4/5 biquad generator
+│   │   ├── trackAnalyzer.ts     # Integrated BS.1770 LUFS + 100ms sliding-gate + Silence Hold
+│   │   ├── spectralAnalyzer.ts  # Low (30-120Hz), Mid (300-3kHz), Sibilance (4.5-8kHz)
+│   │   └── truePeak.ts          # 4x oversampled polyphase/Catmull-Rom true-peak scanner
+│   ├── planning/
+│   │   ├── gainPlanner.ts       # Broadband static gain + album normalization + headroom
+│   │   └── lookaheadSmoother.ts # Zero-phase (forward-backward) & centered predictive ballistics
+│   ├── loudness/
+│   │   ├── iso226.ts            # ISO 226:2023 Formula (1) + copyright-safe parametric approx
+│   │   └── curveFitter.ts       # Maps dG(f) -> SVF params or linear/minimum-phase FIR kernel
+│   ├── eq/
+│   │   ├── svfCascade.ts        # Cytomic State Variable Filters (zipper-free modulation)
+│   │   ├── firConvolver.ts      # Overlap-save FFT linear-phase / minimum-phase FIR engine
+│   │   ├── bassCleaner.ts       # Sub-sonic HPF, proportional mud dip, spectral tilt, LR4 comp
+│   │   └── trebleGuard.ts       # raw-iso | air-shifted | sibilance-aware
+│   └── dynamics/
+│       └── lookaheadLimiter.ts  # Offline predictive / 4x oversampled true-peak limiter
+├── pipeline/
+│   ├── pass1Scan.ts             # Streaming Pass 1 -> TrackAnalysisProfile
+│   ├── pass2Render.ts           # Streaming Pass 2 -> Gain + Adaptive EQ + Limiter -> Output
+│   └── albumAggregator.ts       # Folder/album-level loudness & peak pooling
+└── tests/                       # bun:test DSP verification suite
+
+
+4. COMPLETE DSP PIPELINE & MULTI-STRATEGY MATRIX
+--------------------------------------------------------------------------------
+Implement EVERY strategy below behind swappable interfaces so the user can
+select any combination via CLI flags or config JSON.
+
+[Stage 1] Pass 1 Scan-Ahead Analysis
+1. Sample-Rate-Agnostic K-Weighting (kWeighting.ts):
+   - Dynamically compute Stage 1 (High Shelf +4 dB @ ~1.5 kHz) and Stage 2
+     (RLB High-Pass @ ~38 Hz) coefficients for the file's exact sampleRate
+     (44.1 k, 48 k, 88.2 k, 96 k, 192 kHz) using Brecht De Man's bilinear
+     transform methodology.
+   - Channel weights per ITU-R BS.1770: Mono/Stereo = 1.0 per channel;
+     5.1 surround = 1.0 (L/R/C), 0.0 (LFE), 1.41 (Ls/Rs).
+
+2. Dual Loudness Extraction (trackAnalyzer.ts):
+   - Compute 400 ms block mean-square energy at 100 ms hops (75% overlap).
+   - Integrated Track LUFS (Standard BS.1770): Apply -70 LUFS absolute gate ->
+     -10 LU relative gate over the entire track for exact static normalization.
+   - Sliding Timeline LUFS (Exact Livestream Parity): Maintain sliding window
+     (windowSeconds, default 10 s, configurable 3-30 s) with two-stage gating
+     (absGateLufs default -70 for mastered music or -60 for live recordings;
+     relGateOffsetLu default -10 LU) and Silence Hold (freezes last valid
+     reading during fade-outs/intros/pauses).
+   - Store one TimelineFrame every 100 ms:
+     { timeSec, momentaryLufs, slidingGatedLufs, bassToMidDb,
+       sibilanceToMidDb, blockTruePeakDb, isSilenceHeld }.
+
+3. True-Peak Scan (truePeak.ts):
+   - 4x oversampled true-peak measurement per 100 ms block and global track
+     maximum (maxTruePeakDbtp).
+
+[Stage 2] Scan-Ahead Gain & Control Planning (gainPlanner.ts + lookaheadSmoother.ts)
+Implement ALL THREE gain-application strategies (gainStrategy):
+
+1. static-loudness-gain (Pure Normalization + Optional Static ISO Tilt):
+   - Computes a single constant gain per track (or per album):
+     gainDb = targetLufs - integratedLufs
+   - Peak Protection Mode (peakProtection):
+     * prevent-clipping (Zero-distortion): Caps gainDb so
+       maxTruePeakDbtp + gainDb <= ceilingDbtp (e.g., -1.0 dBTP).
+     * allow-limiting: Applies full gainDb and lets the lookahead true-peak
+       limiter catch transient overs.
+
+2. predictive-dynamic-gain (Scan-Ahead Leveler):
+   - Adjusts gain gently over time across the track (bringing up quiet intros/
+     breakdowns while capping loud choruses within maxDynamicSwingDb, default
+     +/- 3.5 dB).
+   - Lookahead Smoothing Modes (smoothingMode):
+     * zero-phase-bidirectional (Default for Files): Forward-backward smoothing
+       (or symmetric Hann/Gaussian kernel over +/- lookaheadSeconds, default
+       +/- 1.5 s) on the Pass 1 timeline. Eliminates phase lag so gain begins
+       moving BEFORE a beat drop or vocal entrance hits.
+     * causal-asymmetric (Livestream Parity Mode): Replicates exact real-time
+       attack (500 ms) / release (2500 ms) slew-rate limiting for direct A/B
+       comparison with the web extension.
+     * predictive-attack-ramp: Uses Pass 1 lookahead to start reducing gain
+       smoothly 300-600 ms AHEAD of sudden loud sections so peaks never overshoot.
+
+3. hybrid-gain-plus-adaptive-eq (Full Target Workflow - Default):
+   - Applies target broadband loudness gain (static or predictive-dynamic), AND
+     drives the ISO 226:2023 equal-loudness EQ + Bass Cleanup + Treble Guard
+     from the pre-smoothed timeline and user's target playback level
+     (listeningOffsetDb / targetPhon).
+   - Album Mode (scope: 'album' | 'track'): When scope === 'album', Pass 1 scans
+     all tracks in the directory first, computes energy-weighted album
+     integrated LUFS and album max true peak, and uses the album baseline for
+     static gain so quiet interludes remain proportionally quieter.
+
+[Stage 3] Adaptive ISO 226:2023 EQ, Bass Cleanup & Treble Guard
+- ISO 226:2023 Curve Engine (iso226.ts):
+  * Differential gain dG(f) between current phon and reference phon (clamped to
+    20-90 phon for 20 Hz-4 kHz, 20-80 phon for 5-12.5 kHz).
+  * Ships copyright-safe fitted parametric approximation tables out-of-the-box +
+    accepts optional user-supplied ISO 226:2023 Table 1 JSON via --iso-table.
+
+- EQ Topologies (eqTopology):
+  1. parametric-musical-3band (Cytomic SVF: Sub-Sonic HPF + 60-80 Hz Low Shelf +
+     proportional 180-220 Hz Mud Dip + 8-10 kHz High Shelf).
+  2. parametric-iso-fitted-6band (6-band Cytomic SVF fitted across 1-phon steps).
+  3. fir-linear-phase (Offline bonus: 1024-to-2048 tap symmetric linear-phase
+     FIR via overlap-save FFT, zero phase distortion, interpolated across 100ms).
+  4. fir-minimum-phase (Cepstral minimum-phase FIR to avoid pre-ringing on
+     sharp drum transients).
+  5. none (Pure gain / ReplayGain normalization with zero EQ coloration).
+
+- Bass Cleanup (bassCleaner.ts) - Independently Toggleable & Stackable:
+  1. Sub-Sonic HPF: 2nd/4th-order Butterworth at 25-30 Hz.
+  2. Proportional Mud Dip: -1.0 to -2.5 dB peaking cut at 180-220 Hz (Q = 1.0)
+     scaled by active bass boost.
+  3. Spectral Tilt Dynamic Ceiling (Scan-Ahead): Uses Pass 1 smoothed
+     bassToMidDb timeline (30-120 Hz vs 300 Hz-3 kHz) mapped across
+     [tiltLowDb, tiltHighDb] (default -2 dB to +6 dB) to scale bass boost from
+     1.0 down to minBassScale (default 0.35). Non-causal smoothing lets bass
+     attenuation settle BEFORE a boomy drop begins.
+  4. Split-Band Dynamic Bass Ceiling (Optional): Linkwitz-Riley 4th-order
+     crossover at 120 Hz with downward soft-knee compression on the low band.
+
+- Treble Guard (trebleGuardMode):
+  raw-iso | air-shifted (10-12 kHz shelf, default) | sibilance-aware (uses
+  Pass 1 4.5-8 kHz vs 300 Hz-3 kHz ratio).
+
+- Output Limiter (limiterMode):
+  1. offline-lookahead-truepeak (Default: 4x oversampled true-peak detector,
+     5 ms lookahead buffer, smooth release, -1.0 dBTP ceiling).
+  2. two-pass-exact-scale (Scales rendered pass cleanly so peak never exceeds
+     ceilingDbtp with zero limiter distortion).
+  3. bypass (Only valid with prevent-clipping peak protection).
+
+[Stage 4] Output Modes (outputMode)
+1. render-audio (Default):
+   Pipes processed f32le PCM back into ffmpeg to encode to target format
+   (same, flac, wav, mp3, opus, aac) while preserving original tags and cover
+   art (-map 0:a -map 0:v? -c:v copy -map_metadata 0). Writes to a temporary
+   file first and atomically renames so interrupted runs never corrupt sources.
+2. tag-only (Non-Destructive):
+   Keeps audio bitstream untouched. Writes ReplayGain 2.0 tags
+   (REPLAYGAIN_TRACK_GAIN, REPLAYGAIN_TRACK_PEAK, REPLAYGAIN_ALBUM_GAIN,
+   REPLAYGAIN_ALBUM_PEAK), Opus R128_TRACK_GAIN / R128_ALBUM_GAIN (Q7.8
+   fixed-point integer relative to -23 LUFS per RFC 7845), and optional custom
+   JSON sidecar (<filename>.loudness.json).
+3. dry-run-report:
+   Runs Pass 1 only and outputs a structured JSON/table report (Integrated LUFS,
+   LRA, Max True Peak, Avg Bass-to-Mid Ratio, Recommended Gain, Headroom).
+
+
+5. MASTER CONFIGURATION SCHEMA
+--------------------------------------------------------------------------------
+Define in src/dsp/config/schema.ts (Zod); configurable via CLI or --config JSON:
+
+Pipeline:
+- outputMode                : render-audio | tag-only | dry-run-report (default: render-audio)
+- scope                     : track | album (default: track)
+- gainStrategy              : static-loudness-gain | predictive-dynamic-gain |
+                              hybrid-gain-plus-adaptive-eq (default: hybrid-gain-plus-adaptive-eq)
+- concurrency               : 1 - CPU cores (default: max(1, cores - 1))
+
+Gain Target:
+- targetLufs                : -24 - -8 LUFS (default: -14.0 LUFS)
+- peakProtection            : prevent-clipping | allow-limiting (default: allow-limiting)
+- maxDynamicSwingDb         : 0 - 12 dB (default: 3.5 dB)
+
+Metering:
+- windowSeconds             : 3 - 30 s (default: 10 s)
+- absGateLufs               : -70 - -45 LUFS (default: -70 LUFS)
+- relGateOffsetLu           : -15 - -6 LU (default: -10 LU)
+- silenceHoldEnabled        : boolean (default: true)
+
+Smoothing:
+- smoothingMode             : zero-phase-bidirectional | predictive-attack-ramp |
+                              causal-asymmetric (default: zero-phase-bidirectional)
+- lookaheadSeconds          : 0.2 - 5.0 s (default: 1.5 s)
+- attackMs / releaseMs      : 100-2000 ms / 500-8000 ms (default: 500 ms / 2500 ms)
+
+ISO 226:
+- compensationStrength      : 0 - 125% (default: 85%)
+- referencePhon             : 70 - 90 phon (default: 80 phon)
+- listeningOffsetDb         : -40 - +10 dB (default: -12 dB)
+
+EQ Engine:
+- eqTopology                : parametric-musical-3band | parametric-iso-fitted-6band |
+                              fir-linear-phase | fir-minimum-phase | none
+                              (default: parametric-iso-fitted-6band)
+- maxBassBoostDb            : 0 - 15 dB (default: +10 dB)
+- maxTrebleBoostDb          : 0 - 8 dB (default: +4.5 dB)
+
+Bass Cleanup:
+- subSonicHpfHz             : 0 (Off), 20 - 40 Hz (default: 28 Hz)
+- mudDipFreqHz / mudDipMaxDb: 140-260 Hz / 0 to -4 dB (default: 200 Hz / -2.0 dB)
+- spectralTiltEnabled       : boolean (default: true)
+- tiltRangeDb (low / high)  : -6 to +2 dB / +2 to +12 dB (default: -2 dB / +6 dB)
+- minBassScale              : 0.0 - 1.0 (default: 0.35)
+- dynamicBassCeilingEnabled : boolean (default: false)
+
+Treble & Output:
+- trebleGuardMode           : raw-iso | air-shifted | sibilance-aware (default: air-shifted)
+- limiterMode               : offline-lookahead-truepeak | two-pass-exact-scale | bypass
+                              (default: offline-lookahead-truepeak)
+- ceilingDbtp               : -3.0 - -0.1 dBTP (default: -1.0 dBTP)
+- outputFormat              : same | flac | wav | mp3 | opus | aac (default: same)
+- preserveMetadata          : boolean (default: true)
+
+Built-In Presets:
+1. pure-loudness-gain:
+   static-loudness-gain, eqTopology: none, targetLufs: -14, prevent-clipping.
+2. balanced-music (Default):
+   hybrid-gain-plus-adaptive-eq, parametric-iso-fitted-6band,
+   zero-phase-bidirectional, spectralTiltEnabled: true, minBassScale: 0.35,
+   listeningOffsetDb: -12.
+3. anti-boom-bass:
+   parametric-musical-3band, minBassScale: 0.25, mudDipMaxDb: -2.5,
+   dynamicBassCeilingEnabled: true, subSonicHpfHz: 30.
+4. late-night-leveler:
+   hybrid-gain-plus-adaptive-eq, maxDynamicSwingDb: 6, listeningOffsetDb: -24,
+   maxBassBoostDb: +12, zero-phase-bidirectional.
+5. audiophile-linear-phase:
+   fir-linear-phase, outputFormat: flac, prevent-clipping, two-pass-exact-scale,
+   compensationStrength: 100%.
+
+
+6. ORDERED IMPLEMENTATION ROADMAP
+--------------------------------------------------------------------------------
+Execute phase by phase; verify each phase with `bun test` before advancing.
+
+Phase 1: Project Setup & Byte-Aligned Streaming I/O
+- Initialize Bun project (bun init), strict TypeScript, install zod & music-metadata.
+- Build pcmFramer.ts (handles arbitrary OS pipe chunk boundaries into 4-byte-aligned
+  planar Float32Array buffers with zero per-frame allocations).
+- Build ffmpegPipe.ts (probeFile via ffprobe -of json, createDecodeStream via
+  Bun.spawn ffmpeg -f f32le, createEncodeSink preserving metadata/artwork).
+- Build pure WAV fallback in wasmDecoder.ts for fixture-free bun:test runs.
+- GATE: Round-tripping a 24-bit/48 kHz stereo FLAC through decode -> identity
+  pass-through -> encode produces bit-accurate floats (SNR > 130 dB) with intact
+  tags and cover art.
+
+Phase 2: Shared DSP Core & bun:test Verification
+- Implement kWeighting.ts (sample-rate-agnostic BS.1770-4/5), trackAnalyzer.ts,
+  spectralAnalyzer.ts, and truePeak.ts.
+- Verify with synthetic signals in bun:test:
+  * 1 kHz sine at -23 dBFS reads -23.0 +/- 0.1 LUFS at 44.1, 48, and 96 kHz.
+  * 15s silence between loud segments triggers Silence Hold without dragging
+    integrated LUFS down.
+  * Inter-sample peak test signal (fs/4 sine at 45 deg phase, 0 dBFS digital
+    samples) detects +3.01 dBTP.
+- Implement iso226.ts, curveFitter.ts, svfCascade.ts, firConvolver.ts,
+  bassCleaner.ts, trebleGuard.ts, lookaheadSmoother.ts, lookaheadLimiter.ts.
+
+Phase 3: Two-Pass Pipeline, Album Mode & SQLite Cache
+- Implement pass1Scan.ts outputting TrackAnalysisProfile and caching in bun:sqlite.
+- Implement gainPlanner.ts and albumAggregator.ts (track + album scopes).
+- Implement pass2Render.ts interpolating the smoothed 100 ms control timeline
+  per sample (or 128-sample sub-block) into gain, SVF/FIR EQ, bass cleaner, and
+  lookahead limiter.
+- Verify zero-phase timing: feed a step jump from -26 LUFS to -8 LUFS at t=10.0s;
+  confirm zero-phase-bidirectional begins ramping down smoothly BEFORE t=10.0s
+  with zero transient overshoot.
+
+Phase 4: Non-Destructive Tagging & Multi-Core Worker Pool
+- Implement tagger.ts for tag-only mode (ReplayGain 2.0 + Opus RFC 7845 R128).
+- Implement workerPool.ts using Bun.Worker + Bun.Glob for parallel directory runs.
+- Ensure atomic writes (write to .tmp.<ext>, verify exit code 0, then rename)
+  and graceful SIGINT cleanup of active ffmpeg child processes.
+
+Phase 5: CLI Ergonomics & Final QA
+- Wire CLI subcommands:
+  * bun run cli scan <path> [--album] [--json]
+  * bun run cli apply <path> --out <dir> [--preset balanced-music] [--target-lufs -14]
+  * bun run cli tag <path> [--album] [--target-lufs -18]
+- QA Verification Checklist:
+  [ ] Memory Stability: 1-hour 96 kHz WAV stays < 150 MB RSS (true streaming).
+  [ ] Clipping Proof: Zero rendered samples exceed ceilingDbtp + 0.1 dB.
+  [ ] Boomy vs. Acoustic Contrast: EDM track triggers spectralTiltEnabled and
+      attenuates low-shelf gain; acoustic track keeps full ISO warmth.
+  [ ] Zero Pre-Echo / Clicks: Smooth FIR kernel crossfading and zipper-free SVF
+      modulation during rapid transitions.

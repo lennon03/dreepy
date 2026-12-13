@@ -4,48 +4,53 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
 
 ## Rules
 - Do not start until the "T3 visual design UI/UX" workflow has finished: every phase ticked in
-  `docs/ui-v2/PROGRESS.md` on `origin/claude/ui-ux-v2`. Then pull the latest `origin/main` into
-  the work branch and start.
+  `docs/ui-v2/PROGRESS.md` on `origin/claude/ui-ux-v2`. Then pull the latest `origin/main` and start.
 - One task at a time, one subagent per task, never in parallel. Model per task is given below
   (Sonnet unless it says Opus).
 - Keep each implementation simple and easy to change later. Don't overtest: `bun run check` and
   a quick look are enough.
-- Tasks 1–6 go on `claude/keen-mayer-foogd6`. From task 7 on, everything goes on
-  `claude/experimental` (branched from `claude/keen-mayer-foogd6` once task 6 is done).
+- Branches:
+  - Task 1 (PWA) goes on `claude/pwa`, branched from `origin/main`. Merge the latest `origin/main`
+    into it at the start of every check-in, so the user's changes on main reach the web version
+    too. The PWA must reuse the app's code (web/, shared/), not fork it: web-only differences sit
+    behind one build-time / runtime flag, so a change on main applies to desktop and web alike.
+  - Tasks 2–6 go on `claude/keen-mayer-foogd6` (merge the latest `origin/main` first).
+  - From task 7 on, everything goes on `claude/experimental` (branched from
+    `claude/keen-mayer-foogd6` once task 6 is done).
 - Never push to main, never open a PR. Tick each task here when it's committed and pushed.
 
 ## Queue
-- [ ] 1. (Sonnet) README: at the end, link usy's Trace (https://usyless.uk/trace/) and
-  https://dsp.kamikami.eu/ as related projects.
-- [ ] 2. (Sonnet) Set by ear rework: free mapping. Once the markers are set, the user maps freely:
-  they change the volume themselves and set adjustments per group, no fixed step-by-step flow.
-  The markers only show what still needs doing. Add a "Plot values" button. In Set by ear the
-  volume change graph sits above the FR graph, and the volume slider is always shown (first in
-  order). The "Send" button becomes "Calculate power function".
-- [ ] 3. (Sonnet) A/B song queue: before configuring, the user builds a queue of songs to A/B
-  (say 5 are recommended). While doing config (Set by ear, EQ, Preview), these songs show up
-  and the user can switch between them while listening.
-- [ ] 4. (Sonnet) 4-channel BRIR stereo convolution: load a 4-channel BRIR (LL, LR, RL, RR) and
-  convolve the stereo signal with it, as an on/off option in the equalizer chain.
-- [ ] 5. (Sonnet) Desktop app gain modes: in settings, gain "High" / "Mid" / "Low" / custom.
-  Starts at High = 0 dB attenuation (so e.g. Windows notifications don't come up very loud).
-  Gain mode sets the EQ preamp directly. Remove the volume slider in the desktop app; keep the
-  volume icon: hover shows the data, click opens gain mode. Remove sensitivity / DAC output /
-  DAC volume; replace them with one "Starting gain" (max theoretical SPL from sensitivity and
-  amp power), default the Kasier + Dawn 2 value (about 133 dB).
-- [ ] 6. (Opus) Web version (PWA, hosted on Vercel), plus a first-launch interactive walkthrough
+- [ ] 1. (Opus, `claude/pwa`) Web version (PWA, hosted on Vercel; add the Vercel config), plus a first-launch interactive walkthrough
   of the app (both desktop and web).
   - Reads music files like a website (file picker / folder access).
   - Big warning at the start: set the DAC/amp and system volume first; if they change later,
     the config is stale. Recommend DAC/amp at 100% and system volume as high as it goes before
     too loud.
-  - Web keeps the volume slider AND the gain modes (gain mode = EQ preamp). The gain the user
+  - Web keeps the volume slider AND the gain modes (gain mode = EQ preamp; desktop gain modes are task 6, keep the code shared so it can reuse this). The gain the user
     sets as loud becomes the 100% / 90 dB reference.
+- [ ] 2. (Sonnet) README: at the end, link usy's Trace (https://usyless.uk/trace/) and
+  https://dsp.kamikami.eu/ as related projects.
+- [ ] 3. (Sonnet) Set by ear rework: free mapping. Once the markers are set, the user maps freely:
+  they change the volume themselves and set adjustments per group, no fixed step-by-step flow.
+  The markers only show what still needs doing. Add a "Plot values" button. In Set by ear the
+  volume change graph sits above the FR graph, and the volume slider is always shown (first in
+  order). The "Send" button becomes "Calculate power function".
+- [ ] 4. (Sonnet) A/B song queue: before configuring, the user builds a queue of songs to A/B
+  (say 5 are recommended). While doing config (Set by ear, EQ, Preview), these songs show up
+  and the user can switch between them while listening.
+- [ ] 5. (Sonnet) 4-channel BRIR stereo convolution: load a 4-channel BRIR (LL, LR, RL, RR) and
+  convolve the stereo signal with it, as an on/off option in the equalizer chain.
+- [ ] 6. (Sonnet) Desktop app gain modes: in settings, gain "High" / "Mid" / "Low" / custom.
+  Starts at High = 0 dB attenuation (so e.g. Windows notifications don't come up very loud).
+  Gain mode sets the EQ preamp directly. Remove the volume slider in the desktop app; keep the
+  volume icon: hover shows the data, click opens gain mode. Remove sensitivity / DAC output /
+  DAC volume; replace them with one "Starting gain" (max theoretical SPL from sensitivity and
+  amp power), default the Kasier + Dawn 2 value (about 133 dB).
 - [ ] 7. (Opus, experimental branch) Improve the power function calculation and add the curve
   functions from RawAccel's guide (end of
   https://github.com/RawAccelOfficial/rawaccel/blob/master/doc/Guide.md).
 - [ ] 8. (Opus, experimental branch) Experimental ISO 226 loudness weighting (roadmap.txt), for
   read-ahead scanning, for gain, and a Chrome extension for live streams. Follow the user's two
-  specs — BLOCKED until they are in the repo at `docs/specs/`:
+  specs in `docs/specs/`:
   `bun_js_scan_ahead_music_loudness_handoff_spec.txt` and
-  `adaptive_iso_226_chrome_extension_handoff_spec.txt`. If missing, skip and say so.
+  `adaptive_iso_226_chrome_extension_handoff_spec.txt`.

@@ -1,0 +1,391 @@
+================================================================================
+AGENT HANDOFF SPEC: ADAPTIVE ISO 226 EQUAL-LOUDNESS CHROME EXTENSION
+================================================================================
+
+1. CHROME EXTENSION ARCHITECTURE (MANIFEST V3)
+--------------------------------------------------------------------------------
+Because Manifest V3 Service Workers have no DOM and cannot instantiate
+AudioContext, the extension must use a Four-Context Architecture:
+
+1. Action UI (Side Panel or Popup):
+   Hosts controls, real-time EQ/LUFS telemetry, strategy selectors, and presets.
+   Use chrome.sidePanel alongside chrome.action so telemetry stays visible while
+   watching livestreams without closing on focus loss.
+
+2. Service Worker (background.ts):
+   Central message router, lifecycle manager, and chrome.tabCapture token issuer.
+
+3. Offscreen Document (offscreen.html / offscreen.ts):
+   Hidden DOM context hosting AudioContext, MediaStreamAudioSourceNode, the DSP
+   audio graph, and the AudioWorklet bridge.
+
+4. AudioWorklet Thread (worklet/*.ts):
+   Dedicated real-time audio rendering thread processing 128-sample render
+   quanta with zero garbage-collection allocations.
+
+5. Optional Content Script (content.ts):
+   Reads page HTML media element volume states (<video>/<audio>) when the
+   DOM-Sync level estimation mode is enabled.
+
+Required Chrome APIs & Manifest Permissions:
+- Permissions: "tabCapture", "offscreen", "storage", "activeTab", "sidePanel"
+
+Critical MV3 API Flow (Strict Initialization Order):
+1. User Gesture Trigger:
+   Capture can only begin after the user invokes the extension (clicking the
+   toolbar action or a button in the popup/side panel).
+2. Acquire Stream ID:
+   Service Worker calls chrome.tabCapture.getMediaStreamId({ targetTabId }).
+   Constraint: This ID is single-use and expires within seconds.
+3. Ensure Offscreen Document:
+   Check chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+   if absent, create via chrome.offscreen.createDocument({
+     url: 'offscreen.html',
+     reasons: [chrome.offscreen.Reason.USER_MEDIA,
+               chrome.offscreen.Reason.AUDIO_PLAYBACK],
+     justification: 'Real-time adaptive equal-loudness audio processing'
+   }).
+4. Capture Stream in Offscreen:
+   Send streamId via chrome.runtime.sendMessage. Offscreen calls
+   navigator.mediaDevices.getUserMedia with chromeMediaSource: 'tab' and
+   chromeMediaSourceId: streamId (video: false).
+5. Preserve Audio Playback:
+   tabCapture silences direct tab output by default; the offscreen audio graph
+   MUST route the processed main path to audioContext.destination.
+6. Audio Device Hot-Swap:
+   Listen to navigator.mediaDevices.addEventListener('devicechange', ...) in
+   the offscreen document to resume or rebuild AudioContext when headphones/DACs
+   change without dropping the capture stream.
+7. Capture Lifecycle Cleanup:
+   Track active captured tab IDs via chrome.tabCapture.getCapturedTabs() and
+   tear down the audio graph/offscreen document when the tab closes or the user
+   clicks bypass/stop.
+
+
+2. TECH STACK, LIBRARIES & BUILD CONFIGURATION
+--------------------------------------------------------------------------------
+- Extension Framework: WXT (wxt)
+  (Alternative: @crxjs/vite-plugin + Vite). WXT handles MV3 manifest generation,
+  offscreen HTML entrypoints, and TypeScript builds cleanly.
+- Language: TypeScript 5.x+ (strict mode) for shared message contracts and
+  parameter schemas across all 4 contexts.
+- Chrome Types: @types/chrome (or WXT built-in browser types).
+- AudioWorklet Types: @types/audioworklet with a dedicated tsconfig.worklet.json
+  excluding "dom" from "lib" to prevent global type clashes.
+- Audio DSP Engine: Native Web Audio API + Custom Zero-Alloc TypeScript
+  AudioWorkletProcessor. Avoids MV3 CSP wasm-unsafe-eval issues and bundle bloat;
+  native JS/TS easily handles biquads, sliding gates, and lookahead limiters
+  within a 128-sample quantum (~2.67 ms at 48 kHz).
+- Schema Validation: zod (validates persisted settings, preset imports, and
+  optional user-imported ISO 226 coefficient tables).
+- UI & Visualization: React 19 (or Preact) + Tailwind CSS + HTML5 Canvas2D
+  (30-60 fps real-time frequency-response curve + LUFS/gain-reduction meter).
+- Testing: Vitest for offline DSP unit testing (sine sweeps, impulse responses,
+  EBU R128 test signals, silence-hold edge cases) independent of the browser.
+
+
+3. PROJECT DIRECTORY BLUEPRINT
+--------------------------------------------------------------------------------
+src/
+├── entrypoints/
+│   ├── background.ts              # Service worker: tabCapture token, offscreen lifecycle, router
+│   ├── offscreen/
+│   │   ├── index.html
+│   │   └── main.ts                # AudioContext host, MediaStream setup, graph wiring, devicechange
+│   ├── sidepanel/                 # Primary UI (controls, strategy pickers, Canvas2D visualizer)
+│   ├── popup/                     # Quick-toggle button & "Open Side Panel" launcher
+│   └── content.ts                 # Optional DOM <video>/<audio> volume observer
+├── dsp/                           # Pure TypeScript DSP core (100% unit-testable in Vitest)
+│   ├── config/
+│   │   ├── schema.ts              # Zod schemas for all strategies & tunable parameters
+│   │   └── presets.ts             # Built-in presets (Speech, Balanced Music, Late Night, Reference)
+│   ├── metering/
+│   │   ├── kWeighting.ts          # Sample-rate-aware ITU-R BS.1770-4/5 biquad generator
+│   │   ├── slidingGate.ts         # Strategy A: 400ms/100ms ring buffer + 2-stage gate + Silence Hold
+│   │   ├── dualTimeLufs.ts        # Strategy B: Momentary/Short-term hybrid follower
+│   │   └── rmsFallback.ts         # Strategy C: Unweighted / A-weighted RMS meter
+│   ├── loudness/
+│   │   ├── iso226.ts              # ISO 226 Formula (1) evaluator + differential curve dG(f)
+│   │   ├── curveFitter.ts         # Maps dG(f) to parametric biquads OR min/linear-phase FIR taps
+│   │   └── levelEstimator.ts      # Combines digital LUFS + virtual/DOM volume + ref -> Phons
+│   ├── eq/
+│   │   ├── biquadCascade.ts       # Cytomic SVF (zipper-free real-time modulation)
+│   │   ├── bassCleaner.ts         # Sub-sonic HPF, proportional mud dip, spectral tilt & ceiling
+│   │   └── trebleGuard.ts         # Sibilance-aware high-shelf clamping
+│   ├── dynamics/
+│   │   ├── ballistics.ts          # Asymmetric attack/release slew-rate smoother
+│   │   └── lookaheadLimiter.ts    # Oversampled true-peak lookahead limiter
+│   └── worklet/
+│       └── adaptiveEqProcessor.ts # Single unified AudioWorkletProcessor (Analysis + Main Path)
+└── shared/
+    ├── messaging.ts               # Typed runtime message protocol (UI <-> SW <-> Offscreen <-> Worklet)
+    └── telemetry.ts               # Throttled (~20-30 Hz) metering snapshots
+
+
+4. COMPLETE AUDIO DSP PIPELINE & MULTI-STRATEGY MATRIX
+--------------------------------------------------------------------------------
+The audio stream splits immediately at the input into two parallel paths:
+- Analysis Sidechain (Unmodified Signal):
+  K-Weighting -> Loudness Gate -> Spectral Tilt Detector -> Level-to-Phon Mapper
+  -> Ballistics Smoother -> Control Parameters.
+- Main Audio Path:
+  Sub-Sonic HPF -> Equal-Loudness EQ Engine -> Bass Cleanup / Treble Guard
+  -> Optional Extension Master Volume -> Output Limiter -> audioContext.destination.
+
+IMPLEMENTATION DIRECTIVE:
+Build every module below behind a clean TypeScript interface so ALL strategies
+exist simultaneously and can be A/B toggled live without dropping audio.
+
+[Module A] K-Weighting & Sample-Rate Independence
+- Do NOT hardcode 48 kHz BS.1770 coefficients. Chrome AudioContext runs at the
+  OS hardware sample rate (44.1 kHz, 48 kHz, 96 kHz, etc.).
+- Compute Stage 1 (High Shelf +4 dB at ~1500 Hz) and Stage 2 (RLB High-Pass at
+  ~38 Hz) biquad coefficients dynamically at sampleRate using the bilinear
+  transform of the analog prototype (Brecht De Man's methodology for
+  sample-rate-agnostic ITU-R BS.1770 compliance).
+
+[Module B] Loudness Metering Strategies (meteringStrategy)
+1. sliding-gated-lufs (Default):
+   - 400 ms block mean-square energy computed every 100 ms hop (75% overlap).
+   - Pre-allocated circular buffer holding (windowSeconds * 10) blocks (default
+     10s = 100 blocks).
+   - Stage 1 Absolute Gate: Discard blocks below absGateLufs (default -60 LUFS
+     for livestream noise floors; broadcast standard -70 LUFS).
+   - Stage 2 Relative Gate: Compute average of Stage 1 survivors; discard blocks
+     below (avg - relGateOffsetLu) (default -10 LU).
+   - Silence Hold Rule: If zero blocks survive gating, freeze the previous valid
+     LUFS output indefinitely (prevents max EQ boost during mute/silence).
+2. hybrid-dual-window:
+   - Computes Momentary (400 ms) and Short-Term (3 s) gated loudness
+     simultaneously; blends toward Momentary on rapid upward jumps (shouting)
+     and tracks Short-Term on downward drops.
+3. simple-weighted-rms (Baseline/A-B Mode):
+   - Exponentially smoothed K-weighted or A-weighted RMS envelope (no gating)
+     for testing and comparison against gated behavior.
+
+[Module C] Effective Playback Level Estimation (levelMode)
+Platform Constraint: Chrome extensions cannot read OS master volume.
+Implement all three strategies:
+1. digital-calibrated (Default):
+   Treats captured tab digital LUFS directly relative to a user-calibrated
+   referenceLufs (e.g., -14 LUFS = referencePhon, default 80 phon) plus a manual
+   listeningOffsetDb slider (representing how far down the user turned their
+   physical headphones/speakers).
+2. extension-master-volume:
+   Adds a dedicated master volume slider inside the extension (applied AFTER the
+   sidechain, right before the limiter). Maps:
+   effectivePhon = referencePhon + (measuredLufs - referenceLufs) + extensionVolumeDb.
+3. dom-media-sync:
+   Content script monitors active media element .volume properties on the tab,
+   allowing the UI to distinguish player slider drops from quiet stream audio.
+
+[Module D] ISO 226:2023 Curve Engine & Licensing Compliance
+- Differential gain curve between current estimated phon and reference phon:
+  dG(f) = [L(f, phon_current) - L(1kHz, phon_current)]
+        - [L(f, phon_ref)     - L(1kHz, phon_ref)]
+- Validity Bounds: Clamp phon inputs strictly within ISO 226:2023 valid limits:
+  20 to 90 phon (20 Hz - 4 kHz) and 20 to 80 phon (5 - 12.5 kHz).
+- Licensing Constraint:
+  Redistributing ISO 226:2023 Table 1 coefficients (alpha_f, L_U, T_f) verbatim
+  in open-source repos requires ISO licensing, whereas fitted filter presets
+  derived from approximations do not.
+- Required Dual Support:
+  1. Ship built-in parametric lookup approximations (smooth analytical
+     polynomials / fitted biquad coefficient tables for 20-90 phon) so the
+     extension works out-of-the-box with zero copyright issues.
+  2. Include a full ISO 226:2023 Formula (1) evaluator that accepts a
+     user-imported JSON Table 1 file via the Settings UI (validated with Zod)
+     to switch to exact normative ISO 226:2023 tables if the user owns the standard.
+
+[Module E] EQ Filter Topology Strategies (eqTopology)
+Implement all three topologies:
+1. parametric-musical-3band (Default for Livestreams):
+   - 2nd/4th-order Butterworth Sub-Sonic HPF (25-30 Hz).
+   - Low Shelf (corner 60-80 Hz, Q 0.707) scaled from 40-63 Hz ISO 226 delta.
+   - Proportional Low-Mid Mud Dip (Peaking EQ at 180-220 Hz, Q 1.0, max cut
+     -2.5 dB scaled proportionally to active bass boost).
+   - High Shelf (corner 8-10 kHz, Q 0.707) scaled from 8-12.5 kHz ISO 226 delta.
+   - DSP Note: Implement filters inside AudioWorklet using Cytomic State
+     Variable Filters (SVF) rather than Web Audio BiquadFilterNode Direct Form
+     II, because SVFs remain unconditionally stable and zipper-free during
+     continuous real-time gain modulation.
+2. parametric-iso-fitted-6band (High-Accuracy IIR):
+   - 6 cascaded SVF bands (Sub-Sonic HPF + Low Shelf 45 Hz + Peak 100 Hz + Peak
+     250 Hz + Peak 3.15 kHz ear-canal dip + High Shelf 10 kHz) fitted via
+     precomputed lookup tables across 1-phon increments (linearly interpolated).
+3. fir-convolver (Exact Curve Match):
+   - Synthesizes a 256-to-512 tap minimum-phase (via real cepstrum) or
+     linear-phase FIR impulse response directly from the 29 third-octave points.
+   - Uses a dual-buffer crossfade (ConvolverNode A/B or overlap-add inside
+     AudioWorklet) triggered only when smoothed target phon shifts >= 0.5 phon.
+
+[Module F] Bass Cleanup / Anti-Boom Strategies (bassCleanupMode)
+Allow enabling/stacking all three mechanisms independently:
+1. Structural Cleanup (subSonicHpf + mudDip):
+   - Strips sub-25 Hz rumble before boosting.
+   - Carves 180-220 Hz proportionally as bass gain increases to keep vocals clear.
+2. Spectral Tilt Dynamic Ceiling (spectralTiltEnabled - Default ON):
+   - Sidechain runs two parallel 2nd-order detectors: Low Band (30-120 Hz) and
+     Mid Band (300 Hz - 3 kHz).
+   - Computes smoothed bassToMidRatioDb = lowDb - midDb (slow 1.5-3s window so
+     individual kick drums don't pump the EQ).
+   - Maps bassToMidRatioDb across a soft ramp (tiltThresholdLowDb to
+     tiltThresholdHighDb, e.g., -2 dB to +6 dB) to a Bass Scale Multiplier
+     (1.0 down to minBassScale, default 0.35).
+   - Result: Thin speech gets 100% ISO bass warmth; boomy music gets clamped
+     smoothly to 35% of the curve.
+3. Post-EQ Dynamic Low-Band Compression (dynamicBassCeilingEnabled):
+   - Split-band (Linkwitz-Riley 4th-order crossover at 120 Hz) soft-knee
+     downward compressor acting exclusively on the low band post-EQ.
+
+[Module G] Treble / Sibilance Guard (trebleGuardMode)
+1. raw-iso: Follows ISO 226 treble differential directly.
+2. air-shifted (Default): Shifts high shelf corner upward to 10-12 kHz ("air"
+   band) so cheap livestream mics with harsh 5-8 kHz peaks are not exacerbated.
+3. sibilance-aware: Sidechain measures 4.5-8 kHz energy relative to 300 Hz -
+   3 kHz mids and smoothly scales back treble shelf gain when sibilance is high.
+
+[Module H] Ballistics & Output Limiter (limiterMode)
+- Control Signal Ballistics (Asymmetric Slew Limiter):
+  - Attack (Loudness rises -> EQ boost decreases): 300-800 ms (default 500 ms).
+  - Release (Loudness drops -> EQ boost increases): 1500-3500 ms (default 2500 ms).
+  - Optional Hysteresis Deadband (default 0.3 dB) to prevent micro-oscillations.
+- Output Limiter Strategies:
+  1. worklet-lookahead-truepeak (Default):
+     4x oversampled (or 2x Catmull-Rom cubic interpolation) true-peak detector +
+     3 ms lookahead ring buffer + smooth release (50-100 ms) + hard ceiling at
+     -1.0 dBTP.
+  2. webaudio-dynamics-compressor (Low-CPU Fallback):
+     Built-in DynamicsCompressorNode (threshold: -1.5, knee: 2, ratio: 20,
+     attack: 0.002, release: 0.08).
+
+
+5. MASTER PARAMETER & PRESET SCHEMA
+--------------------------------------------------------------------------------
+Store in chrome.storage.local, expose in UI (Basic vs. Advanced Lab view), and
+hot-reload to AudioWorklet via MessagePort without recreating AudioContext.
+
+Global:
+- enabled / bypass           : boolean (default: false)
+- compensationStrength       : 0% - 125% (default: 85%)
+
+Metering:
+- meteringStrategy           : sliding-gated-lufs | hybrid-dual-window | simple-weighted-rms
+                               (default: sliding-gated-lufs)
+- windowSeconds              : 3 - 30 s (default: 10 s)
+- absGateLufs                : -70 - -45 LUFS (default: -60 LUFS)
+- relGateOffsetLu            : -15 - -6 LU (default: -10 LU)
+- silenceHoldEnabled         : boolean (default: true)
+
+Level Mapping:
+- levelMode                  : digital-calibrated | extension-master-volume | dom-media-sync
+                               (default: digital-calibrated)
+- referencePhon              : 70 - 90 phon (default: 80 phon)
+- referenceLufs              : -24 - -8 LUFS (default: -14 LUFS)
+- listeningOffsetDb          : -40 - +10 dB (default: -12 dB)
+
+EQ Engine:
+- eqTopology                 : parametric-musical-3band | parametric-iso-fitted-6band | fir-convolver
+                               (default: parametric-musical-3band)
+- maxBassBoostDb             : 0 - +15 dB (default: +10 dB)
+- maxTrebleBoostDb           : 0 - +8 dB (default: +4.5 dB)
+
+Bass Cleanup:
+- subSonicHpfHz              : Off (0), 20 - 40 Hz (default: 28 Hz)
+- mudDipFreqHz / mudDipMaxDb : 140-260 Hz / 0 to -4 dB (default: 200 Hz / -2.0 dB)
+- spectralTiltEnabled        : boolean (default: true)
+- tiltRangeDb (low / high)   : -6 to +2 dB / +2 to +12 dB (default: -2 dB / +6 dB)
+- minBassScale               : 0.0 - 1.0 (default: 0.35)
+- dynamicBassCeilingEnabled  : boolean (default: false)
+
+Treble Guard:
+- trebleGuardMode            : raw-iso | air-shifted | sibilance-aware (default: air-shifted)
+
+Ballistics:
+- attackMs / releaseMs       : 100-2000 ms / 500-8000 ms (default: 500 ms / 2500 ms)
+- deadbandDb                 : 0 - 1.5 dB (default: 0.3 dB)
+
+Output Limiter:
+- limiterMode                : worklet-lookahead-truepeak | webaudio-dynamics-compressor
+                               (default: worklet-lookahead-truepeak)
+- ceilingDbtp                : -3.0 - -0.1 dBTP (default: -1.0 dBTP)
+
+Built-In Presets to Ship:
+1. Livestream Speech (Default):
+   parametric-musical-3band, absGateLufs: -58, mudDipMaxDb: -2.5,
+   spectralTiltEnabled: true, trebleGuardMode: air-shifted, strength: 80%.
+2. Balanced Music / Anti-Boom:
+   parametric-iso-fitted-6band, minBassScale: 0.30, dynamicBassCeilingEnabled: true,
+   windowSeconds: 12, strength: 85%.
+3. Late-Night Whisper:
+   listeningOffsetDb: -24, maxBassBoostDb: +12, releaseMs: 3500,
+   limiterMode: worklet-lookahead-truepeak.
+4. ISO 226 Reference (Purist):
+   fir-convolver (or parametric-iso-fitted-6band), mudDipMaxDb: 0,
+   spectralTiltEnabled: false, trebleGuardMode: raw-iso, strength: 100%.
+
+
+6. ORDERED IMPLEMENTATION ROADMAP
+--------------------------------------------------------------------------------
+Execute in strict phases; do not advance until acceptance gates pass.
+
+Phase 1: Project Scaffold & MV3 Audio Pass-Through
+- Initialize WXT + TypeScript + React + Tailwind + Vitest.
+- Configure dual tsconfig (tsconfig.json + tsconfig.worklet.json using
+  @types/audioworklet without "dom").
+- Implement Service Worker -> tabCapture.getMediaStreamId -> offscreen.createDocument
+  -> getUserMedia -> AudioContext -> destination pass-through.
+- Implement devicechange recovery and tab-close cleanup.
+- GATE: Twitch/YouTube livestream outputs clean audio with zero echo and survives
+  switching headphones/audio devices.
+
+Phase 2: Offline DSP Core & Unit Tests (Vitest)
+- Implement sample-rate-aware K-weighting (kWeighting.ts) and verify magnitude
+  response at 44.1 kHz, 48 kHz, 96 kHz against ITU-R BS.1770-4/5 (+/- 0.1 dB at
+  100 Hz, 1 kHz, 10 kHz).
+- Implement all 3 metering strategies and verify:
+  * -23 LUFS 1 kHz sine reads -23.0 +/- 0.1 LUFS.
+  * 20s digital silence triggers Silence Hold (gain freezes, does not jump).
+- Implement iso226.ts, curveFitter.ts, Cytomic SVF biquadCascade.ts,
+  bassCleaner.ts, trebleGuard.ts, ballistics.ts, lookaheadLimiter.ts.
+- Verify lookaheadLimiter.ts holds a +6 dBFS sine strictly below -1.0 dBTP.
+
+Phase 3: Unified AudioWorkletProcessor Integration
+- Combine Analysis Sidechain + Main Path inside adaptiveEqProcessor.ts.
+- Enforce ZERO heap allocations inside process() (pre-allocate all ring buffers
+  and scratch arrays in constructor/reconfigure).
+- Wire MessagePort for atomic parameter updates and ~20 Hz telemetry snapshots:
+  { momentaryLufs, gatedLufs, effectivePhon, bassToMidDb, bassScale,
+    activeBassGainDb, activeTrebleGainDb, limiterGrDb, isSilenceHeld }.
+- Wire optional fir-convolver dual-buffer crossfade path in offscreen/main.ts.
+
+Phase 4: Side Panel & Popup UI + Live Visualization
+- Popup: one-click Enable/Bypass toggle, preset dropdown, "Open Side Panel".
+- Side Panel Simple View: Power toggle, Preset selector, Listening Level slider,
+  Bass Cleanliness slider, live Canvas2D composite EQ curve + LUFS/Phon readout
+  + Silence Hold badge.
+- Side Panel Lab/Advanced View: Strategy selectors for every module, all numeric
+  sliders from Section 5, A/B Compare snapshot button, and "Import ISO 226:2023
+  Table 1 JSON" uploader.
+
+Phase 5: Optional DOM Volume Sync & Edge-Case Hardening
+- Add content.ts observer for <video>/<audio> volumechange events.
+- Use AudioContext({ latencyHint: 'playback' }) for glitch-free streaming.
+- Persist capture across same-tab SPA navigation (YouTube/Twitch channel switches);
+  offer "Move EQ to this tab" when switching tabs.
+- Add 20 ms dry/wet crossfade inside AudioWorklet for zero-click Bypass and
+  topology switching.
+
+
+7. VERIFICATION CHECKLIST FOR FINAL QA
+--------------------------------------------------------------------------------
+[ ] Zero Audible Artifacts: Sweeping listeningOffsetDb from 0 to -30 dB produces
+    zero clicks, pops, or filter blowups across all 3 EQ topologies.
+[ ] Livestream Pause/Mute Test: Muting stream for 30s engages Silence Hold;
+    unmuting does not produce an initial loud bass surge.
+[ ] Boomy Music vs. Thin Speech: Sub-heavy EDM triggers spectralTiltEnabled and
+    smoothly reduces bass boost; dry voice chat restores warmth within ~3s.
+[ ] CPU & Memory Budget: Audio thread < 5% single-core CPU over 1-hour playback
+    with flat memory usage (verified in Offscreen Document DevTools).
+[ ] MV3 Compliance: Zero eval/unsafe-eval CSP violations; clean unpacked load
+    in chrome://extensions with zero console errors.
