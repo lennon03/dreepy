@@ -1,17 +1,27 @@
 <script lang="ts">
-  // One Set by ear result: what was chosen at each level, the curve that fits it, and Send to put that curve in this profile's groups.
-  import type { EarResult } from "../../shared/types";
+  // One Set by ear result: what was chosen at each level, the curve of the chosen type that fits it, and "Calculate" to put that curve in this profile's groups.
+  import { BOOST_CURVES, curveInfo } from "../../shared/boostcurves";
+  import type { CurveKind, EarResult } from "../../shared/types";
+  import { preview } from "./previewState.svelte";
   import { player } from "../core";
   import Icon from "../player/ui/Icon.svelte";
   import { tip } from "../player/ui/tip.svelte";
   import { earMarker, earRows, fmt, sgn, sendEar } from "./util";
 
   let { r, ondelete, onedit }: { r: EarResult; ondelete?: () => void; onedit?: () => void } = $props();
-  const rows = $derived(earRows(r));
+  const rows = $derived(earRows(r, preview.fitKind));
+  const info = $derived(curveInfo(preview.fitKind));
   const can = $derived(rows.some((x) => x.sendable));
   const first = $derived(r.points[0]!);
   const fullAt = $derived(earMarker(r)?.name ?? `${fmt(first.levelDb, 1)} dB`);
-  const suggest = (x: (typeof rows)[number]) => (x.fit ? `Max gain ${sgn(x.fit.gainDb)}, ${x.fit.power === null ? "Power as it is" : `Power ${fmt(x.fit.power)}`}, Full at ${fullAt}` : "No fit: the quietest level is not below flat");
+  // the fitted values of the curve, by name ("as it is" when the fit keeps the group's own)
+  function values(x: (typeof rows)[number]): string[] {
+    const f = x.fit!;
+    if (f.kind === "lut") return [f.params ? `table of ${f.params.lut?.length ?? 0} points` : "table as it is"];
+    return info.params.map((p) => (f.params ? `${p.label} ${fmt(f.params[p.key] ?? p.def)}` : `${p.label} as it is`));
+  }
+  const suggest = (x: (typeof rows)[number]) => (x.fit ? [`${info.label}`, `Max gain ${sgn(x.fit.gainDb)}`, ...values(x), `Full at ${fullAt}`].join(", ") : "No fit: the quietest level is not below flat");
+  function pick(v: CurveKind) { preview.fitKind = v; preview.earId = r.id; preview.showFit = true; }
   let sent = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   function send() {
@@ -28,7 +38,10 @@
     <span class="song">{r.song}</span>
     <span class="grow"></span>
     {#if sent}<span class="muted" role="status">Sent</span>{/if}
-    <button class="btn" disabled={!can} onclick={send} use:tip={"Put the suggested max gain, power and full at in this profile's groups"}>Send</button>
+    <select class="input fit" aria-label="Curve type to fit" value={preview.fitKind} onchange={(e) => pick(e.currentTarget.value as CurveKind)} use:tip={"The curve type fitted to this result, also drawn dashed on the volume change preview"}>
+      {#each BOOST_CURVES as c (c.kind)}<option value={c.kind}>{c.label}</option>{/each}
+    </select>
+    <button class="btn" disabled={!can} onclick={send} use:tip={"Put the suggested curve, max gain and full at in this profile's groups"}>Calculate {info.kind === "power" ? "power function" : info.label.toLowerCase()}</button>
     {#if onedit}<button class="btn" disabled={!player.current} onclick={onedit} use:tip={player.current ? "Change the gains of this result again" : "Load a song in the player first"}>Edit</button>{/if}
     {#if ondelete}<button class="btn minimal" aria-label="Delete result" onclick={ondelete}><Icon name="trash" size={14} /></button>{/if}
   </div>
@@ -48,6 +61,7 @@
   .when { font-weight: 600; }
   .song { color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .grow { flex: 1; }
+  .fit { width: auto; }
   .lv { font-variant-numeric: tabular-nums; }
   .row { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 8px; border-top: 1px solid var(--line); }
   .nm { width: 160px; font-weight: 600; }

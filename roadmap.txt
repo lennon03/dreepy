@@ -26,7 +26,9 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
   - Real music: tags, cover art, large libraries, switching audio device
 - [ ] Rehaul the UI (findings so far: ui_findings.txt)
 - [ ] Test the Linux and macOS builds with sound, and add their folder dialogs (see Platforms)
-- [ ] PWA (installable web version): basically the same app, plus a warning not to change the system volume (see Platforms)
+- [x] PWA (installable web version): the same app, plus a warning not to change the system volume, and gain modes (see Platforms)
+- [ ] Gain modes on the desktop too (High / Mid / Low / custom, `shared/gain.ts`), and drop its volume slider
+- [x] First-launch tour (both versions; Settings, About starts it again)
 - [ ] **Restudy how AirPods Pro 3 (APP3) handle volume-dependent EQ**, and compare with what the app does
 - [ ] **Look again at the EQ preamp and Pre Gain logic.** It isn't clear to the user when the sound clips, or when the app turns it down to prevent that. Two similar names (Preamp is set by the user, Pre Gain is automatic), and the cut assumes every song peaks at full scale, so it can cut more than needed. See step 4 of the math.
 - [ ] **Two experimental ways to measure a song's loudness**, next to LUFS, which stays the default. Each still gives one gain for the whole song. Compare them by ear, starting with the songs where they disagree most:
@@ -44,7 +46,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 | Windows | Supported | `bun run build` | `Dreepy.exe` |
 | Linux | Starts in the automatic tests, not tried by a person yet | `bun run build linux` (on Linux with `squashfs-tools`) | `Dreepy-x86_64.AppImage`, `Dreepy-aarch64.AppImage`. On other systems the build keeps the raw `Dreepy-linux-x64`, `-arm64`; the AppImages are made by CI |
 | macOS | Starts in the automatic tests, not tried by a person yet | `bun run build macos` | `Dreepy-macos-arm64`, `-x64` |
-| Web (PWA) | Planned: basically the same app. Not built | | |
+| Web (PWA) | Built, tried in Chromium only | `bun run build:pwa` | `dist/pwa`, a static site (`vercel.json` points Vercel at it) |
 
 `bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time.
 
@@ -89,17 +91,21 @@ The app updates itself from this repository's GitHub releases. It checks a few s
 To publish a release: raise `version` in `package.json` (for example to `0.8.0`), commit, tag it `v0.8.0` and push the tag. The `Release` workflow checks the tag matches `package.json`, builds every platform, tests them and publishes the release once everything is in. Every push to `main` publishes a commit build the same way.
 
 ### Web version (PWA)
-Basically the same app, installable from the browser: a static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.
+The same app, installable from the browser: a static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.
+
+How it is built: the same `web/` and `shared/` code with one flag (`web/core/platform.ts`, set by the build). Everything the UI asks the server goes through `web/core/backend.ts`: the desktop backend calls the server, the web one uses the browser (IndexedDB for the library, playlists and imported curves, localStorage for settings, files picked with the File System Access API or `<input webkitdirectory>`, loudness measured with `decodeAudioData`). A service worker keeps the app shell for offline use.
 
 | Feature | On the web |
 |---|---|
 | EQ page, profiles, live math | Yes |
 | Playback and EQ | Yes, for files picked in the browser. They stay on the device and are not uploaded |
 | System volume | No browser can read it: set it once by hand, then leave it alone and use the player volume |
-| Library | Re-picked on each visit; Chromium browsers may be able to remember a folder |
+| Library | Kept in the browser. Chromium browsers remember a folder (access is asked again on the first play); elsewhere the folder is picked again after a reload |
 | Playlists, settings, imported curves | Stored in the browser |
 
-**System volume warning:** the EQ is only right while the system volume stays where it was set. The PWA says so, and flashes red (or something like it) when a volume key is pressed, with a way to enter the new volume. Limits to check: a page can only see volume keys on some systems and while it has focus, and never sees changes made with the taskbar slider, a headset or most phone buttons. So the reminder must always be visible, not only the flash.
+**Gain modes:** the web version keeps the volume slider and adds a gain: High, Mid, Low (10 dB apart) or a custom value. The gain is one value, the EQ preamp. "Make it loud" (Gear & volume) takes the gain the user finds loud, with the player at 100%, as High: 90 dB at the ear, the top of the scale (the gear is then set up by ear, and the loudest marker moves there).
+
+**System volume warning:** the EQ is only right while the system volume stays where it was set. Done: a big warning as the first step of the first-launch tour (DAC or amp at 100%, system volume as high as it goes before it is too loud, then leave both). Still to do: flash red (or something like it) when a volume key is pressed, with a way to enter the new volume. Limits to check: a page can only see volume keys on some systems and while it has focus, and never sees changes made with the taskbar slider, a headset or most phone buttons. So the reminder must always be visible, not only the flash.
 
 ## Design reference
 
@@ -219,14 +225,18 @@ The user's own music, or a built-in test song (made in code, played through the 
 Tune the groups by ear at the volumes of your own markers. Any markers can be steps (two or more, the quietest and the loudest at least 6 dB apart, neighbours at least 1 dB apart; Low and High by default). In the Set by ear tab:
 
 1. **Markers.** Turn on the markers to tune at ("Step"), play a 10 second loop ("Loop 10 s from here"), move the player volume until each feels right and press "Set to the level now" on its row. Warns for fewer than 2 steps, gaps that are too small, no loop or a song whose loudness could not be measured. The Next button names the first marker and says it changes the volume.
-2. **One step per marker.** The volume moves to the marker (only by a click that says so: Next, a chip, or "Back to <marker>"). Drag each group's boost (groups with no enabled filter that is not 0 dB are left out). Every step starts from the preset curve at its level, so all have values from the start. What you hear between two markers is the straight-line blend of their gains (`earBoostAt`), kept up to date while you edit. If the level is more than 1 dB off the marker, a calm line says where you are, with a "Back to <marker>" button; nothing is blocked by it. Under the sliders the frequency response and the volume change graphs follow the live level and the gains (the volume change graph shows a dot at each step). An optional big level slider (hidden by default) moves the real volume, locked from the previous step's level to the next one's.
-3. **Result.** Save result is on every step. The result goes to the history (global, newest first, 30 at most; Preview, Profile, "Set by ear results"). The chips at the top (Markers, one per step with a check when its gains were edited, Result) are all clickable once the markers are confirmed, so any step can be changed later; saving again updates the same result. "Edit" on a saved result loads it back into the flow (the volume does not move until you press "Back to <marker>").
+2. **Map.** Free mapping, no fixed order. The player volume slider is always first. A list shows each marker as "Done" (its gains were edited) or "Still needed", with an optional "Go to this volume" button. The group sliders edit the marker nearest to the level you hear. Every marker starts from the preset curve at its level. What you hear between two markers is the straight-line blend of their gains (`earBoostAt`). "Plot values" draws the edited markers' gains on the volume change graph, which sits above the frequency response graph (both follow the live level).
+3. **Result.** Save result is on every step. The result goes to the history (global, newest first, 30 at most; Preview, Profile, "Set by ear results"). The chips at the top (Markers, Map, Result) are clickable once the markers are confirmed; saving again updates the same result. "Edit" on a saved result loads it back into the flow (the volume does not move).
 
 The draft (song, loop, steps, gains) is kept in memory when you leave the tab: coming back shows Continue (same song needed) and Start over. Leaving clears the override and the loop and puts the player volume back only if it is now higher than at the start.
 
 Boosts are in dB of the group's largest filter (by absolute value, like the math); its other filters scale with it. Only the differences between the levels matter, so errors in the gear specs cancel out.
 
-**Fit.** A result (2 to 20 points: level and boost per group) is turned into a power curve that is full at the quietest level. With `u = clamp((flat - level) / (flat - quietest), 0, 1)` the boost is `gain × u^p`. The power is scanned from 0.2 to 4 in 0.01 steps; for each power the gain is the least squares one, `sum(b × u^p) / sum(u^2p)` (clamped to +-20), and the smallest squared error wins. There is no power to fit (the group keeps its own) when fewer than 2 points are below flat or all boosts are about 0; no fit at all with fewer than 2 points or when the quietest is not below flat. A fit that misses a point by more than 0.3 dB is shown as "closest fit, up to x dB off". Two reachable points are fitted exactly. The Send button of a result scales all filters of each group of the active profile to that gain, sets the curve to Power, the power, and Full at the quietest marker (or its level when the marker has moved), and `fullAtDb = flat - quietest`. The same numbers are shown to type in by hand. A group that is not in the profile is shown by its stored name and skipped. Results saved with a quiet and a loud point load as two points.
+**Fit.** A result (2 to 20 points: level and boost per group) is turned into a curve of the type picked on the result card (Power by default) that is full at the quietest level. With `u = clamp((flat - level) / (flat - quietest), 0, 1)` the boost is `gain × shape(u)`, `shape(1) = 1`. The fit is least squares in dB (`fitShape` in `shared/boostcurves.ts`): for given curve values the gain is `sum(b × f) / sum(f^2)` (clamped to +-20); the curve's values are searched on a grid inside their bounds (the power 0.2 to 4 on a log scale), then refined continuously; with fewer points than unknowns a tiny pull towards the defaults picks one answer. Points at the same level are averaged. There is nothing to fit (the group keeps its own values) when fewer than 2 points are below flat or all boosts are about 0; no fit at all with fewer than 2 levels or when the quietest is not below flat. A fit that misses a point by more than 0.3 dB is shown as "closest fit, up to x dB off". Two reachable points are fitted exactly by Power. The volume change preview draws the fit of the picked type dashed ("Fit" next to "Set by ear dots").
+
+**Curve types** (after the acceleration styles of RawAccel's guide, adapted: input = u, output = a share of the max gain; RawAccel's cap is Full at, its scale the max gain): Power `o + (1 - o) u^p` (exponent, Start `o`: a boost at flat and above, only fitted when a point at or above flat has one), Steady `u`, Fast start, Linear and Classic (`((u - offset) / (1 - offset))^p`, Linear with p = 1), Natural (`1 - e^(-k x)` past the offset, scaled), Synchronous (an s-curve around a center, gamma = steepness, smooth 0 = hard corners, 0.5 tanh-like; dB is already a log scale), Jump (a step at a point, smoothed), Look up table (straight lines through the points, scaled by the largest boost). The values are in the group (`power` for the exponent, `params` for the rest) and can be typed in under the curve.
+
+The Calculate button of a result scales all filters of each group of the active profile to that gain, sets the curve to the picked type and its values, and Full at the quietest marker (or its level when the marker has moved), and `fullAtDb = flat - quietest`. The same numbers are shown to type in by hand. A group that is not in the profile is shown by its stored name and skipped. Results saved with a quiet and a loud point load as two points.
 
 ## Setup on this PC
 - Dawn Pro 2 at 100%, 4.4 mm. Windows cannot see the DAC's own volume. Keep Windows low (about 16%): full volume would be dangerously loud.

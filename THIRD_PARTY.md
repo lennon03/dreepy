@@ -288,3 +288,7 @@ The app measures a song's loudness itself: it decodes the file and measures it w
 The decoders for AC-3, E-AC-3, DTS and AMR, which the MP4 and WebM decoders can load, are replaced by an empty stand-in (`stubs/no-decoder`, set in `overrides` in package.json), so the GPL and LGPL code for those formats is not shipped. A song in one of those codecs cannot be measured.
 
 Until this change the builds carried rsgain 3.8 (https://github.com/complexlogic/rsgain), whose FFmpeg included the non-free FDK AAC decoder. It is no longer used or shipped.
+
+## RawAccel (https://github.com/RawAccelOfficial/rawaccel)
+
+The boost curve types in shared/boostcurves.ts (Linear, Classic, Power with an output offset, Natural, Synchronous, Jump, Look up table) are named after and modelled on the acceleration styles described in RawAccel's guide (doc/Guide.md). Only the ideas and formulas were used, written anew for this domain; no RawAccel code was copied.

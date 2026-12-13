@@ -49,12 +49,19 @@ export interface WindowsVolume {
 export type FilterType = "lsq" | "hsq";
 export interface Filter { freq: number; q: number; gainDb: number; type?: FilterType; enabled?: boolean } // enabled: false = bypassed
 /** gainDb is the gain at full boost. */
-export type CurveKind = "power" | "steady" | "fast";
+/** The boost curve types; all but the first three after RawAccel's acceleration styles (shared/boostcurves.ts). */
+export type CurveKind = "power" | "steady" | "fast" | "linear" | "classic" | "natural" | "synchronous" | "jump" | "lut";
+/** A curve's own values, u being the share of the way from flat to Full at (shared/boostcurves.ts). The exponent is stored in `power`. */
+export interface CurveParams {
+  exponent?: number; offset?: number; outOffset?: number; decay?: number; center?: number; gamma?: number; smooth?: number; threshold?: number;
+  lut?: [u: number, factor: number][]; // look up table
+}
 export interface VolumeGroup {
   id: string; // "bass", "treble", "upper-mids", or a generated id
   name: string;
   curve: CurveKind;
-  power: number; // used by "power", and kept when another curve is picked
+  power: number; // the exponent of "power" and "classic", and kept when another curve is picked
+  params?: CurveParams; // the other values of the curve, when they are not the defaults
   fullAtDb: number; // dB below flat where the boost is full; the fallback for the two below
   fullAtLevelDb?: number; // the boost is full at this level (below flat), typed by the user
   fullAtMarker?: string; // the boost is full at this marker (below flat)

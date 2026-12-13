@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { EarPoint, EarResult, EqProfile, Filter, Gear, GearProfile, Marker, Settings, VolumeGroup } from "../shared/types";
+import type { CurveParams, EarPoint, EarResult, EqProfile, Filter, Gear, GearProfile, Marker, Settings, VolumeGroup } from "../shared/types";
 import { BUILTIN_ID, DEFAULT_FIXED, DEFAULT_GROUPS, DEFAULT_MARKERS, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB, ZERO_MARKER } from "../shared/defaults";
+import { CURVE_KINDS, PARAMS, type ParamKey } from "../shared/boostcurves";
 import { forkBuiltin, isBuiltinContent, MAX_PROFILES } from "../shared/profiles";
 import { DATA_DIR } from "./config";
 
@@ -41,13 +42,25 @@ function filter(x: unknown, n: string): Filter {
 function filters(x: unknown, n: string): Filter[] {
   return arr(x, n, 32).map((f, i) => filter(f, `${n}[${i}]`));
 }
+/** The curve's values: each within its bounds (boostcurves.ts), and a look up table of at most 32 [u, factor] points. */
+function curveParams(x: unknown, n: string): CurveParams {
+  if (!isObj(x)) throw new Bad(`${n} must be an object`);
+  const out: CurveParams = {};
+  for (const [k, spec] of Object.entries(PARAMS) as [ParamKey, (typeof PARAMS)[ParamKey]][]) if (x[k] !== undefined) out[k] = num(x[k], `${n}.${k}`, spec.min, spec.max);
+  if (x.lut !== undefined) out.lut = arr(x.lut, `${n}.lut`, 32).map((p, i) => {
+    const a = arr(p, `${n}.lut[${i}]`, 2);
+    return [num(a[0], `${n}.lut[${i}][0]`, 0, 1), num(a[1], `${n}.lut[${i}][1]`, -1, 1)] as [number, number];
+  });
+  return out;
+}
 function group(x: unknown, n: string): VolumeGroup {
   if (!isObj(x)) throw new Bad(`${n} must be an object`);
   return {
     id: str(x.id, `${n}.id`, 64),
     name: str(x.name, `${n}.name`, 100),
-    curve: oneOf(x.curve, `${n}.curve`, ["power", "steady", "fast"] as const),
+    curve: oneOf(x.curve, `${n}.curve`, CURVE_KINDS),
     power: num(x.power, `${n}.power`, 0, 20, true),
+    ...(x.params === undefined ? {} : { params: curveParams(x.params, `${n}.params`) }),
     fullAtDb: num(x.fullAtDb, `${n}.fullAtDb`, 0, 200, true),
     ...(x.fullAtLevelDb === undefined ? {} : { fullAtLevelDb: num(x.fullAtLevelDb, `${n}.fullAtLevelDb`, -200, 400, true) }),
     ...(typeof x.fullAtMarker === "string" && x.fullAtMarker.length <= 64 ? { fullAtMarker: x.fullAtMarker } : {}),
