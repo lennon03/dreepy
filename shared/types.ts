@@ -82,7 +82,7 @@ export interface Gear {
   iemCurveId: string;
   targetCurveId: string;
   startingGainDb: number; // the most the gear can reach: max theoretical level in dB SPL (sensitivity + amp output at full volume)
-  estimated?: boolean; // the exact sensitivity and amp output are not known: 90 dB at the system volume warning, and the loudest marker is no volume cap
+  estimated?: boolean; // the exact sensitivity and amp output are not known: 90 dB at the system volume warning
   maxFrom?: "specs" | "db"; // how the max level is set: from the sensitivity and amp output, or typed in as dB
   sensitivityDb?: number; // dB/Vrms, for maxFrom "specs"
   ampVrms?: number; // the amp's output at full volume, Vrms, for maxFrom "specs"
@@ -93,7 +93,7 @@ export interface Gear {
   comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)
 }
 
-/** A level at the ear the user marked, measured with their own music or the test song. The loudest one is the volume cap. */
+/** A level at the ear the user marked, measured with their own music or the test song. */
 export interface Marker { id: string; name: string; db: number }
 /** Everything about one pair of gear: the level estimate and the user's markers. ReplayGain settings are global. */
 export interface GearProfile { id: string; name: string; gear: Gear; markers: Marker[]; volumeWarnPercent: number }
@@ -156,7 +156,7 @@ export interface MathResult {
   peakBoostDb: number; // highest point of the combined response, >= 0
   clipCutDb: number; // <= 0
   finalLevelDb: number; // levelDb + clipCutDb
-  capCutDb: number; // <= 0, cut that holds the level at the loudest marker
+  capCutDb: number; // <= 0, cut that holds the level at the volume cap (the system volume warning)
 }
 
 // ---------- WebSocket /ws, server to client ----------

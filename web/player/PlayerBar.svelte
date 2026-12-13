@@ -115,7 +115,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{#if !features.systemVolume}{dbText}<br />{:else}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at your loudest)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{#if !features.systemVolume}{dbText}<br />{:else}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

@@ -157,8 +157,14 @@ export const gearBaseDb = (gear: Gear, warnPercent = 60): number =>
 /** The markers, quietest first. */
 export const sortedMarkers = (markers: Marker[]): Marker[] => [...markers].sort((a, b) => a.db - b.db);
 
-/** The volume cap: the loudest marker. null without markers: no cap. */
-export const capDb = (markers: Marker[]): number | null => (markers.length ? Math.max(...markers.map((m) => m.db)) : null);
+/** The loudest marker, or null without markers. It is not the volume cap. */
+export const loudestDb = (markers: Marker[]): number | null => (markers.length ? Math.max(...markers.map((m) => m.db)) : null);
+
+/** The volume cap: the level a song of the reference loudness reaches at the system volume warning, player at 100%, no preamp. The system volume is taken as 20 log10(share). */
+export const volumeCapDb = (s: { gear: Gear; volumeWarnPercent: number }): number => {
+  const warn = num(s.volumeWarnPercent, 60);
+  return gearBaseDb(s.gear, warn) + 20 * Math.log10(Math.max(1, warn) / 100) + REFERENCE_LUFS;
+};
 
 /** Quietest to loudest marker, for percentages. null unless two markers differ in level. */
 export function percentRange(markers: Marker[]): { minDb: number; maxDb: number } | null {
@@ -228,8 +234,8 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   ];
   let levelDb = rows.reduce((a, r) => a + r.db, 0);
 
-  // Volume cap: the level never goes past the loudest marker
-  const maxDb = input.noCap || gear.estimated ? Infinity : (capDb(s.markers) ?? Infinity);
+  // Volume cap: the level never goes past what the system volume warning gives
+  const maxDb = input.noCap ? Infinity : volumeCapDb(s);
   const capCutDb = levelDb > maxDb ? maxDb - levelDb : 0;
   if (capCutDb < 0) {
     rows.push({ id: "cap", label: "Volume cap", db: capCutDb });

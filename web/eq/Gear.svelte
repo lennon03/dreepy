@@ -81,7 +81,7 @@
   <div class="lab set-row"><div class="t">Max volume<small>The loudest your gear can play, in dB SPL: from the sensitivity and the amp output, or typed in.</small></div>
     <Seg label="Max volume from" value={estimated ? "none" : (g.maxFrom ?? "specs")} options={maxOptions} onpick={(v) => pickMax(v as "specs" | "db" | "none")} /></div>
   {#if estimated}
-    <div class="lab set-row"><div class="t">Not exact<small>Levels are estimates: {ESTIMATED_WARN_DB} dB when the system volume is at the warning ({app.settings.volumeWarnPercent}%). The loudest marker is not a volume cap in this mode.</small></div></div>
+    <div class="lab set-row"><div class="t">Not exact<small>Levels are estimates: {ESTIMATED_WARN_DB} dB when the system volume is at the warning ({app.settings.volumeWarnPercent}%).</small></div></div>
   {:else if fromSpecs}
     <NumRow title={`${name} sensitivity`} sub="dB/Vrms, from the spec sheet (Kasier: 121)." value={sens} min={0} max={200} step={0.5} onchange={(v) => setSpecs(v, vrms)} />
     <NumRow title="Amp output" sub="Vrms at full volume (Dawn Pro 2, 4.4 mm: 4.1). Max volume = sensitivity + 20 log10(Vrms)." value={vrms} min={0.01} max={100} step={0.1} onchange={(v) => setSpecs(sens, v)} />

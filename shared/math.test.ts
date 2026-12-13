@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS } from "./defaults";
 import type { Settings } from "./types";
 import {
-  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, capDb, percentRange, sortedMarkers,
+  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,
 } from "./math";
 
 const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [] }); // no markers: no cap, flat at gear.flatAtDb
@@ -196,20 +196,21 @@ test("a measured loudness replaces the one implied by the tag", () => {
   expect(level({ trackGainDb: 4, loudnessLufs: -26 })).toBeCloseTo(level({ trackGainDb: 4 }) - 4, 6);
 });
 
-test("the loudest marker caps the volume", () => {
+test("the system volume warning caps the volume, not a marker", () => {
   const s = clone();
-  s.markers = [];
-  const open = computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 });
-  s.markers = [{ id: "a", name: "A", db: open.levelDb - 20 }, { id: "b", name: "B", db: open.levelDb - 12 }];
+  const cap = volumeCapDb(s);
+  expect(cap).toBeCloseTo(s.gear.startingGainDb + 20 * Math.log10(s.volumeWarnPercent / 100) - 18, 9);
+  const open = computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000, noCap: true });
   const r = computeLevel({ settings: s, windowsVolumeDb: 0, track: tagged, sampleRate: 48000 });
-  expect(r.capCutDb).toBeCloseTo(-12, 9);
-  expect(r.levelDb).toBeCloseTo(open.levelDb - 12, 9);
+  expect(r.levelDb).toBeCloseTo(Math.min(open.levelDb, cap), 9);
   expect(r.rows.reduce((a, x) => a + x.db, 0)).toBeCloseTo(r.levelDb, 9);
-  const quiet = computeLevel({ settings: s, windowsVolumeDb: -40, track: tagged, sampleRate: 48000 });
+  s.markers = [{ id: "a", name: "A", db: 10 }]; // markers do not move it
+  expect(volumeCapDb(s)).toBe(cap);
+  const quiet = computeLevel({ settings: s, windowsVolumeDb: -80, track: tagged, sampleRate: 48000 });
   expect(quiet.capCutDb).toBe(0);
-  expect(capDb(s.markers)).toBe(open.levelDb - 12);
-  expect(capDb([])).toBeNull();
-  expect(sortedMarkers([s.markers[1]!, s.markers[0]!])[0]!.id).toBe("a");
+  expect(loudestDb(s.markers)).toBe(10);
+  expect(loudestDb([])).toBeNull();
+  expect(sortedMarkers([{ id: "b", name: "B", db: 2 }, { id: "a", name: "A", db: 1 }])[0]!.id).toBe("a");
 });
 
 test("percent needs two markers at different levels", () => {
@@ -274,13 +275,13 @@ test("full at a marker is the distance below flat, with fullAtDb as the fallback
 });
 
 describe("estimated gear", () => {
-  test("a song at the reference loudness is 90 dB at the system volume warning, and the loudest marker is no cap", () => {
+  test("a song at the reference loudness is 90 dB at the system volume warning, which is also the cap", () => {
     const s = structuredClone(DEFAULT_SETTINGS);
     s.gear.estimated = true;
     s.volumeWarnPercent = 40;
     const r = computeLevel({ settings: { ...s, playerVolumeDb: 0 }, windowsVolumeDb: 20 * Math.log10(0.4), sampleRate: 48000, track: { trackGainDb: 0, loudnessLufs: -18 } });
     expect(r.levelDb).toBeCloseTo(90, 5);
     const loud = computeLevel({ settings: { ...s, playerVolumeDb: 0 }, windowsVolumeDb: 0, sampleRate: 48000, track: { trackGainDb: 0, loudnessLufs: -18 } });
-    expect(loud.levelDb).toBeGreaterThan(90);
+    expect(loud.levelDb).toBeCloseTo(90, 5); // the warning level is the cap
   });
 });

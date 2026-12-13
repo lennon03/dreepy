@@ -1,7 +1,7 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
-import { curveShape, capDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
+import { curveShape, volumeCapDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
 import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Settings, VolumeGroup } from "../../shared/types";
-import { ESTIMATED_WARN_DB, PLAYER_MIN_DB } from "../../shared/defaults";
+import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
 import { modeGainDb } from "../../shared/gain";
@@ -35,7 +35,7 @@ export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.ma
 export const fmt = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.005 ? 0 : x).toFixed(d) : "-");
 export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
 
-/** The loudest marker (the volume cap) is always this colour; the others, quietest first, cycle through OTHER. */
+/** The loudest marker is always this colour; the others, quietest first, cycle through OTHER. */
 export const CAP_COLOR = "#b9777a";
 const OTHER = ["#6f93a8", "#7fa58c", "#bfa26f", "#8a8fb5", "#b08fa8"];
 /** The markers quietest first, with their colours. */
@@ -105,7 +105,7 @@ function lowDb(): number {
 
 /** Range of the preview's level slider: up to the cap. */
 export function previewRange(): [number, number] {
-  const s = app.settings, hi = s.gear.estimated ? ESTIMATED_WARN_DB : (capDb(s.markers) ?? flatAt(s) + 6);
+  const s = app.settings, hi = volumeCapDb(s);
   return [Math.min(lowDb(), hi - 5), hi];
 }
 
@@ -186,7 +186,7 @@ export function niceStep(span: number, target = 5): number {
 
 /** A marker's level stays within these: between the lowest and highest a level can be. */
 export const LOW = -20, HIGH = 120;
-/** Where a marker may be set: other markers stay below the cap; the cap stays above the others, so editing one can never raise the cap. */
+/** Where a marker may be set: the loudest stays above the others, and the others below it. */
 export function bounds(markers: Marker[], id: string): [number, number] {
   const list = sortedMarkers(markers), top = list.at(-1), second = list.at(-2);
   return top?.id === id ? [second ? second.db + 1 : LOW, HIGH] : [LOW, top ? top.db - 1 : HIGH];
