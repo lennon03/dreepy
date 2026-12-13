@@ -79,7 +79,7 @@ Still to check on real machines: that the volume is read correctly, and that the
 
 ## Updates
 
-The app updates itself from this repository's GitHub releases. It checks a few seconds after start and every 6 hours, downloads the new file beside the app, checks its SHA-256 and that it starts, then swaps it in. The new version starts the next time you open the app, or at once with "Restart now" (this stops the music). Settings are in Main settings, Updates.
+The app updates itself from this repository's GitHub releases. It checks a few seconds after start and every 6 hours, downloads the new file beside the app, checks its SHA-256 and that it starts, then swaps it in. The new version starts the next time you open the app, or at once with "Restart now" (this stops the music). Settings are in Settings, About, Updates.
 
 - **Latest release** (default): the newest `v<version>` release, if its version is higher than yours. Never goes back.
 - **Latest commit**: the newest build of the `main` branch (a `commit-<time>-<sha>` pre-release). Only the newest 3 are kept.
