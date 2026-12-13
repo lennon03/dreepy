@@ -7,6 +7,7 @@
 | `shared/types.ts`, `shared/defaults.ts` | The contract. Do not change without asking the guide. |
 | `shared/math.ts` + test | All math, pure. The only copy. |
 | `shared/boostcurves.ts` + test | The volume boost curve types (after RawAccel's styles) and their least squares fit. |
+| `shared/magic.ts` + test | Magic value finder: ISO 226:2003 contours and the fit of the groups' curves to them (roadmap.txt). |
 | `server/` | Bun server. Entry `server/main.ts`; system volume behind `server/system-volume.ts`, one reader per OS (Windows can also set it, see Safety). |
 | `build.ts`, `appimage.ts`, `package.json`, `tsconfig.json` | Dev and `.exe` build; `build.ts` also writes the version and commit into `server/embedded.gen.ts`. `appimage.ts` packs the Linux AppImages (pinned runtime plus `mksquashfs`). |
 | `server/update.ts`, `server/update-pick.ts` + tests | Self-update from GitHub releases; `pickUpdate()` is the pure choice of release. State in `DATA_DIR/update.json`. |
@@ -88,6 +89,7 @@ export const api;                // typed wrappers for every route above; folder
 - **Songs without a gain** are measured before they play (a short child process of the app, `--measure`, decodes the file and measures it; files are never written to). The player also measures the other such songs in the queue in the background. If that fails they get a fixed -8 dB, so they are not 8 dB louder than the others.
 - **A gain never changes while its song plays.** There is no album mode.
 - **Set by ear** boosts are for a group's largest filter (by absolute value); its other filters scale in proportion. A result is kept in `settings.earResults` (global, newest first, 30 at most) and fitted by `earFit()` in `shared/math.ts` to a curve of the picked type (`shared/boostcurves.ts`, Power by default) that is full at the quietest level (least squares in dB over all points); while the flow runs, `earBoostAt()` blends the steps' gains for what you hear. The draft lives in `web/eq/earSession.svelte.ts`.
+- **Magic value finder** forks the built-in profile itself (`forkBuiltin()` right after `applyMagic()`), so it knows the new profile and its Undo can remove it again.
 - **The built-in profile** (`BUILTIN_ID`, `app3`) is never edited: `forkBuiltin()` (`shared/profiles.ts`) moves an edit of it into a new profile. The client does it in an effect (`init()` in the store, before the save), the server in `validateSettings`, which also puts a pristine built-in first, migrates the old `custom` profile and is idempotent.
 - **Updates:** the exe's version and commit are in `embedded.gen.ts` (`build`); `Dreepy --version` prints it as JSON. `--updated` marks a restart after an update: no second-instance check, no new window, and the port is retried for a few seconds. A new file is downloaded beside the app, checked (SHA-256 from GitHub, size, and its own `--version`), then swapped in; the old file is kept as `.old` until the next start. Release tags are `v<version>`; commit builds are pre-releases tagged `commit-<unix time>-<sha7>`.
 - **Launch volume** is capped at -40 dB. Playback never starts by itself.

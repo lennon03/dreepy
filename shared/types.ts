@@ -119,6 +119,7 @@ export interface Settings {
   preampDb: number;
   abIds: number[]; // track ids to A/B while configuring (max 12), in order
   playerVolumeDb: number; // PLAYER_MIN_DB..0; PLAYER_MIN_DB means muted
+  magicRefDb?: number; // Magic value finder: the level whose bass and treble are kept (shared/magic.ts); absent = 75
 }
 
 export interface CurveInfo { id: string; name: string; kind: "iem" | "target"; builtIn: boolean }
