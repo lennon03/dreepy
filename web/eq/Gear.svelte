@@ -87,7 +87,9 @@
       {#if flatPick === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
     </div></div>
   {/if}
+  {#if !isWeb}<!-- the browser cannot read the system volume -->
   <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
+  {/if}
 </div>
 
 <style>
