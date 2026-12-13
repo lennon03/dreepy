@@ -12,6 +12,10 @@
 | `.github/workflows/release.yml`, `.github/*.sh` | CI: build, smoke test, draft release, publish. |
 | `web/index.html`, `web/main.ts` | Mounts `web/App.svelte`. |
 | `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
+| `web/core/platform.ts`, `web/core/backend*.ts`, `web/core/web/` | Desktop or web: one flag (`isWeb`, `features`, set by the web build's define). `backend.ts` is the interface for every route below; `backend-server.ts` calls the server, `backend-web.ts` uses the browser (IndexedDB, picked files, localStorage). The bundle holds only the one it needs. |
+| `build-pwa.ts`, `web/pwa/`, `vercel.json` | The web version (PWA): `dist/pwa` with manifest, icons and service worker. |
+| `shared/gain.ts` + test | Gain modes (High / Mid / Low / custom) on the preamp, and "Make it loud". |
+| `web/tour/` | First-launch tour; steps point at elements with `data-tour`. |
 | `web/App.svelte`, `web/player/`, `web/theme.css` | Player UI and app shell. |
 | `web/eq/EqSettings.svelte` + `web/eq/` | Main settings and Equalizer, and `FindVolume.svelte` (opened from the Gear settings); each is shown in its own tab, or (UI V2 G0 option A) in one Settings window with the left nav `SettingsNav.svelte`, and unmounted when left. |
 | `shared/profiles.ts`, `shared/gear.ts` | EQ and gear profiles (one generic implementation), the built-in profile fork; unknown-gear calibration. |

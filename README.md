@@ -68,6 +68,18 @@ bun run build
 
 The app is then in `dist`. How everything works, and what comes next: [roadmap.txt](roadmap.txt).
 
+### The web version
+
+The same app also runs in the browser as an installable web app (PWA), with no server: it plays files you pick, which stay on your device.
+
+```sh
+bun run build:pwa
+```
+
+The site is then in `dist/pwa`; any static host can serve it. To put it on [Vercel](https://vercel.com), import the repository: `vercel.json` already sets the build (`bun run build:pwa`) and the output folder. Or, with the Vercel CLI, run `vercel` in the repository.
+
+The web version reads music with the folder picker of Chrome and Edge, which can remember a folder, or a plain file picker elsewhere. Set your DAC or amp and your system volume once before you start: the page cannot see them.
+
 ## Credits
 
 The look is based on [Hummingbird](https://github.com/hummingbird-player/hummingbird). All third-party work and licences: [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -26,7 +26,9 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
   - Real music: tags, cover art, large libraries, switching audio device
 - [ ] Rehaul the UI (findings so far: ui_findings.txt)
 - [ ] Test the Linux and macOS builds with sound, and add their folder dialogs (see Platforms)
-- [ ] PWA (installable web version): basically the same app, plus a warning not to change the system volume (see Platforms)
+- [x] PWA (installable web version): the same app, plus a warning not to change the system volume, and gain modes (see Platforms)
+- [ ] Gain modes on the desktop too (High / Mid / Low / custom, `shared/gain.ts`), and drop its volume slider
+- [x] First-launch tour (both versions; Settings, About starts it again)
 - [ ] **Restudy how AirPods Pro 3 (APP3) handle volume-dependent EQ**, and compare with what the app does
 - [ ] **Look again at the EQ preamp and Pre Gain logic.** It isn't clear to the user when the sound clips, or when the app turns it down to prevent that. Two similar names (Preamp is set by the user, Pre Gain is automatic), and the cut assumes every song peaks at full scale, so it can cut more than needed. See step 4 of the math.
 - [ ] **Two experimental ways to measure a song's loudness**, next to LUFS, which stays the default. Each still gives one gain for the whole song. Compare them by ear, starting with the songs where they disagree most:
@@ -44,7 +46,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 | Windows | Supported | `bun run build` | `Dreepy.exe` |
 | Linux | Starts in the automatic tests, not tried by a person yet | `bun run build linux` (on Linux with `squashfs-tools`) | `Dreepy-x86_64.AppImage`, `Dreepy-aarch64.AppImage`. On other systems the build keeps the raw `Dreepy-linux-x64`, `-arm64`; the AppImages are made by CI |
 | macOS | Starts in the automatic tests, not tried by a person yet | `bun run build macos` | `Dreepy-macos-arm64`, `-x64` |
-| Web (PWA) | Planned: basically the same app. Not built | | |
+| Web (PWA) | Built, tried in Chromium only | `bun run build:pwa` | `dist/pwa`, a static site (`vercel.json` points Vercel at it) |
 
 `bun run build all` makes everything. Any OS can build the others; Bun downloads each target's runtime the first time.
 
@@ -89,17 +91,21 @@ The app updates itself from this repository's GitHub releases. It checks a few s
 To publish a release: raise `version` in `package.json` (for example to `0.8.0`), commit, tag it `v0.8.0` and push the tag. The `Release` workflow checks the tag matches `package.json`, builds every platform, tests them and publishes the release once everything is in. Every push to `main` publishes a commit build the same way.
 
 ### Web version (PWA)
-Basically the same app, installable from the browser: a static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.
+The same app, installable from the browser: a static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.
+
+How it is built: the same `web/` and `shared/` code with one flag (`web/core/platform.ts`, set by the build). Everything the UI asks the server goes through `web/core/backend.ts`: the desktop backend calls the server, the web one uses the browser (IndexedDB for the library, playlists and imported curves, localStorage for settings, files picked with the File System Access API or `<input webkitdirectory>`, loudness measured with `decodeAudioData`). A service worker keeps the app shell for offline use.
 
 | Feature | On the web |
 |---|---|
 | EQ page, profiles, live math | Yes |
 | Playback and EQ | Yes, for files picked in the browser. They stay on the device and are not uploaded |
 | System volume | No browser can read it: set it once by hand, then leave it alone and use the player volume |
-| Library | Re-picked on each visit; Chromium browsers may be able to remember a folder |
+| Library | Kept in the browser. Chromium browsers remember a folder (access is asked again on the first play); elsewhere the folder is picked again after a reload |
 | Playlists, settings, imported curves | Stored in the browser |
 
-**System volume warning:** the EQ is only right while the system volume stays where it was set. The PWA says so, and flashes red (or something like it) when a volume key is pressed, with a way to enter the new volume. Limits to check: a page can only see volume keys on some systems and while it has focus, and never sees changes made with the taskbar slider, a headset or most phone buttons. So the reminder must always be visible, not only the flash.
+**Gain modes:** the web version keeps the volume slider and adds a gain: High, Mid, Low (10 dB apart) or a custom value. The gain is one value, the EQ preamp. "Make it loud" (Gear & volume) takes the gain the user finds loud, with the player at 100%, as High: 90 dB at the ear, the top of the scale (the gear is then set up by ear, and the loudest marker moves there).
+
+**System volume warning:** the EQ is only right while the system volume stays where it was set. Done: a big warning as the first step of the first-launch tour (DAC or amp at 100%, system volume as high as it goes before it is too loud, then leave both). Still to do: flash red (or something like it) when a volume key is pressed, with a way to enter the new volume. Limits to check: a page can only see volume keys on some systems and while it has focus, and never sees changes made with the taskbar slider, a headset or most phone buttons. So the reminder must always be visible, not only the flash.
 
 ## Design reference
 
