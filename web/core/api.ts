@@ -1,77 +1,76 @@
-// Typed wrappers for every route in ARCHITECTURE.md. Folder and playlist calls also refresh `app`.
-import type { CurveData, CurveInfo, Folder, Playlist, ReplayGainStatus, Settings, Track, UpdateStatus } from "../../shared/types";
-import { artUrl, audioUrl, request } from "./http";
+// Typed wrappers for every route in ARCHITECTURE.md, through the backend (the server, or the browser in the web version).
+// Folder and playlist calls also refresh `app`.
+import { backend } from "./backend";
 import { flushSettings, refreshCurves, refreshFolders, refreshLibrary, refreshPlaylists, refreshTracks } from "./store.svelte";
 
 export const api = {
-  getSettings: () => request<Settings>("GET", "/api/settings"),
-  putSettings: (s: Settings) => request<Settings>("PUT", "/api/settings", s),
+  getSettings: () => backend.getSettings(),
+  putSettings: (s: Parameters<typeof backend.putSettings>[0]) => backend.putSettings(s),
 
-  getFolders: () => request<Folder[]>("GET", "/api/folders"),
+  getFolders: () => backend.getFolders(),
   async addFolder(path: string) {
-    const f = await request<Folder>("POST", "/api/folders", { path });
+    const f = await backend.addFolder(path);
     await refreshFolders();
     return f;
   },
   async pickFolder() {
-    const f = await request<Folder | null>("POST", "/api/folders/pick");
+    const f = await backend.pickFolder();
+    if (f) await refreshFolders();
+    return f;
+  },
+  /** Web only: songs picked one by one. */
+  async pickFiles() {
+    const f = await backend.pickFiles();
     if (f) await refreshFolders();
     return f;
   },
   async removeFolder(id: number) {
-    await request<void>("DELETE", `/api/folders/${id}`);
+    await backend.removeFolder(id);
     await refreshLibrary();
   },
-  scan: () => request<void>("POST", "/api/scan"),
+  scan: () => backend.scan(),
 
-  replayGain: () => request<ReplayGainStatus>("GET", "/api/replaygain"),
-  measureAll: () => request<ReplayGainStatus>("POST", "/api/replaygain"),
-  stopMeasuring: () => request<ReplayGainStatus>("DELETE", "/api/replaygain"),
+  replayGain: () => backend.replayGain(),
+  measureAll: () => backend.measureAll(),
+  stopMeasuring: () => backend.stopMeasuring(),
 
-  getTracks: () => request<Track[]>("GET", "/api/tracks"),
-  /** The gain of a song; the server measures it first if it has none. */
-  trackGain: (id: number) => request<{ trackGainDb: number | null; loudnessLufs: number | null }>("POST", `/api/tracks/${id}/gain`),
+  getTracks: () => backend.getTracks(),
+  /** The gain of a song; it is measured first if it has none. */
+  trackGain: (id: number) => backend.trackGain(id),
   refreshTracks,
-  audioUrl,
-  artUrl,
+  /** The cover of a song; "" when it has none. */
+  artUrl: (id: number, size = 512, retry = false) => backend.artUrl(id, size, retry),
 
-  getPlaylists: () => request<Playlist[]>("GET", "/api/playlists"),
+  getPlaylists: () => backend.getPlaylists(),
   async createPlaylist(name: string) {
-    const p = await request<Playlist>("POST", "/api/playlists", { name });
+    const p = await backend.createPlaylist(name);
     await refreshPlaylists();
     return p;
   },
   async updatePlaylist(id: number, patch: { name?: string; trackIds?: number[] }) {
-    const p = await request<Playlist>("PUT", `/api/playlists/${id}`, patch);
+    const p = await backend.updatePlaylist(id, patch);
     await refreshPlaylists();
     return p;
   },
   async deletePlaylist(id: number) {
-    await request<void>("DELETE", `/api/playlists/${id}`);
+    await backend.deletePlaylist(id);
     await refreshPlaylists();
   },
 
-  getUpdate: () => request<UpdateStatus>("GET", "/api/update"),
-  setUpdate: (patch: { auto?: boolean; channel?: "release" | "commit" }) => request<UpdateStatus>("PUT", "/api/update", patch),
-  checkUpdate: () => request<UpdateStatus>("POST", "/api/update/check"),
-  installUpdate: () => request<UpdateStatus>("POST", "/api/update/install"),
-  /** Saves the settings, restarts the app and reloads the page once the new build answers. Throws if it does not within a minute. */
+  getUpdate: () => backend.getUpdate(),
+  setUpdate: (patch: { auto?: boolean; channel?: "release" | "commit" }) => backend.setUpdate(patch),
+  checkUpdate: () => backend.checkUpdate(),
+  installUpdate: () => backend.installUpdate(),
+  /** Saves the settings, restarts the app and reloads the page once the new build answers. */
   async restartUpdate() {
-    const before = (await request<UpdateStatus>("GET", "/api/update")).build;
     await flushSettings();
-    await request<void>("POST", "/api/update/restart");
-    const same = (b: UpdateStatus["build"]) => b?.version === before?.version && b?.commit === before?.commit && b?.time === before?.time;
-    for (const end = Date.now() + 60_000; Date.now() < end; ) {
-      await new Promise((r) => setTimeout(r, 1000));
-      try { if (!same((await request<UpdateStatus>("GET", "/api/update")).build)) { location.reload(); return; } } catch {} // down for a moment
-    }
-    throw new Error("Dreepy did not start again. Open it yourself.");
+    await backend.restartUpdate();
   },
 
-  getCurves: () => request<CurveInfo[]>("GET", "/api/curves"),
-  getCurve: (id: string) => request<CurveData>("GET", `/api/curves/${encodeURIComponent(id)}`),
+  getCurves: () => backend.getCurves(),
+  getCurve: (id: string) => backend.getCurve(id),
   async importCurve(name: string, kind: "iem" | "target", text: string) {
-    const c = await request<CurveInfo>("POST", "/api/curves", { name, kind, text });
+    const c = await backend.importCurve(name, kind, text);
     await refreshCurves();
     return c;
   },
