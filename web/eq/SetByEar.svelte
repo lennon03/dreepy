@@ -328,7 +328,7 @@
     {@const [lo, hi] = range(g.id)}
     {@const v = d.now[g.id] ?? 0}
     <div class="sl">
-      <span class="muted">Gain</span>
+      <span class="lbl">Gain</span>
       <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(v)} dB`} value={v} min={lo} max={hi} step={0.1} oninput={(x) => setBoost(g.id, x)} /></span>
       <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} label={`${g.name} boost, dB`} onchange={(x) => setBoost(g.id, x)} />
       <span class="muted">dB</span>
@@ -367,6 +367,7 @@
   .sl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .sld { flex: 1; min-width: 160px; }
   .nm { font-weight: 600; }
+  .lbl { width: 62px; font-size: 12px; color: var(--text2); } /* lines up with the filters' labels */
   .mk i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .mk .nm { width: 150px; }
   .mk .num { width: 60px; }
