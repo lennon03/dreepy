@@ -11,7 +11,7 @@
   import { remove, removeFilter } from "./remove";
   import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
 
-  // noCurve: only the groups and their filters (type, freq, Q, gain), no curve / power / full at; Set by ear uses it, the curve comes later
+  // noCurve: only the groups and their filters (type, freq, Q, gain), no curve / power / full at (Set by ear now shows everything)
   let { noCurve = false }: { noCurve?: boolean } = $props();
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);

@@ -348,7 +348,7 @@
         <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
         {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted} />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
       </div>
-      <div class="groups"><Groups noCurve /></div>
+      <div class="groups"><Groups /></div>
 
       <div class="row">
         <button class="btn primary" onclick={save} disabled={d.plotted.length < 2}>{changed ? "Save changes" : "Save result"}</button>
