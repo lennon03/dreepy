@@ -45,6 +45,8 @@ class Nav {
   menu = $state<{ x: number; y: number; items: Menu } | null>(null);
   popover = $state<Popover | null>(null);
   confirm = $state<Confirm | null>(null);
+  /** Stops the flow that is running on a settings page (a measurement, Set by ear). Escape calls it before it leaves the page. */
+  stop = $state<(() => void) | null>(null);
   ui = $state<Saved>(load());
 
   constructor() {
@@ -80,6 +82,21 @@ class Nav {
   forward() {
     const v = this.ahead.pop();
     if (v) { this.stack.push(this.view); this.view = v; }
+  }
+  /** Escape on a settings page: a running flow stops first, the next Escape leaves the page.
+   *  Text fields and drop-downs keep Escape; a slider or a check box does not use it. */
+  escape(e: KeyboardEvent) {
+    if (e.key !== "Escape" || e.defaultPrevented || this.searchOpen || this.addTo || this.menu || this.confirm) return;
+    if ((e.target as HTMLElement).closest?.("select, textarea, input:not([type=range], [type=checkbox])")) return;
+    e.preventDefault();
+    if (this.stop) this.stop();
+    else this.settings = null;
+  }
+  /** Lets Escape stop a flow while `on` is true; call it from an $effect: `$effect(() => nav.stopWith(running, cancel))`. */
+  stopWith(on: boolean, fn: () => void) {
+    if (!on) return;
+    this.stop = fn;
+    return () => { if (this.stop === fn) this.stop = null; };
   }
   /** Drop a view that no longer exists from the history. */
   forget(test: (v: View) => boolean) {

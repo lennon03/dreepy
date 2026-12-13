@@ -4,11 +4,7 @@
   import { nav } from "./nav.svelte";
   import Scroll from "./ui/Scroll.svelte";
 </script>
-<svelte:window onkeydown={(e) => {
-  if (e.key !== "Escape" || e.defaultPrevented || nav.searchOpen || nav.addTo || nav.menu || nav.confirm) return;
-  if ((e.target as HTMLElement).closest("input, select, textarea")) return;
-  nav.settings = null;
-}} />
+<svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel"><h2>Library settings</h2></header>
 <section class="panel"><Scroll memo="settings:library"><div class="pad"><LibrarySettings /></div></Scroll></section>
 <style>

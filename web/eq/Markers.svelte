@@ -46,6 +46,7 @@
   }
   // also runs when the tab changes or the settings window closes
   onDestroy(end);
+  $effect(() => nav.stopWith(!!measuring, end)); // Escape cancels the measurement first (S4)
 
   function set(id: string, db: number) {
     const m = s.markers.find((x) => x.id === id);

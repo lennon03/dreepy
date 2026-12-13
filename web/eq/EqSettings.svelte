@@ -55,11 +55,7 @@
   const volPct = $derived(vol.available && !vol.muted && Math.round(vol.scalar * 100) >= s.volumeWarnPercent ? Math.round(vol.scalar * 100) : null);
   const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%)`);
 </script>
-<svelte:window onkeydown={(e) => {
-  if (e.key !== "Escape" || e.defaultPrevented || nav.searchOpen || nav.addTo || nav.menu || nav.confirm) return;
-  if ((e.target as HTMLElement).closest("input, select, textarea")) return;
-  nav.settings = null;
-}} />
+<svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd">
   <h2>{page === "main" ? "Main settings" : "Equalizer"}</h2>
   {#if page === "tweak"}<Seg label="Equalizer" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}

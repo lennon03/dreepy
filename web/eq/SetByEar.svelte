@@ -89,6 +89,7 @@
   });
   // also runs when the tab changes or the settings window closes
   onDestroy(end);
+  $effect(() => nav.stopWith(active, end)); // Escape is "Stop for now" first (S4): the draft is kept
 
   // ----- markers step -----
   const chosen = $derived(list.filter((m) => d?.pick.includes(m.id)));

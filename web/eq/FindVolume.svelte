@@ -46,12 +46,9 @@
     phase = "done";
   }
   function cancel() { end(); phase = "idle"; }
+  $effect(() => nav.stopWith(phase === "measuring", cancel)); // Escape cancels the measurement first (S4)
 </script>
-<svelte:window onkeydown={(e) => {
-  if (e.key !== "Escape" || e.defaultPrevented || nav.searchOpen || nav.addTo || nav.menu || nav.confirm) return;
-  if ((e.target as HTMLElement).closest("input, select, textarea")) return;
-  nav.settings = null;
-}} />
+<svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd"><h2>Find my volume</h2></header>
 <section class="panel body">
   <Scroll memo="volume"><div class="pad">
