@@ -1,6 +1,6 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
-import { capDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
-import type { CurveData, EarResult, Filter, Marker, MathResult, Settings, VolumeGroup } from "../../shared/types";
+import { curveShape, capDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
+import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Settings, VolumeGroup } from "../../shared/types";
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
@@ -169,16 +169,23 @@ export function earMarker(r: EarResult): Marker | null {
   return m && Math.abs(m.db - p.levelDb) <= 0.05 ? m : null;
 }
 /** One row per group of a result: its boost at every point, the fit, and the group in the active profile (sendable: Send can change it). */
-export function earRows(r: EarResult) {
+export function earRows(r: EarResult, kind: CurveKind = preview.fitKind) {
   const s = app.settings, flat = flatAt(s);
   return Object.keys(r.points[0]!.boosts).filter((id) => r.points.every((p) => id in p.boosts)).map((id) => {
     const group = s.groups.find((g) => g.id === id);
     const boosts = r.points.map((p) => p.boosts[id]!);
-    const fit = earFit(r.points.map((p, i) => ({ levelDb: p.levelDb, boost: boosts[i]! })), flat);
+    const fit = earFit(r.points.map((p, i) => ({ levelDb: p.levelDb, boost: boosts[i]! })), flat, kind);
     return { id, name: group?.name ?? r.names[id] ?? id, group, boosts, fit, sendable: !!group && !!fit && largestGain(group) !== 0 };
   });
 }
-/** Puts the fitted gain, power and full at of a result into this profile's groups. Returns how many groups changed. */
+/** The boost of a row's fit at `levelDb`: full at the result's quietest level; the group's own curve values when the fit keeps them. */
+export function earFitAt(r: EarResult, row: ReturnType<typeof earRows>[number], levelDb: number): number {
+  const fit = row.fit, flat = flatAt(app.settings), span = flat - r.points[0]!.levelDb;
+  if (!fit || span <= 0) return NaN;
+  const g = row.group, own = { ...g?.params, exponent: g?.power ?? 1 };
+  return fit.gainDb * curveShape(fit.kind, fit.power ?? own.exponent, (flat - levelDb) / span, fit.params ?? own);
+}
+/** Puts the fitted gain, curve and full at of a result into this profile's groups. Returns how many groups changed. */
 export function sendEar(r: EarResult): number {
   const s = app.settings, flat = flatAt(s), at = earMarker(r);
   let n = 0;
@@ -186,8 +193,9 @@ export function sendEar(r: EarResult): number {
     if (!row.sendable) continue;
     const g = row.group!, fit = row.fit!, k = fit.gainDb / largestGain(g);
     for (const f of g.filters) f.gainDb = fit.gainDb === 0 ? 0 : clamp(Math.round(f.gainDb * k * 10) / 10, -MAX_GAIN, MAX_GAIN) + 0;
-    g.curve = "power";
+    g.curve = fit.kind;
     if (fit.power !== null) g.power = fit.power;
+    if (fit.params) { const { exponent: _, ...rest } = fit.params; g.params = rest; }
     if (at) { g.fullAtMarker = at.id; delete g.fullAtLevelDb; } else { g.fullAtLevelDb = r.points[0]!.levelDb; delete g.fullAtMarker; }
     g.fullAtDb = flat - r.points[0]!.levelDb;
     n++;
