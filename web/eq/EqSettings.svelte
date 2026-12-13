@@ -7,6 +7,7 @@
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
   import Seg from "../player/ui/Seg.svelte";
+  import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
   import Gear from "./Gear.svelte";
   import Graph from "./Graph.svelte";
@@ -70,7 +71,7 @@
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / flat"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(flatAt(s), 1)} dB`}</span>
     {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
-    <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
+    <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
 </div></header>
 {#if page === "tweak" && nav.eq.tab === "peq"}
@@ -114,6 +115,7 @@
   .warn { display: flex; flex: none; color: var(--error); }
   .now { font-size: var(--fs-readout); font-weight: var(--fw-readout); line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .unit { width: 120px; }
+  .eqon { display: flex; align-items: center; gap: 8px; margin-left: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .sub { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 16px; }
   .sub .sec-sub { flex: 1; min-width: 0; margin: 0; }

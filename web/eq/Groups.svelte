@@ -6,6 +6,7 @@
   import EqProfileBar from "./EqProfileBar.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import FilterType from "./FilterType.svelte";
+  import Switch from "../player/ui/Switch.svelte";
   import RemoveBand from "./RemoveBand.svelte";
   import { variant } from "../dev/variants.svelte";
   import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
@@ -40,9 +41,9 @@
 
 {#snippet band(f: Filter, name: string, apply: (fn: () => void) => void, remove: () => void)}
   <div class="band" class:off={f.enabled === false}>
+    <span class="on"><Switch label={`${name} on`} checked={f.enabled !== false} onchange={(v) => apply(() => { if (v) delete f.enabled; else f.enabled = false; })} /></span>
     <FilterType {f} label={name} onremove={remove}
-      ontype={(kind) => apply(() => { if (kind === "pk") delete f.type; else f.type = kind as FType; })}
-      ontoggle={() => apply(() => { if (f.enabled === false) delete f.enabled; else f.enabled = false; })} />
+      ontype={(kind) => apply(() => { if (kind === "pk") delete f.type; else f.type = kind as FType; })} />
     <NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="100%" title="Frequency in Hz" label={`${name} frequency in Hz`} onchange={(v) => apply(() => (f.freq = v))} />
     <NumInput value={f.q} min={0.1} max={20} step={0.01} width="100%" title="Q" label={`${name} Q`} onchange={(v) => apply(() => (f.q = v))} />
     <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" label={`${name} max gain in dB`} onchange={(v) => apply(() => (f.gainDb = v))} />
@@ -55,14 +56,14 @@
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
   {@const on = g.enabled !== false}
-  <!-- the dot is the same switch for the keyboard -->
+  <!-- the switch in the header is the same as a click on an empty part (G3 removes the latter) -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="grp" class:off={!on} style:--group={on ? groupColor(gi) : "var(--text-off)"} title={on ? "Click an empty part to turn this group off" : "Click an empty part to turn this group on"}
     onpointerdown={(e) => (pressed = empty(e))} onclick={(e) => { if (pressed && empty(e)) toggleGroup(g); }}>
     <div class="head title">
-      <button class="dot" role="switch" aria-checked={on} aria-label={`${g.name} on`} title={on ? "Click to turn off" : "Click to turn on"} onclick={() => toggleGroup(g)}></button>
       <input class="input name" value={g.name} maxlength="100" aria-label="Group name"
         oninput={(e) => { const v = e.currentTarget.value; if (v.trim()) edit(() => (g.name = v)); }} />
+      <Switch label={`${g.name} on`} checked={on} onchange={() => toggleGroup(g)} />
       <button class="btn minimal" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>
     </div>
     <div class="set">
@@ -81,7 +82,7 @@
       {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} label={`${g.name} full at level, dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
     </div>
     <div class="filters">
-      <div class="labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
+      <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
       <div class="bands">
         {#each g.filters as f, fi}{@render band(f, `${g.name} filter ${fi + 1}`, edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
         <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
@@ -118,8 +119,10 @@
   .labels { flex: none; width: 62px; font-size: 12px; color: var(--text2); }
   .labels span { display: flex; align-items: center; height: 32px; }
   .labels .lr { height: 28px; }
+  .labels .lo { height: 24px; }
+  .on { display: flex; justify-content: center; }
   .band { flex: none; width: 88px; }
-  .band > :global(:not(.rm)) { height: 32px; }
+  .band > :global(:not(.rm, .on)) { height: 32px; }
   /* no fill, so they are as dark as the card; only the type and the frequency have a border */
   .band :global(.input) { min-width: 0; text-align: center; padding-inline: 4px; background: none; border-color: transparent; border-radius: 8px; }
   .band > :global(.input:nth-child(2)) { border: 1px solid var(--control-border); border-radius: 8px; }
@@ -134,8 +137,5 @@
   .head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
   .dim { opacity: .6; }
-  /* a 14 px dot in a 24 px target */
-  .dot { flex: none; width: 24px; height: 24px; margin: -5px; border-radius: 50%; background: radial-gradient(circle, var(--group) 6.5px, transparent 7.5px); }
-  .dot:hover { background-color: var(--nav-hover); }
   .name { flex: 1; min-width: 0; font-weight: 600; }
 </style>

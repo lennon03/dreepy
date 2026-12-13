@@ -6,6 +6,7 @@
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
+  import Switch from "../player/ui/Switch.svelte";
   import NumInput from "./NumInput.svelte";
   import NumRow from "./NumRow.svelte";
   import ProfileBar from "./ProfileBar.svelte";
@@ -71,11 +72,11 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
-  <div class="lab set-row unk">
-    <label class="hit"><input class="check" id="unknown" type="checkbox" checked={g.unknown} onchange={(e) => toggleUnknown(e.currentTarget.checked)} /></label>
-    <div class="t"><label for="unknown">I don't know my sensitivity or DAC volume</label>
+  <div class="lab set-row">
+    <div class="t">I don't know my sensitivity or DAC volume
       {#if g.unknown}<small>{g.referenceDb === null ? "Not set up yet." : `Set up: your loudest comfortable volume counts as ${fmt(g.comfortDb, 0)} dB.`}</small>{/if}</div>
-    {#if g.unknown}<button class="link" onclick={() => nav.openTab("volume")}>Find my volume</button>{/if}
+    <span class="end">{#if g.unknown}<button class="link" onclick={() => nav.openTab("volume")}>Find my volume</button>{/if}
+      <Switch label="I don't know my sensitivity or DAC volume" checked={g.unknown} onchange={toggleUnknown} /></span>
   </div>
   <div class="set-rows dim" class:off={g.unknown}>
     <NumRow title={sensitivityName(g.kind)} sub={speakers ? "dB/Vrms at your listening spot" : "dB/Vrms"} value={g.sensitivityDb} min={60} max={150} step={0.5} onchange={(v) => (g.sensitivityDb = v)} disabled={g.unknown} />
@@ -95,11 +96,10 @@
 
 <style>
   .lab > select { max-width: 300px; }
-  .unk { gap: 8px; } /* the check box belongs to its text */
+  .end { flex: none; display: flex; align-items: center; gap: 16px; }
   .flat { display: flex; align-items: center; gap: 8px; }
   .flat select { max-width: 220px; }
   .imp { display: flex; align-items: center; gap: 8px; }
   .dim.off { opacity: .6; }
   .link { min-height: 24px; color: var(--primary); text-decoration: underline; font-size: 14px; }
-  .hit { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -2px; cursor: pointer; } /* a 24 px target round the 20 px box */
 </style>

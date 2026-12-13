@@ -16,7 +16,7 @@ defineVariant("G8", "Edges of fields, tracks, cards, lines", [
 defineVariant("A6", "Where a band's remove button goes", [
   { id: "A", label: "A: Under the column", note: "A trash button, full column width, at the foot of each band and group filter, away from the type menu (recommended)" },
   { id: "B", label: "B: In the type menu", note: "Last item of the type menu, after a line; no remove button in sight" },
-  { id: "C", label: "C: In the type box", note: "24 px x at the right end of the type box, type menu moved to the left, the on / off space between them" },
+  { id: "C", label: "C: In the type box", note: "24 px x at the right end of the type box, type menu moved to the left" },
 ]);
 
 defineVariant("G4", "Page title and hint size", [
@@ -37,4 +37,9 @@ defineVariant("G5", "Column width of the Equalizer tabs", [
 defineVariant("G0", "Settings frame", [
   { id: "A", label: "A: One window", note: "One Settings window with a left nav (Library, Gear & volume, Equalizer: Volume boost, EQ bands, Set by ear; Advanced, About), breadcrumb, no tab strip; Find my volume is a sub-page of Gear & volume (recommended)" },
   { id: "B", label: "B: Separate tabs", note: "Library settings, Equalizer, Main settings and Find my volume each in their own tab next to Library, with T3's page body" },
+]);
+
+defineVariant("G2", "On / off controls", [
+  { id: "A", label: "A: Switch", note: "T3's switch (30 x 18, round thumb, blue when on) at the right end of the row for every on / off setting; check boxes only pick items in a list (Set by ear steps) (recommended)" },
+  { id: "B", label: "B: Check box", note: "The app's check box, in the same place every time: label on the left, box at the right end of the row" },
 ]);

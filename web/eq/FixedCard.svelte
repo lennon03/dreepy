@@ -2,6 +2,7 @@
   // The profile's fixed filters in short, with their switch and a way into the EQ tab.
   import { app } from "../core";
   import Icon from "../player/ui/Icon.svelte";
+  import Switch from "../player/ui/Switch.svelte";
   import { sgn } from "./util";
 
   let { onpeq }: { onpeq: () => void } = $props();
@@ -9,7 +10,7 @@
 </script>
 
 <section class="set-sec">
-<div class="set-sec-hd"><h3 class="sec-title">EQ</h3><span class="end"><label class="sw">On<input class="check" type="checkbox" aria-label="EQ on" bind:checked={s.fixedEnabled} /></label></span></div>
+<div class="set-sec-hd"><h3 class="sec-title">EQ</h3><span class="sw">On<Switch label="EQ on" checked={s.fixedEnabled} onchange={(v) => (s.fixedEnabled = v)} /></span></div>
 <button class="set-card set-row link" class:dim={!s.fixedEnabled} onclick={onpeq}>
   <span><b>{s.profiles.find((p) => p.id === s.profileId)?.name}</b><small>{s.fixedFilters.map((f) => `${f.freq} Hz ${sgn(f.gainDb)} dB${f.enabled === false ? " (off)" : ""}`).join(", ") || "None yet"}</small></span>
   <span class="open">Edit in EQ<Icon name="chevron-right" size={16} /></span>

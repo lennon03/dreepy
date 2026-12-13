@@ -3,6 +3,7 @@
   import { api, app } from "../core";
   import { report } from "../player/actions";
   import Seg from "../player/ui/Seg.svelte";
+  import Switch from "../player/ui/Switch.svelte";
 
   const u = $derived(app.update);
   const run = (p: Promise<unknown>) => void p.catch(report);
@@ -32,7 +33,7 @@
     {#if u.supported}
       <div class="lab set-row">
         <div class="t">Update automatically<small>Checks a few seconds after start and every 6 hours, and installs what it finds.</small></div>
-        <button class="btn" class:primary={u.auto} role="switch" aria-checked={u.auto} aria-label="Update automatically" onclick={() => run(api.setUpdate({ auto: !u.auto }))}>{u.auto ? "On" : "Off"}</button>
+        <Switch label="Update automatically" checked={u.auto} onchange={(v) => run(api.setUpdate({ auto: v }))} />
       </div>
       <div class="lab set-row">
         <div class="t">Which builds<small>Releases are tested versions. The latest commit is the newest build, often between releases.</small></div>

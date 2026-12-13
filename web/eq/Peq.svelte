@@ -21,6 +21,7 @@
   import NumInput from "./NumInput.svelte";
   import EqProfileBar from "./EqProfileBar.svelte";
   import FilterType from "./FilterType.svelte";
+  import Switch from "../player/ui/Switch.svelte";
   import RemoveBand from "./RemoveBand.svelte";
   import { variant } from "../dev/variants.svelte";
   import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
@@ -167,11 +168,12 @@
     <div class="set-block"><FreqGraph {freqs} {lines} /></div>
 
     <div class="set-block editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
-      <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
+      <div class="labels"><span class="lo">On</span><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
       <div class="bands">
         {#each bands as f, i (i)}
           <div class="band" class:off={f.enabled === false}>
-            <FilterType {f} label={`Band ${i + 1}`} ontype={(kind) => setType(i, kind)} onremove={() => removeBand(i)} ontoggle={() => toggle(i)} />
+            <span class="on"><Switch label={`Band ${i + 1} on`} checked={f.enabled !== false} onchange={() => toggle(i)} /></span>
+            <FilterType {f} label={`Band ${i + 1}`} ontype={(kind) => setType(i, kind)} onremove={() => removeBand(i)} />
             <div class="gain">
               <input class="vert" type="range" min={-MAX_GAIN} max={MAX_GAIN} step="0.1" value={f.gainDb} style:--part={(f.gainDb + MAX_GAIN) / (2 * MAX_GAIN)} aria-label={`Band ${i + 1} gain`} oninput={(e) => setGain(i, +e.currentTarget.value)} />
               <div class="stepper bare">
@@ -211,6 +213,8 @@
   .lg { display: flex; align-items: center; height: 172px; }
   .ln { display: flex; align-items: center; height: 32px; }
   .lr { height: 28px; }
+  .lo { display: flex; align-items: center; height: 24px; }
+  .on { display: flex; justify-content: center; }
   .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding: 4px 4px 8px; margin: -4px -4px 0; } /* room for the focus ring */
   .band { flex: none; width: 88px; display: flex; flex-direction: column; gap: 10px; }
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
