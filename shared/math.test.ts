@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS } from "./defaults";
 import type { Settings } from "./types";
 import {
-  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, earBoostAt, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, capDb, percentRange, sortedMarkers,
+  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, capDb, percentRange, sortedMarkers,
 } from "./math";
 
 const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [] }); // no markers: no cap, flat at gear.flatAtDb
@@ -139,15 +139,6 @@ describe("Set by ear", () => {
     expect(f.power).toBe(0.2);
     expect(f.exact).toBe(false);
     expect(f.missDb).toBeGreaterThan(2);
-  });
-  test("earBoostAt: a straight line between the points, flat outside", () => {
-    const p = P([60, 2], [50, 8], [55, 5]);
-    expect(earBoostAt(p, 40)).toBe(8);
-    expect(earBoostAt(p, 50)).toBe(8);
-    expect(earBoostAt(p, 52.5)).toBeCloseTo(6.5, 9);
-    expect(earBoostAt(p, 57.5)).toBeCloseTo(3.5, 9);
-    expect(earBoostAt(p, 90)).toBe(2);
-    expect(earBoostAt([], 50)).toBe(0);
   });
   test("earFit round trip through computeLevel: the boosts come back", () => {
     for (const [bq, bl] of [[9.7, 4], [6, 4.9], [-4, -1], [8, 0.8]] as const) {

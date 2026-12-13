@@ -4,17 +4,17 @@ import { app, player } from "../core";
 import { atLevel, largestGain, marksOf } from "./util";
 
 export interface Step { id: string; name: string; db: number; color: string }
+export interface Plotted { levelDb: number; marker?: string; name: string; boosts: Record<string, number> }
 export interface Draft {
   songId: number | null; song: string;
   loop: { startSec: number; endSec: number } | null;
   pick: string[]; // markers turned on as steps
   steps: Step[]; // quietest first, once confirmed
-  boosts: Record<string, Record<string, number>>; // by step id, then group id
-  edited: Record<string, boolean>; // steps whose gains were changed
+  now: Record<string, number>; // the boosts of the sliders (by group id): what you hear, at any level
   confirmed: boolean;
   cur: string; // "markers", "map" or "result"
   editing: string | null; // id of the result this draft saves into
-  plotted: { levelDb: number; boosts: Record<string, number> }[] | null; // the values shown on the volume change graph by "Plot values"
+  plotted: Plotted[]; // the dots on the volume change graph, added by "Plot values"; they are what is saved
   resume: boolean; // opened from the history: the tab starts it by itself
 }
 export const ear = $state<{ draft: Draft | null }>({ draft: null });
@@ -29,7 +29,7 @@ export function defaultPick(): string[] {
   return ids.filter((x): x is string => !!x);
 }
 export function newDraft(): Draft {
-  return { songId: player.current?.id ?? null, song: songLabel(), loop: null, pick: defaultPick(), steps: [], boosts: {}, edited: {}, confirmed: false, cur: "markers", editing: null, plotted: null, resume: false };
+  return { songId: player.current?.id ?? null, song: songLabel(), loop: null, pick: defaultPick(), steps: [], now: {}, confirmed: false, cur: "markers", editing: null, plotted: [], resume: false };
 }
 /** The preset curve's boosts at a level, for every group that can be tuned (pure: nothing is played or changed). */
 export function seedBoosts(db: number): Record<string, number> {
@@ -42,10 +42,11 @@ export function loadResult(r: EarResult) {
   const d = newDraft();
   d.steps = r.points.map((p, i) => ({ id: p.marker ?? "p" + i, name: p.name, db: p.levelDb, color: marks.find((m) => m.id === p.marker)?.color ?? "var(--text2)" }));
   d.pick = d.steps.map((s) => s.id);
-  r.points.forEach((p, i) => {
-    const st = d.steps[i]!, seed = seedBoosts(st.db);
-    d.boosts[st.id] = Object.fromEntries(Object.entries(seed).map(([id, v]) => [id, p.boosts[id] ?? v]));
+  d.plotted = r.points.map((p) => {
+    const seed = seedBoosts(p.levelDb);
+    return { levelDb: p.levelDb, ...(p.marker ? { marker: p.marker } : {}), name: p.name, boosts: Object.fromEntries(Object.entries(seed).map(([id, v]) => [id, p.boosts[id] ?? v])) };
   });
+  d.now = { ...d.plotted[0]?.boosts };
   d.confirmed = true; d.cur = "map"; d.editing = r.id; d.resume = true;
   ear.draft = d;
 }

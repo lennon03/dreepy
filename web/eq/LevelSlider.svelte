@@ -1,7 +1,8 @@
 <script lang="ts">
   // A large slider with a thumb, -/+ buttons and mouse wheel (once focused). Works in the caller's own units.
-  let { value, min, max, step, label, text, oninput }: {
-    value: number; min: number; max: number; step: number; label: string; text: string;
+  let { value, min, max, step, label, text, flip = false, oninput }: {
+    value: number; min: number; max: number; step: number; label: string; text: string; flip?: boolean; // flip: the high end is on the left
+
     oninput: (v: number) => void;
   } = $props();
   const set = (v: number) => oninput(Math.min(max, Math.max(min, v)));
@@ -18,13 +19,13 @@
   };
 </script>
 
-<div class="ls" use:wheel>
+<div class="ls" class:flip use:wheel>
   <button class="btn step" aria-label={`Lower ${label}`} onclick={() => set(value - step)}>&minus;</button>
   <div class="track">
     <input type="range" {min} {max} step="any" {value} aria-label={label} aria-valuetext={text} style:--part={part}
       oninput={(e) => set(min + Math.round((+e.currentTarget.value - min) / step) * step)}
       onkeydown={(e) => {
-        const d = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key];
+        const d = { ArrowRight: flip ? -step : step, ArrowUp: step, ArrowLeft: flip ? step : -step, ArrowDown: -step }[e.key];
         if (d !== undefined) { e.preventDefault(); e.stopPropagation(); set(value + d); }
       }} />
   </div>
@@ -34,6 +35,9 @@
 
 <style>
   .ls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; }
+  .flip input { direction: rtl; }
+  .flip input::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--primary) calc(12px + var(--part) * (100% - 24px)), var(--range-track) 0); }
+  .flip .track { order: 1; } .flip .step:first-child { order: 2; } .flip output { order: 3; } /* + on the left, − on the right */
   .step { width: 34px; height: 34px; font-size: 16px; }
   .track { position: relative; flex: 1; min-width: 0; }
   input { appearance: none; display: block; width: 100%; height: 34px; margin: 0; background: none; cursor: pointer; }

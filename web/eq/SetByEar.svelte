@@ -3,20 +3,18 @@
   // The draft lives in earSession (memory), so leaving the tab loses nothing. A saved result goes to the history (Preview, Profile).
   import { onDestroy, onMount, untrack } from "svelte";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
-  import { earBoostAt } from "../../shared/math";
-  import type { EarResult } from "../../shared/types";
+    import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
-  import Icon from "../player/ui/Icon.svelte";
-  import Slider from "../player/ui/Slider.svelte";
+    import Slider from "../player/ui/Slider.svelte";
   import BoostChart from "./BoostChart.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import EarCard from "./EarCard.svelte";
-  import { ear, earGroups, newDraft, seedBoosts, songLabel, type Step } from "./earSession.svelte";
+  import { ear, earGroups, newDraft, seedBoosts, songLabel, type Plotted, type Step } from "./earSession.svelte";
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
-  import { bounds, clamp, fmt, largestGain, marksOf, sgn } from "./util";
+  import { bounds, fmt, largestGain, marksOf, sgn } from "./util";
   import { remove } from "./remove";
 
   const MIN_GAP_DB = 6, STEP_GAP_DB = 1, MAX_RESULTS = 30;
@@ -35,23 +33,14 @@
   const sameSong = $derived(!!cur && (!d || d.songId === null || d.songId === cur.id));
   const loopDiffers = $derived(!!d?.loop && !!player.loop && (player.loop.startSec !== d.loop.startSec || player.loop.endSec !== d.loop.endSec));
   const isStep = $derived(active && !!ear.draft && d.confirmed && d.cur === "map");
-  // free mapping: the sliders edit the step nearest to the level you hear now; the markers only show what is still needed
-  const st = $derived(isStep && d.steps.length ? d.steps.reduce((a, b) => (Math.abs(b.db - lvl) < Math.abs(a.db - lvl) ? b : a)) : null);
-  const left = $derived(d?.steps.filter((x) => !d.edited[x.id]).length ?? 0);
   const saved = $derived(d?.editing ? s.earResults.find((x) => x.id === d.editing) : undefined);
 
-  /** Moves the player volume so the level at the ear is `db`. Only called from a click that says where it goes. */
-  function moveTo(db: number) {
-    s.playerVolumeDb = clamp(s.playerVolumeDb + db - (app.live.levelDb - app.live.capCutDb), PLAYER_MIN_DB, 0);
-  }
-
-  // ----- what you hear: the blend of the steps' gains at the live level -----
+  // ----- what you hear: the boosts of the sliders, at any level -----
   $effect(() => {
     if (!isStep) { untrack(() => { if (player.boostOverride) player.boostOverride = null; }); return; }
-    const level = lvl;
-    JSON.stringify([d.steps, d.boosts, groups.map((g) => g.id)]); // watched, deep
+    JSON.stringify([d.now, groups.map((g) => g.id)]); // watched, deep
     untrack(() => {
-      const next = Object.fromEntries(groups.map((g) => [g.id, earBoostAt(d.steps.map((x) => ({ levelDb: x.db, boost: d.boosts[x.id]?.[g.id] ?? 0 })), level)]));
+      const next = Object.fromEntries(groups.map((g) => [g.id, d.now[g.id] ?? 0]));
       const old = player.boostOverride, keys = Object.keys(next);
       if (!old || Object.keys(old).length !== keys.length || keys.some((k) => old[k] !== next[k])) player.boostOverride = next;
     });
@@ -113,34 +102,34 @@
   /** Steps are the chosen markers; gains already made stay, new steps start from the preset at their level. */
   function confirm() {
     const steps: Step[] = chosen.map((m) => ({ id: m.id, name: m.name, db: m.db, color: m.color }));
-    for (const x of steps) d.boosts[x.id] = { ...seedBoosts(x.db), ...(d.boosts[x.id] ?? {}) };
+    d.now = { ...seedBoosts(lvl), ...d.now };
     d.steps = steps; d.confirmed = true;
     if (player.loop) d.loop = { ...player.loop };
     d.cur = "map";
   }
 
   // ----- steps -----
-  function setBoost(id: string, v: number) { if (!st) return; (d.boosts[st.id] ??= {})[id] = v; d.edited[st.id] = true; }
-  function reseed() { if (!st) return; d.boosts[st.id] = seedBoosts(st.db); d.edited[st.id] = true; }
+  function setBoost(id: string, v: number) { d.now[id] = v; }
   function range(id: string): [number, number] {
     const g = s.groups.find((x) => x.id === id);
     const big = g ? Math.max(0, ...g.filters.map((f) => Math.abs(f.gainDb))) : 0;
     const ext = Math.max(6, big * 2);
     return g && largestGain(g) < 0 ? [-ext, Math.min(3, ext / 4)] : [Math.max(-3, -ext / 4), ext];
   }
-  /** Puts the values set so far (the steps that were edited) on the volume change graph. */
-  function plot() { d.plotted = d.steps.filter((x) => d.edited[x.id]).map((x) => ({ levelDb: x.db, boosts: { ...d.boosts[x.id] } })); }
-  /** The points the draft would save now. */
+  /** Adds the level now and the boosts of the sliders as dots on the volume change graph; a dot at the same level is replaced. */
+  function plot() {
+    const level = Math.round(lvl), mk = d.steps.find((x) => Math.abs(x.db - level) < 0.5);
+    const p: Plotted = { levelDb: level, ...(mk ? { marker: mk.id } : {}), name: mk?.name ?? `${level} dB`, boosts: Object.fromEntries(groups.map((g) => [g.id, d.now[g.id] ?? 0])) };
+    d.plotted = [...d.plotted.filter((x) => x.levelDb !== level), p].sort((a, b) => a.levelDb - b.levelDb);
+  }
+  /** The points the draft would save now: the plotted dots. */
   function points(): EarResult["points"] {
-    return d.steps.map((x) => {
-      const seed = seedBoosts(x.db);
-      return { levelDb: x.db, ...(s.markers.some((m) => m.id === x.id) ? { marker: x.id } : {}), name: x.name, boosts: Object.fromEntries(groups.map((g) => [g.id, d.boosts[x.id]?.[g.id] ?? seed[g.id] ?? 0])) };
-    });
+    return d.plotted.map((p) => ({ levelDb: p.levelDb, ...(p.marker ? { marker: p.marker } : {}), name: p.name, boosts: Object.fromEntries(groups.map((g) => [g.id, p.boosts[g.id] ?? 0])) }));
   }
   /** Saved once, but the gains or levels changed since (S2): then it is "not saved" again. */
   const changed = $derived(!!saved && !!ear.draft && JSON.stringify(points()) !== JSON.stringify(saved.points));
   function save() {
-    if (!d.steps.length) return;
+    if (d.plotted.length < 2) return;
     const names = Object.fromEntries(groups.map((g) => [g.id, g.name]));
     const r: EarResult = { id: d.editing ?? "e" + Date.now().toString(36), at: Date.now(), song: d.song || songLabel(), names, points: points() };
     const i = s.earResults.findIndex((x) => x.id === r.id);
@@ -242,10 +231,10 @@
         {/if}
       </div>
     </div>
-  {:else if st}
+  {:else if isStep}
     <div class="set-card pad">
       {@render volumeRow()}
-      <p>Change the volume as you like and set the boost of each group where it sounds off. Your adjustment goes to the marker nearest to the volume you hear. The list shows what is still needed.</p>
+      <p>Change the volume to a level you want to tune (the lines in the graph are your markers), set the boost of each group where it sounds right, then press Plot values to add the dots to the volume change graph. Repeat at other volumes.</p>
       <p class="muted">Song: {d.song || "none"}. ReplayGain is held on during this flow.</p>
       {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
       {#if untagged}<p class="warn">The loudness of this song could not be measured, so it is only guessed. Pick another song.</p>{/if}
@@ -256,23 +245,9 @@
       {/if}
       {@render loopRow()}
 
-      <div class="todo" aria-label="Markers to map">
-        {#each d.steps as x (x.id)}
-          <div class="row mk">
-            <i style:background={x.color}></i>
-            <span class="nm" style:color={x.color}>{x.name}</span>
-            <span class="num">{fmt(x.db, 0)} dB</span>
-            <span class:muted={!d.edited[x.id]}>{#if d.edited[x.id]}<Icon name="check" size={12} /> Done{:else}Still needed{/if}</span>
-            <button class="btn" onclick={() => moveTo(x.db)}>Go to this volume</button>
-          </div>
-        {/each}
-        <p class="muted small">{left ? `${left} still needed.` : "All markers are done."} Going to a volume is optional: use the slider.</p>
-      </div>
-
-      <p><b>Adjusting at {st.name}</b> <span class="muted">(nearest marker, {fmt(st.db, 0)} dB; you hear {fmt(lvl, 1)} dB)</span></p>
       {#each groups as g (g.id)}
         {@const [lo, hi] = range(g.id)}
-        {@const v = d.boosts[st.id]?.[g.id] ?? 0}
+        {@const v = d.now[g.id] ?? 0}
         <div class="row sl">
           <span class="nm">{g.name}</span>
           <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(v)} dB`} value={v} min={lo} max={hi} step={0.1} oninput={(x) => setBoost(g.id, x)} /></span>
@@ -281,17 +256,17 @@
         </div>
       {/each}
       <div class="row">
-        <button class="btn" onclick={reseed}>Start from the preset at this level</button>
-        <button class="btn" onclick={plot} disabled={left === d.steps.length}>Plot values</button>
+        <button class="btn primary" onclick={plot}>Plot values</button>
+        <span class="muted">{d.plotted.length} plotted</span>
       </div>
 
       <div class="graphs">
         <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
-        {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted ?? undefined} />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
+        {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted} />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
       </div>
 
       <div class="row">
-        <button class="btn primary" onclick={save}>{changed ? "Save changes" : "Save result"}</button>
+        <button class="btn primary" onclick={save} disabled={d.plotted.length < 2}>{changed ? "Save changes" : "Save result"}</button>
         <button class="btn" onclick={end}>Stop for now</button>
       </div>
     </div>
@@ -301,7 +276,7 @@
 
 {#snippet volumeRow()}
   <div class="row first">
-    <LevelSlider label="Player volume" text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`} value={vol} min={PLAYER_MIN_DB} max={0} step={1} oninput={(v) => (s.playerVolumeDb = v)} />
+    <LevelSlider label="Player volume" text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`} value={vol} min={PLAYER_MIN_DB} max={0} step={1} flip oninput={(v) => (s.playerVolumeDb = v)} />
   </div>
 {/snippet}
 

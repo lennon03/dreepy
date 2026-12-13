@@ -48,17 +48,6 @@ export function earFit(points: { levelDb: number; boost: number }[], flatDb: num
   return { kind, gainDb: gainDb + 0, power, params, exact: missDb <= 0.3, missDb };
 }
 
-/** The boost chosen by ear at `levelDb`: a straight line between the neighbouring points, held flat outside them. 0 without points. */
-export function earBoostAt(points: { levelDb: number; boost: number }[], levelDb: number): number {
-  const pts = points.filter((p) => Number.isFinite(p.levelDb) && Number.isFinite(p.boost)).sort((a, b) => a.levelDb - b.levelDb);
-  if (!pts.length) return 0;
-  if (!(levelDb > pts[0]!.levelDb)) return pts[0]!.boost;
-  const last = pts[pts.length - 1]!;
-  if (levelDb >= last.levelDb) return last.boost;
-  const i = pts.findIndex((p) => p.levelDb > levelDb), a = pts[i - 1]!, b = pts[i]!;
-  return a.boost + ((b.boost - a.boost) * (levelDb - a.levelDb)) / (b.levelDb - a.levelDb);
-}
-
 // ---------- Filters ----------
 /** RBJ magnitude in dB: peaking (same formula as BiquadFilterNode "peaking") or a shelf with Q. */
 export function filterResponseDb(filter: Filter, freq: number, sampleRate: number): number {
