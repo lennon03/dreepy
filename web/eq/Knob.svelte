@@ -55,7 +55,7 @@
   use:wheel onpointerdown={down} onkeydown={key} ondblclick={() => (editing = format(value))} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onchange(def); }}>
   <svg width="56" height="88" aria-hidden="true">
     <text x="28" y="12" class="lb">{label}</text>
-    <path d={arc(0, 1)} stroke="var(--track)" />
+    <path d={arc(0, 1)} stroke="var(--range-track)" />
     <path d={arc(center ? 0.5 : 0, n)} stroke="var(--primary)" />
     <line x1={t0[0]} y1={t0[1]} x2={t1[0]} y2={t1[1]} />
     {#if editing === null}<text x="28" y="76" class="val">{format(value)}</text>{/if}

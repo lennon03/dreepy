@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A large slider with a thumb, -/+ buttons and mouse wheel. Works in the caller's own units.
+  // A large slider with a thumb, -/+ buttons and mouse wheel (once focused). Works in the caller's own units.
   let { value, min, max, step, label, text, oninput }: {
     value: number; min: number; max: number; step: number; label: string; text: string;
     oninput: (v: number) => void;
@@ -7,7 +7,12 @@
   const set = (v: number) => oninput(Math.min(max, Math.max(min, v)));
   const part = $derived(max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0);
   const wheel = (n: HTMLElement) => {
-    const f = (e: WheelEvent) => { e.preventDefault(); set(value + (e.deltaY < 0 ? step : -step)); };
+    // only once the slider has focus (clicked or reached with Tab): a wheel that merely passes over it while
+    // the page scrolls must scroll the page, not change the volume
+    const f = (e: WheelEvent) => {
+      if (!n.contains(document.activeElement)) return;
+      e.preventDefault(); set(value + (e.deltaY < 0 ? step : -step));
+    };
     n.addEventListener("wheel", f, { passive: false });
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
@@ -29,16 +34,17 @@
 
 <style>
   .ls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; }
-  .step { width: 34px; height: 34px; font-size: 18px; }
+  .step { width: 34px; height: 34px; font-size: 16px; }
   .track { position: relative; flex: 1; min-width: 0; }
   input { appearance: none; display: block; width: 100%; height: 34px; margin: 0; background: none; cursor: pointer; }
-  input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--primary) calc(12px + var(--part) * (100% - 24px)), var(--track) 0); }
+  input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--primary) calc(12px + var(--part) * (100% - 24px)), var(--range-track) 0); }
   input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; margin-top: -7px; border-radius: 50%; border: 3px solid var(--primary); background: var(--text); }
   input:focus-visible { outline: none; }
-  input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 35%, transparent); }
-  input::-moz-range-track { height: 10px; border-radius: 5px; background: var(--track); }
+  input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); } /* the app's focus ring, on the thumb */
+  input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); }
+  input::-moz-range-track { height: 10px; border-radius: 5px; background: var(--range-track); }
   input::-moz-range-progress { height: 10px; border-radius: 5px; background: var(--primary); }
   input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--primary); background: var(--text); }
   /* a fixed width: the track must not change length while the number changes */
-  output { flex: none; width: 96px; line-height: 34px; text-align: right; white-space: nowrap; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  output { flex: none; width: 96px; line-height: 34px; text-align: right; white-space: nowrap; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>

@@ -8,6 +8,7 @@
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Knob from "./Knob.svelte";
+  import { removeFilter } from "./remove";
   import { atLevel, change, clamp, filtersOf, FIXED, formatDb, formatHz, formatQ, groupColor, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, path, SR, type SetId } from "./util";
   let { target }: { target: SetId } = $props();
 
@@ -59,7 +60,7 @@
     if (f) anchor = { x: x(f.freq), y: y(f.gainDb) };
   }
   function edit(o: { set: SetId; i: number }, fn: (f: Filter) => void) { change(o.set, (l) => { if (l[o.i]) fn(l[o.i]); }); }
-  function remove(o: { set: SetId; i: number }) { change(o.set, (l) => l.splice(o.i, 1)); sel = null; hover = null; }
+  function remove(o: { set: SetId; i: number }) { sel = null; hover = null; removeFilter(o.set, o.i); } // G1: the confirm dialog first
   function dotAt(px: number, py: number): Dot | null {
     let best: Dot | null = null, bd = HIT;
     for (const d of dots) { const r = Math.hypot(x(d.f.freq) - px, y(d.f.gainDb) - py); if (r < bd || (r === bd && is(d, sel))) { bd = r; best = d; } }
@@ -193,7 +194,7 @@
 </div>
 <style>
   .graph { position: relative; flex: 1; min-height: 160px; overflow: hidden; background: var(--bg2); touch-action: none; cursor: crosshair; }
-  .graph:focus-visible { outline: none; }
+  .graph:focus-visible { outline-offset: -2px; } /* inside: the graph fills its card */
   .hit { cursor: pointer; }
   svg { position: absolute; inset: 0; display: block; }
   .g { fill: var(--eq-grid); }

@@ -17,6 +17,7 @@
   import NumInput from "./NumInput.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
   import { bounds, clamp, fmt, fmtLevel, largestGain, marksOf, sgn } from "./util";
+  import { remove } from "./remove";
 
   const MIN_GAP_DB = 6, STEP_GAP_DB = 1, MAX_RESULTS = 30, TOL_DB = 1;
   let active = $state(false); // the flow is open (else: start, or continue the draft)
@@ -89,6 +90,7 @@
   });
   // also runs when the tab changes or the settings window closes
   onDestroy(end);
+  $effect(() => nav.stopWith(active, end)); // Escape is "Stop for now" first (S4): the draft is kept
 
   // ----- markers step -----
   const chosen = $derived(list.filter((m) => d?.pick.includes(m.id)));
@@ -134,19 +136,38 @@
     const lo = d?.steps.findLast((x) => x.db <= lvl), hi = d?.steps.find((x) => x.db > lvl);
     return lo && hi ? `between ${lo.name} and ${hi.name}` : lo ? `above ${lo.name}` : hi ? `below ${hi.name}` : "";
   });
-  function save() {
-    if (!d.steps.length) return;
-    const names = Object.fromEntries(groups.map((g) => [g.id, g.name]));
-    const points = d.steps.map((x) => {
+  /** The points the draft would save now. */
+  function points(): EarResult["points"] {
+    return d.steps.map((x) => {
       const seed = seedBoosts(x.db);
       return { levelDb: x.db, ...(s.markers.some((m) => m.id === x.id) ? { marker: x.id } : {}), name: x.name, boosts: Object.fromEntries(groups.map((g) => [g.id, d.boosts[x.id]?.[g.id] ?? seed[g.id] ?? 0])) };
     });
-    const r: EarResult = { id: d.editing ?? "e" + Date.now().toString(36), at: Date.now(), song: d.song || songLabel(), names, points };
+  }
+  /** Saved once, but the gains or levels changed since (S2): then it is "not saved" again. */
+  const changed = $derived(!!saved && !!ear.draft && JSON.stringify(points()) !== JSON.stringify(saved.points));
+  function save() {
+    if (!d.steps.length) return;
+    const names = Object.fromEntries(groups.map((g) => [g.id, g.name]));
+    const r: EarResult = { id: d.editing ?? "e" + Date.now().toString(36), at: Date.now(), song: d.song || songLabel(), names, points: points() };
     const i = s.earResults.findIndex((x) => x.id === r.id);
     if (i >= 0) s.earResults.splice(i, 1);
     s.earResults.unshift(r);
     if (s.earResults.length > MAX_RESULTS) s.earResults.length = MAX_RESULTS;
     d.editing = r.id; d.cur = "result";
+  }
+  /** Closes the draft. Done is only offered while the result is saved as it is (S1, S2); otherwise Discard asks. */
+  function finish() { ear.draft = null; end(); }
+  function discard() {
+    nav.confirm = changed
+      ? { title: "Discard changes", message: "Discard the changes since you last saved? The saved result keeps the gains it had.", label: "Discard", run: finish }
+      : { title: "Discard result", message: "Discard this Set by ear? The gains you set are not saved.", label: "Discard", run: finish };
+  }
+
+  /** "Start over" drops the unfinished draft. G1: the confirm dialog first, see remove.ts. */
+  function startOver() {
+    remove({ title: "Start over", label: "Start over",
+      message: "Throw away the unfinished Set by ear? The gains you set in it are not saved.",
+      run: () => (ear.draft = null) });
   }
 
   // ----- the big level slider, locked to the neighbouring steps -----
@@ -166,18 +187,19 @@
   const pts = $derived(d?.steps.map((x) => ({ levelDb: x.db, boosts: d.boosts[x.id] ?? {} })) ?? []);
 </script>
 
+<div class="ear">
 {#if !active || !ear.draft}
   <p class="muted">Tune the bass and treble by ear at the volumes of your markers. Only the differences between the levels matter, so errors in the gear specs cancel out.
     The volume only changes when you press a button that says so. The result is saved under Preview, Profile, where you can send it to your groups.</p>
   {#if !cur}<p class="warn">Load a song in the player first (queue it, then pause).</p>{/if}
   {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
   {#if ear.draft}
-    <div class="box">
+    <div class="set-card pad">
       <p>You have an unfinished Set by ear{ear.draft.song ? ` (${ear.draft.song})` : ""}{ear.draft.steps.length ? `, ${ear.draft.steps.length} steps` : ""}.</p>
       {#if cur && !sameSong}<p class="warn">Load the same song to continue: {ear.draft.song}.</p>{/if}
       <div class="row">
         <button class="btn primary" onclick={resume} disabled={!cur || !eqOn || !sameSong}>Continue</button>
-        <button class="btn" onclick={() => (ear.draft = null)}>Start over</button>
+        <button class="btn" onclick={startOver}>Start over</button>
       </div>
     </div>
   {:else}
@@ -194,7 +216,7 @@
   {#if d.confirmed}<p class="muted small">Pressing a marker moves the volume to it.</p>{/if}
 
   {#if d.cur === "markers"}
-    <div class="box">
+    <div class="set-card pad">
       <p>Turn on the markers you want to tune at, play a 10 second loop, and set each marker to the right volume: move the volume until it feels right, then press Set.
         Use Quiet markers for your quietest normal volume and Loud ones for your loudest comfortable volume, not the maximum.</p>
       <p class="muted">Song: {d.song || "none"}. ReplayGain is held on during this flow.</p>
@@ -208,7 +230,7 @@
           <i style:background={m.color}></i>
           <span class="nm" style:color={m.color}>{m.name}</span>
           <span class="num">{fmt(m.db, 0)} dB</span>
-          <label class="step"><input class="check" type="checkbox" checked={d.pick.includes(m.id)} onchange={(e) => toggle(m.id, e.currentTarget.checked)} />Step</label>
+          <label class="step"><input class="check" type="checkbox" aria-label={`Step at ${m.name}`} checked={d.pick.includes(m.id)} onchange={(e) => toggle(m.id, e.currentTarget.checked)} />Step</label>
           <button class="btn" onclick={() => setMarker(m.id)} disabled={!canSet(m.id)}>Set to the level now ({now} dB)</button>
         </div>
       {/each}
@@ -227,21 +249,27 @@
       </div>
     </div>
   {:else if d.cur === "result"}
-    <div class="box">
-      {#if saved}
+    <div class="set-card pad">
+      {#if changed}
+        <p class="warn">Changes not saved. The result under Preview, Profile still has the gains you saved before.</p>
+      {:else if saved}
         <p>Saved under Preview, Profile. Send it from there at any time, or now. Pick a marker above to change its gains and save again: this result is updated.</p>
         <EarCard r={saved} onedit={() => (d.cur = d.steps[0]!.id)} />
       {:else}
         <p>Not saved yet.</p>
       {/if}
       <div class="row">
-        <button class="btn" class:primary={!saved} onclick={save}>{saved ? "Save again" : "Save result"}</button>
+        <button class="btn" class:primary={!saved || changed} onclick={save}>{changed ? "Save changes" : saved ? "Save again" : "Save result"}</button>
         <button class="btn" onclick={() => (nav.eq.tab = "preview")}>Go to Preview, Profile</button>
-        <button class="btn" onclick={() => { ear.draft = null; end(); }}>Done</button>
+        {#if saved && !changed}
+          <button class="btn" onclick={finish}>Done</button>
+        {:else}
+          <button class="btn" onclick={discard}>Discard</button>
+        {/if}
       </div>
     </div>
   {:else if st}
-    <div class="box">
+    <div class="set-card pad">
       <p><b>{st.name}, {fmt(st.db, 0)} dB.</b> Play the loop and drag the sliders until bass and treble sound right at this volume. Between two markers you hear the blend of their gains.</p>
       <p class="muted">Song: {d.song || "none"}. ReplayGain is held on during this flow.</p>
       {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
@@ -263,7 +291,7 @@
         <div class="row sl">
           <span class="nm">{g.name}</span>
           <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(v)} dB`} value={v} min={lo} max={hi} step={0.1} oninput={(x) => setBoost(g.id, x)} /></span>
-          <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} onchange={(x) => setBoost(g.id, x)} />
+          <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} label={`${g.name} boost, dB`} onchange={(x) => setBoost(g.id, x)} />
           <span class="muted">dB</span>
         </div>
       {/each}
@@ -291,15 +319,16 @@
           {@const nx = d.steps[idx + 1]!}
           <button class="btn primary" onclick={() => goStep(nx)}>Next: {nx.name} ({fmt(nx.db, 0)} dB)</button>
           <span class="muted">This changes the volume.</span>
-          <button class="btn" onclick={save}>Save result</button>
+          <button class="btn" onclick={save}>{changed ? "Save changes" : "Save result"}</button>
         {:else}
-          <button class="btn primary" onclick={save}>Save result</button>
+          <button class="btn primary" onclick={save}>{changed ? "Save changes" : "Save result"}</button>
         {/if}
         <button class="btn" onclick={end}>Stop for now</button>
       </div>
     </div>
   {/if}
 {/if}
+</div>
 
 {#snippet loopRow()}
   <div class="row">
@@ -310,26 +339,29 @@
 {/snippet}
 
 <style>
-  p, .box { font-size: 14px; line-height: 21px; }
-  p { margin: 0 0 10px; }
+  /* block layout, so the paragraphs keep their own spacing; 8 px grid */
+  .ear { font-size: 14px; line-height: 20px; }
+  p { margin: 0 0 8px; }
+  .ear > p { padding-inline: 16px; } /* top-level text lines up with the section title */
+  .ear > p:has(+ .set-card) { margin-bottom: 16px; }
+  .ear > .btn, .ear > .chips { margin-left: 16px; }
   .small { font-size: 12px; }
-  .box { padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
-  .row + p { margin-top: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
+  .row + p { margin-top: 16px; }
   .sld { flex: 1; min-width: 160px; }
   .nm { width: 90px; font-weight: 600; }
   .mk i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .mk .nm { width: 150px; }
   .mk .num { width: 60px; }
-  .step { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .step { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: 13px; }
   .num { font-variant-numeric: tabular-nums; }
-  .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 8px; padding: 2px; border: 1px solid var(--elev-border); border-radius: 6px; background: var(--bg2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 16px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg2); }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px 2px; border-radius: 4px; font-size: 12px; color: var(--text2); }
   .chip:hover:not(:disabled) { background: var(--nav-hover); }
-  .chip:disabled { opacity: .45; }
+  .chip:disabled { opacity: .6; }
   .chip.on { background: var(--primary); color: var(--primary-text) !important; }
   /* one above the other, so they have the same shape as in the preview */
-  .graphs { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
+  .graphs { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
   .graphs > div { min-width: 0; }
-  h4 { margin: 0 0 4px; font-size: 14px; }
+  h4 { margin: 0 0 8px; font-size: 14px; font-weight: 500; }
 </style>

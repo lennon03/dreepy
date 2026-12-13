@@ -54,7 +54,7 @@
 </div>
 <style>
   .wrap { position: relative; flex: 1; min-height: 0; min-width: 0; }
-  .view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; }
+  .view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; scroll-padding-block: 8px; } /* focus scrolls leave room for the focus ring */
   .view.x { overflow-x: auto; }
   .view::-webkit-scrollbar { display: none; }
   .in { min-height: 100%; position: relative; }

@@ -16,10 +16,13 @@
   import { tip } from "../player/ui/tip.svelte";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
+  import Scroll from "../player/ui/Scroll.svelte";
   import FreqGraph from "./FreqGraph.svelte";
   import NumInput from "./NumInput.svelte";
   import EqProfileBar from "./EqProfileBar.svelte";
   import FilterType from "./FilterType.svelte";
+  import Switch from "../player/ui/Switch.svelte";
+  import { removeFilter } from "./remove";
   import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
 
   const s = $derived(app.settings);
@@ -60,7 +63,7 @@
   const toggle = (i: number) => edit(i, (f) => { if (f.enabled === false) delete f.enabled; else f.enabled = false; });
   const setType = (i: number, v: string) => edit(i, (f) => { if (v === "pk") delete f.type; else f.type = v as FType; });
   const addBand = () => change("fixed", (l) => { if (l.length < MAX_FILTERS) l.push({ freq: 1000, q: 1, gainDb: 0 }); });
-  const removeBand = (i: number) => change("fixed", (l) => l.splice(i, 1));
+  const removeBand = (i: number) => removeFilter("fixed", i); // G1: the confirm dialog first
 
   // ----- undo / redo -----
   const snapshot = () => JSON.stringify({ groups: s.groups, fixedFilters: s.fixedFilters, preampDb: s.preampDb });
@@ -144,9 +147,9 @@
   let eqFile: HTMLInputElement;
 </script>
 
-<div class="peq">
-  <div class="panel work"><div class="pad">
-    <div class="top">
+<section class="panel peq"><Scroll memo="eq:peq"><div class="set-col wide">
+  <div class="set-card">
+    <div class="set-block top">
       <EqProfileBar />
       <span class="grow"></span>
       <span class="pre">Preamp</span>
@@ -161,14 +164,15 @@
       <button class="ic" aria-label="Redo" disabled={!depth.redo} onclick={redo}><Icon name="arrow-forward-up" size={18} /></button>
     </div>
 
-    <FreqGraph {freqs} {lines} />
+    <div class="set-block"><FreqGraph {freqs} {lines} /></div>
 
-    <div class="editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
-      <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
+    <div class="set-block editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
+      <div class="labels"><span class="lo">On</span><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
       <div class="bands">
         {#each bands as f, i (i)}
           <div class="band" class:off={f.enabled === false}>
-            <FilterType {f} label={`Band ${i + 1}`} ontype={(kind) => setType(i, kind)} onremove={() => removeBand(i)} ontoggle={() => toggle(i)} />
+            <span class="on"><Switch label={`Band ${i + 1} on`} checked={f.enabled !== false} onchange={() => toggle(i)} /></span>
+            <FilterType {f} label={`Band ${i + 1}`} ontype={(kind) => setType(i, kind)} onremove={() => removeBand(i)} />
             <div class="gain">
               <input class="vert" type="range" min={-MAX_GAIN} max={MAX_GAIN} step="0.1" value={f.gainDb} style:--part={(f.gainDb + MAX_GAIN) / (2 * MAX_GAIN)} aria-label={`Band ${i + 1} gain`} oninput={(e) => setGain(i, +e.currentTarget.value)} />
               <div class="stepper bare">
@@ -184,40 +188,40 @@
         <button class="add" disabled={bands.length >= MAX_FILTERS} onclick={addBand}><Icon name="circle-plus" size={16} />Add band</button>
       </div>
     </div>
-    {#if message}<p class="status muted small" role="status">{message}</p>{/if}
-  </div></div>
-</div>
+  </div>
+  {#if message}<p class="status sec-sub" role="status">{message}</p>{/if}
+</div></Scroll></section>
 
 <input bind:this={eqFile} hidden type="file" accept=".txt,text/plain" onchange={importEq} />
 
 <style>
-  .peq { flex: 1; min-height: 0; width: 100%; display: flex; }
-  .work { flex: 1; min-width: 0; overflow-y: auto; }
-  /* the same width, margins and graph height as the preview */
-  .pad { max-width: 1100px; margin: 0 auto; padding: 16px; }
-  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 12px; margin-bottom: 12px; font-size: 14px; border-bottom: 1px solid var(--border); }
+  /* the same column, card and graph height as the preview; the floating thin scrollbar, so nothing jumps between the tabs */
+  .peq { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 12px; }
   .grow { flex: 1; }
   .ro { min-width: 4em; padding: 6px 8px; border-radius: 6px; background: var(--bg2); color: var(--text2); text-align: right; }
-  .small, .hint { font-size: 12px; }
+  .hint { font-size: 12px; }
   .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 4px; border-radius: 4px; color: var(--text2); }
   .ic:hover { background: var(--nav-hover); color: var(--text); }
-  .ic:disabled { opacity: .35; pointer-events: none; }
+  .ic:disabled { opacity: .6; pointer-events: none; }
 
-  .editor { flex: none; display: flex; gap: 14px; padding: 16px 0 0; margin-top: 12px; border-top: 1px solid var(--border); }
+  .editor { display: flex; gap: 16px; }
   .labels { flex: none; width: 70px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text2); }
   .lf { display: flex; align-items: center; height: 32px; }
   .lg { display: flex; align-items: center; height: 172px; }
   .ln { display: flex; align-items: center; height: 32px; }
-  .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding-bottom: 8px; }
+  .lo { display: flex; align-items: center; height: 24px; }
+  .on { display: flex; justify-content: center; }
+  .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding: 4px 4px 8px; margin: -4px -4px 0; } /* room for the focus ring */
   .band { flex: none; width: 88px; display: flex; flex-direction: column; gap: 10px; }
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
-  .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; }
-  .stepper { width: 100%; }
+  .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--control-border); border-radius: 8px; }
+  .stepper { width: calc(100% + 8px); margin-inline: -4px; } /* 24 px -/+ targets; runs 4 px into the gap so -12.5 still fits */
   .bare { border-color: transparent; } /* Q and gain: no box around them */
-  .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; border-radius: 7px; color: var(--text2); }
+  .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 100%; border-radius: 7px; color: var(--text2); }
   .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
-  .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
-  .editor.dim { opacity: .5; } /* still editable */
+  .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; border-color: transparent; }
+  .editor.dim { opacity: .6; } /* still editable */
   /* off: the whole column is grey (still editable) */
   .band.off .vert { --primary: var(--text-off); }
   .band.off .vert::-webkit-slider-thumb { background: var(--text-off); }
@@ -226,14 +230,16 @@
   .band.off :is(.stepper, .box) :global(.input) { color: var(--text-off); }
   .band.off .stepper button { color: var(--text-off); }
 
-  .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 20px; height: 136px; margin: 0; background: none; cursor: pointer; }
-  .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--track) 0); }
+  .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 24px; height: 136px; margin: 0; background: none; cursor: pointer; }
+  .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--range-track) 0); }
   .vert::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-left: -6px; border: 2px solid var(--primary); border-radius: 6px; background: var(--text); }
-  .vert:disabled { opacity: .45; cursor: default; }
+  .vert:focus-visible { outline: none; }
+  .vert:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); } /* the focus ring, on the thumb */
+  .vert:disabled { opacity: .6; cursor: default; }
 
   .add { flex: none; align-self: stretch; width: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
-  .add:disabled { opacity: .5; pointer-events: none; }
-  .status { flex: none; margin: 0; padding: 10px 0 0; }
+  .add:disabled { opacity: .6; pointer-events: none; }
+  .status { margin: -24px 0 0; padding-inline: 16px; } /* 8 under the card */
   @media (max-width: 700px) { .labels { display: none; } }
 </style>

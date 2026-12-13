@@ -1,0 +1,24 @@
+<script lang="ts">
+  // The one on / off control of the settings (UI V2 G2). It sits at the right end of its row; the row's text is the label.
+  // T3's switch, a 30 x 18 track with a 14 px round thumb, --primary when on, in a 24 px tall target.
+  // Space and Enter press it (a native button).
+  let { checked, label, onchange, disabled = false, title }: {
+    checked: boolean; label: string; onchange: (on: boolean) => void; disabled?: boolean; title?: string;
+  } = $props();
+</script>
+
+<button class="sw" class:on={checked} role="switch" aria-checked={checked} aria-label={label} {title} {disabled} onclick={() => onchange(!checked)}><span class="track"><span class="thumb"></span></span></button>
+
+<style>
+  .sw { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 24px; padding: 0; border-radius: 9px; cursor: pointer; }
+  .track { display: flex; align-items: center; width: 30px; height: 18px; padding: 2px; border-radius: 9px; background: var(--range-track); transition: background-color .2s; }
+  .thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text2); box-shadow: 0 1px 2px #0006; transition: translate .15s, background-color .15s; }
+  .sw:hover .track { background: var(--control-border-hover); }
+  .on .track { background: var(--primary); }
+  .on:hover .track { background: var(--primary-hover); }
+  .on .thumb { translate: 12px 0; background: var(--text); }
+  /* the A5 ring round the track, not the taller target */
+  .sw:focus-visible { outline: none; }
+  .sw:focus-visible .track { outline: 2px solid var(--toggled); outline-offset: 2px; }
+  .sw:disabled { cursor: default; opacity: .6; }
+</style>

@@ -27,10 +27,8 @@
     s.preampDb = d.preampDb;
   }
 </script>
-<div class="col">
-  <div class="lab"><div class="t">Export all settings<small>{exportError || "One JSON file: EQ and gear profiles, gains, folders, imported curves and layout."}</small></div><button class="btn" onclick={save}>Export JSON</button></div>
-  <div class="lab"><div class="t">Defaults</div><button class="btn danger" onclick={ask}>Reset to defaults</button></div>
+<div class="set-card">
+  <div class="lab set-row"><div class="t">Export all settings<small>{exportError || "One JSON file: EQ and gear profiles, gains, folders, imported curves and layout."}</small></div><button class="btn" onclick={save}>Export JSON</button></div>
+  <div class="lab set-row"><div class="t">Defaults</div><button class="btn danger" onclick={ask}>Reset to defaults</button></div>
 </div>
-<style>
-  .col { display: flex; flex-direction: column; gap: 10px; }
-</style>
+

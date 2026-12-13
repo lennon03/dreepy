@@ -3,6 +3,7 @@
   import { percentRange } from "../../shared/math";
   import { app } from "../core";
   import Seg from "../player/ui/Seg.svelte";
+  import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
   import BoostChart from "./BoostChart.svelte";
   import LevelScale from "./LevelScale.svelte";
@@ -24,6 +25,7 @@
   const ovr = $derived(preview.follow ? undefined : null);
 </script>
 
+<div class="set-card pad">
 <div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Frequency response preview" }, { id: "volume", label: "Volume change preview" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
 <div class="graph">
   {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart target={shownEar} />{/if}
@@ -44,16 +46,17 @@
       </select>
     </label>
   {/if}
-  <label class="follow" use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}><input class="check" type="checkbox" bind:checked={preview.follow} />Use currently set playing volume instead of slider</label>
+  <span class="follow" use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}>Use currently set playing volume instead of slider<Switch label="Use currently set playing volume instead of slider" checked={preview.follow} onchange={(v) => (preview.follow = v)} /></span>
+</div>
 </div>
 
 <style>
-  .views { max-width: 420px; margin-bottom: 12px; }
+  .views { max-width: 420px; margin-bottom: 16px; }
   .graph { min-width: 0; margin-bottom: 4px; }
-  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
-  .read { min-width: 5em; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
+  .read { min-width: 5em; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .unit { width: 120px; }
   label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
-  .follow { margin-left: auto; }
+  .follow { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-left: auto; font-size: 12px; color: var(--text2); }
   .ear select { width: auto; max-width: 260px; }
 </style>

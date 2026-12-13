@@ -16,6 +16,7 @@
 {#if collapsed && fly}<div class="elev fly" style:left="{fly.x}px" style:top="{fly.y}px">{label}</div>{/if}
 <style>
   .item { display: flex; flex: none; gap: 6px; width: 100%; padding: 7px 9px; border: 1px solid transparent; border-radius: 4px; font-size: 14px; line-height: 18px; font-weight: 600; }
+  .item:focus-visible { outline-offset: -2px; } /* full-width row: an outside ring would be cut by the list */
   .item.active { background: var(--nav-on); }
   .item:hover { background: var(--nav-hover); }
   .item:active { background: var(--nav-active); }

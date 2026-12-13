@@ -1,10 +1,10 @@
 <script lang="ts">
   import "./theme.css";
-  import { api, app, init, player } from "./core";
-  import { report } from "./player/actions";
+  import { init, player } from "./core";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
   import FindVolume from "./eq/FindVolume.svelte";
+  import SettingsNav from "./eq/SettingsNav.svelte";
   import AlbumView from "./player/AlbumView.svelte";
   import ArtistView from "./player/ArtistView.svelte";
   import { nav } from "./player/nav.svelte";
@@ -15,28 +15,39 @@
   import Search from "./player/Search.svelte";
   import LibraryPage from "./player/LibraryPage.svelte";
   import Sidebar from "./player/Sidebar.svelte";
-  import TabStrip from "./player/TabStrip.svelte";
   import Handle from "./player/ui/Handle.svelte";
-  import Icon from "./player/ui/Icon.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
+  import Toasts from "./player/ui/Toasts.svelte";
+  import VariantPanel from "./dev/VariantPanel.svelte";
 
   void init();
   const v = $derived(nav.view);
 
   const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
+  // A focused control takes Space itself (A1), but only when the keyboard moved focus there; a control
+  // focused by a mouse click still lets Space play / pause.
+  const pressable = "button, a[href], summary, [role=switch], [role=tab], [role=slider], [role=checkbox], [role=radio], [role=menuitem]";
+  let down: Node | null = null; // where the last mouse / touch press landed
+  let clicked: EventTarget | null = null; // the control that press focused (not one focused by code after it)
+  const pressing = (t: EventTarget | null) => {
+    const el = (t as HTMLElement | null)?.closest?.(pressable);
+    return !!el && t !== clicked;
+  };
   function onkey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "f")) { e.preventDefault(); nav.searchOpen = true; }
-    else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target)) { e.preventDefault(); if (!e.repeat) player.toggle(); }
+    else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target) && !pressing(e.target)) { e.preventDefault(); if (!e.repeat) player.toggle(); }
     else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); nav.back(); }
     else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); nav.forward(); }
   }
 </script>
-<svelte:window onkeydown={onkey} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
+<svelte:window onkeydown={onkey} onpointerdowncapture={(e) => (down = e.target as Node)}
+  onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
-  {#if nav.open.library || nav.open.equalizer || nav.open.main || nav.open.volume}<TabStrip />{/if}
-  <!-- The settings tabs are whole pages of their own; the player bar stays. -->
+  <!-- G0: one Settings window with a left nav -->
+  <!-- The settings are whole pages of their own; the player bar stays. -->
+  {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else if nav.settings === "volume"}<FindVolume />{:else}<LibraryPage />{/if}{/snippet}
   {#if nav.settings}
-  <div class="tabpage">{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else if nav.settings === "volume"}<FindVolume />{:else}<LibraryPage />{/if}</div>
+  <div class="frame"><SettingsNav /><div class="tabpage">{@render page()}</div></div>
   {:else}
   <div class="main">
     <Sidebar />
@@ -57,24 +68,16 @@
 </div>
 {#if nav.searchOpen}<Search />{/if}
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
-{#if app.error}
-  <div class="toast" role="alert"><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
-{/if}
-{#if app.update?.phase === "ready" && !app.updateToastClosed}
-  <div class="toast quiet" class:up={app.error} role="status">
-    <span>Dreepy {app.update.available?.label} is installed. It starts the next time you open the app.</span>
-    <button class="btn sm" onclick={() => api.restartUpdate().catch(report)}>Restart now</button>
-    <button class="nav-btn" onclick={() => (app.updateToastClosed = true)} aria-label="Dismiss"><Icon name="x" size={14} /></button>
-  </div>
-{/if}
+<Toasts />
 <Overlays />
+<VariantPanel />
 <style>
   .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .main { flex: 1; min-height: 0; display: flex; }
   .gap { flex: none; width: 6px; }
-  .tabpage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tabpage { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .frame { flex: 1; min-height: 0; display: flex; gap: 6px; }
+  :is(.tabpage, .frame) :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
+  :is(.tabpage, .frame) :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
   main { flex: 1; min-width: 0; }
-  .toast { position: fixed; right: 12px; bottom: 78px; z-index: 75; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; font-size: 14px; background: #291817; border: 1px solid #3f2423; border-radius: 6px; color: #f2e8e8; user-select: text; box-shadow: var(--shadow-md); }
-  .toast.quiet { background: var(--bg2); border-color: var(--border); color: var(--text); user-select: none; }
-  .toast.up { bottom: 138px; }
 </style>

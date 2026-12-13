@@ -34,7 +34,6 @@ import i_playlist_add from "../../assets/icons/playlist-add.svg" with { type: "t
 import i_playlist_x from "../../assets/icons/playlist-x.svg" with { type: "text" };
 import i_playlist from "../../assets/icons/playlist.svg" with { type: "text" };
 import i_plus from "../../assets/icons/plus.svg" with { type: "text" };
-import i_power from "../../assets/icons/power.svg" with { type: "text" };
 import i_refresh from "../../assets/icons/refresh.svg" with { type: "text" };
 import i_repeat_once from "../../assets/icons/repeat-once.svg" with { type: "text" };
 import i_repeat from "../../assets/icons/repeat.svg" with { type: "text" };
@@ -47,6 +46,12 @@ import i_trash from "../../assets/icons/trash.svg" with { type: "text" };
 import i_users from "../../assets/icons/users.svg" with { type: "text" };
 import i_volume_off from "../../assets/icons/volume-off.svg" with { type: "text" };
 import i_volume from "../../assets/icons/volume.svg" with { type: "text" };
+import i_headphones from "../../assets/icons/headphones.svg" with { type: "text" };
+import i_ear from "../../assets/icons/ear.svg" with { type: "text" };
+import i_info_circle from "../../assets/icons/info-circle.svg" with { type: "text" };
+import i_adjustments_horizontal from "../../assets/icons/adjustments-horizontal.svg" with { type: "text" };
+import i_chart_line from "../../assets/icons/chart-line.svg" with { type: "text" };
+import i_tool from "../../assets/icons/tool.svg" with { type: "text" };
 import i_x from "../../assets/icons/x.svg" with { type: "text" };
 
 const clean = (s: string) => s.replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -86,7 +91,6 @@ export const icons = {
   "playlist-x": clean(i_playlist_x),
   "playlist": clean(i_playlist),
   "plus": clean(i_plus),
-  "power": clean(i_power),
   "refresh": clean(i_refresh),
   "repeat-once": clean(i_repeat_once),
   "repeat": clean(i_repeat),
@@ -99,6 +103,12 @@ export const icons = {
   "users": clean(i_users),
   "volume-off": clean(i_volume_off),
   "volume": clean(i_volume),
+  "headphones": clean(i_headphones),
+  "ear": clean(i_ear),
+  "info-circle": clean(i_info_circle),
+  "adjustments-horizontal": clean(i_adjustments_horizontal),
+  "chart-line": clean(i_chart_line),
+  "tool": clean(i_tool),
   "x": clean(i_x),
 };
 export type IconName = keyof typeof icons;

@@ -1,8 +1,9 @@
 <script lang="ts">
   // Number field: only valid numbers in range are committed; empty or invalid text is ignored.
-  let { value, min, max, step = 0.1, decimals = 2, onchange, width = "5.6em", title = "", disabled = false }: {
+  // It needs a name for screen readers: `label` (or a <label for={id}>), else `title` is used.
+  let { value, min, max, step = 0.1, decimals = 2, onchange, width = "5.6em", title = "", label = "", id, describedby, disabled = false }: {
     value: number; min: number; max: number; step?: number; decimals?: number;
-    onchange: (v: number) => void; width?: string; title?: string; disabled?: boolean;
+    onchange: (v: number) => void; width?: string; title?: string; label?: string; id?: string; describedby?: string; disabled?: boolean;
   } = $props();
 
   let text = $state("");
@@ -43,7 +44,8 @@
   }
 </script>
 
-<input class="input num" type="text" inputmode="decimal" style:width bind:value={text} {title} {disabled}
+<input class="input num" type="text" inputmode="decimal" style:width bind:value={text} {title} {id} {disabled}
+  aria-label={label || undefined} aria-describedby={describedby}
   onfocus={() => (focused = true)} {oninput} {onblur} {onkeydown} />
 
 <style>

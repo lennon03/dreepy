@@ -1,6 +1,7 @@
 /* Values from Hummingbird's default theme and components (Apache 2.0, see THIRD_PARTY.md and docs/ui-parity.md). */
 @font-face { font-family: "Inter"; font-weight: 300; src: url("./assets/fonts/Inter-Light.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 400; src: url("./assets/fonts/Inter-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("./assets/fonts/Inter-Medium.otf") format("opentype"); }
 @font-face { font-family: "Inter"; font-weight: 600; src: url("./assets/fonts/Inter-SemiBold.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 700; src: url("./assets/fonts/Inter-Bold.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 800; src: url("./assets/fonts/Inter-ExtraBold.ttf") format("truetype"); }
@@ -14,9 +15,12 @@
   --border: #282829ac;
   --inner-border: #545459ac;
   --art-bg: #313135;
-  --text: #f1f2f4;
-  --text2: #b1b3b9;
-  --text-off: #676771;
+  --text-base: #f1f2f4; /* the plain values, for a part that resets --text inside a greyed box (Groups) */
+  --text: var(--text-base);
+  --text2-base: #b1b3b9;
+  --text2: var(--text2-base);
+  --text-off: #8f8f9b; /* 5.9:1 on --bg1 */
+  --placeholder: #9898a4; /* 4.6:1 on the --bg3 input fill */
 
   --nav-hover: #35353e;
   --nav-active: #121214;
@@ -58,7 +62,23 @@
   --eq-fill: #5a85c54f;
   --eq-band: #7d8699;
   --eq-dot: #a0a1ad;
-  --eq-off: #5f5f71;
+  --eq-off: #7c7c8e; /* 4.6:1 on --bg1 */
+
+  /* Edges of things you can click or type in, slider tracks, card edges and divider lines (G8): soft, about 2:1,
+     near T3's quiet dark look. */
+  --control-border: #46464e;
+  --control-border-hover: #5c5c64;
+  --range-track: #46464e; /* the thumb and the filled part carry the value */
+  --line: #303035; /* card edges and dividers: decoration, not a control */
+
+  /* Settings type scale (G4): T3 exact, breadcrumb 14/500, hints 12/18.
+     The header level readout (G4R): 14/500, quiet like a row title. */
+  --fs-page: 14px;
+  --fw-page: 500;
+  --fs-hint: 12px;
+  --lh-hint: 18px;
+  --fs-readout: 14px;
+  --fw-readout: 500;
 
   --shadow-sm: 0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a;
   --shadow-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
@@ -83,7 +103,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 button:disabled { cursor: default; }
 h1, h2, h3, p { margin: 0; font-size: inherit; font-weight: inherit; }
 :focus { outline: none; }
-:focus-visible { outline: 1px solid var(--toggled); outline-offset: -1px; }
+:focus-visible { outline: 2px solid var(--toggled); outline-offset: 2px; } /* one ring for every control: 2 px, 2 px gap, 4.4:1 on --bg1 */
 ::selection { background: #3766ad88; }
 
 .panel { background: var(--bg1); border-radius: 6px; overflow: hidden; }
@@ -114,12 +134,12 @@ h1, h2, h3, p { margin: 0; font-size: inherit; font-weight: inherit; }
 .btn.minimal { background: none; border: 0; box-shadow: none; color: var(--text); }
 .btn.minimal:hover { background: #43434d80; }
 .btn.minimal:active { background: var(--secondary-active); }
-.btn:disabled { opacity: .5; pointer-events: none; }
+.btn:disabled { opacity: .6; pointer-events: none; } /* disabled: 60% of the normal colour, never a separate grey */
 
 /* textbox.rs, dropdown.rs */
-.input { width: 100%; font-size: 14px; line-height: 14px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: var(--bg3); color: var(--text); }
-.input::placeholder { color: var(--text-off); }
-.input:focus-visible { outline: none; border-color: var(--inner-border); }
+.input { width: 100%; font-size: 14px; line-height: 14px; padding: 6px 8px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg3); color: var(--text); }
+.input::placeholder { color: var(--placeholder); }
+.input:where(:hover:not(:disabled)) { border-color: var(--control-border-hover); }
 select.input { appearance: none; width: auto; white-space: nowrap; overflow: hidden; padding-right: 32px; line-height: 18px; padding-block: 4px; cursor: pointer;
   background: var(--secondary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b1b3b9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E") no-repeat right 8px center; text-overflow: ellipsis; }
 select.input:hover { background-color: var(--secondary-hover); }
@@ -136,19 +156,51 @@ select option { background: var(--elev); color: var(--text); }
 }
 
 /* checkbox.rs */
-.check { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: 4px; background: var(--bg3) center/14px no-repeat; cursor: pointer; }
+.check { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border: 1px solid var(--control-border); border-radius: 4px; background: var(--bg3) center/14px no-repeat; cursor: pointer; }
 .check:hover { background-color: var(--secondary-hover); }
-.check:checked { background-color: var(--primary); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e4ecf7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5l10 -10'/%3E%3C/svg%3E"); }
-.check:checked:hover { background-color: var(--primary-hover); }
+.check:where(:hover:not(:checked)) { border-color: var(--control-border-hover); }
+.check:checked { border-color: var(--primary); background-color: var(--primary); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e4ecf7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5l10 -10'/%3E%3C/svg%3E"); }
+.check:checked:hover { border-color: var(--primary-hover); background-color: var(--primary-hover); }
 
 /* popover.rs, tooltip.rs, menu.rs */
 .elev { background: var(--elev); border: 1px solid var(--elev-border); border-radius: 6px; box-shadow: var(--shadow-md); }
 .tipbox { font-size: 14px; max-width: 260px; padding: 4px 8px 5px; color: var(--text2); box-shadow: var(--shadow-sm); pointer-events: none; }
 
 /* section_header.rs, label.rs */
-.sec-title { font-size: 18px; font-weight: 700; line-height: 30px; }
-.sec-sub { font-size: 14px; color: var(--text2); }
+/* G4, the settings type scale (T3's): page title, section 16/600, row title 14/500, hint muted, small 12.
+   Body and control text stay 14/400. Only the settings pages use these classes. */
+.page-title { margin: 0 0 0 6px; font-size: var(--fs-page); font-weight: var(--fw-page); line-height: 24px; }
+.page-title .crumb { color: var(--text2); font-weight: 400; }
+.sec-title { font-size: 16px; font-weight: 600; line-height: 24px; }
+.sec-sub { font-size: var(--fs-hint); line-height: var(--lh-hint); color: var(--text2); }
 .lab { display: flex; gap: 6px; }
-.lab > .t { flex: 1; min-width: 0; font-size: 15px; }
-.lab > .t > small { display: block; font-size: 14px; color: var(--text2); }
+.lab > .t { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; line-height: 20px; }
+.lab > .t > small { display: block; font-size: var(--fs-hint); font-weight: 400; line-height: var(--lh-hint); color: var(--text2); }
 .lab > :not(.t) { margin-block: auto; flex: none; }
+
+/* G5, the settings body (T3's, measured on settings-general / -maintenance): a centred column 848 wide
+   (896 with 24 px sides), 24 px on top, 48 below; sections 32 apart; a section is a title row (16/600, min 28 tall,
+   inset 16 so it lines up with the row titles) 8 above its card; a card is radius 12 with a 1 px edge; rows are at
+   least 56 tall with 12 / 16 padding and a 1 px line between them. Everything on an 8 px grid (4 inside a row).
+   The Equalizer's three pages (Volume boost, EQ bands, Set by ear) use a wider 1100 column so the graphs stay big. */
+.set-col, .set-hd { --set-w: 848px; width: 100%; max-width: calc(var(--set-w) + 48px); margin: 0 auto; padding-inline: 24px; }
+.set-col.wide, .set-hd.wide { --set-w: 1100px; } /* graph pages: the Equalizer's three tabs */
+.set-col { display: flex; flex-direction: column; gap: 32px; padding-block: 24px 48px; user-select: text; }
+/* the page header: the page title on the column's left edge, the rest at its right edge */
+.set-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 56px; padding-block: 8px; }
+.set-hd > .page-title { margin: 0; }
+.set-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.set-sec > :is(.set-card, .set-cards) + :is(.set-card, .set-cards, .set-after) { margin-top: 16px; } /* 24 between cards */
+.set-sec-hd { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-inline: 16px; }
+.set-sec-hd > .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.set-sec > .sec-sub { padding-inline: 16px; margin: 0; }
+.set-sec-hd + .sec-sub { margin-top: -4px; } /* one line under the title, 4 closer */
+.set-card { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); font-size: 14px; line-height: 20px; }
+.set-card.pad { padding: 16px; }
+.set-row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 12px 16px; }
+.set-block { padding: 16px; min-width: 0; }
+.set-card > :is(.set-row, .set-rows, .set-block) + :is(.set-row, .set-rows, .set-block),
+.set-rows > .set-row + .set-row { border-top: 1px solid var(--line); }
+.lab.set-row { gap: 16px; }
+.set-row > .t > small { margin-top: 4px; }
+.set-cards { display: flex; flex-direction: column; gap: 16px; } /* a list of cards in one section (results) */

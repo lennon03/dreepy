@@ -7,6 +7,7 @@
   const flat = $derived(flatAt(app.settings));
 </script>
 
+<div class="set-card pad">
 <table>
   <tbody>
     {#each live.rows as r}
@@ -39,12 +40,14 @@
     <tr class="sum"><td>Final level (level + clip cut)</td><td class="n">{fmt(live.finalLevelDb, 2)} dB</td></tr>
   </tbody>
 </table>
+</div>
 
 <style>
-  table { width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 12px; font-size: 14px; line-height: 20px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 16px; font-size: 14px; line-height: 20px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
   td, th { padding: 4px 12px 5px; text-align: left; font-weight: 400; }
-  tr:nth-child(even) td { background: var(--row-alt); }
-  th { font-weight: 600; border-bottom: 1px solid var(--border); }
+  table:last-child { margin-bottom: 0; }
+  tr:nth-child(even) td { background: var(--bg1); } /* the card is --row-alt */
+  th { font-weight: 600; border-bottom: 1px solid var(--line); }
   td:first-child { color: var(--text2); }
   .n, th:not(:first-child) { text-align: right; }
   tr.sum td { font-weight: 600; color: var(--text); background: var(--row-current); }

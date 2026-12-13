@@ -25,7 +25,7 @@
 </script>
 
 <div class="profile">
-  <span>{label}</span>
+  <span class="lb">{label}</span>
   {#if renaming}
     <input use:focus class="input name" aria-label={`${label} name`} maxlength="100" value={active?.name ?? ""} onblur={(e) => rename(e.currentTarget.value)}
       onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") { e.preventDefault(); renaming = false; } }} />
@@ -41,5 +41,6 @@
 
 <style>
   .profile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+  .lb { font-weight: 500; } /* a row title (G4) */
   .name { width: 270px; }
 </style>
