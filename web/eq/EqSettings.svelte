@@ -21,6 +21,7 @@
   import FixedCard from "./FixedCard.svelte";
   import Markers from "./Markers.svelte";
   import LiveMath from "./LiveMath.svelte";
+  import MagicFinder from "./MagicFinder.svelte";
   import Peq from "./Peq.svelte";
   import Preamp from "./Preamp.svelte";
   import Preview from "./Preview.svelte";
@@ -110,6 +111,7 @@
       {:else if nav.eq.tab === "preview"}
         <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Magic value finder</h3></div><p class="sec-sub">Keeps the bass and treble you hear at X dB the same when you turn down, instead of setting the groups by hand.</p><MagicFinder /></section>
         <EarHistory />
         <FixedCard onpeq={() => (nav.eq.tab = "peq")} />
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Stereo convolution</h3></div><Brir /></section>

@@ -232,3 +232,19 @@ test("old sensitivity and DAC fields become the starting gain", () => {
   Object.assign(s.gear, { sensitivityDb: 100, dacVrms: 2, dacVolumeDb: -10 });
   expect(validateSettings(s).gear.startingGainDb).toBe(96);
 });
+
+test("Magic value finder: its level is kept, checked, and optional; a fitted fork of the built-in survives a save", async () => {
+  const { applyMagic, findMagicValues } = await import("../shared/magic");
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  expect("magicRefDb" in validateSettings(s)).toBe(false); // old files have none
+  s.magicRefDb = 70;
+  expect(validateSettings(s).magicRefDb).toBe(70);
+  expect(() => validateSettings({ ...s, magicRefDb: 500 })).toThrow();
+  expect(() => validateSettings({ ...s, magicRefDb: "75" })).toThrow();
+  applyMagic(s.groups, findMagicValues(s.groups, { refDb: 75, flatDb: 67, lowDb: 40 })!);
+  const r = twice(s);
+  expect(r.profiles[0]!.groups).toEqual(DEFAULT_SETTINGS.groups);
+  expect(r.profileId).not.toBe(BUILTIN_ID);
+  expect(r.groups).toEqual(s.groups);
+  expect(r.profiles.find((p) => p.id === r.profileId)!.name).toBe(NEW_NAME);
+});

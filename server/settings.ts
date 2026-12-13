@@ -4,6 +4,7 @@ import type { CurveParams, EarPoint, EarResult, EqProfile, Filter, Gear, GearPro
 import { BUILTIN_ID, DEFAULT_FIXED, DEFAULT_GROUPS, DEFAULT_MARKERS, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB, START_MAX_PLAYER_DB, ZERO_MARKER } from "../shared/defaults";
 import { CURVE_KINDS, PARAMS, type ParamKey } from "../shared/boostcurves";
 import { forkBuiltin, isBuiltinContent, MAX_PROFILES } from "../shared/profiles";
+import { MAGIC_MAX_DB, MAGIC_MIN_DB } from "../shared/magic";
 import { DATA_DIR } from "./config";
 
 class Bad extends Error {}
@@ -251,6 +252,7 @@ export function validateSettings(x: unknown): Settings {
     abIds: arr(x.abIds ?? [], "abIds", 12).map((v, i) => num(v, `abIds[${i}]`, 0, 1e12)).filter((v, i, a) => a.indexOf(v) === i),
     preampDb: num(x.preampDb, "preampDb", -30, 30),
     playerVolumeDb: num(x.playerVolumeDb, "playerVolumeDb", PLAYER_MIN_DB, 0),
+    ...(x.magicRefDb === undefined ? {} : { magicRefDb: num(x.magicRefDb, "magicRefDb", MAGIC_MIN_DB, MAGIC_MAX_DB) }),
   };
   // the built-in profile is active but its groups or filters were changed: they move to a new profile
   if (profileId === BUILTIN_ID) {
