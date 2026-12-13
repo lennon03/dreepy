@@ -30,17 +30,17 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
     too loud.
   - Web keeps the volume slider AND the gain modes (gain mode = EQ preamp; desktop gain modes are task 6, keep the code shared so it can reuse this). The gain the user
     sets as loud becomes the 100% / 90 dB reference.
-- [ ] 2. (Sonnet) README: at the end, link usy's Trace (https://usyless.uk/trace/) and
+- [x] 2. (Sonnet) README: at the end, link usy's Trace (https://usyless.uk/trace/) and
   https://dsp.kamikami.eu/ as related projects.
-- [ ] 3. (Sonnet) Set by ear rework: free mapping. Once the markers are set, the user maps freely:
+- [x] 3. (Sonnet) Set by ear rework: free mapping. Once the markers are set, the user maps freely:
   they change the volume themselves and set adjustments per group, no fixed step-by-step flow.
   The markers only show what still needs doing. Add a "Plot values" button. In Set by ear the
   volume change graph sits above the FR graph, and the volume slider is always shown (first in
   order). The "Send" button becomes "Calculate power function".
-- [ ] 4. (Sonnet) A/B song queue: before configuring, the user builds a queue of songs to A/B
+- [x] 4. (Sonnet) A/B song queue: before configuring, the user builds a queue of songs to A/B
   (say 5 are recommended). While doing config (Set by ear, EQ, Preview), these songs show up
   and the user can switch between them while listening.
-- [ ] 5. (Sonnet) 4-channel BRIR stereo convolution: load a 4-channel BRIR (LL, LR, RL, RR) and
+- [x] 5. (Sonnet) 4-channel BRIR stereo convolution: load a 4-channel BRIR (LL, LR, RL, RR) and
   convolve the stereo signal with it, as an on/off option in the equalizer chain.
 - [ ] 6. (Sonnet) Desktop app gain modes: in settings, gain "High" / "Mid" / "Low" / custom.
   Starts at High = 0 dB attenuation (so e.g. Windows notifications don't come up very loud).
