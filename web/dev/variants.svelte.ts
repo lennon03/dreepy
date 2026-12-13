@@ -1,5 +1,5 @@
 // Dev A/B switch: each finding with options registers them here (see registry.ts and docs/ui-v2/AB.md).
-// variant("E10") returns the chosen option id; the choice is kept in localStorage. Delete once every choice is made.
+// variant(id) returns the chosen option id of a finding; the choice is kept in localStorage. Delete once every choice is made.
 export interface VariantOption { id: string; label: string; note?: string }
 export interface VariantDef { id: string; title: string; options: VariantOption[]; def: string }
 

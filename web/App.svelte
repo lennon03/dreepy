@@ -15,28 +15,23 @@
   import Search from "./player/Search.svelte";
   import LibraryPage from "./player/LibraryPage.svelte";
   import Sidebar from "./player/Sidebar.svelte";
-  import TabStrip from "./player/TabStrip.svelte";
   import Handle from "./player/ui/Handle.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
   import Toasts from "./player/ui/Toasts.svelte";
   import VariantPanel from "./dev/VariantPanel.svelte";
-  import { variant } from "./dev/variants.svelte";
 
   void init();
   const v = $derived(nav.view);
-  $effect(() => { document.documentElement.dataset.g8 = variant("G8"); }); // G8: picks the edge tokens in theme.css
-  $effect(() => { document.documentElement.dataset.g4 = variant("G4"); document.documentElement.dataset.g4r = variant("G4R"); }); // G4: the type scale tokens in theme.css
-  $effect(() => { document.documentElement.dataset.g5 = variant("G5"); }); // G5: the Equalizer's column width in theme.css
 
   const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
-  // A focused control takes Space itself (A1). Option A: only when the keyboard moved focus there; a control
-  // focused by a mouse click still lets Space play / pause. Option B: always.
+  // A focused control takes Space itself (A1), but only when the keyboard moved focus there; a control
+  // focused by a mouse click still lets Space play / pause.
   const pressable = "button, a[href], summary, [role=switch], [role=tab], [role=slider], [role=checkbox], [role=radio], [role=menuitem]";
   let down: Node | null = null; // where the last mouse / touch press landed
   let clicked: EventTarget | null = null; // the control that press focused (not one focused by code after it)
   const pressing = (t: EventTarget | null) => {
     const el = (t as HTMLElement | null)?.closest?.(pressable);
-    return !!el && (variant("A1") === "B" || t !== clicked);
+    return !!el && t !== clicked;
   };
   function onkey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "f")) { e.preventDefault(); nav.searchOpen = true; }
@@ -48,14 +43,11 @@
 <svelte:window onkeydown={onkey} onpointerdowncapture={(e) => (down = e.target as Node)}
   onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
-  <!-- G0: option A is one Settings window with a left nav and no tab strip; option B, a tab per settings page -->
-  {#if variant("G0") !== "A" && (nav.open.library || nav.open.equalizer || nav.open.main || nav.open.volume)}<TabStrip />{/if}
+  <!-- G0: one Settings window with a left nav -->
   <!-- The settings are whole pages of their own; the player bar stays. -->
   {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else if nav.settings === "volume"}<FindVolume />{:else}<LibraryPage />{/if}{/snippet}
-  {#if nav.settings && variant("G0") === "A"}
+  {#if nav.settings}
   <div class="frame"><SettingsNav /><div class="tabpage">{@render page()}</div></div>
-  {:else if nav.settings}
-  <div class="tabpage">{@render page()}</div>
   {:else}
   <div class="main">
     <Sidebar />

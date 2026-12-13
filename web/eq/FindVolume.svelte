@@ -50,7 +50,7 @@
   $effect(() => nav.stopWith(phase === "measuring", cancel)); // Escape cancels the measurement first (S4)
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
-<header class="panel hd"><div class="set-hd"><PageTitle b="Find my volume" /></div></header>
+<header class="panel hd"><div class="set-hd"><PageTitle /></div></header>
 <section class="panel body">
   <Scroll memo="volume"><div class="set-col"><section class="set-sec">
     <div class="set-card pad">

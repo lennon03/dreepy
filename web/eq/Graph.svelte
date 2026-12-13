@@ -60,7 +60,7 @@
     if (f) anchor = { x: x(f.freq), y: y(f.gainDb) };
   }
   function edit(o: { set: SetId; i: number }, fn: (f: Filter) => void) { change(o.set, (l) => { if (l[o.i]) fn(l[o.i]); }); }
-  function remove(o: { set: SetId; i: number }) { sel = null; hover = null; removeFilter(o.set, o.i); } // G1: undo toast or confirm
+  function remove(o: { set: SetId; i: number }) { sel = null; hover = null; removeFilter(o.set, o.i); } // G1: the confirm dialog first
   function dotAt(px: number, py: number): Dot | null {
     let best: Dot | null = null, bd = HIT;
     for (const d of dots) { const r = Math.hypot(x(d.f.freq) - px, y(d.f.gainDb) - py); if (r < bd || (r === bd && is(d, sel))) { bd = r; best = d; } }

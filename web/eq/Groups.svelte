@@ -7,9 +7,7 @@
   import Icon from "../player/ui/Icon.svelte";
   import FilterType from "./FilterType.svelte";
   import Switch from "../player/ui/Switch.svelte";
-  import RemoveBand from "./RemoveBand.svelte";
-  import { variant } from "../dev/variants.svelte";
-  import { remove, removeFilter, spliceOut } from "./remove";
+  import { remove, removeFilter } from "./remove";
   import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
 
   const edit = (fn: () => void) => fn();
@@ -33,12 +31,12 @@
     });
   }
   const toggleGroup = (g: VolumeGroup) => edit(() => { if (g.enabled === false) delete g.enabled; else g.enabled = false; });
-  // G1: undo toast or confirm (A/B picker), see remove.ts
+  // G1: the confirm dialog first, see remove.ts
   function removeGroup(i: number) {
     const g = app.settings.groups[i];
     if (!g) return;
-    remove({ done: `Group "${g.name}" removed.`, title: "Remove group", message: `Remove the group "${g.name}" and its filters?`,
-      run: () => spliceOut(() => app.settings.groups, i, MAX_GROUPS) });
+    remove({ title: "Remove group", message: `Remove the group "${g.name}" and its filters?`,
+      run: () => { const k = app.settings.groups.indexOf(g); if (k >= 0) app.settings.groups.splice(k, 1); } });
   }
 </script>
 
@@ -50,7 +48,6 @@
     <NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="100%" title="Frequency in Hz" label={`${name} frequency in Hz`} onchange={(v) => apply(() => (f.freq = v))} />
     <NumInput value={f.q} min={0.1} max={20} step={0.01} width="100%" title="Q" label={`${name} Q`} onchange={(v) => apply(() => (f.q = v))} />
     <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" label={`${name} max gain in dB`} onchange={(v) => apply(() => (f.gainDb = v))} />
-    {#if variant("A6") === "A"}<RemoveBand label={name} onremove={remove} />{/if}
   </div>
 {/snippet}
 
@@ -83,7 +80,7 @@
       {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} label={`${g.name} full at level, dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
     </div>
     <div class="filters">
-      <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
+      <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span></div>
       <div class="bands">
         {#each g.filters as f, fi}{@render band(f, `${g.name} filter ${fi + 1}`, edit, () => removeFilter(g.id, fi))}{/each}
         <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
@@ -117,11 +114,10 @@
   .labels, .band { display: flex; flex-direction: column; gap: 6px; }
   .labels { flex: none; width: 62px; font-size: 12px; color: var(--text2); }
   .labels span { display: flex; align-items: center; height: 32px; }
-  .labels .lr { height: 28px; }
   .labels .lo { height: 24px; }
   .on { display: flex; justify-content: center; }
   .band { flex: none; width: 88px; }
-  .band > :global(:not(.rm, .on)) { height: 32px; }
+  .band > :global(:not(.on)) { height: 32px; }
   /* no fill, so they are as dark as the card; only the type and the frequency have a border */
   .band :global(.input) { min-width: 0; text-align: center; padding-inline: 4px; background: none; border-color: transparent; border-radius: 8px; }
   .band > :global(.input:nth-child(2)) { border: 1px solid var(--control-border); border-radius: 8px; }
@@ -129,7 +125,7 @@
   .band.off > :global(.input) { color: var(--text-off); }
   .band.off > :global(.input:nth-child(2)) { border-color: color-mix(in srgb, var(--text-off) 45%, transparent); }
   /* group off: the switches keep the normal thumb colours (the grey above is for text), the :root --text / --text2 */
-  .grp.off :global(:is(.sw, .hit)) { --text: var(--text-base); --text2: var(--text2-base); }
+  .grp.off :global(.sw) { --text: var(--text-base); --text2: var(--text2-base); }
   /* and a filter's switch keeps its own state at 60% (A4), so an "on" filter does not read as playing */
   .grp.off .on { opacity: .6; }
   /* 4 px of room (taken back by the margin) so the scroller does not cut the focus ring */

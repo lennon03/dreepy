@@ -163,16 +163,11 @@
       : { title: "Discard result", message: "Discard this Set by ear? The gains you set are not saved.", label: "Discard", run: finish };
   }
 
-  /** "Start over" drops the unfinished draft. G1: undo toast or confirm (A/B picker), see remove.ts. */
+  /** "Start over" drops the unfinished draft. G1: the confirm dialog first, see remove.ts. */
   function startOver() {
-    remove({ done: "Unfinished Set by ear removed.", title: "Start over", label: "Start over",
+    remove({ title: "Start over", label: "Start over",
       message: "Throw away the unfinished Set by ear? The gains you set in it are not saved.",
-      run: () => {
-        const was = ear.draft;
-        if (!was) return null;
-        ear.draft = null;
-        return { undo: () => (ear.draft = was), valid: () => ear.draft === null };
-      } });
+      run: () => (ear.draft = null) });
   }
 
   // ----- the big level slider, locked to the neighbouring steps -----

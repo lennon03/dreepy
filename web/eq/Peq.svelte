@@ -22,8 +22,6 @@
   import EqProfileBar from "./EqProfileBar.svelte";
   import FilterType from "./FilterType.svelte";
   import Switch from "../player/ui/Switch.svelte";
-  import RemoveBand from "./RemoveBand.svelte";
-  import { variant } from "../dev/variants.svelte";
   import { removeFilter } from "./remove";
   import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
 
@@ -65,7 +63,7 @@
   const toggle = (i: number) => edit(i, (f) => { if (f.enabled === false) delete f.enabled; else f.enabled = false; });
   const setType = (i: number, v: string) => edit(i, (f) => { if (v === "pk") delete f.type; else f.type = v as FType; });
   const addBand = () => change("fixed", (l) => { if (l.length < MAX_FILTERS) l.push({ freq: 1000, q: 1, gainDb: 0 }); });
-  const removeBand = (i: number) => removeFilter("fixed", i); // G1: undo toast or confirm
+  const removeBand = (i: number) => removeFilter("fixed", i); // G1: the confirm dialog first
 
   // ----- undo / redo -----
   const snapshot = () => JSON.stringify({ groups: s.groups, fixedFilters: s.fixedFilters, preampDb: s.preampDb });
@@ -169,7 +167,7 @@
     <div class="set-block"><FreqGraph {freqs} {lines} /></div>
 
     <div class="set-block editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
-      <div class="labels"><span class="lo">On</span><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
+      <div class="labels"><span class="lo">On</span><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
       <div class="bands">
         {#each bands as f, i (i)}
           <div class="band" class:off={f.enabled === false}>
@@ -185,7 +183,6 @@
             </div>
             <div class="box"><NumInput value={f.freq} min={MIN_FREQ} max={MAX_FREQ} step={10} decimals={0} width="100%" title={`Band ${i + 1} frequency in Hz`} onchange={(v) => setFreq(i, v)} /></div>
             <div class="box bare"><NumInput value={f.q} min={MIN_Q} max={MAX_Q} step={0.1} decimals={2} width="100%" title={`Band ${i + 1} Q`} onchange={(v) => setQ(i, v)} /></div>
-            {#if variant("A6") === "A"}<RemoveBand label={`Band ${i + 1}`} onremove={() => removeBand(i)} />{/if}
           </div>
         {/each}
         <button class="add" disabled={bands.length >= MAX_FILTERS} onclick={addBand}><Icon name="circle-plus" size={16} />Add band</button>
@@ -213,7 +210,6 @@
   .lf { display: flex; align-items: center; height: 32px; }
   .lg { display: flex; align-items: center; height: 172px; }
   .ln { display: flex; align-items: center; height: 32px; }
-  .lr { height: 28px; }
   .lo { display: flex; align-items: center; height: 24px; }
   .on { display: flex; justify-content: center; }
   .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding: 4px 4px 8px; margin: -4px -4px 0; } /* room for the focus ring */

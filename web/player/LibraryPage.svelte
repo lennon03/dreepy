@@ -6,7 +6,7 @@
   import Scroll from "./ui/Scroll.svelte";
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
-<header class="panel"><div class="set-hd"><PageTitle b="Library" /></div></header>
+<header class="panel"><div class="set-hd"><PageTitle /></div></header>
 <section class="panel"><Scroll memo="settings:library"><div class="set-col"><LibrarySettings /></div></Scroll></section>
 <style>
   header { flex: none; }

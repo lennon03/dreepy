@@ -1,5 +1,4 @@
 // UI-only state: current page, history, windows, menus and popovers. Panel sizes are kept in localStorage.
-import { variant } from "../dev/variants.svelte";
 import type { IconName } from "./ui/icons";
 
 export type View =
@@ -7,7 +6,7 @@ export type View =
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
 export type SettingsTab = "library" | "equalizer" | "main" | "volume";
 export type EqTab = "preview" | "peq" | "ear" | "graph";
-/** G0 option A: the parts of Main settings, each its own entry in the settings nav. */
+/** G0: the parts of Main settings, each its own entry in the settings nav. */
 export type MainPage = "gear" | "advanced" | "about";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
@@ -36,11 +35,9 @@ class Nav {
   stack = $state<View[]>([]);
   ahead = $state<View[]>([]);
   settings = $state<SettingsTab | null>(null);
-  /** Which pages are open as a tab beside the library. */
-  open = $state<Record<SettingsTab, boolean>>({ library: false, equalizer: false, main: false, volume: false });
-  /** Where the equalizer is, kept while its tab is open. */
+  /** Where the equalizer is, kept between visits. */
   eq = $state<{ tab: EqTab }>({ tab: "preview" });
-  /** G0 option A: which part of Main settings shows (Gear & volume, Advanced, About). */
+  /** G0: which part of Main settings shows (Gear & volume, Advanced, About). */
   main = $state<{ page: MainPage }>({ page: "gear" });
   /** Main settings should scroll to the volume markers when it shows; that page takes the flag. */
   toRange = $state(false);
@@ -59,22 +56,18 @@ class Nav {
       $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
     });
   }
-  /** Show a tab as it was left, opening it if needed. */
-  openTab(t: SettingsTab) { this.open[t] = true; this.settings = t; }
-  closeTab(t: SettingsTab) {
-    this.open[t] = false;
-    if (this.settings === t) this.settings = null;
-  }
-  /** For the player bar buttons: open a tab as it was left, or leave it when it is already shown.
-   *  G0 option A (one Settings window): Main settings means its Gear & volume entry. */
+  /** Show a settings page in the Settings window, as it was left. */
+  openTab(t: SettingsTab) { this.settings = t; }
+  /** For the player bar buttons: open a settings page as it was left, or leave it when it is already shown.
+   *  Main settings means its Gear & volume entry. */
   toggleTab(t: SettingsTab) {
-    const one = variant("G0") === "A" && t === "main";
-    if (this.settings === t && (!one || this.main.page === "gear")) this.settings = null;
-    else { if (one) this.main.page = "gear"; this.openTab(t); }
+    const main = t === "main";
+    if (this.settings === t && (!main || this.main.page === "gear")) this.settings = null;
+    else { if (main) this.main.page = "gear"; this.openTab(t); }
   }
   go(v: View) {
     this.menu = null;
-    this.settings = null; // leave the settings tabs
+    this.settings = null; // leave the settings
     if (JSON.stringify(v) === JSON.stringify(this.view)) return;
     this.stack.push(this.view);
     if (this.stack.length > 50) this.stack.shift();
@@ -97,7 +90,7 @@ class Nav {
     if ((e.target as HTMLElement).closest?.("select, textarea, input:not([type=range], [type=checkbox])")) return;
     e.preventDefault();
     if (this.stop) this.stop();
-    else if (this.settings === "volume" && variant("G0") === "A") { this.main.page = "gear"; this.openTab("main"); } // a sub-page goes back to Gear & volume
+    else if (this.settings === "volume") { this.main.page = "gear"; this.openTab("main"); } // a sub-page goes back to Gear & volume
     else this.settings = null;
   }
   /** Lets Escape stop a flow while `on` is true; call it from an $effect: `$effect(() => nav.stopWith(running, cancel))`. */
