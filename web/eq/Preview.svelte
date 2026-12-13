@@ -69,6 +69,7 @@
   .read { min-width: 5em; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .unit { width: 120px; }
   label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
-  .follow { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-left: auto; font-size: 12px; color: var(--text2); }
-  .ear select { width: auto; max-width: 260px; }
+  .follow { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; min-height: 24px; margin-left: auto; font-size: 12px; color: var(--text2); }
+  .ear { min-width: 0; flex: 0 1 auto; white-space: nowrap; }
+  .ear select { width: auto; min-width: 0; max-width: min(260px, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
