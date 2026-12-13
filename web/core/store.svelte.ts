@@ -67,6 +67,8 @@ class App {
 }
 
 export const app = new App();
+/** The output analyser for the visualiser; null until the first play starts the audio graph. */
+export const getAnalyser = () => engine.analyser;
 
 // ---------- Library refresh ----------
 export async function refreshFolders() { app.folders = await request<Folder[]>("GET", "/api/folders"); }

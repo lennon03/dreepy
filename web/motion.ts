@@ -3,6 +3,7 @@
 import { animate, inView } from "motion";
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const reduced = still;
 
 /** Fade and rise (or slide from `x`) when the element mounts. Used for pages, toasts and sections. */
 export function enter(node: HTMLElement, o: { y?: number; x?: number; duration?: number; delay?: number } = {}) {

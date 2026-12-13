@@ -5,6 +5,7 @@
   import { lib, LIKED } from "./library.svelte";
   import { nav, plural, type View } from "./nav.svelte";
   import SidebarItem from "./SidebarItem.svelte";
+  import Visualizer from "./Visualizer.svelte";
   import Icon from "./ui/Icon.svelte";
   import Scroll from "./ui/Scroll.svelte";
   import { tip } from "./ui/tip.svelte";
@@ -39,6 +40,7 @@
       <SidebarItem icon="plus" label="New Playlist" {collapsed} onclick={add} />
     </div>
   </Scroll>
+  {#if !collapsed}<Visualizer />{/if}
   <div class="foot">
     <button class="nav-btn" style="width:36px;height:34px" onclick={() => (nav.ui.collapsed = !collapsed)} use:tip={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
       <Icon name={collapsed ? "layout-sidebar-inactive" : "layout-sidebar"} />
