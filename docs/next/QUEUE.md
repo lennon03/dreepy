@@ -13,7 +13,10 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
     into it at the start of every check-in, so the user's changes on main reach the web version
     too. The PWA must reuse the app's code (web/, shared/), not fork it: web-only differences sit
     behind one build-time / runtime flag, so a change on main applies to desktop and web alike.
-  - Tasks 2–6 go on `claude/keen-mayer-foogd6` (merge the latest `origin/main` first).
+  - Tasks 2–5 run in parallel (the user asked for it), each on its own branch
+    `claude/task-2-readme`, `claude/task-3-set-by-ear`, `claude/task-4-ab-queue`, `claude/task-5-brir`
+    (worktrees in /home/user/wt/). When all four are pushed, merge them one by one into
+    `claude/keen-mayer-foogd6`, then tick them. Task 6 goes on `claude/keen-mayer-foogd6` after that.
   - From task 7 on, everything goes on `claude/experimental` (branched from
     `claude/keen-mayer-foogd6` once task 6 is done).
 - Never push to main, never open a PR. Tick each task here when it's committed and pushed.
