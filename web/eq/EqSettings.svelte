@@ -23,7 +23,7 @@
   import SetByEar from "./SetByEar.svelte";
   import Updates from "./Updates.svelte";
   import PageTitle from "./PageTitle.svelte";
-  import { variant } from "../dev/variants.svelte";
+  import { variant, variants } from "../dev/variants.svelte";
   import { FIXED, fmt, fmtLevel, groupColor } from "./util";
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
@@ -97,6 +97,7 @@
         {/if}
         {#if has("advanced")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
         {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
+        {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
         {#if has("advanced")}<section class="set-sec"><ExportReset /></section>{/if}
       {:else if nav.eq.tab === "preview"}
         <section class="set-sec"><Preview onsetup={toRange} /></section>

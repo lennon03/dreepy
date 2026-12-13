@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Dev A/B picker: Ctrl+Shift+V shows every registered switch; a pick updates the page at once.
+  // Dev A/B picker: Ctrl+Shift+V (or the button in Settings, About) shows every registered switch; a pick updates the page at once.
   import "./registry";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -11,7 +11,7 @@
 
   const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
   function onkey(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyV" && !e.repeat && (variants.open || !typing(e.target))) {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === "KeyV" || e.key.toLowerCase() === "v") && !e.repeat && (variants.open || !typing(e.target))) {
       e.preventDefault();
       variants.open = !variants.open;
     }
@@ -58,7 +58,7 @@
   </div>
 {/if}
 <style>
-  .vp { position: fixed; left: 12px; bottom: 78px; z-index: 80; width: 360px; max-height: calc(100vh - 100px); display: flex; flex-direction: column; font-size: 13px; outline: none; }
+  .vp { position: fixed; left: 12px; bottom: 78px; z-index: 80; width: 440px; max-width: calc(100vw - 24px); max-height: calc(100vh - 100px); display: flex; flex-direction: column; font-size: 13px; outline: none; }
   header { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--elev-border); }
   header .dim { margin-left: auto; font-size: 12px; }
   .list { overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 12px; }
