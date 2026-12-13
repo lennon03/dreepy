@@ -47,6 +47,9 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 | `POST /api/update/check` → `UpdateStatus` | Checks (and installs, when auto is on); progress over `/ws`. 409 if unsupported |
 | `POST /api/update/install` → `UpdateStatus` | Installs the update that was found; 409 if none |
 | `POST /api/update/restart` | Only when installed: stops the server, starts the new copy with `--updated`, exits. 409 otherwise |
+| `GET /api/brir` → `{ name, enabled, gainDb }` | The BRIR convolution file and options (`server/brir.ts`, stored in `DATA_DIR`) |
+| `PUT /api/brir` `{ enabled?, gainDb? }` / `DELETE` | Options / remove the file |
+| `POST /api/brir?name=` raw WAV body → state | Store the file (switches it on); `GET /api/brir/file` returns it |
 | `GET /ws` | `ServerMessage` (`windowsVolume`, `scan`, `curves`, `update`) |
 
 ## Client core (`web/core/index.ts`)

@@ -49,6 +49,7 @@ const { replayGainStatus, startMeasuring, cancelMeasuring, measureTrack } = awai
 const { startSystemVolume, getSystemVolume } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
 const update = await import("./update");
+const brir = await import("./brir");
 
 loadSettings();
 
@@ -256,8 +257,21 @@ async function route(req: Request, url: URL): Promise<Response> {
         return c ? json(c) : fail(404, "not found");
       }
       break;
+    case "brir":
+      if (!p1) {
+        if (m === "GET") return json(brir.getBrir());
+        if (m === "PUT") return json(brir.putBrirOptions(await body(req)));
+        if (m === "DELETE") return json(brir.removeBrir());
+        if (m === "POST") {
+          try { return json(brir.setBrirFile(url.searchParams.get("name") ?? "", new Uint8Array(await req.arrayBuffer()))); } catch (e) { return fail(400, errorMessage(e)); }
+        }
+      } else if (p1 === "file" && m === "GET") {
+        const f = brir.brirFile();
+        return f ? new Response(f, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } }) : fail(404, "not found");
+      }
+      break;
   }
-  return fail(res && ["settings", "folders", "replaygain", "scan", "tracks", "playlists", "curves", "update"].includes(res) ? 405 : 404, "not found");
+  return fail(res && ["settings", "folders", "replaygain", "scan", "tracks", "playlists", "curves", "update", "brir"].includes(res) ? 405 : 404, "not found");
 }
 
 const listen = () => Bun.serve<Record<string, never>>({
