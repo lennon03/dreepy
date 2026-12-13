@@ -50,7 +50,7 @@
   </div>
 {/snippet}
 
-<EqProfileBar />
+<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>
 
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
@@ -90,19 +90,20 @@
   </div>
 {/each}
 </div>
-<button class="btn" disabled={s.groups.length >= 20} onclick={addGroup}><Icon name="circle-plus" size={14} />Add group</button>
+<button class="btn addg" disabled={s.groups.length >= 20} onclick={addGroup}><Icon name="circle-plus" size={14} />Add group</button>
 
 <style>
   /* One card per group, side by side; the settings inside are stacked, label left and value right. */
-  .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 12px 0 8px; }
-  .grp { flex: none; min-width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--line)); border-radius: 6px; background: var(--row-alt); }
+  .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin: 16px 0 8px; } /* 24 under the profile card, 16 over Add group */
+  .grp { flex: none; min-width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--line)); border-radius: 12px; background: var(--row-alt); }
+  .addg { align-self: flex-start; }
   .grp { cursor: pointer; }
   .grp:hover { border-color: var(--group); }
   /* off: everything in the box is grey, still editable */
   .grp.off { --text: var(--text-off); --text2: var(--text-off); color: var(--text-off); }
   .grp.off :global(.input) { color: var(--text-off) !important; }
   /* the group's colour in the volume change preview */
-  .title { margin: -10px -12px 0; padding: 8px 12px; border-top: 4px solid var(--group); border-radius: 5px 5px 0 0; background: color-mix(in srgb, var(--group) 18%, transparent); }
+  .title { margin: -12px -16px 0; padding: 8px 16px; border-top: 4px solid var(--group); border-radius: 11px 11px 0 0; background: color-mix(in srgb, var(--group) 18%, transparent); }
   .title .name { color: var(--group); }
   /* curve, power and full at side by side, each with its name above */
   .set { display: flex; gap: 6px; }

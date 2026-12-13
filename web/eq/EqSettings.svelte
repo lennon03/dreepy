@@ -56,7 +56,7 @@
   const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%)`);
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
-<header class="panel hd">
+<header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
   <h2 class="page-title"><span class="crumb">Settings /</span> {page === "main" ? "Main" : "Equalizer"}</h2>
   {#if page === "tweak"}<Seg label="Equalizer" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
   <div class="r">
@@ -65,43 +65,42 @@
     {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
     <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
   </div>
-</header>
+</div></header>
 {#if page === "tweak" && nav.eq.tab === "peq"}
   <Peq />
+{:else if page === "tweak" && nav.eq.tab === "graph"}
+  <section class="panel body">
+    <div class="sub">
+      <span class="sec-sub">{cur?.sub}</span>
+      <span class="add">Click adds to</span>
+      <div class="sets"><Seg label="Click adds to" value={target} options={[{ id: "fixed", label: "Fixed", color: FIXED }, ...s.groups.map((g, i) => ({ id: g.id, label: g.name, color: groupColor(i) }))]} onpick={(v) => (set = v)} /></div>
+    </div>
+    <div class="line"></div>
+    <Graph {target} />
+  </section>
 {:else}
   <section class="panel body">
-    {#if page === "tweak" && cur?.sub}
-      <div class="sub">
-        <span class="sec-sub">{cur.sub}</span>
-        {#if nav.eq.tab === "graph"}
-          <span class="add">Click adds to</span>
-          <div class="sets"><Seg label="Click adds to" value={target} options={[{ id: "fixed", label: "Fixed", color: FIXED }, ...s.groups.map((g, i) => ({ id: g.id, label: g.name, color: groupColor(i) }))]} onpick={(v) => (set = v)} /></div>
-        {/if}
-      </div>
-      <div class="line"></div>
-    {/if}
-    {#if page === "tweak" && nav.eq.tab === "graph"}
-      <Graph {target} />
-    {:else}
-      <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page)}><div class="pad">
-        {#if page === "main"}
-          <section class="msec"><h3 class="sec-title">{mainSecs[0].title}</h3><Gear /></section>
-          <section class="msec" bind:this={rangeEl}><h3 class="sec-title">{mainSecs[1].title}</h3><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-          <section class="msec"><Preamp /></section>
-          <section class="msec"><h3 class="sec-title">{mainSecs[2].title}</h3><LiveMath /></section>
-          <section class="msec"><h3 class="sec-title">Updates</h3><Updates /></section>
-          <section class="msec"><ExportReset /></section>
-        {:else if nav.eq.tab === "preview"}
-          <section class="msec"><Preview onsetup={toRange} /></section>
-          <section class="msec"><h3 class="sec-title">Profile</h3><Groups /><EarHistory /></section>
-          <section class="msec"><FixedCard onpeq={() => (nav.eq.tab = "peq")} /></section>
-        {:else}<SetByEar />{/if}
-      </div></Scroll>
-    {/if}
+    <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page)}><div class="set-col" class:wide={page === "tweak"}>
+      {#if page === "main"}
+        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
+        <section class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
+        <section class="set-sec"><Preamp /></section>
+        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>
+        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>
+        <section class="set-sec"><ExportReset /></section>
+      {:else if nav.eq.tab === "preview"}
+        <section class="set-sec"><Preview onsetup={toRange} /></section>
+        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>
+        <EarHistory />
+        <FixedCard onpeq={() => (nav.eq.tab = "peq")} />
+      {:else}
+        <section class="set-sec">{#if cur?.sub}<p class="sec-sub">{cur.sub}</p>{/if}<SetByEar /></section>
+      {/if}
+    </div></Scroll>
   </section>
 {/if}
 <style>
-  .hd { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; min-height: 56px; }
+  .hd { flex: none; }
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .warn { display: flex; flex: none; color: var(--error); }
   .now { font-size: var(--fs-readout); font-weight: var(--fw-readout); line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -113,9 +112,4 @@
   .sets { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .sets > :global(.seg) { width: max-content; }
   .line { flex: none; height: 1px; background: var(--line); }
-  .msec { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--line); }
-  .msec:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
-  .msec h3 { margin: 0 0 12px; }
-  .msec h3 + p { margin: -8px 0 12px; }
-  .pad { max-width: 1100px; margin: 0 auto; padding: 16px; user-select: text; }
 </style>

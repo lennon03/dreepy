@@ -6,4 +6,4 @@
   } = $props();
   const id = $props.id();
 </script>
-<div class="lab"><div class="t"><label for={id}>{title}</label>{#if sub}<small id="{id}-sub">{sub}</small>{/if}</div><NumInput {id} describedby={sub ? `${id}-sub` : undefined} {value} {min} {max} {step} decimals={step < 0.5 ? 2 : 1} {onchange} {disabled} /></div>
+<div class="lab set-row"><div class="t"><label for={id}>{title}</label>{#if sub}<small id="{id}-sub">{sub}</small>{/if}</div><NumInput {id} describedby={sub ? `${id}-sub` : undefined} {value} {min} {max} {step} decimals={step < 0.5 ? 2 : 1} {onchange} {disabled} /></div>

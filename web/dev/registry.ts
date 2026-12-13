@@ -28,3 +28,8 @@ defineVariant("G4R", "Level readout in the header", [
   { id: "A", label: "A: 16/600", note: "As strong as the page title, no longer louder (recommended)" },
   { id: "B", label: "B: 14/500", note: "Quiet, like a row title; the number stops being the loudest thing on the page" },
 ]);
+
+defineVariant("G5", "Column width of the Equalizer tabs", [
+  { id: "A", label: "A: Wide", note: "Preview, EQ and Set by ear in a 1100 px column so the graphs and band editor stay big; Library, Main and Find my volume 848 like T3 (recommended)" },
+  { id: "B", label: "B: 848 all", note: "Every settings page in T3's 848 px column, graphs included: one width everywhere, smaller graphs" },
+]);

@@ -27,44 +27,43 @@
   const start = () => api.measureAll().then((r) => { rg = r; }).catch(report);
   const stop = () => api.stopMeasuring().then((r) => { rg = r; }).catch(report);
 </script>
-<div class="col">
-  <div>
-    <div class="hd"><span class="sec-title">Scanning</span><button class="btn primary" disabled={busy} onclick={pick}><Icon name="circle-plus" size={14} />Add Folders</button></div>
-    <div class="sec-sub">Folders that are searched for music.</div>
-  </div>
-  <div class="rows">
+<section class="set-sec">
+  <div class="set-sec-hd"><h3 class="sec-title">Scanning</h3><span class="end"><button class="btn primary" disabled={busy} onclick={pick}><Icon name="circle-plus" size={14} />Add Folders</button></span></div>
+  <p class="sec-sub">Folders that are searched for music.</p>
+  <div class="set-card">
     {#each app.folders as f (f.id)}
-      <div class="row"><Icon name="folder-search" /><span class="ellipsis">{f.path}</span><button class="btn minimal" onclick={() => remove(f.id, f.path)} use:tip={"Remove"}><Icon name="trash" size={14} /></button></div>
-    {:else}<div class="row none">No folders yet.</div>{/each}
+      <div class="set-row folder"><Icon name="folder-search" /><span class="ellipsis">{f.path}</span><button class="btn minimal" onclick={() => remove(f.id, f.path)} use:tip={"Remove"}><Icon name="trash" size={14} /></button></div>
+    {:else}<div class="set-row none">No folders yet.</div>{/each}
+    <form class="set-row" onsubmit={(e) => { e.preventDefault(); if (path.trim()) void add(); }}>
+      <input class="input" bind:value={path} placeholder="Or type a path, such as D:\Music" aria-label="Folder path" /><button class="btn" disabled={!path.trim()}>Add</button>
+    </form>
   </div>
-  <form class="typed" onsubmit={(e) => { e.preventDefault(); if (path.trim()) void add(); }}>
-    <input class="input" bind:value={path} placeholder="Or type a path, such as D:\Music" aria-label="Folder path" /><button class="btn" disabled={!path.trim()}>Add</button>
-  </form>
-  <div class="lab">
-    <div class="t">Scan again<small>{s.running ? `Scanning ${s.done} / ${s.total || "?"}` : s.error ? s.error : `${plural(app.tracks.length, "track")} in the library.`}</small></div>
-    <button class="btn" onclick={() => api.scan().catch(report)} disabled={s.running || !app.folders.length}><Icon name="refresh" size={14} />Rescan</button>
-  </div>
-  {#if rg}
-    <div class="lab">
-      <div class="t">Measure all songs<small>{rg.running ? `Measuring ${rg.done} / ${rg.total}` : rg.missing ? `${plural(rg.missing, "song")} without a gain. Songs are otherwise measured when they are played or queued.` : "Every song has a gain."}</small></div>
-      {#if rg.running}<button class="btn" onclick={stop}>Stop</button>
-      {:else}<button class="btn" onclick={start} disabled={!rg.missing || s.running}>Measure</button>{/if}
+  <div class="set-card">
+    <div class="lab set-row">
+      <div class="t">Scan again<small>{s.running ? `Scanning ${s.done} / ${s.total || "?"}` : s.error ? s.error : `${plural(app.tracks.length, "track")} in the library.`}</small></div>
+      <button class="btn" onclick={() => api.scan().catch(report)} disabled={s.running || !app.folders.length}><Icon name="refresh" size={14} />Rescan</button>
     </div>
-    {#if rg.failed.length}
-      <div class="sec-sub">{plural(rg.failed.length, "file")} could not be measured:</div>
-      <ul class="failed">{#each rg.failed.slice(0, 20) as f}<li>{f}</li>{/each}</ul>
+    {#if rg}
+      <div class="lab set-row">
+        <div class="t">Measure all songs<small>{rg.running ? `Measuring ${rg.done} / ${rg.total}` : rg.missing ? `${plural(rg.missing, "song")} without a gain. Songs are otherwise measured when they are played or queued.` : "Every song has a gain."}</small></div>
+        {#if rg.running}<button class="btn" onclick={stop}>Stop</button>
+        {:else}<button class="btn" onclick={start} disabled={!rg.missing || s.running}>Measure</button>{/if}
+      </div>
+      {#if rg.failed.length}
+        <div class="set-block">
+          <div class="sec-sub">{plural(rg.failed.length, "file")} could not be measured:</div>
+          <ul class="failed">{#each rg.failed.slice(0, 20) as f}<li>{f}</li>{/each}</ul>
+        </div>
+      {/if}
     {/if}
-  {/if}
-</div>
+  </div>
+</section>
 <style>
   .failed { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text2); overflow-wrap: anywhere; user-select: text; }
-  .col { display: flex; flex-direction: column; gap: 12px; }
-  .hd { display: flex; align-items: center; justify-content: space-between; }
-  .row { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 8px 6px 12px; font-size: 14px; border: 1px solid var(--line); background: var(--bg2); }
-  .row + .row { border-top: 0; }
-  .row:first-child { border-radius: 6px 6px 0 0; } .row:last-child { border-radius: 0 0 6px 6px; } .row:only-child { border-radius: 6px; }
-  .row > :global(.icon) { color: var(--text2); }
-  .row .ellipsis { flex: 1; }
+  .failed { margin-top: 8px; }
+  .set-row { gap: 8px; }
+  .folder { padding-right: 8px; } /* the trash button's own padding makes up the 16 */
+  .folder > :global(.icon) { flex: none; color: var(--text2); }
+  .folder .ellipsis { flex: 1; }
   .none { color: var(--text2); }
-  .typed { display: flex; gap: 8px; }
 </style>

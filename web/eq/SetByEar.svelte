@@ -179,13 +179,14 @@
   const pts = $derived(d?.steps.map((x) => ({ levelDb: x.db, boosts: d.boosts[x.id] ?? {} })) ?? []);
 </script>
 
+<div class="ear">
 {#if !active || !ear.draft}
   <p class="muted">Tune the bass and treble by ear at the volumes of your markers. Only the differences between the levels matter, so errors in the gear specs cancel out.
     The volume only changes when you press a button that says so. The result is saved under Preview, Profile, where you can send it to your groups.</p>
   {#if !cur}<p class="warn">Load a song in the player first (queue it, then pause).</p>{/if}
   {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
   {#if ear.draft}
-    <div class="box">
+    <div class="set-card pad">
       <p>You have an unfinished Set by ear{ear.draft.song ? ` (${ear.draft.song})` : ""}{ear.draft.steps.length ? `, ${ear.draft.steps.length} steps` : ""}.</p>
       {#if cur && !sameSong}<p class="warn">Load the same song to continue: {ear.draft.song}.</p>{/if}
       <div class="row">
@@ -207,7 +208,7 @@
   {#if d.confirmed}<p class="muted small">Pressing a marker moves the volume to it.</p>{/if}
 
   {#if d.cur === "markers"}
-    <div class="box">
+    <div class="set-card pad">
       <p>Turn on the markers you want to tune at, play a 10 second loop, and set each marker to the right volume: move the volume until it feels right, then press Set.
         Use Quiet markers for your quietest normal volume and Loud ones for your loudest comfortable volume, not the maximum.</p>
       <p class="muted">Song: {d.song || "none"}. ReplayGain is held on during this flow.</p>
@@ -240,7 +241,7 @@
       </div>
     </div>
   {:else if d.cur === "result"}
-    <div class="box">
+    <div class="set-card pad">
       {#if changed}
         <p class="warn">Changes not saved. The result under Preview, Profile still has the gains you saved before.</p>
       {:else if saved}
@@ -260,7 +261,7 @@
       </div>
     </div>
   {:else if st}
-    <div class="box">
+    <div class="set-card pad">
       <p><b>{st.name}, {fmt(st.db, 0)} dB.</b> Play the loop and drag the sliders until bass and treble sound right at this volume. Between two markers you hear the blend of their gains.</p>
       <p class="muted">Song: {d.song || "none"}. ReplayGain is held on during this flow.</p>
       {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
@@ -319,6 +320,7 @@
     </div>
   {/if}
 {/if}
+</div>
 
 {#snippet loopRow()}
   <div class="row">
@@ -329,12 +331,15 @@
 {/snippet}
 
 <style>
-  p, .box { font-size: 14px; line-height: 21px; }
-  p { margin: 0 0 10px; }
+  /* block layout, so the paragraphs keep their own spacing; 8 px grid */
+  .ear { font-size: 14px; line-height: 20px; }
+  p { margin: 0 0 8px; }
+  .ear > p { padding-inline: 16px; } /* top-level text lines up with the section title */
+  .ear > p:has(+ .set-card) { margin-bottom: 16px; }
+  .ear > .btn, .ear > .chips { margin-left: 16px; }
   .small { font-size: 12px; }
-  .box { padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--row-alt); }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
-  .row + p { margin-top: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
+  .row + p { margin-top: 16px; }
   .sld { flex: 1; min-width: 160px; }
   .nm { width: 90px; font-weight: 600; }
   .mk i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
@@ -342,13 +347,13 @@
   .mk .num { width: 60px; }
   .step { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: 13px; }
   .num { font-variant-numeric: tabular-nums; }
-  .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 8px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 16px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg2); }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px 2px; border-radius: 4px; font-size: 12px; color: var(--text2); }
   .chip:hover:not(:disabled) { background: var(--nav-hover); }
   .chip:disabled { opacity: .6; }
   .chip.on { background: var(--primary); color: var(--primary-text) !important; }
   /* one above the other, so they have the same shape as in the preview */
-  .graphs { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
+  .graphs { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
   .graphs > div { min-width: 0; }
-  h4 { margin: 0 0 4px; font-size: 14px; }
+  h4 { margin: 0 0 8px; font-size: 14px; font-weight: 500; }
 </style>

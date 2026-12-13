@@ -49,10 +49,10 @@
   $effect(() => nav.stopWith(phase === "measuring", cancel)); // Escape cancels the measurement first (S4)
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
-<header class="panel hd"><h2 class="page-title"><span class="crumb">Settings /</span> Find my volume</h2></header>
+<header class="panel hd"><div class="set-hd"><h2 class="page-title"><span class="crumb">Settings /</span> Find my volume</h2></div></header>
 <section class="panel body">
-  <Scroll memo="volume"><div class="pad">
-    <div class="box">
+  <Scroll memo="volume"><div class="set-col"><section class="set-sec">
+    <div class="set-card pad">
       <ol>
         <li>{put} Set the system volume where you normally keep it, and play music you know, or the test song.</li>
         <li>Raise the slider slowly to the loudest volume that is still comfortable, not the loudest possible.</li>
@@ -61,7 +61,7 @@
       <p>This volume is counted as <NumInput value={s.gear.comfortDb} min={50} max={110} step={1} decimals={0} disabled={measuring} onchange={(v) => setComfort(s, v)} title="Loudest comfortable volume, dB" /> dB. That is an assumption, not a measurement. Your loudest marker, the volume cap, moves there, and the other markers move along.</p>
     </div>
     {#if phase === "measuring"}
-      <div class="box">
+      <div class="set-card pad">
         <LevelSlider label="Test volume" value={vol} min={PLAYER_MIN_DB} max={0} step={1} text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`}
           oninput={(v) => (s.playerVolumeDb = v)} />
         <p class="muted small">This is the player volume. System volume also counts{win.available ? ` (now ${Math.round(win.scalar * 100)}%)` : ""}: change it if the slider runs out, and lower the slider first.</p>
@@ -73,7 +73,7 @@
         </div>
       </div>
     {:else}
-      <div class="box">
+      <div class="set-card pad">
         {#if phase === "done"}
           <p>Done. Your loudest comfortable volume counts as {fmt(s.gear.comfortDb, 0)} dB, and the volume cap is at {fmt(capDb(s.markers) ?? s.gear.comfortDb, 0)} dB.</p>
         {/if}
@@ -87,16 +87,16 @@
         </div>
       </div>
     {/if}
-  </div></Scroll>
+  </section></div></Scroll>
 </section>
 <style>
-  .hd { flex: none; display: flex; align-items: center; gap: 8px 12px; padding: 8px 10px; min-height: 56px; }
+  .hd { flex: none; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-  .pad { max-width: 1100px; margin: 0 auto; padding: 16px; user-select: text; }
-  p, .box, li { font-size: 14px; line-height: 21px; }
-  p { margin: 0 0 10px; }
-  ol { margin: 0 0 10px; padding-left: 20px; }
-  .box { padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--row-alt); }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
+  p, li { font-size: 14px; line-height: 20px; }
+  p { margin: 0 0 8px; }
+  p:last-child, ol:last-child { margin-bottom: 0; }
+  ol { margin: 0 0 8px; padding-left: 20px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
+  .row:first-child { margin-top: 0; }
   .small { font-size: 12px; margin: 8px 0 0; }
 </style>

@@ -180,3 +180,31 @@ select option { background: var(--elev); color: var(--text); }
 .lab > .t { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; line-height: 20px; }
 .lab > .t > small { display: block; font-size: var(--fs-hint); font-weight: 400; line-height: var(--lh-hint); color: var(--text2); }
 .lab > :not(.t) { margin-block: auto; flex: none; }
+
+/* G5 + G0 option B, the settings body (T3's, measured on settings-general / -maintenance): a centred column 848 wide
+   (896 with 24 px sides), 24 px on top, 48 below; sections 32 apart; a section is a title row (16/600, min 28 tall,
+   inset 16 so it lines up with the row titles) 8 above its card; a card is radius 12 with a 1 px edge; rows are at
+   least 56 tall with 12 / 16 padding and a 1 px line between them. Everything on an 8 px grid (4 inside a row).
+   Built for the separate settings tabs now; the one settings window (G0 option A) reuses the same classes. */
+.set-col, .set-hd { --set-w: 848px; width: 100%; max-width: calc(var(--set-w) + 48px); margin: 0 auto; padding-inline: 24px; }
+.set-col.wide, .set-hd.wide { --set-w: 1100px; } /* graph pages: the Equalizer's three tabs */
+:root[data-g5="B"] :is(.set-col, .set-hd).wide { --set-w: 848px; } /* G5 option B (A/B picker; delete once chosen) */
+.set-col { display: flex; flex-direction: column; gap: 32px; padding-block: 24px 48px; user-select: text; }
+/* the page header: the page title on the column's left edge, the rest at its right edge */
+.set-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 56px; padding-block: 8px; }
+.set-hd > .page-title { margin: 0; }
+.set-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.set-sec > :is(.set-card, .set-cards) + :is(.set-card, .set-cards, .set-after) { margin-top: 16px; } /* 24 between cards */
+.set-sec-hd { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-inline: 16px; }
+.set-sec-hd > .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.set-sec > .sec-sub { padding-inline: 16px; margin: 0; }
+.set-sec-hd + .sec-sub { margin-top: -4px; } /* one line under the title, 4 closer */
+.set-card { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); font-size: 14px; line-height: 20px; }
+.set-card.pad { padding: 16px; }
+.set-row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 12px 16px; }
+.set-block { padding: 16px; min-width: 0; }
+.set-card > :is(.set-row, .set-rows, .set-block) + :is(.set-row, .set-rows, .set-block),
+.set-rows > .set-row + .set-row { border-top: 1px solid var(--line); }
+.lab.set-row { gap: 16px; }
+.set-row > .t > small { margin-top: 4px; }
+.set-cards { display: flex; flex-direction: column; gap: 16px; } /* a list of cards in one section (results) */
