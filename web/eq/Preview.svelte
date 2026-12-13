@@ -26,6 +26,7 @@
   const step = $derived(percent && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 200 : 0.1);
 
   const shownEar = $derived(previewEar());
+  const tooLoud = $derived(!preview.follow && app.live.levelDb > range[1] + 0.05); // the playing level is above what the slider can set: syncing to it is not possible
   const ovr = $derived(preview.follow ? undefined : null);
 </script>
 
@@ -58,7 +59,7 @@
       </label>
     {/if}
   {/if}
-  <span class="follow" use:tip={"On: the preview follows your real volume and the playing song, and the Preview level slider changes the real volume" + (features.systemVolume ? " (your Windows volume)." : " (the player volume).") + " Off: the slider only previews, and nothing you hear changes."}>Use currently set playing volume instead of slider<Switch label="Use currently set playing volume instead of slider" checked={preview.follow} onchange={(v) => (preview.follow = v)} /></span>
+  <span class="follow" class:off={tooLoud} use:tip={(tooLoud ? "Greyed out: the playing volume is above the highest level the slider can set. " : "") + "On: the preview follows your real volume and the playing song, and the Preview level slider changes the real volume" + (features.systemVolume ? " (your Windows volume)." : " (the player volume).") + " Off: the slider only previews, and nothing you hear changes."}>Sync with volume<Switch label="Sync with volume" disabled={tooLoud} checked={preview.follow} onchange={(v) => (preview.follow = v)} /></span>
 </div>
 </div>
 
@@ -70,6 +71,7 @@
   .unit { width: 120px; }
   label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
   .follow { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; min-height: 24px; margin-left: auto; font-size: 12px; color: var(--text2); }
+  .follow.off { opacity: .6; }
   .ear { min-width: 0; flex: 0 1 auto; white-space: nowrap; }
   .ear select { width: auto; min-width: 0; max-width: min(260px, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
