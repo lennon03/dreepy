@@ -30,7 +30,6 @@ export const ZERO_MARKER: Marker = { id: "zero", name: "Absolute zero", db: 40 }
 export const DEFAULT_MARKERS: Marker[] = [
   ZERO_MARKER,
   { id: "low", name: "Low", db: 54 },
-  { id: "mid", name: "Mid", db: 60 },
   { id: "high", name: "High", db: 62 },
   { id: "max", name: "Dangerously high", db: 67 },
 ];

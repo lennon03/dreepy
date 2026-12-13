@@ -161,6 +161,11 @@
   }
 
   let graph = $state<"volume" | "response">("volume"); // one graph at a time, as in the preview
+  // the markers on the volume slider (not the loudest, the flat one): the volume that puts the level at the ear on the marker
+  const volMarks = $derived.by(() => {
+    const ms = marksOf(s.markers), now = app.live.levelDb - app.live.capCutDb;
+    return ms.slice(0, -1).map((m) => ({ value: Math.round(s.playerVolumeDb + (m.db - now)), name: m.name, color: m.color }));
+  });
 </script>
 
 <div class="ear">
@@ -280,7 +285,7 @@
 
 {#snippet volumeRow()}
   <div class="row first">
-    <LevelSlider label="Player volume" text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`} value={vol} min={PLAYER_MIN_DB} max={0} step={1} flip oninput={(v) => (s.playerVolumeDb = v)} />
+    <LevelSlider label="Player volume" text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`} value={vol} min={PLAYER_MIN_DB} max={0} step={1} flip marks={volMarks} oninput={(v) => (s.playerVolumeDb = v)} />
   </div>
 {/snippet}
 
