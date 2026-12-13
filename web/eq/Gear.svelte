@@ -3,7 +3,7 @@
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
   import { setUnknown } from "../../shared/gear";
   import { api, app, player } from "../core";
-  import { features } from "../core/platform";
+  import { isWeb } from "../core/platform";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -72,17 +72,12 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
-  {#if features.volumeSlider}
-  <div class="lab set-row">
-    <div class="t">I don't know my starting gain
-      {#if g.unknown}<small>{g.referenceDb === null ? "Not set up yet." : `Set up: your loudest comfortable volume counts as ${fmt(g.comfortDb, 0)} dB.`}</small>{/if}</div>
-    <span class="end">{#if g.unknown}<button class="link" onclick={() => nav.openTab("volume")}>Find my volume</button>{/if}
-      <Switch label="I don't know my starting gain" checked={g.unknown} onchange={toggleUnknown} /></span>
+  {#if !isWeb}<!-- the web version sets its scale with "Make it loud" (Gain card), not from gear specs -->
+  <div class="set-rows dim" class:off={g.unknown}>
+    <NumRow title="Starting gain" sub="dB SPL, the loudest your gear can get: sensitivity plus amp output at full volume." value={g.startingGainDb} min={60} max={200} step={0.5} onchange={(v) => (g.startingGainDb = v)} />
   </div>
   {/if}
-  <div class="set-rows dim" class:off={g.unknown}>
-    <NumRow title="Starting gain" sub="dB SPL, the loudest your gear can get: sensitivity plus amp output at full volume." value={g.startingGainDb} min={60} max={200} step={0.5} onchange={(v) => (g.startingGainDb = v)} disabled={g.unknown} />
-  </div>
+  {#if !isWeb}<!-- on web, Make it loud sets Flat at to the loud level -->
   <div class="lab set-row"><div class="t">Flat at<small>No boost at this level or louder.</small></div>
     <div class="flat">
       <select class="input" aria-label="Flat at" value={flatPick} onchange={(e) => pickFlat(e.currentTarget.value)}>
@@ -91,15 +86,14 @@
       </select>
       {#if flatPick === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
     </div></div>
+  {/if}
   <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
 </div>
 
 <style>
   .lab > select { max-width: 300px; }
-  .end { flex: none; display: flex; align-items: center; gap: 16px; }
   .flat { display: flex; align-items: center; gap: 8px; }
   .flat select { max-width: 220px; }
   .imp { display: flex; align-items: center; gap: 8px; }
   .dim.off { opacity: .6; }
-  .link { min-height: 24px; color: var(--primary); text-decoration: underline; font-size: 14px; }
 </style>
