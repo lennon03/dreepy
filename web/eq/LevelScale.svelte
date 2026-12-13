@@ -65,7 +65,8 @@
   input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
   input::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-top: -9px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
   input:focus-visible { outline: none; }
-  input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent); }
+  input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); } /* the app's focus ring, on the thumb */
+  input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); }
   input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
   input::-moz-range-thumb { width: 14px; height: 20px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
   i { position: absolute; top: 4px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 1.5px; pointer-events: none; }

@@ -193,7 +193,7 @@
 </div>
 <style>
   .graph { position: relative; flex: 1; min-height: 160px; overflow: hidden; background: var(--bg2); touch-action: none; cursor: crosshair; }
-  .graph:focus-visible { outline: none; }
+  .graph:focus-visible { outline-offset: -2px; } /* inside: the graph fills its card */
   .hit { cursor: pointer; }
   svg { position: absolute; inset: 0; display: block; }
   .g { fill: var(--eq-grid); }

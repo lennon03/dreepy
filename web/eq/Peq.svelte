@@ -192,7 +192,7 @@
 
 <style>
   .peq { flex: 1; min-height: 0; width: 100%; display: flex; }
-  .work { flex: 1; min-width: 0; overflow-y: auto; }
+  .work { flex: 1; min-width: 0; overflow-y: auto; scroll-padding-block: 8px; } /* focus scrolls leave room for the focus ring */
   /* the same width, margins and graph height as the preview */
   .pad { max-width: 1100px; margin: 0 auto; padding: 16px; }
   .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 12px; margin-bottom: 12px; font-size: 14px; border-bottom: 1px solid var(--border); }
@@ -208,7 +208,7 @@
   .lf { display: flex; align-items: center; height: 32px; }
   .lg { display: flex; align-items: center; height: 172px; }
   .ln { display: flex; align-items: center; height: 32px; }
-  .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding-bottom: 8px; }
+  .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding: 4px 4px 8px; margin: -4px -4px 0; } /* room for the focus ring */
   .band { flex: none; width: 88px; display: flex; flex-direction: column; gap: 10px; }
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
   .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; }
@@ -229,6 +229,8 @@
   .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 20px; height: 136px; margin: 0; background: none; cursor: pointer; }
   .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--track) 0); }
   .vert::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-left: -6px; border: 2px solid var(--primary); border-radius: 6px; background: var(--text); }
+  .vert:focus-visible { outline: none; }
+  .vert:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); } /* the focus ring, on the thumb */
   .vert:disabled { opacity: .6; cursor: default; }
 
   .add { flex: none; align-self: stretch; width: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }

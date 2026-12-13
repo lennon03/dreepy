@@ -121,7 +121,8 @@
   /* off: the whole column is grey, still editable */
   .band.off > :global(.input) { color: var(--text-off); }
   .band.off > :global(.input:nth-child(2)) { border-color: color-mix(in srgb, var(--text-off) 45%, transparent); }
-  .bands { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; }
+  /* 4 px of room (taken back by the margin) so the scroller does not cut the focus ring */
+  .bands { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 4px; margin: -4px; }
   .add { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; text-align: center; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
   .add:hover { background: var(--nav-hover); color: var(--text); }
   .add:disabled { opacity: .6; pointer-events: none; }
