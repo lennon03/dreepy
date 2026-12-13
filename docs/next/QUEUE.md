@@ -3,8 +3,7 @@
 Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on after usage limits).
 
 ## Rules
-- Do not start until the "T3 visual design UI/UX" workflow has finished: every phase ticked in
-  `docs/ui-v2/PROGRESS.md` on `origin/claude/ui-ux-v2`. Then pull the latest `origin/main` and start.
+- The T3 UI/UX workflow is done (merged into main as 0.9.0); start right away.
 - One task at a time, one subagent per task, never in parallel. Model per task is given below
   (Sonnet unless it says Opus).
 - Keep each implementation simple and easy to change later. Don't overtest: `bun run check` and
