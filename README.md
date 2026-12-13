@@ -71,3 +71,8 @@ The app is then in `dist`. How everything works, and what comes next: [roadmap.t
 ## Credits
 
 The look is based on [Hummingbird](https://github.com/hummingbird-player/hummingbird). All third-party work and licences: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Related projects
+
+- [Trace](https://usyless.uk/trace/) by usy.
+- [dsp.kamikami.eu](https://dsp.kamikami.eu/)
