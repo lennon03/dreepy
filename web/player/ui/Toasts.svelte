@@ -4,14 +4,15 @@
   import { api, app } from "../../core";
   import { report } from "../actions";
   import Icon from "./Icon.svelte";
+  import { enter } from "../../motion";
 </script>
 
 <div class="toasts">
   {#if app.error}
-    <div class="toast error" role="alert"><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
+    <div class="toast error" role="alert" use:enter={{ x: 24 }}><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
   {/if}
   {#if app.update?.phase === "ready" && !app.updateToastClosed}
-    <div class="toast" role="status">
+    <div class="toast" role="status" use:enter={{ x: 24 }}>
       <span>Dreepy {app.update.available?.label} is installed. It starts the next time you open the app.</span>
       <button class="btn" onclick={() => api.restartUpdate().catch(report)}>Restart now</button>
       <button class="nav-btn" onclick={() => (app.updateToastClosed = true)} aria-label="Dismiss"><Icon name="x" size={14} /></button>

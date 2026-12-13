@@ -38,6 +38,8 @@ export class Engine {
   private brirOn = false;
   private brirDb = 0;
   private brirSeq = 0;
+  /** Taps the output after the EQ, for the sidebar visualiser. Not connected to the speakers. */
+  analyser: AnalyserNode | null = null;
   private fixedSlots: Slot[] = [];
   private volSlots: Slot[] = [];
   private shelfSlots: Shelf[] = [];
@@ -75,6 +77,10 @@ export class Engine {
       src.connect(this.rg);
       this.rewire();
       this.volume.connect(ctx.destination);
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 1024;
+      this.analyser.smoothingTimeConstant = 0.8;
+      this.volume.connect(this.analyser);
       this.held = true;
       this.applyDirect(live);
       if (this.brirRaw) void this.applyBrir(true).catch(() => {});

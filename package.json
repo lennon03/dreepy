@@ -21,6 +21,7 @@
     "@audio/decode-webm": "^1.6.1",
     "@audio/loudness-replaygain": "^1.2.1",
     "audio-type": "^2.8.0",
+    "motion": "^15.0.2",
     "music-metadata": "^13.4.0",
     "svelte": "5"
   },
