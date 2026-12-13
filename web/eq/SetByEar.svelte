@@ -10,6 +10,7 @@
   import Icon from "../player/ui/Icon.svelte";
   import Slider from "../player/ui/Slider.svelte";
   import BoostChart from "./BoostChart.svelte";
+  import Seg from "../player/ui/Seg.svelte";
   import EarCard from "./EarCard.svelte";
   import { ear, earGroups, newDraft, seedBoosts, songLabel, type Step } from "./earSession.svelte";
   import LevelSlider from "./LevelSlider.svelte";
@@ -163,6 +164,7 @@
       run: () => (ear.draft = null) });
   }
 
+  let graph = $state<"volume" | "response">("volume"); // one graph at a time, as in the preview
 </script>
 
 <div class="ear">
@@ -284,8 +286,8 @@
       </div>
 
       <div class="graphs">
-        <div><h4>Volume change</h4><BoostChart level={lvl} points={d.plotted ?? undefined} /></div>
-        <div><h4>Frequency response</h4><ResponseGraph level={lvl} override={player.boostOverride} /></div>
+        <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
+        {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted ?? undefined} />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
       </div>
 
       <div class="row">
@@ -335,7 +337,6 @@
   .chip:disabled { opacity: .6; }
   .chip.on { background: var(--primary); color: var(--primary-text) !important; }
   /* one above the other, so they have the same shape as in the preview */
-  .graphs { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
-  .graphs > div { min-width: 0; }
-  h4 { margin: 0 0 8px; font-size: 14px; font-weight: 500; }
+  .graphs { min-width: 0; margin-top: 16px; }
+  .views { max-width: 420px; margin-bottom: 16px; }
 </style>
