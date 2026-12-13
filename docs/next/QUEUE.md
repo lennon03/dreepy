@@ -65,7 +65,7 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
   taper. Same as web except: the app can read the system volume, so the system volume is the
   volume control (shown where the volume toggle is), and there is no volume slider in the player
   bar. Gear rows (starting gain / sensitivity) go as on web.
-- [ ] 11. (Sonnet, after 10) Gain gauges: at the bottom right of the app, a row of small vertical
+- [x] 11. (Sonnet, after 10) Gain gauges: at the bottom right of the app, a row of small vertical
   gauges, one per volume group (bass, treble...), in the group's colour, showing how much gain is
   being applied by that group right now (live, from the current level), so the user sees at a
   glance whether a lot of bass is being added or a little. Hover shows the group name and dB.
