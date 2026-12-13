@@ -64,8 +64,8 @@
 <div class="set-card pad">
   <div class="sec-title sm">2. Gain</div>
   {#if gainPct() === null}<p class="warn">The system volume cannot be read here.</p>
-  {:else}<LevelSlider label="Gain" value={gainPct()!} min={0} max={gainPctMax()} step={1} text={`${Math.round(gainPct()!)}%`} oninput={setGainPct} />
-  <p class="muted">The gain moves the system volume: 100% is the warning ({s.volumeWarnPercent}%), above it you are over your own limit. System volume now {Math.round(app.windowsVolume.scalar * 100)}%.</p>{/if}
+  {:else}<LevelSlider label="Gain" value={gainPct()!} min={0} max={100} step={1} text={`${Math.round(gainPct()!)}%`} oninput={(p) => setGainPct(Math.min(100, p))} />
+  <p class="muted">The gain moves the system volume: 100% is the warning ({s.volumeWarnPercent}%), the most it goes. System volume now {Math.round(app.windowsVolume.scalar * 100)}%.</p>{/if}
 </div>
 {:else}
 <div class="set-card">
