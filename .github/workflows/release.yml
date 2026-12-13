@@ -133,6 +133,12 @@ jobs:
         env:
           TAG: ${{ needs.linux.outputs.tag }}
         run: |
+          # A browser download is not executable and macOS blocks the unsigned app, so the release page gets the steps.
+          gh release view "$TAG" --json body --jq .body > notes.md
+          if ! grep -q 'xattr -d com.apple.quarantine' notes.md; then
+            printf '\n\n### macOS\n\nRun these in Terminal, in the folder that holds the file. Use `Dreepy-macos-x64` on Intel Macs. Do not double-click the file.\n\n```sh\nchmod +x Dreepy-macos-arm64\nxattr -d com.apple.quarantine Dreepy-macos-arm64\n./Dreepy-macos-arm64\n```\n' >> notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi
           if [[ "$TAG" == v* ]]; then gh release edit "$TAG" --draft=false --latest; else gh release edit "$TAG" --draft=false; fi
       - name: Keep the newest 3 commit releases, drop stale commit drafts
         run: |

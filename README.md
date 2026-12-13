@@ -45,7 +45,7 @@ chmod +x Dreepy-x86_64.AppImage
 ./Dreepy-x86_64.AppImage
 ```
 
-**macOS:** the app is not signed, so also remove the download block.
+**macOS:** a downloaded file is not executable, and the app is not signed, so macOS blocks it until you do the following. Run these in Terminal, in the folder that holds the file. Use `Dreepy-macos-x64` on Intel Macs. Do not double-click the file: it is a command-line program and will open as text.
 
 ```sh
 chmod +x Dreepy-macos-arm64
