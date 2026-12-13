@@ -11,7 +11,7 @@ Scope: Library settings, Equalizer (Preview, EQ, Set by ear), Main settings, Fin
 
 ## Findings queue (phase 3), in order. Tick each when committed and pushed.
 Ids are from ui_findingsV2.txt. "(A/B)" = build every option behind the variant picker.
-- [ ] A1
+- [x] A1 (A/B: A = only after Tab, recommended, since Chromium also treats a mouse-clicked button as :focus-visible once a key is pressed, so plain B would make Space re-press the last clicked button, e.g. Next in the player bar; B = always, as the finding says)
 - [ ] A2
 - [ ] S3
 - [ ] S4

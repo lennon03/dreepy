@@ -52,3 +52,4 @@ in `web/App.svelte`.
 
 | Id | Options | Recommended | Where in the code |
 |---|---|---|---|
+| A1 | A: Space presses a control reached with Tab, a mouse-clicked one still lets Space play / pause. B: Space always presses the focused control | A | `web/App.svelte`: `pressing()` (the `variant("A1")` check), `down` / `clicked` and the `onpointerdowncapture` / `onfocusin` window handlers (only A needs them) |

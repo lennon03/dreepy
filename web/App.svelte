@@ -20,19 +20,30 @@
   import Icon from "./player/ui/Icon.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
   import VariantPanel from "./dev/VariantPanel.svelte";
+  import { variant } from "./dev/variants.svelte";
 
   void init();
   const v = $derived(nav.view);
 
   const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
+  // A focused control takes Space itself (A1). Option A: only when the keyboard moved focus there; a control
+  // focused by a mouse click still lets Space play / pause. Option B: always.
+  const pressable = "button, a[href], summary, [role=switch], [role=tab], [role=slider], [role=checkbox], [role=radio], [role=menuitem]";
+  let down: Node | null = null; // where the last mouse / touch press landed
+  let clicked: EventTarget | null = null; // the control that press focused (not one focused by code after it)
+  const pressing = (t: EventTarget | null) => {
+    const el = (t as HTMLElement | null)?.closest?.(pressable);
+    return !!el && (variant("A1") === "B" || t !== clicked);
+  };
   function onkey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "f")) { e.preventDefault(); nav.searchOpen = true; }
-    else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target)) { e.preventDefault(); if (!e.repeat) player.toggle(); }
+    else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target) && !pressing(e.target)) { e.preventDefault(); if (!e.repeat) player.toggle(); }
     else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); nav.back(); }
     else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); nav.forward(); }
   }
 </script>
-<svelte:window onkeydown={onkey} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
+<svelte:window onkeydown={onkey} onpointerdowncapture={(e) => (down = e.target as Node)}
+  onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
   {#if nav.open.library || nav.open.equalizer || nav.open.main || nav.open.volume}<TabStrip />{/if}
   <!-- The settings tabs are whole pages of their own; the player bar stays. -->
