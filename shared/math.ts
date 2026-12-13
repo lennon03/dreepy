@@ -1,48 +1,51 @@
 // All math, pure, no DOM. The only copy: the audio chain and the EQ page both use this.
-import type { CurveKind, Filter, Gear, GearKind, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
+import type { CurveKind, CurveParams, Filter, Gear, GearKind, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
+import { fitShape, shape } from "./boostcurves";
 import { FALLBACK_GAIN_DB, FALLBACK_LOUDNESS, PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
 // ---------- Curves ----------
-/** Shape of the boost against u (0..1) -> 0..1. */
-export function curveShape(kind: CurveKind, power: number, u: number): number {
-  const x = clamp(num(u), 0, 1);
-  if (kind === "steady") return x;
-  if (kind === "fast") return (1 - Math.exp(-3 * x)) / (1 - Math.exp(-3));
-  const p = num(power, 1);
-  return x === 0 ? 0 : Math.pow(x, p > 0 ? p : 1);
+/** Shape of the boost against u (0..1): a factor of the max gain. `power` is the exponent; see shared/boostcurves.ts. */
+export function curveShape(kind: CurveKind, power: number, u: number, params: CurveParams = {}): number {
+  return shape(kind, { ...params, exponent: num(power, 1) > 0 ? num(power, 1) : 1 }, num(u));
 }
 
+export interface EarFit {
+  kind: CurveKind;
+  gainDb: number;
+  power: number | null; // the fitted exponent of "power" and "classic"; null = keep the group's own
+  params: CurveParams | null; // the fitted curve values; null = keep the group's own
+  exact: boolean;
+  missDb: number;
+}
 /**
- * Fits a group's curve to a Set by ear result: the boost chosen at each level. The group is full at the quietest level, so
- * its boost is gain * u^p with u = clamp((flat - level) / (flat - quietest), 0, 1). The power is scanned from 0.2 to 4
- * (0.01 steps); for each, the gain is the least squares one (clamped to +-20); the smallest squared error wins.
- * power null = keep the group's own: fewer than 2 points are below flat, or every boost is about 0.
- * exact: every point is within 0.3 dB of the fit (missDb is the largest miss). null when there are fewer than 2 points or the quietest is not below flat.
+ * Fits a group's curve of type `kind` to a Set by ear result: the boost chosen at each level. The group is full at the quietest
+ * level, so its boost is gain * shape(u) with u = clamp((flat - level) / (flat - quietest), 0, 1). Least squares in dB
+ * (fitShape in shared/boostcurves.ts): the gain in closed form (clamped to +-20), the curve's values by a bounded search.
+ * Points at the same level are averaged. power / params null = keep the group's own: fewer than 2 points are below flat,
+ * or every boost is about 0 (gain 0). exact: every point is within 0.3 dB of the fit (missDb is the largest miss).
+ * null when there are fewer than 2 levels or the quietest is not below flat.
  */
-export function earFit(points: { levelDb: number; boost: number }[], flatDb: number): { gainDb: number; power: number | null; exact: boolean; missDb: number } | null {
-  const pts = points.filter((p) => Number.isFinite(p.levelDb) && Number.isFinite(p.boost)).sort((a, b) => a.levelDb - b.levelDb);
+export function earFit(points: { levelDb: number; boost: number }[], flatDb: number, kind: CurveKind = "power"): EarFit | null {
+  const byLevel = new Map<number, number[]>();
+  for (const p of points) if (Number.isFinite(p.levelDb) && Number.isFinite(p.boost)) byLevel.set(p.levelDb, [...(byLevel.get(p.levelDb) ?? []), p.boost]);
+  const pts = [...byLevel].map(([levelDb, b]) => ({ levelDb, boost: b.reduce((x, y) => x + y, 0) / b.length })).sort((a, b) => a.levelDb - b.levelDb);
   if (pts.length < 2 || !Number.isFinite(flatDb) || pts[0]!.levelDb >= flatDb) return null;
   const round = (x: number, d: number) => Math.round(x * d) / d;
   const span = flatDb - pts[0]!.levelDb;
-  const us = pts.map((p) => clamp((flatDb - p.levelDb) / span, 0, 1));
-  const bs = pts.map((p) => p.boost);
-  let gainDb = round(clamp(bs[0]!, -20, 20), 10), power: number | null = null;
-  if (bs.some((b) => Math.abs(b) >= 0.05) && us.filter((u) => u > 0).length >= 2) {
-    let best = Infinity;
-    for (let k = 20; k <= 400; k++) {
-      const p = k / 100, w = us.map((u) => Math.pow(u, p));
-      const den = w.reduce((a, x) => a + x * x, 0);
-      const g = clamp(w.reduce((a, x, i) => a + x * bs[i]!, 0) / den, -20, 20);
-      const err = w.reduce((a, x, i) => a + (g * x - bs[i]!) ** 2, 0);
-      if (err < best - 1e-12) { best = err; power = p; gainDb = round(g, 10); }
-    }
-  } else if (bs.every((b) => Math.abs(b) < 0.05)) gainDb = 0;
-  const miss = us.map((u, i) => Math.abs((u <= 0 ? 0 : gainDb * Math.pow(u, power ?? 1)) - bs[i]!));
-  const missDb = Math.max(...miss);
-  return { gainDb, power, exact: missDb <= 0.3, missDb };
+  const fp = pts.map((p) => ({ u: clamp((flatDb - p.levelDb) / span, 0, 1), b: p.boost }));
+  let gainDb = round(clamp(fp[0]!.b, -20, 20), 10), power: number | null = null, params: CurveParams | null = null;
+  if (fp.every((p) => Math.abs(p.b) < 0.05)) gainDb = 0;
+  else if (fp.filter((p) => p.u > 0).length >= 2) {
+    const fit = fitShape(kind, fp)!;
+    gainDb = round(fit.gain, 10);
+    params = fit.params;
+    if (kind === "power" || kind === "classic") power = fit.params.exponent ?? 1;
+  }
+  const missDb = Math.max(...fp.map((p) => Math.abs(gainDb * shape(kind, params ?? {}, p.u) - p.b)));
+  return { kind, gainDb: gainDb + 0, power, params, exact: missDb <= 0.3, missDb };
 }
 
 /** The boost chosen by ear at `levelDb`: a straight line between the neighbouring points, held flat outside them. 0 without points. */
@@ -251,7 +254,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     const fullAt = fullAtDbOf(g, s);
     const u = belowFlatDb <= 0 ? 0 : fullAt > 0 ? clamp(belowFlatDb / fullAt, 0, 1) : 1;
     const power = num(g.power, 1);
-    let shaped = curveShape(g.curve, power, u);
+    let shaped = curveShape(g.curve, power, u, g.params);
     let boostFactor = shaped; // scale of the stored gains
     const largest = g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(num(f.gainDb)) > Math.abs(m) ? num(f.gainDb) : m), 0);
     let boostDb = largest * shaped;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BOOST_CURVES, curveInfo, type ParamSpec } from "../../shared/boostcurves";
   import { flatAt, fullAtDbOf } from "../../shared/math";
   import type { CurveKind, Filter, FilterType as FType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
@@ -21,6 +22,8 @@
     else { g.fullAtMarker = v; delete g.fullAtLevelDb; g.fullAtDb = fullAtDbOf({ fullAtDb: g.fullAtDb, fullAtMarker: v }, s); } // the distance stays as the fallback
   }
   const MAX_GROUPS = 20;
+  // the curve's values other than the exponent (the Power box above)
+  const extra = (g: VolumeGroup): ParamSpec[] => curveInfo(g.curve).params.filter((p) => p.key !== "exponent");
   const newFilter = (): Filter => ({ freq: 1000, q: 1, gainDb: 3 });
   function addGroup() {
     edit(() => {
@@ -67,10 +70,10 @@
     <div class="set">
       <label>Curve
         <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
-          <option value="power">Power</option><option value="steady">Steady</option><option value="fast">Fast start</option>
+          {#each BOOST_CURVES as c (c.kind)}<option value={c.kind}>{c.label}</option>{/each}
         </select>
       </label>
-      <label class:dim={g.curve !== "power"}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="100%" title="Used by the Power curve" label={`${g.name} power`} onchange={(v) => edit(() => (g.power = v))} /></label>
+      <label class:dim={!curveInfo(g.curve).params.some((p) => p.key === "exponent")}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="100%" title="Used by the Power and Classic curves" label={`${g.name} power`} onchange={(v) => edit(() => (g.power = v))} /></label>
       <label>Full at
         <select class="input" aria-label={`${g.name} full at`} style:color={below.find((m) => m.id === fullPick(g))?.color} value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}>
           {#each below as m (m.id)}<option value={m.id} style:color={m.color}>{m.name}</option>{/each}
@@ -79,6 +82,14 @@
       </label>
       {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} label={`${g.name} full at level, dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
     </div>
+    {#if extra(g).length}
+      <div class="set extra">
+        {#each extra(g) as p (p.key)}
+          <label>{p.label}<NumInput value={g.params?.[p.key] ?? p.def} min={p.min} max={p.max} step={p.step} width="100%" title={p.title} label={`${g.name} ${p.label}`} onchange={(v) => edit(() => (g.params = { ...g.params, [p.key]: v }))} /></label>
+        {/each}
+      </div>
+    {/if}
+    {#if g.curve === "lut"}<div class="muted lut">{g.params?.lut?.length ? `Look up table of ${g.params.lut.length} points, from a Set by ear result` : "No table yet: Calculate it from a Set by ear result. Until then it is Steady."}</div>{/if}
     <div class="filters">
       <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span></div>
       <div class="bands">
@@ -104,6 +115,8 @@
   .title .name { color: var(--group); }
   /* curve, power and full at side by side, each with its name above */
   .set { display: flex; gap: 6px; }
+  .lut { font-size: 12px; }
+  .set.extra label:nth-child(n) { flex: 0 0 88px; }
   .set label { flex: 1 1 0; min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
   .set label:nth-child(3) { flex-grow: 1.35; } /* room for a marker's name */
   .set select { padding-right: 24px; background-position: right 5px center; }

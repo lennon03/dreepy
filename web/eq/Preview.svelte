@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { BOOST_CURVES } from "../../shared/boostcurves";
+  import type { CurveKind } from "../../shared/types";
   import { untrack } from "svelte";
   import { percentRange } from "../../shared/math";
   import { app } from "../core";
@@ -45,6 +47,14 @@
         {#each app.settings.earResults as r (r.id)}<option value={r.id}>{new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}{r.song ? ` · ${r.song}` : ""}</option>{/each}
       </select>
     </label>
+    {#if shownEar}
+      <label class="ear">Fit
+        <select class="input" value={preview.showFit ? preview.fitKind : ""} onchange={(e) => { const v = e.currentTarget.value; preview.showFit = v !== ""; if (v) preview.fitKind = v as CurveKind; }}>
+          <option value="">None</option>
+          {#each BOOST_CURVES as c (c.kind)}<option value={c.kind}>{c.label}</option>{/each}
+        </select>
+      </label>
+    {/if}
   {/if}
   <span class="follow" use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}>Use currently set playing volume instead of slider<Switch label="Use currently set playing volume instead of slider" checked={preview.follow} onchange={(v) => (preview.follow = v)} /></span>
 </div>
