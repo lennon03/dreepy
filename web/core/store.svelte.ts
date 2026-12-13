@@ -156,6 +156,24 @@ class Player {
   private ownError = false;
   private measureBusy = false; // the background loop is running
   private gainFailed = new Set<number>(); // could not be measured this session: not tried again
+  private resumeAt = 0; // a restored position (after a reload): the next load of that song starts there
+
+  /** After a reload: the saved queue, song and position, paused. Nothing loads until play is pressed. */
+  restore(saved: { ids: number[]; index: number; timeSec: number }, all: Track[]) {
+    if (this.queue.length) return;
+    const byId = new Map(all.map((t) => [t.id, t]));
+    const cur = saved.ids[saved.index];
+    const q = saved.ids.map((id) => byId.get(id)).filter((t): t is Track => !!t);
+    const i = q.findIndex((t) => t.id === cur);
+    if (!q.length || i < 0) return;
+    this.queue = q;
+    this.heard = q.map(() => false);
+    this.index = i;
+    this.timeSec = Math.max(0, saved.timeSec || 0);
+    this.durationSec = q[i]!.durationSec;
+    this.resumeAt = this.timeSec;
+    this.syncMediaSession();
+  }
 
   playTracks(tracks: Track[], startIndex = 0) {
     if (!tracks.length) return;
@@ -364,9 +382,11 @@ class Player {
     if (engine.ready) await engine.hold(); // the old song is silent before anything changes
     if (token !== this.token) return;
     engine.el.pause();
+    const at = i === this.index && this.resumeAt > 0 ? this.resumeAt : 0;
+    this.resumeAt = 0;
     this.index = i;
     this.heard[i] = true;
-    this.timeSec = 0;
+    this.timeSec = at;
     this.durationSec = t.durationSec;
     this.failedToken = -1;
     if (t.trackGainDb === null) {
@@ -388,6 +408,7 @@ class Player {
     this.loadedId = t.id;
     engine.el.src = src;
     engine.el.load();
+    if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(at); }, { once: true });
     // the new song's ReplayGain and clip cut are set while the output is still silent
     if (engine.ready) engine.applyDirect(app.live);
     this.syncMediaSession();
@@ -516,8 +537,25 @@ export async function init(): Promise<void> {
   while (!(await loadSettings())) await new Promise((r) => setTimeout(r, 2000));
   await Promise.allSettled([refreshLibrary(), refreshCurves()]);
   void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
+  restorePlayback();
   app.ready = true;
   if (app.error?.startsWith("Could not load")) app.error = null;
+}
+
+// The queue, song and position survive a reload of the page (they come back paused). Kept in this browser only.
+const PLAYBACK_KEY = "dreepy.playback";
+function restorePlayback() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PLAYBACK_KEY) ?? "null");
+    if (saved && Array.isArray(saved.ids)) player.restore(saved, app.tracks);
+  } catch {}
+  const save = () => {
+    if (player.testing) return;
+    try { localStorage.setItem(PLAYBACK_KEY, JSON.stringify({ ids: player.queue.map((t) => t.id), index: player.index, timeSec: Math.round(player.timeSec * 10) / 10 })); } catch {}
+  };
+  setInterval(save, 2000);
+  addEventListener("pagehide", save);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
 }
 
 function untrackedUpdate(live: MathResult) {
