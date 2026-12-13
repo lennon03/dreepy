@@ -99,6 +99,7 @@ function earResult(x: unknown, n: string): EarResult {
   if (points.length < 2) throw new Bad(`${n}.points needs at least 2 points`);
   return {
     id: str(x.id, `${n}.id`, 64),
+    ...(x.name === undefined ? {} : { name: str(x.name, `${n}.name`, 100) }),
     at: num(x.at, `${n}.at`, 0, 1e15),
     song: str(x.song, `${n}.song`, 300),
     names: Object.fromEntries(keys.map((k) => [k, str(names[k], `${n}.names.${k}`, 100)])),

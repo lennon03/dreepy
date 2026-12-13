@@ -74,7 +74,7 @@ export interface EqProfile { id: string; name: string; groups: VolumeGroup[]; fi
 /** One point of a Set by ear result: the level at the ear (the marker's) and the boost chosen per group id, in dB of the group's largest filter. */
 export interface EarPoint { levelDb: number; marker?: string; name: string; boosts: Record<string, number> }
 /** A saved Set by ear result: 2 to 20 points, quietest first. `names` are the group names at the time, so a result still reads when the group is gone. */
-export interface EarResult { id: string; at: number; song: string; names: Record<string, string>; points: EarPoint[] }
+export interface EarResult { id: string; name?: string; at: number; song: string; names: Record<string, string>; points: EarPoint[] }
 
 export type GearKind = "iem" | "headphones" | "speakers";
 export interface Gear {

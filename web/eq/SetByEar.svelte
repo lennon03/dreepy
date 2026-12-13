@@ -11,11 +11,12 @@
   import Groups from "./Groups.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import EarCard from "./EarCard.svelte";
-  import { ear, earGroups, newDraft, seedBoosts, songLabel, type Plotted, type Step } from "./earSession.svelte";
+  import ProfileBar from "./ProfileBar.svelte";
+  import { ear, earGroups, loadResult, newDraft, seedBoosts, songLabel, type Plotted, type Step } from "./earSession.svelte";
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
-  import { bounds, fmt, largestGain, marksOf, sgn } from "./util";
+  import { bounds, earLabel, fmt, largestGain, marksOf, sgn } from "./util";
   import { remove } from "./remove";
 
   const MIN_GAP_DB = 6, STEP_GAP_DB = 1, MAX_RESULTS = 30;
@@ -78,12 +79,22 @@
     if (startVol !== null && s.playerVolumeDb > startVol) s.playerVolumeDb = startVol;
     active = false; startVol = null;
   }
-  onMount(() => {
+  // a result opened from the picker or the history starts by itself
+  $effect(() => {
     const e = ear.draft;
     if (!e?.resume) return;
-    e.resume = false;
-    e.songId = cur?.id ?? null; e.song = songLabel();
-    open();
+    untrack(() => {
+      e.resume = false;
+      e.songId = cur?.id ?? null; e.song = songLabel();
+      if (!active) open();
+    });
+  });
+  // the draft was dropped (deleted result, new): the flow closes
+  $effect(() => { if (!ear.draft && untrack(() => active)) untrack(end); });
+  onMount(() => {
+    // after a reload the remembered result comes back as "Continue"
+    const r = s.earResults.find((x) => x.id === ear.activeId);
+    if (!ear.draft && r) { loadResult($state.snapshot(r) as EarResult); ear.draft!.resume = false; }
   });
   // also runs when the tab changes or the settings window closes
   onDestroy(end);
@@ -139,15 +150,15 @@
   function save() {
     if (d.plotted.length < 2) return;
     const names = Object.fromEntries(groups.map((g) => [g.id, g.name]));
-    const r: EarResult = { id: d.editing ?? "e" + Date.now().toString(36), at: Date.now(), song: d.song || songLabel(), names, points: points() };
+    const r: EarResult = { id: d.editing ?? "e" + Date.now().toString(36), ...(saved?.name ? { name: saved.name } : {}), at: Date.now(), song: d.song || songLabel(), names, points: points() };
     const i = s.earResults.findIndex((x) => x.id === r.id);
     if (i >= 0) s.earResults.splice(i, 1);
     s.earResults.unshift(r);
     if (s.earResults.length > MAX_RESULTS) s.earResults.length = MAX_RESULTS;
-    d.editing = r.id; d.cur = "result";
+    d.editing = r.id; ear.activeId = r.id; d.cur = "result";
   }
   /** Closes the draft. Done is only offered while the result is saved as it is (S1, S2); otherwise Discard asks. */
-  function finish() { ear.draft = null; end(); }
+  function finish() { ear.draft = null; end(); } // the result stays the remembered one
   function discard() {
     nav.confirm = changed
       ? { title: "Discard changes", message: "Discard the changes since you last saved? The saved result keeps the gains it had.", label: "Discard", run: finish }
@@ -161,6 +172,37 @@
       run: () => (ear.draft = null) });
   }
 
+  // ----- the picker: results are like mini profiles -----
+  const activeResult = $derived(s.earResults.find((x) => x.id === ear.activeId));
+  const pickList = $derived([...(activeResult ? [] : [{ id: "", name: "New (not saved)" }]), ...s.earResults.map((r) => ({ id: r.id, name: earLabel(r) }))]);
+  /** Runs `go` at once, or after asking when the draft has gains that are not saved. */
+  function guard(go: () => void) {
+    const lost = !!ear.draft && ear.draft.plotted.length > 0 && (!saved || changed);
+    if (lost) nav.confirm = { title: "Leave this result", message: "The changes since you last saved are lost.", label: "Leave", run: go };
+    else go();
+  }
+  function openResult(id: string) {
+    const r = s.earResults.find((x) => x.id === id);
+    if (r) guard(() => loadResult($state.snapshot(r) as EarResult));
+  }
+  function newResult() {
+    guard(() => { ear.activeId = null; ear.draft = null; end(); if (cur && eqOn) start(); });
+  }
+  function duplicate() {
+    const r = activeResult;
+    if (!r) return;
+    const copy: EarResult = { ...$state.snapshot(r) as EarResult, id: "e" + Date.now().toString(36), name: `${earLabel(r)} copy`.slice(0, 100), at: Date.now() };
+    s.earResults.unshift(copy);
+    if (s.earResults.length > MAX_RESULTS) s.earResults.length = MAX_RESULTS;
+    guard(() => loadResult(copy));
+  }
+  function removeActive() {
+    const i = s.earResults.findIndex((x) => x.id === ear.activeId);
+    if (i >= 0) s.earResults.splice(i, 1);
+    ear.activeId = null; ear.draft = null;
+  }
+  function rename(v: string) { if (activeResult) activeResult.name = v; }
+
   let graph = $state<"volume" | "response">("volume"); // one graph at a time, as in the preview
   // the markers on the volume slider (not the loudest, the flat one): the volume that puts the level at the ear on the marker
   const volMarks = $derived.by(() => {
@@ -170,12 +212,19 @@
 </script>
 
 <div class="ear">
+<div class="pick">
+  <ProfileBar label="Result" profiles={pickList} activeId={activeResult ? activeResult.id : ""} locked={!activeResult} canEmpty full={s.earResults.length >= MAX_RESULTS}
+    addTip="A fresh Set by ear" onpick={(id) => id && openResult(id)} onadd={newResult} onremove={removeActive} onrename={rename} />
+  <button class="btn" disabled={!activeResult || s.earResults.length >= MAX_RESULTS} onclick={duplicate}>Duplicate</button>
+</div>
 {#if !active || !ear.draft}
   <p class="muted">Tune the bass and treble by ear at the volumes of your markers. Only the differences between the levels matter, so errors in the gear specs cancel out.
     The volume only changes when you press a button that says so. The result is saved under Preview, Profile, where you can send it to your groups.</p>
   {#if !cur}<p class="warn">Load a song in the player first (queue it, then pause).</p>{/if}
   {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
-  {#if ear.draft}
+  {#if !ear.draft && activeResult}
+    <button class="btn primary" onclick={() => loadResult($state.snapshot(activeResult) as EarResult)} disabled={!cur || !eqOn}>Open {earLabel(activeResult)}</button>
+  {:else if ear.draft}
     <div class="set-card pad">
       <p>You have an unfinished Set by ear{ear.draft.song ? ` (${ear.draft.song})` : ""}{ear.draft.steps.length ? `, ${ear.draft.steps.length} steps` : ""}.</p>
       <div class="row">
@@ -306,6 +355,7 @@
   .ear > p { padding-inline: 16px; } /* top-level text lines up with the section title */
   .ear > p:has(+ .set-card) { margin-bottom: 16px; }
   .ear > .btn, .ear > .chips { margin-left: 16px; }
+  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px 16px; }
   .small { font-size: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
   .row.first { margin-top: 0; }

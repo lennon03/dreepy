@@ -34,8 +34,8 @@
 
 <div class="card">
   <div class="top">
-    <span class="when">{new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
-    <span class="song">{r.song}</span>
+    <span class="when">{r.name || new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
+    <span class="song">{r.name ? `${new Date(r.at).toLocaleDateString([], { dateStyle: "medium" })} · ` : ""}{r.song}</span>
     <span class="grow"></span>
     {#if sent}<span class="muted" role="status">Sent</span>{/if}
     <select class="input fit" aria-label="Curve type to fit" value={preview.fitKind} onchange={(e) => pick(e.currentTarget.value as CurveKind)} use:tip={"The curve type fitted to this result, also drawn dashed on the volume change preview"}>

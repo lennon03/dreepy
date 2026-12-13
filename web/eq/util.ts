@@ -241,3 +241,6 @@ export function sendEar(r: EarResult): number {
   player.boostOverride = null;
   return n;
 }
+
+/** What a Set by ear result is called: its name, else the date and the song. */
+export const earLabel = (r: { name?: string; at: number; song: string }) => r.name || `${new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}${r.song ? ` · ${r.song}` : ""}`;

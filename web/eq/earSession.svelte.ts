@@ -19,7 +19,9 @@ export interface Draft {
   plotted: Plotted[]; // the dots on the volume change graph, added by "Plot values"; they are what is saved
   resume: boolean; // opened from the history: the tab starts it by itself
 }
-export const ear = $state<{ draft: Draft | null }>({ draft: null });
+export const ear = $state<{ draft: Draft | null; activeId: string | null }>({ draft: null, activeId: null });
+// the result being worked on is remembered across reloads
+persist("dreepy.earActive", () => ear.activeId, (v) => { if (typeof v === "string") ear.activeId = v; });
 // an unfinished Set by ear (markers, plotted dots, loop) survives a reload; it comes back as "Continue"
 persist("dreepy.earDraft", () => ear.draft, (v) => { if (v && typeof v === "object") ear.draft = { ...v, resume: false }; });
 
@@ -53,5 +55,5 @@ export function loadResult(r: EarResult) {
   d.now = { ...d.plotted[0]?.boosts };
   d.touched = true; // a loaded result keeps its own values
   d.confirmed = true; d.cur = "map"; d.editing = r.id; d.resume = true;
-  ear.draft = d;
+  ear.draft = d; ear.activeId = r.id;
 }
