@@ -1,6 +1,6 @@
 <script lang="ts">
   // A/B songs: a short list of songs (about 5 is good) to switch between with one click while configuring.
-  // The list is app.settings.abIds, saved with the other settings. "Edit" reorders and removes; "Add song" searches the library, "Add queue" takes the play queue, "Add playlist" a playlist (up to 12 songs in all).
+  // The list is app.settings.abIds, saved with the other settings. "Edit" reorders and removes; "Add song" searches the library, "Add current song" takes the playing one, "Add songs from queue" the play queue, "Add playlist" a playlist (up to 12 songs in all).
   import { app, player } from "../core";
   import { addToAb } from "../player/actions";
   import Icon from "../player/ui/Icon.svelte";
@@ -52,6 +52,7 @@
   </div>
   {#if app.settings.abIds.length < 12}
     <button class="btn" onclick={() => (adding = "song")}>Add song</button>
+    <button class="btn" disabled={!player.current || app.settings.abIds.includes(player.current.id)} onclick={() => player.current && addToAb([player.current])}>Add current song</button>
     <button class="btn" disabled={!player.queue.length} onclick={() => addToAb(player.queue)} title="Add the songs of the play queue (up to 12 in all)">Add songs from queue</button>
     <button class="btn" disabled={!app.playlists.length} onclick={() => (adding = "playlist")}>Add playlist</button>
   {/if}
