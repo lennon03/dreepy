@@ -15,6 +15,9 @@ export function shiftLevels(s: Settings, delta: number) {
   }
 }
 
+/** The most a gear reaches, dB SPL: the sensitivity (dB/Vrms) plus the amp output at full volume. */
+export const maxFromSpecs = (sensitivityDb: number, vrms: number) => Math.round((sensitivityDb + 20 * Math.log10(vrms)) * 10) / 10;
+
 /** Switches the mode; the markers and the volume cap keep the same real loudness when the scale changes. */
 export function setUnknown(s: Settings, on: boolean) {
   const before = gearBaseDb(s.gear);

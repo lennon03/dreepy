@@ -82,6 +82,9 @@ export interface Gear {
   iemCurveId: string;
   targetCurveId: string;
   startingGainDb: number; // the most the gear can reach: max theoretical level in dB SPL (sensitivity + amp output at full volume)
+  maxFrom?: "specs" | "db"; // how the max level is set: from the sensitivity and amp output, or typed in as dB
+  sensitivityDb?: number; // dB/Vrms, for maxFrom "specs"
+  ampVrms?: number; // the amp's output at full volume, Vrms, for maxFrom "specs"
   flatAtDb: number; // the custom value
   flatAtMarker?: string; // id of a marker; absent or unknown = flatAtDb
   unknown: boolean; // the starting gain is not known: referenceDb stands for it, once set up

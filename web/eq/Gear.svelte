@@ -12,6 +12,8 @@
   import { gearName } from "../../shared/math";
   import type { GearKind } from "../../shared/types";
   import { foldCap } from "./util";
+  import { maxFromSpecs } from "../../shared/gear";
+  import { DEFAULT_GEAR } from "../../shared/defaults";
 
   const iems = $derived(app.curves.filter((c) => c.kind === "iem"));
   const targets = $derived(app.curves.filter((c) => c.kind === "target"));
@@ -39,6 +41,11 @@
   const name = $derived(gearName(g.kind));
   const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
   // the volume cap lets go when the gear or scale changes: the cut is folded into the player volume first
+  const fromSpecs = $derived((g.maxFrom ?? "specs") === "specs");
+  const sens = $derived(g.sensitivityDb ?? DEFAULT_GEAR.sensitivityDb!), vrms = $derived(g.ampVrms ?? DEFAULT_GEAR.ampVrms!);
+  const setMax = (db: number) => { foldCap(); g.startingGainDb = db; };
+  const setSpecs = (sdb: number, v: number) => { g.sensitivityDb = sdb; g.ampVrms = v; setMax(maxFromSpecs(sdb, v)); };
+  const pickMax = (m: "specs" | "db") => { g.maxFrom = m; if (m === "specs") setMax(maxFromSpecs(sens, vrms)); };
   const pick = (id: string) => { foldCap(); player.boostOverride = null; switchGear(app.settings, id); };
   const remove = () => { foldCap(); player.boostOverride = null; removeGear(app.settings); };
 </script>
@@ -63,6 +70,15 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
+  <div class="lab set-row"><div class="t">Max volume<small>The loudest your gear can play, in dB SPL: from the sensitivity and the amp output, or typed in.</small></div>
+    <Seg label="Max volume from" value={g.maxFrom ?? "specs"} options={[{ id: "specs", label: "Specs" }, { id: "db", label: "dB" }]} onpick={(v) => pickMax(v as "specs" | "db")} /></div>
+  {#if fromSpecs}
+    <NumRow title={`${name} sensitivity`} sub="dB/Vrms, from the spec sheet (Kasier: 121)." value={sens} min={0} max={200} step={0.5} onchange={(v) => setSpecs(v, vrms)} />
+    <NumRow title="Amp output" sub="Vrms at full volume (Dawn Pro 2, 4.4 mm: 4.1). Max volume = sensitivity + 20 log10(Vrms)." value={vrms} min={0.01} max={100} step={0.1} onchange={(v) => setSpecs(sens, v)} />
+    <div class="lab set-row"><div class="t">Max volume</div><span class="read">{g.startingGainDb} dB</span></div>
+  {:else}
+    <NumRow title="Max volume" sub="dB SPL, the most the gear can reach at full volume." value={g.startingGainDb} min={0} max={300} step={0.5} onchange={setMax} />
+  {/if}
   {#if !features.systemVolume}<Reminder />{/if}
   {#if features.systemVolume}<!-- the browser cannot read the system volume -->
   <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
@@ -71,5 +87,6 @@
 
 <style>
   .lab > select { max-width: 300px; }
+  .read { font-weight: 600; font-variant-numeric: tabular-nums; }
   .imp { display: flex; align-items: center; gap: 8px; }
 </style>

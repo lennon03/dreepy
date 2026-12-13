@@ -39,6 +39,9 @@ export const DEFAULT_GEAR: Gear = {
   iemCurveId: "kasier",
   targetCurveId: "iem-df-tilt-0.4-bass-8",
   startingGainDb: 133.3, // Kasier (121 dB/Vrms) on a Dawn 2 (4.1 Vrms): 121 + 20 log10(4.1)
+  maxFrom: "specs",
+  sensitivityDb: 121,
+  ampVrms: 4.1,
   flatAtDb: 80,
   flatAtMarker: "max",
   unknown: false,
