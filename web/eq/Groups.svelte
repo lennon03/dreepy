@@ -36,14 +36,14 @@
   }
 </script>
 
-{#snippet band(f: Filter, apply: (fn: () => void) => void, remove: () => void)}
+{#snippet band(f: Filter, name: string, apply: (fn: () => void) => void, remove: () => void)}
   <div class="band" class:off={f.enabled === false}>
-    <FilterType {f} label="Filter" onremove={remove}
+    <FilterType {f} label={name} onremove={remove}
       ontype={(kind) => apply(() => { if (kind === "pk") delete f.type; else f.type = kind as FType; })}
       ontoggle={() => apply(() => { if (f.enabled === false) delete f.enabled; else f.enabled = false; })} />
-    <NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="100%" title="Frequency in Hz" onchange={(v) => apply(() => (f.freq = v))} />
-    <NumInput value={f.q} min={0.1} max={20} step={0.01} width="100%" title="Q" onchange={(v) => apply(() => (f.q = v))} />
-    <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" onchange={(v) => apply(() => (f.gainDb = v))} />
+    <NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="100%" title="Frequency in Hz" label={`${name} frequency in Hz`} onchange={(v) => apply(() => (f.freq = v))} />
+    <NumInput value={f.q} min={0.1} max={20} step={0.01} width="100%" title="Q" label={`${name} Q`} onchange={(v) => apply(() => (f.q = v))} />
+    <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" label={`${name} max gain in dB`} onchange={(v) => apply(() => (f.gainDb = v))} />
   </div>
 {/snippet}
 
@@ -64,23 +64,23 @@
     </div>
     <div class="set">
       <label>Curve
-        <select class="input" value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
+        <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
           <option value="power">Power</option><option value="steady">Steady</option><option value="fast">Fast start</option>
         </select>
       </label>
-      <label class:dim={g.curve !== "power"}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="100%" title="Used by the Power curve" onchange={(v) => edit(() => (g.power = v))} /></label>
+      <label class:dim={g.curve !== "power"}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="100%" title="Used by the Power curve" label={`${g.name} power`} onchange={(v) => edit(() => (g.power = v))} /></label>
       <label>Full at
-        <select class="input" aria-label="Full at" style:color={below.find((m) => m.id === fullPick(g))?.color} value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}>
+        <select class="input" aria-label={`${g.name} full at`} style:color={below.find((m) => m.id === fullPick(g))?.color} value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}>
           {#each below as m (m.id)}<option value={m.id} style:color={m.color}>{m.name}</option>{/each}
           <option value="custom" style:color="var(--text)">Custom</option>
         </select>
       </label>
-      {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
+      {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} label={`${g.name} full at level, dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
     </div>
     <div class="filters">
       <div class="labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span></div>
       <div class="bands">
-        {#each g.filters as f, fi}{@render band(f, edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
+        {#each g.filters as f, fi}{@render band(f, `${g.name} filter ${fi + 1}`, edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
         <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
       </div>
     </div>

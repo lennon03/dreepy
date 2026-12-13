@@ -221,7 +221,7 @@
           <i style:background={m.color}></i>
           <span class="nm" style:color={m.color}>{m.name}</span>
           <span class="num">{fmt(m.db, 0)} dB</span>
-          <label class="step"><input class="check" type="checkbox" checked={d.pick.includes(m.id)} onchange={(e) => toggle(m.id, e.currentTarget.checked)} />Step</label>
+          <label class="step"><input class="check" type="checkbox" aria-label={`Step at ${m.name}`} checked={d.pick.includes(m.id)} onchange={(e) => toggle(m.id, e.currentTarget.checked)} />Step</label>
           <button class="btn" onclick={() => setMarker(m.id)} disabled={!canSet(m.id)}>Set to the level now ({now} dB)</button>
         </div>
       {/each}
@@ -282,7 +282,7 @@
         <div class="row sl">
           <span class="nm">{g.name}</span>
           <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(v)} dB`} value={v} min={lo} max={hi} step={0.1} oninput={(x) => setBoost(g.id, x)} /></span>
-          <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} onchange={(x) => setBoost(g.id, x)} />
+          <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} label={`${g.name} boost, dB`} onchange={(x) => setBoost(g.id, x)} />
           <span class="muted">dB</span>
         </div>
       {/each}

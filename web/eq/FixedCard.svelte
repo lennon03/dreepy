@@ -8,7 +8,7 @@
   const s = $derived(app.settings);
 </script>
 
-<div class="sec"><span class="sec-title">EQ</span><label class="sw">On<input class="check" type="checkbox" bind:checked={s.fixedEnabled} /></label></div>
+<div class="sec"><span class="sec-title">EQ</span><label class="sw">On<input class="check" type="checkbox" aria-label="EQ on" bind:checked={s.fixedEnabled} /></label></div>
 <button class="link" class:dim={!s.fixedEnabled} onclick={onpeq}>
   <span><b>{s.profiles.find((p) => p.id === s.profileId)?.name}</b><small>{s.fixedFilters.map((f) => `${f.freq} Hz ${sgn(f.gainDb)} dB${f.enabled === false ? " (off)" : ""}`).join(", ") || "None yet"}</small></span>
   <span class="open">Edit in EQ<Icon name="chevron-right" size={16} /></span>
