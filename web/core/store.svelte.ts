@@ -7,7 +7,7 @@ import type {
   CurveInfo, Folder, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
 } from "../../shared/types";
 import { Engine } from "./engine";
-import { artUrl, audioUrl, request } from "./http";
+import { backend, type GainResult } from "./backend";
 import { testSong } from "./testsong";
 
 export const engine = new Engine();
@@ -69,10 +69,10 @@ class App {
 export const app = new App();
 
 // ---------- Library refresh ----------
-export async function refreshFolders() { app.folders = await request<Folder[]>("GET", "/api/folders"); }
-export async function refreshTracks() { app.tracks = await request<Track[]>("GET", "/api/tracks"); }
-export async function refreshPlaylists() { app.playlists = await request<Playlist[]>("GET", "/api/playlists"); }
-export async function refreshCurves() { app.curves = await request<CurveInfo[]>("GET", "/api/curves"); }
+export async function refreshFolders() { app.folders = await backend.getFolders(); }
+export async function refreshTracks() { app.tracks = await backend.getTracks(); }
+export async function refreshPlaylists() { app.playlists = await backend.getPlaylists(); }
+export async function refreshCurves() { app.curves = await backend.getCurves(); }
 export async function refreshLibrary() {
   const r = await Promise.allSettled([refreshFolders(), refreshTracks(), refreshPlaylists()]);
   const bad = r.find((x) => x.status === "rejected") as PromiseRejectedResult | undefined;
@@ -90,7 +90,7 @@ async function saveNow(keepalive = false) {
   if (json === lastSaved) return;
   lastSaved = json;
   try {
-    await request<Settings>("PUT", "/api/settings", JSON.parse(json), keepalive);
+    await backend.putSettings(JSON.parse(json), keepalive);
   } catch (e) {
     lastSaved = ""; // try again on the next change
     app.error = `Could not save settings: ${(e as Error).message}`;
@@ -103,7 +103,7 @@ export function flushSettings() {
 
 async function loadSettings(): Promise<boolean> {
   try {
-    const s = normaliseSettings(await request<Settings>("GET", "/api/settings"));
+    const s = normaliseSettings(await backend.getSettings());
     app.settings = s;
     lastSaved = JSON.stringify(s);
     settingsLoaded = true;
@@ -114,42 +114,21 @@ async function loadSettings(): Promise<boolean> {
   }
 }
 
-// ---------- WebSocket ----------
-let ws: WebSocket | null = null;
-let wsDelay = 500;
-function connectWs() {
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const sock = new WebSocket(`${proto}//${location.host}/ws`);
-  ws = sock;
-  let opened = false;
-  sock.onopen = () => {
-    wsDelay = 500;
-    if (opened) return;
-    opened = true;
-    if (app.ready) { void refreshLibrary(); void refreshCurves().catch(() => {}); } // we may have missed changes
-  };
-  sock.onmessage = (ev) => {
-    let m: ServerMessage;
-    try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.type === "windowsVolume") app.windowsVolume = m.volume;
-    else if (m.type === "scan") {
-      const was = app.scan.running;
-      app.scan = m.status;
-      if (was && !m.status.running) void refreshLibrary();
-    } else if (m.type === "curves") void refreshCurves().catch(() => {});
-    else if (m.type === "update") app.update = m.status;
-  };
-  sock.onclose = () => {
-    if (ws === sock) ws = null;
-    // keep the last Windows volume while down
-    setTimeout(connectWs, wsDelay);
-    wsDelay = Math.min(wsDelay * 2, 5000);
-  };
-  sock.onerror = () => { try { sock.close(); } catch {} };
+// ---------- Pushed messages (the server's WebSocket, or the web backend) ----------
+function onMessage(m: ServerMessage) {
+  if (m.type === "windowsVolume") app.windowsVolume = m.volume;
+  else if (m.type === "scan") {
+    const was = app.scan.running;
+    app.scan = m.status;
+    if (was && !m.status.running) void refreshLibrary();
+  } else if (m.type === "curves") void refreshCurves().catch(() => {});
+  else if (m.type === "update") app.update = m.status;
+}
+function onReconnect() {
+  if (app.ready) { void refreshLibrary(); void refreshCurves().catch(() => {}); } // we may have missed changes
 }
 
 // ---------- Player ----------
-interface GainResult { trackGainDb: number | null; loudnessLufs: number | null }
 const loopOk = (l: { startSec: number; endSec: number } | null) =>
   l && Number.isFinite(l.startSec) && Number.isFinite(l.endSec) && l.endSec > l.startSec;
 
@@ -366,7 +345,7 @@ class Player {
     this.measureBusy = true;
     try {
       for (let t = this.nextToMeasure(); t; t = this.nextToMeasure()) {
-        const got = await request<GainResult>("POST", `/api/tracks/${t.id}/gain`).catch(() => null);
+        const got = await backend.trackGain(t.id).catch(() => null);
         if (!got || got.trackGainDb === null) { this.gainFailed.add(t.id); continue; }
         // by id: the queue may have moved. The song that is playing keeps the gain it has.
         if (t.id === this.current?.id) continue;
@@ -397,13 +376,17 @@ class Player {
       this.loadedId = null;
       this.syncMediaSession();
       this.gaining = true;
-      const got = await request<GainResult>("POST", `/api/tracks/${t.id}/gain`).catch(() => null);
+      const got = await backend.trackGain(t.id).catch(() => null);
       if (token !== this.token) return; // a newer load wins and owns the flag
       this.gaining = false;
       if (got) this.setGain(t, got); else this.gainFailed.add(t.id);
     }
+    let src: string;
+    try { src = await backend.audioSrc(t.id); }
+    catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
+    if (token !== this.token) return;
     this.loadedId = t.id;
-    engine.el.src = audioUrl(t.id);
+    engine.el.src = src;
     engine.el.load();
     // the new song's ReplayGain and clip cut are set while the output is still silent
     if (engine.ready) engine.applyDirect(app.live);
@@ -412,7 +395,7 @@ class Player {
     await this.resume();
   }
 
-  private fail(token: number, e?: unknown) {
+  private fail(token: number, e?: unknown, message?: string) {
     if (token !== this.token || this.failedToken === token) return;
     this.failedToken = token;
     const t = this.current;
@@ -422,7 +405,7 @@ class Player {
       this.playing = false;
       return;
     }
-    app.error = t ? `Cannot play "${t.title}"` : "Cannot play this file";
+    app.error = message ?? (t ? `Cannot play "${t.title}"` : "Cannot play this file");
     this.ownError = true;
     this.fails++;
     this.playing = false;
@@ -438,7 +421,7 @@ class Player {
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: t.title, artist: t.artist, album: t.album,
-        artwork: t.hasArt ? [{ src: new URL(artUrl(t.id), location.href).href }] : [],
+        artwork: t.hasArt && backend.artUrl(t.id, 512) ? [{ src: new URL(backend.artUrl(t.id, 512), location.href).href }] : [],
       });
     } catch {}
   }
@@ -528,7 +511,7 @@ export async function init(): Promise<void> {
   addEventListener("pagehide", flushSettings);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSettings(); });
 
-  connectWs();
+  backend.listen(onMessage, onReconnect);
 
   while (!(await loadSettings())) await new Promise((r) => setTimeout(r, 2000));
   await Promise.allSettled([refreshLibrary(), refreshCurves()]);

@@ -3,28 +3,9 @@ import { join } from "node:path";
 import type { CurveData, CurveInfo } from "../shared/types";
 import { embedded } from "./embedded.gen";
 import { db } from "./db";
+import { BUILTIN_CURVES, curveId, parseCurve } from "../shared/curves";
 
-const BUILTIN: { id: string; name: string; kind: "iem" | "target"; rel: string }[] = [
-  { id: "kasier", name: "Tanchjim Kasier (B&K 5128)", kind: "iem", rel: "kasier.csv" },
-  { id: "iem-df-tilt-0.4-bass-8", name: "IEM diffuse field, tilt -0.4 dB/oct, +8 dB bass", kind: "target", rel: "targets/iem-df-tilt-0.4-bass-8.txt" },
-  { id: "iem-df", name: "IEM diffuse field", kind: "target", rel: "targets/iem-df.txt" },
-];
-
-/** Lines starting with a number; separators are commas, tabs or spaces. Other lines are ignored. */
-export function parseCurve(text: string): [number, number][] {
-  const pts: [number, number][] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const t = line.trim();
-    if (!/^[+-]?(\d|\.\d)/.test(t)) continue;
-    const parts = t.split(/[,\t ]+/).filter(Boolean);
-    if (parts.length < 2) continue;
-    const f = Number(parts[0]);
-    const d = Number(parts[1]);
-    if (Number.isFinite(f) && Number.isFinite(d) && f > 0) pts.push([f, d]);
-  }
-  pts.sort((a, b) => a[0] - b[0]);
-  return pts;
-}
+const BUILTIN = BUILTIN_CURVES;
 
 function builtinText(b: (typeof BUILTIN)[number]): string {
   if (embedded) {
@@ -60,9 +41,7 @@ export function getCurve(id: string): CurveData | null {
 export function addCurve(name: string, kind: "iem" | "target", text: string): CurveInfo {
   const pts = parseCurve(text);
   if (pts.length < 2) throw new Error("no curve data found: need lines that start with a frequency and a level");
-  const base = "custom-" + (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "curve");
-  let id = base;
-  for (let i = 2; db.query("SELECT 1 FROM curves WHERE id = ?").get(id) || BUILTIN.some((b) => b.id === id); i++) id = `${base}-${i}`;
+  const id = curveId(name, (x) => !!db.query("SELECT 1 FROM curves WHERE id = ?").get(x));
   db.query("INSERT INTO curves (id, name, kind, text) VALUES (?, ?, ?, ?)").run(id, name, kind, text);
   return { id, name, kind, builtIn: false };
 }

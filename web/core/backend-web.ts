@@ -1,0 +1,356 @@
+// Web backend (PWA, no server): the library and playlists in IndexedDB, settings in localStorage, music read from
+// files the user picked, loudness measured in the page. Same behaviour as the server routes, kept simple.
+import { BUILTIN_CURVES, curveId, parseCurve } from "../../shared/curves";
+import { DEFAULT_SETTINGS, START_MAX_PLAYER_DB } from "../../shared/defaults";
+import { isGainCapped } from "../../shared/math";
+import { tagsOf } from "../../shared/tags";
+import type { CurveData, CurveInfo, Folder, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
+import type { Backend, GainResult } from "./backend";
+import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
+import { idb } from "./web/idb";
+
+interface WebFolder extends Folder { handle?: DirHandle; single?: boolean } // single: the songs picked one by one
+interface WebTrack extends Track {
+  folderId: number; path: string; size: number; mtime: number;
+  art: string | null; // key in the art store
+  handle?: FileHandle; trackPeak: number | null; measured: boolean;
+}
+interface WebCurve { id: string; name: string; kind: "iem" | "target"; text: string }
+
+const SETTINGS_KEY = "dreepy:settings";
+const SINGLE_NAME = "Single songs";
+
+// ---------- what is loaded ----------
+const folders = new Map<number, WebFolder>();
+const tracks = new Map<number, WebTrack>();
+const playlists = new Map<number, Playlist>();
+const art = new Map<string, Blob>();
+const artUrls = new Map<string, string>();
+/** Files picked during this visit (the <input> fallback): the browser does not keep them across a reload. */
+const picked = new Map<number, File>();
+
+let loading: Promise<void> | null = null;
+const load = () => (loading ??= (async () => {
+  const [f, t, p, keys] = await Promise.all([idb.all<WebFolder>("folders"), idb.all<WebTrack>("tracks"), idb.all<Playlist>("playlists"), idb.keys("art")]);
+  for (const x of f) folders.set(x.id, x);
+  for (const x of t) tracks.set(x.id, x);
+  for (const x of p) playlists.set(x.id, x);
+  await Promise.all(keys.map(async (k) => { const b = await idb.get<Blob>("art", k); if (b) art.set(String(k), b); }));
+})());
+
+const publicFolder = (f: WebFolder): Folder => ({ id: f.id, path: f.path });
+const publicTrack = (t: WebTrack): Track => ({
+  id: t.id, title: t.title, artist: t.artist, albumArtist: t.albumArtist, album: t.album, trackNo: t.trackNo, discNo: t.discNo,
+  year: t.year, genre: t.genre, durationSec: t.durationSec, trackGainDb: t.trackGainDb, albumGainDb: t.albumGainDb, hasArt: t.art !== null,
+  format: t.format, addedAt: t.addedAt, loudnessLufs: t.loudnessLufs ?? null, capped: !t.measured && isGainCapped(t.trackGainDb, t.trackPeak),
+});
+
+// ---------- pushed messages ----------
+let push: (m: ServerMessage) => void = () => {};
+let scanStatus: ScanStatus = { running: false, done: 0, total: 0, error: null };
+function setScan(s: Partial<ScanStatus>) { scanStatus = { ...scanStatus, ...s }; push({ type: "scan", status: scanStatus }); }
+
+// ---------- scanning ----------
+/** Reads the tags of new or changed songs. `complete`: the list is the whole folder, so songs not in it are dropped. */
+async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string, Found>, complete: boolean): Promise<void> {
+  const { parseBlob } = await import("music-metadata");
+  const old = new Map([...tracks.values()].filter((t) => t.folderId === folder.id).map((t) => [t.path, t]));
+  setScan({ total: scanStatus.total + found.length });
+  for (const f of found) {
+    try {
+      const file = await read(f);
+      const was = old.get(f.path);
+      let t: WebTrack;
+      if (was && was.size === file.size && was.mtime === file.lastModified) t = { ...was, handle: f.handle };
+      else {
+        const md = await parseBlob(file, { duration: true });
+        const tags = tagsOf(md, f.path.slice(f.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, ""));
+        const key = await storeArt(folder, f.path, tags.albumArtist, tags.album, md.common.picture?.[0], covers);
+        const rec = {
+          folderId: folder.id, path: f.path, size: file.size, mtime: file.lastModified, title: tags.title, artist: tags.artist,
+          albumArtist: tags.albumArtist, album: tags.album, trackNo: tags.trackNo, discNo: tags.discNo, year: tags.year, genre: tags.genre,
+          durationSec: tags.durationSec, trackGainDb: tags.trackGainDb, albumGainDb: tags.albumGainDb, trackPeak: tags.trackPeak,
+          hasArt: key !== null, art: key, format: ext(f.path), addedAt: was?.addedAt ?? Date.now(), loudnessLufs: null, measured: false, handle: f.handle,
+        };
+        t = (was ? { ...rec, id: was.id } : rec) as WebTrack; // a new record gets its id from the store
+      }
+      if (!f.handle) delete t.handle;
+      t.id = Number(await idb.put("tracks", t));
+      tracks.set(t.id, t);
+      if (f.file) picked.set(t.id, f.file);
+      old.delete(f.path);
+    } catch (e) {
+      if (!scanStatus.error) setScan({ error: `${f.path}: ${e instanceof Error ? e.message : String(e)}` });
+    }
+    setScan({ done: scanStatus.done + 1 });
+  }
+  if (complete) for (const t of old.values()) await dropTrack(t.id);
+}
+
+/** The cover of a song: its own picture (kept once per album), else a cover file in its folder. Returns the art key. */
+async function storeArt(folder: WebFolder, path: string, albumArtist: string, album: string, pic: { data: Uint8Array; format: string } | undefined, covers: Map<string, Found>): Promise<string | null> {
+  let key: string, blob: () => Promise<Blob>;
+  if (pic) { key = `album:${albumArtist}\u0000${album}`; blob = async () => new Blob([pic.data.slice()], { type: pic.format || "image/jpeg" }); }
+  else {
+    const cover = covers.get(dirOf(path));
+    if (!cover) return null;
+    key = `dir:${folder.id}:${dirOf(path)}`;
+    blob = async () => { const f = await read(cover); return new Blob([await f.arrayBuffer()], { type: f.type || "image/jpeg" }); };
+  }
+  if (!art.has(key)) { const b = await blob(); art.set(key, b); await idb.put("art", b, key); }
+  return key;
+}
+
+async function dropTrack(id: number) {
+  tracks.delete(id);
+  picked.delete(id);
+  await idb.del("tracks", id);
+}
+
+let scanning: Promise<void> = Promise.resolve();
+/** Runs scans one after another, with progress pushed like the server's. */
+function runScan(job: () => Promise<void>): Promise<void> {
+  scanning = scanning.then(async () => {
+    setScan({ running: true, done: 0, total: 0, error: null });
+    try { await job(); } catch (e) { setScan({ error: e instanceof Error ? e.message : String(e) }); }
+    // covers no song uses any more
+    const used = new Set([...tracks.values()].map((t) => t.art));
+    for (const k of [...art.keys()]) if (!used.has(k)) { art.delete(k); await idb.del("art", k); }
+    setScan({ running: false });
+  });
+  return scanning;
+}
+
+async function addFolder(f: Omit<WebFolder, "id">): Promise<WebFolder> {
+  const folder = { ...f, id: 0 } as WebFolder;
+  delete (folder as Partial<WebFolder>).id;
+  folder.id = Number(await idb.put("folders", folder));
+  folders.set(folder.id, folder);
+  return folder;
+}
+
+// ---------- reading a song ----------
+/** The file of a song. Asks for access to its remembered folder when `ask` (needs a click). */
+async function fileOf(id: number, ask: boolean): Promise<File> {
+  const got = picked.get(id);
+  if (got) return got;
+  const t = tracks.get(id);
+  const folder = t ? folders.get(t.folderId) : undefined;
+  if (!t || !folder) throw new Error("song not found");
+  if (t.handle && folder.handle) {
+    if (!(await allowed(folder.handle, ask))) throw new Error(`Dreepy needs access to "${folder.path}" again. Press play once more and allow it.`);
+    return t.handle.getFile();
+  }
+  throw new Error(`Pick "${folder.path}" again in Library settings: this browser forgets picked files when the page reloads.`);
+}
+
+async function measureFile(file: File): Promise<{ gain: number; lufs: number }> {
+  const ctx = new OfflineAudioContext(2, 1, 48000);
+  const audio = await ctx.decodeAudioData(await file.arrayBuffer());
+  const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+  const { default: replaygain } = await import("@audio/loudness-replaygain");
+  const r = replaygain(channels, { fs: audio.sampleRate });
+  if (!r) throw new Error("the song is silent");
+  return r;
+}
+
+const inflight = new Map<number, Promise<GainResult>>();
+function measureTrack(id: number): Promise<GainResult> {
+  const t = tracks.get(id);
+  if (!t) return Promise.reject(new Error("song not found"));
+  if (t.trackGainDb !== null) return Promise.resolve({ trackGainDb: t.trackGainDb, loudnessLufs: t.loudnessLufs ?? null });
+  let p = inflight.get(id);
+  if (!p) {
+    p = (async () => {
+      const r = await measureFile(await fileOf(id, false));
+      const r2 = (x: number) => Math.round(x * 100) / 100;
+      const now = tracks.get(id);
+      if (now && now.trackGainDb === null) {
+        Object.assign(now, { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), measured: true });
+        await idb.put("tracks", now);
+      }
+      return { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs) };
+    })().finally(() => inflight.delete(id));
+    inflight.set(id, p);
+  }
+  return p;
+}
+
+let measuring = { running: false, done: 0, total: 0, failed: [] as string[] };
+let cancel = false;
+const rgStatus = (): ReplayGainStatus => ({ ...measuring, failed: [...measuring.failed], missing: [...tracks.values()].filter((t) => t.trackGainDb === null).length });
+
+// ---------- curves ----------
+const curveCache = new Map<string, [number, number][]>();
+async function builtinPoints(id: string, rel: string) {
+  let pts = curveCache.get(id);
+  if (!pts) {
+    const res = await fetch(`./data/${rel}`);
+    if (!res.ok) throw new Error(`could not load curve ${id}`);
+    pts = parseCurve(await res.text());
+    curveCache.set(id, pts);
+  }
+  return pts;
+}
+
+let audioUrl: string | null = null;
+let settingsRead = false;
+const noUpdates = (): Promise<never> => Promise.reject(new Error("The web version updates itself: reload the page."));
+
+export const webBackend: Backend = {
+  async getSettings() {
+    let s: Settings;
+    try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") ?? structuredClone(DEFAULT_SETTINGS); }
+    catch { s = structuredClone(DEFAULT_SETTINGS); }
+    if (!settingsRead && s.playerVolumeDb > START_MAX_PLAYER_DB) s.playerVolumeDb = START_MAX_PLAYER_DB; // once per launch, as the server does
+    settingsRead = true;
+    return s;
+  },
+  async putSettings(s) {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    return s;
+  },
+
+  getFolders: async () => { await load(); return [...folders.values()].map(publicFolder); },
+  addFolder: () => Promise.reject(new Error("Pick a folder instead")),
+  async pickFolder() {
+    await load();
+    const got = await pickDirectory();
+    if (!got) return null;
+    let folder: WebFolder | undefined;
+    for (const f of folders.values()) {
+      if (f.single) continue;
+      if (got.handle && f.handle ? await got.handle.isSameEntry(f.handle) : f.path === got.name && !got.handle === !f.handle) { folder = f; break; }
+    }
+    folder ??= await addFolder({ path: got.name, ...(got.handle ? { handle: got.handle } : {}) });
+    const f = folder;
+    void runScan(async () => {
+      const list = got.handle ? await walk(got.handle) : { files: got.files ?? [], covers: got.covers };
+      await scanFolder(f, list.files, list.covers, true);
+    });
+    return publicFolder(f);
+  },
+  async pickFiles() {
+    await load();
+    const songs = await pickSongs();
+    if (!songs?.length) return null;
+    const folder = [...folders.values()].find((f) => f.single) ?? (await addFolder({ path: SINGLE_NAME, single: true }));
+    void runScan(() => scanFolder(folder, songs, new Map(), false));
+    return publicFolder(folder);
+  },
+  async removeFolder(id) {
+    await load();
+    await scanning;
+    for (const t of [...tracks.values()]) if (t.folderId === id) await dropTrack(t.id);
+    folders.delete(id);
+    await idb.del("folders", id);
+    for (const p of playlists.values()) {
+      const ids = p.trackIds.filter((x) => tracks.has(x));
+      if (ids.length !== p.trackIds.length) { p.trackIds = ids; await idb.put("playlists", p); }
+    }
+    await runScan(async () => {}); // drops covers no song uses
+  },
+  async scan() {
+    await load();
+    const remembered = [...folders.values()].filter((f) => f.handle);
+    const ok = await Promise.all(remembered.map((f) => allowed(f.handle!, true))); // asks now, inside the click
+    void runScan(async () => {
+      for (const [i, f] of remembered.entries()) {
+        if (!ok[i]) { setScan({ error: `No access to "${f.path}"` }); continue; }
+        const list = await walk(f.handle!);
+        await scanFolder(f, list.files, list.covers, true);
+      }
+      const forgotten = [...folders.values()].find((f) => !f.handle && [...tracks.values()].some((t) => t.folderId === f.id && !picked.has(t.id)));
+      if (forgotten && !scanStatus.error) setScan({ error: `Pick "${forgotten.path}" again to read it: this browser forgets picked files when the page reloads.` });
+    });
+  },
+
+  replayGain: async () => { await load(); return rgStatus(); },
+  async measureAll() {
+    await load();
+    if (measuring.running) return rgStatus();
+    if (scanStatus.running) throw new Error("a library scan is running");
+    const ids = [...tracks.values()].filter((t) => t.trackGainDb === null).map((t) => t.id);
+    measuring = { running: true, done: 0, total: ids.length, failed: [] };
+    cancel = false;
+    void (async () => {
+      for (const id of ids) {
+        if (cancel) break;
+        try { await measureTrack(id); }
+        catch (e) { measuring.failed.push(`${tracks.get(id)?.path ?? `track ${id}`}: ${e instanceof Error ? e.message : String(e)}`); }
+        measuring.done++;
+      }
+      measuring.running = false;
+    })();
+    return rgStatus();
+  },
+  async stopMeasuring() { cancel = true; return rgStatus(); },
+
+  getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
+  trackGain: async (id) => { await load(); return measureTrack(id); },
+  async audioSrc(id) {
+    await load();
+    const file = await fileOf(id, true);
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    audioUrl = URL.createObjectURL(file);
+    return audioUrl;
+  },
+  artUrl(id) {
+    const key = tracks.get(id)?.art;
+    const blob = key ? art.get(key) : undefined;
+    if (!key || !blob) return "";
+    let url = artUrls.get(key);
+    if (!url) { url = URL.createObjectURL(blob); artUrls.set(key, url); }
+    return url;
+  },
+
+  getPlaylists: async () => { await load(); return [...playlists.values()]; },
+  async createPlaylist(name) {
+    await load();
+    const p = { name, trackIds: [] } as unknown as Playlist;
+    p.id = Number(await idb.put("playlists", p));
+    playlists.set(p.id, p);
+    return p;
+  },
+  async updatePlaylist(id, patch) {
+    await load();
+    const p = playlists.get(id);
+    if (!p) throw new Error("playlist not found");
+    if (patch.name !== undefined) p.name = patch.name;
+    if (patch.trackIds) p.trackIds = patch.trackIds.filter((x) => tracks.has(x)); // unknown songs are skipped
+    await idb.put("playlists", p);
+    return p;
+  },
+  async deletePlaylist(id) { await load(); playlists.delete(id); await idb.del("playlists", id); },
+
+  async getCurves() {
+    const custom = await idb.all<WebCurve>("curves");
+    return [...BUILTIN_CURVES.map((b) => ({ id: b.id, name: b.name, kind: b.kind, builtIn: true })), ...custom.map((c) => ({ id: c.id, name: c.name, kind: c.kind, builtIn: false }))];
+  },
+  async getCurve(id): Promise<CurveData> {
+    const b = BUILTIN_CURVES.find((x) => x.id === id);
+    if (b) return { id, name: b.name, kind: b.kind, builtIn: true, points: await builtinPoints(id, b.rel) };
+    const c = await idb.get<WebCurve>("curves", id);
+    if (!c) throw new Error("curve not found");
+    return { id, name: c.name, kind: c.kind, builtIn: false, points: parseCurve(c.text) };
+  },
+  async importCurve(name, kind, text): Promise<CurveInfo> {
+    if (parseCurve(text).length < 2) throw new Error("no curve data found: need lines that start with a frequency and a level");
+    const taken = new Set((await idb.keys("curves")).map(String));
+    const id = curveId(name, (x) => taken.has(x));
+    await idb.put("curves", { id, name, kind, text } satisfies WebCurve);
+    push({ type: "curves" });
+    return { id, name, kind, builtIn: false };
+  },
+
+  getUpdate: async (): Promise<UpdateStatus> => ({
+    supported: false, reason: "The web version is always the latest: reload the page.", build: null, auto: false, channel: "release",
+    phase: "idle", progress: 0, available: null, checkedAt: null, error: null,
+  }),
+  setUpdate: noUpdates, checkUpdate: noUpdates, installUpdate: noUpdates, restartUpdate: noUpdates,
+
+  listen(on) {
+    push = on;
+    on({ type: "scan", status: scanStatus });
+  },
+};

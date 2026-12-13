@@ -2,7 +2,10 @@
   // controls.rs: song, play buttons with scrubber, volume and panels
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { app, player } from "../core";
-  import { fmtLevel } from "../eq/util";
+  import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
+  import { features } from "../core/platform";
+  import { gainState, systemDb } from "../eq/gain.svelte";
+  import { fmtLevel, foldCap } from "../eq/util";
   import { goArtist, toggleLike } from "./actions";
   import { albumKeyOf, lib } from "./library.svelte";
   import { fmtTime, nav, type Menu } from "./nav.svelte";
@@ -44,6 +47,15 @@
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
 
+  // Gain modes (features.gainModes): the preamp as High / Mid / Low, or the custom value set under Gear & volume.
+  const gainMode = $derived(features.gainModes ? gainModeOf(app.settings, systemDb()) : "custom");
+  const gainLabel = $derived(GAIN_MODES.find((m) => m.id === gainMode)?.label ?? `${app.settings.preampDb.toFixed(1)} dB`);
+  const gains: Menu = $derived([
+    ...GAIN_MODES.map((m) => ({ label: m.label, checked: gainMode === m.id, run: () => { foldCap(); setGainMode(app.settings, m.id, systemDb()); } })),
+    "sep" as const,
+    { label: gainMode === "custom" ? `Custom: ${app.settings.preampDb.toFixed(1)} dB` : "Custom…", checked: gainMode === "custom", run: () => { nav.main.page = "gear"; nav.openTab("main"); } },
+  ]);
+
   let preview = $state(false);
   const rep = $derived(player.repeat);
   const repeats: Menu = $derived([
@@ -77,15 +89,16 @@
     <Slider label="Position" text={fmtTime(pos)} value={pos} max={dur || 1} step={0.1} disabled={!t} oninput={(v) => (scrub = v)} onrelease={release} />
   </div>
   <Handle panel="right" side="right" />
-  <div class="panel right" style:width="{nav.ui.size.right}px">
+  <div class="panel right" style:width="{nav.ui.size.right + (features.gainModes ? 56 : 0)}px">
     <div class="in">
+      {#if features.gainModes}<button class="gain" data-tour="gain" disabled={gainState.measuring} onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>{/if}
       <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={14} /></button>
-      <div class="vol" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
+      <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={db} min={PLAYER_MIN_DB} max={0} step={0.5} oninput={setDb} />
       </div>
-      <button class="sq" onclick={() => nav.toggleTab("library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
-      <button class="sq" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
-      <button class="sq" onclick={() => nav.toggleTab("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
+      <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
+      <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
+      <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
       <div class="div"></div>
       <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={14} /></button>
     </div>
@@ -127,6 +140,8 @@
   .right { flex: 0 1 auto; min-width: 210px; display: flex; }
   .in { display: flex; width: 100%; margin: auto 0; padding: 0 18px 2px; }
   .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 25px; height: 25px; margin-top: 2px; border-radius: 3px; }
+  .gain { flex: none; height: 25px; margin: 2px 4px 0 0; padding: 0 6px; border-radius: 3px; font-size: 12px; font-weight: 600; color: var(--text2); white-space: nowrap; }
+  .gain:hover { background: var(--nav-hover); color: var(--text); }
   .vol { flex: 1; min-width: 50px; margin: 0 4px; padding-top: 11px; }
   .div { flex: none; width: 1px; height: 24px; margin: 3px 4px 0; background: var(--border); }
   .vt { position: fixed; bottom: 48px; z-index: 80; transform: translateX(-50%); max-width: none; text-align: center; line-height: 20px; white-space: nowrap; }

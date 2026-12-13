@@ -10,7 +10,10 @@
   import Seg from "../player/ui/Seg.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
+  import { features } from "../core/platform";
+  import { tour } from "../tour/tour.svelte";
   import Gear from "./Gear.svelte";
+  import GainCard from "./GainCard.svelte";
   import Graph from "./Graph.svelte";
   import Groups from "./Groups.svelte";
   import EarHistory from "./EarHistory.svelte";
@@ -93,12 +96,14 @@
     <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page + ":" + part)}><div class="set-col" class:wide={page === "tweak"}>
       {#if page === "main"}
         {#if has("gear")}
+          {#if features.gainModes}<section class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Gain</h3></div><GainCard /></section>{/if}
           <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
           <section class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-          <section class="set-sec"><Preamp /></section>
+          {#if !features.gainModes}<section class="set-sec"><Preamp /></section>{/if}
         {/if}
         {#if has("advanced")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
-        {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
+        {#if has("about") && features.updates}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
+        {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}
         {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
         {#if has("advanced")}<section class="set-sec"><ExportReset /></section>{/if}
       {:else if nav.eq.tab === "preview"}

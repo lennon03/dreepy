@@ -1,6 +1,8 @@
 <script lang="ts">
   import "./theme.css";
-  import { init, player } from "./core";
+  import { app, init, player } from "./core";
+  import TourOverlay from "./tour/TourOverlay.svelte";
+  import { tour } from "./tour/tour.svelte";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
   import FindVolume from "./eq/FindVolume.svelte";
@@ -21,6 +23,8 @@
   import VariantPanel from "./dev/VariantPanel.svelte";
 
   void init();
+  // the tour shows once, on the first launch, when the app is loaded
+  $effect(() => { if (app.ready) tour.startOnce(); });
   const v = $derived(nav.view);
 
   const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
@@ -71,6 +75,7 @@
 <Toasts />
 <Overlays />
 <VariantPanel />
+{#if tour.open}<TourOverlay />{/if}
 <style>
   .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .main { flex: 1; min-height: 0; display: flex; }

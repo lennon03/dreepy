@@ -1,14 +1,11 @@
 import { readdir, stat } from "node:fs/promises";
 import { realpathSync, statSync, existsSync } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { parseFile, type IAudioMetadata } from "music-metadata";
+import { parseFile } from "music-metadata";
 import { isGainCapped } from "../shared/math";
+import { AUDIO_EXTENSIONS, COVER_EXTS, COVER_NAMES, tagsOf } from "../shared/tags";
 import type { Folder, ScanStatus, Track } from "../shared/types";
 import { db } from "./db";
-
-export const AUDIO_EXTENSIONS = new Set(["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "webm"]);
-const COVER_NAMES = ["cover", "folder", "front", "album", "albumart"];
-const COVER_EXTS = ["jpg", "jpeg", "png", "webp"];
 
 export const MIME: Record<string, string> = {
   flac: "audio/flac", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg",
@@ -118,19 +115,6 @@ async function walk(root: string, out: Found[], failedDirs: string[]): Promise<v
   }
 }
 
-function r128(native: Record<string, { id: string; value: unknown }[]> | undefined, id: string): number | null {
-  if (!native) return null;
-  for (const tags of Object.values(native)) for (const t of tags) {
-    if (t.id.toUpperCase() === id) {
-      const n = Number(typeof t.value === "string" ? t.value.trim() : t.value);
-      if (Number.isFinite(n)) return n / 256 + 5; // Q7.8 relative to -23 LUFS, moved to the -18 reference
-    }
-  }
-  return null;
-}
-const fin = (x: number | null | undefined): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
-const int = (x: number | null | undefined): number | null => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.floor(x) : null);
-
 const UPSERT = `INSERT INTO tracks (folder_id, path, mtime, size, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak)
 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(path) DO UPDATE SET folder_id=excluded.folder_id, mtime=excluded.mtime, size=excluded.size, title=excluded.title, artist=excluded.artist,
@@ -139,32 +123,17 @@ ON CONFLICT(path) DO UPDATE SET folder_id=excluded.folder_id, mtime=excluded.mti
 
 async function indexFile(folderId: number, f: Found, coverDirs: Map<string, boolean>): Promise<void> {
   const md = await parseFile(f.path, { duration: true });
-  const c = md.common;
+  const t = tagsOf(md, basename(f.path, extname(f.path)));
   const ext = extname(f.path).slice(1).toLowerCase();
-  const trackGain = gainTag(md);
-  const albumGain = fin(c.replayGainAlbumGain?.dB) ?? r128(md.native as never, "R128_ALBUM_GAIN");
   const dir = dirname(f.path);
   let dirCover = coverDirs.get(dir);
   if (dirCover === undefined) { dirCover = folderCover(dir) !== null; coverDirs.set(dir, dirCover); }
-  const hasArt = (c.picture?.length ?? 0) > 0 || dirCover;
-  const artist = c.artist || c.albumArtist || "Unknown Artist";
+  const hasArt = t.hasPicture || dirCover;
   db.query(UPSERT).run(
     folderId, f.path, f.mtime, f.size,
-    c.title || basename(f.path, extname(f.path)), artist, c.albumArtist || artist, c.album || "Unknown Album",
-    int(c.trackNumber), int(c.discNumber), int(c.year), c.genres?.[0] ?? null,
-    fin(md.format.duration) ?? 0, trackGain, albumGain, hasArt ? 1 : 0, ext, Date.now(), fin(c.replayGainTrackPeak?.ratio) ?? matroska(md, "REPLAYGAIN_PEAK"),
+    t.title, t.artist, t.albumArtist, t.album, t.trackNo, t.discNo, t.year, t.genre,
+    t.durationSec, t.trackGainDb, t.albumGainDb, hasArt ? 1 : 0, ext, Date.now(), t.trackPeak,
   );
-}
-
-/** The track gain tag of a parsed file, against the -18 LUFS reference. */
-export function gainTag(md: IAudioMetadata): number | null {
-  return fin(md.common.replayGainTrackGain?.dB) ?? matroska(md, "REPLAYGAIN_GAIN") ?? r128(md.native as never, "R128_TRACK_GAIN");
-}
-
-/** In WebM, taggers write REPLAYGAIN_GAIN and _PEAK on the track, which the parser does not map. */
-function matroska(md: IAudioMetadata, name: string): number | null {
-  const tag = md.native.matroska?.find((t) => t.id.toUpperCase() === `TRACK:${name}`);
-  return tag ? fin(parseFloat(String(tag.value))) : null;
 }
 
 /** Songs with no gain at all, which the app measures itself. */

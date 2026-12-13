@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "bun --hot server/main.ts --dev",
     "build": "bun build.ts",
+    "build:pwa": "bun build-pwa.ts",
     "check": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
     "test": "bun test"
   },

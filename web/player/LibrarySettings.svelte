@@ -2,6 +2,8 @@
   // settings/library.rs
   import type { ReplayGainStatus } from "../../shared/types";
   import { api, app } from "../core";
+  import { isWeb } from "../core/platform";
+  import { canKeepFolders } from "../core/web/files";
   import { report } from "./actions";
   import { nav, plural } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -9,6 +11,7 @@
   let path = $state("");
   let busy = $state(false);
   async function pick() { busy = true; try { await api.pickFolder(); } catch (e) { report(e); } busy = false; }
+  async function pickFiles() { busy = true; try { await api.pickFiles(); } catch (e) { report(e); } busy = false; }
   async function add() { try { await api.addFolder(path.trim()); path = ""; } catch (e) { report(e); } }
   const remove = (id: number, p: string) => (nav.confirm = { title: "Remove folder", message: `Remove ${p} from the library? Your files are not deleted.`, label: "Remove", run: () => void api.removeFolder(id).catch(report) });
   const s = $derived(app.scan);
@@ -28,15 +31,15 @@
   const stop = () => api.stopMeasuring().then((r) => { rg = r; }).catch(report);
 </script>
 <section class="set-sec">
-  <div class="set-sec-hd"><h3 class="sec-title">Scanning</h3><span class="end"><button class="btn primary" disabled={busy} onclick={pick}><Icon name="circle-plus" size={14} />Add Folders</button></span></div>
-  <p class="sec-sub">Folders that are searched for music.</p>
+  <div class="set-sec-hd"><h3 class="sec-title">Scanning</h3><span class="end">{#if isWeb}<button class="btn" disabled={busy} onclick={pickFiles}><Icon name="music" size={14} />Add Songs</button>{/if}<button class="btn primary" disabled={busy} onclick={pick}><Icon name="circle-plus" size={14} />Add Folders</button></span></div>
+  <p class="sec-sub">{#if isWeb}Folders and songs picked in this browser. They stay on this device and are never uploaded.{canKeepFolders ? "" : " This browser forgets them when the page reloads: pick the same folder again to play it."}{:else}Folders that are searched for music.{/if}</p>
   <div class="set-card">
     {#each app.folders as f (f.id)}
       <div class="set-row folder"><Icon name="folder-search" /><span class="ellipsis">{f.path}</span><button class="btn minimal" onclick={() => remove(f.id, f.path)} use:tip={"Remove"}><Icon name="trash" size={14} /></button></div>
     {:else}<div class="set-row none">No folders yet.</div>{/each}
-    <form class="set-row" onsubmit={(e) => { e.preventDefault(); if (path.trim()) void add(); }}>
+    {#if !isWeb}<form class="set-row" onsubmit={(e) => { e.preventDefault(); if (path.trim()) void add(); }}>
       <input class="input" bind:value={path} placeholder="Or type a path, such as D:\Music" aria-label="Folder path" /><button class="btn" disabled={!path.trim()}>Add</button>
-    </form>
+    </form>{/if}
   </div>
   <div class="set-card">
     <div class="lab set-row">
