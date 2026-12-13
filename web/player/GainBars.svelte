@@ -1,15 +1,15 @@
 <script lang="ts">
-  // The sidebar's gain card: one read-only vertical bar per volume group, filled with the gain the group applies right now (app.live).
-  // 0 dB at the bottom, the largest group gain at the top; with a cut anywhere, 0 dB is the midline. The name and numbers show on hover.
+  // The sidebar's gain card: one read-only vertical bar per volume group, filled with the gain the group applies right now (gauges.svelte.ts).
+  // The name and numbers show on hover.
   import { app } from "../core";
-  import { groupColor, sgn } from "../eq/util";
+  import { groupColor } from "../eq/util";
   import { fillTo } from "../motion";
-  import { fill, fullOf, liveDb, scale } from "./gauges.svelte";
+  import { gauge, hasCut } from "./gauges.svelte";
   import { tip } from "./ui/tip.svelte";
 
   const groups = $derived(app.settings.groups);
-  const sc = $derived(scale());
-  const zero = $derived(fill(0, sc));
+  const mid = $derived(hasCut());
+  const zero = $derived({ bottom: mid ? 50 : 0, height: 0 });
 </script>
 <div class="gb">
   {#if groups.length === 0}
@@ -17,12 +17,10 @@
   {:else}
     <div class="bars">
       {#each groups as g, i (g.id)}
-        {@const on = g.enabled !== false}
-        {@const live = liveDb(g)}
-        {@const text = `${g.name}: ${on ? `now ${sgn(live)} dB of ${sgn(fullOf(g.filters))} dB` : "off"}`}
-        <div class="col" class:off={!on} role="img" aria-label={text} use:tip={text}>
-          <div class="bar" class:mid={sc.mid}>
-            <i style:background={groupColor(i)} use:fillTo={{ ...fill(live, sc), from: zero }}></i>
+        {@const b = gauge(g, mid)}
+        <div class="col" class:off={!b.on} role="img" aria-label={b.text} use:tip={b.text}>
+          <div class="bar" class:mid>
+            <i style:background={groupColor(i)} use:fillTo={{ bottom: b.bottom, height: b.height, from: zero }}></i>
           </div>
         </div>
       {/each}
@@ -36,6 +34,6 @@
   .col { flex: 0 1 44px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
   .col.off { opacity: .45; }
   .bar { position: relative; flex: 1; width: 100%; max-width: 28px; min-height: 24px; border-radius: 4px; background: var(--bg3, rgba(255, 255, 255, .1)); overflow: hidden; }
-  i { position: absolute; left: 0; right: 0; }
+  i { position: absolute; left: 0; right: 0; min-height: 3px; } /* at 0 dB a line of the colour stays */
   .mid::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--border); }
 </style>

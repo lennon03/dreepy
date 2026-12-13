@@ -4,7 +4,7 @@
   import { tick } from "svelte";
   import { percentRange, volumeCapDb } from "../../shared/math";
   import { app } from "../core";
-  import { nav, type EqTab } from "../player/nav.svelte";
+  import { SIDEBAR_VIS, nav, type EqTab } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -102,6 +102,8 @@
           <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
           {#if !features.gainModes}<section use:reveal class="set-sec"><Preamp /></section>{/if}
         {/if}
+        {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music.</small></div>
+          <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
         {#if has("about") && features.updates}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
         {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}

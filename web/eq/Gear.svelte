@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The gear profile: what you listen on, the curves, how the level at your ear is estimated, and the system volume warning.
+  // The gear profile: what you listen on, the curves, and how the level at your ear is estimated.
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
   import { api, app, player } from "../core";
   import { features } from "../core/platform";
@@ -90,9 +90,6 @@
     <NumRow title="Max volume" sub="dB SPL, the most the gear can reach at full volume." value={g.startingGainDb} min={0} max={300} step={0.5} onchange={setMax} />
   {/if}
   {#if !features.systemVolume}<Reminder />{/if}
-  {#if features.systemVolume}<!-- the browser cannot read the system volume -->
-  <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
-  {/if}
 </div>
 
 <style>
