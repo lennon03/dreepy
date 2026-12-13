@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Set by ear results, newest first. Send puts one in the groups of the active profile.
+  // The Set by ear results, newest first. Calculate power function puts one in the groups of the active profile.
   import { app } from "../core";
   import { nav } from "../player/nav.svelte";
   import EarCard from "./EarCard.svelte";

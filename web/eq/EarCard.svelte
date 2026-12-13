@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One Set by ear result: what was chosen at each level, the curve that fits it, and Send to put that curve in this profile's groups.
+  // One Set by ear result: what was chosen at each level, the curve that fits it, and "Calculate power function" to put that curve in this profile's groups.
   import type { EarResult } from "../../shared/types";
   import { player } from "../core";
   import Icon from "../player/ui/Icon.svelte";
@@ -28,7 +28,7 @@
     <span class="song">{r.song}</span>
     <span class="grow"></span>
     {#if sent}<span class="muted" role="status">Sent</span>{/if}
-    <button class="btn" disabled={!can} onclick={send} use:tip={"Put the suggested max gain, power and full at in this profile's groups"}>Send</button>
+    <button class="btn" disabled={!can} onclick={send} use:tip={"Put the suggested max gain, power and full at in this profile's groups"}>Calculate power function</button>
     {#if onedit}<button class="btn" disabled={!player.current} onclick={onedit} use:tip={player.current ? "Change the gains of this result again" : "Load a song in the player first"}>Edit</button>{/if}
     {#if ondelete}<button class="btn minimal" aria-label="Delete result" onclick={ondelete}><Icon name="trash" size={14} /></button>{/if}
   </div>
