@@ -135,24 +135,31 @@
     const lo = d?.steps.findLast((x) => x.db <= lvl), hi = d?.steps.find((x) => x.db > lvl);
     return lo && hi ? `between ${lo.name} and ${hi.name}` : lo ? `above ${lo.name}` : hi ? `below ${hi.name}` : "";
   });
-  function save() {
-    if (!d.steps.length) return;
-    const names = Object.fromEntries(groups.map((g) => [g.id, g.name]));
-    const points = d.steps.map((x) => {
+  /** The points the draft would save now. */
+  function points(): EarResult["points"] {
+    return d.steps.map((x) => {
       const seed = seedBoosts(x.db);
       return { levelDb: x.db, ...(s.markers.some((m) => m.id === x.id) ? { marker: x.id } : {}), name: x.name, boosts: Object.fromEntries(groups.map((g) => [g.id, d.boosts[x.id]?.[g.id] ?? seed[g.id] ?? 0])) };
     });
-    const r: EarResult = { id: d.editing ?? "e" + Date.now().toString(36), at: Date.now(), song: d.song || songLabel(), names, points };
+  }
+  /** Saved once, but the gains or levels changed since (S2): then it is "not saved" again. */
+  const changed = $derived(!!saved && !!ear.draft && JSON.stringify(points()) !== JSON.stringify(saved.points));
+  function save() {
+    if (!d.steps.length) return;
+    const names = Object.fromEntries(groups.map((g) => [g.id, g.name]));
+    const r: EarResult = { id: d.editing ?? "e" + Date.now().toString(36), at: Date.now(), song: d.song || songLabel(), names, points: points() };
     const i = s.earResults.findIndex((x) => x.id === r.id);
     if (i >= 0) s.earResults.splice(i, 1);
     s.earResults.unshift(r);
     if (s.earResults.length > MAX_RESULTS) s.earResults.length = MAX_RESULTS;
     d.editing = r.id; d.cur = "result";
   }
-  /** Closes the draft. Done is only offered once the result is saved (S1); before that, Discard asks. */
+  /** Closes the draft. Done is only offered while the result is saved as it is (S1, S2); otherwise Discard asks. */
   function finish() { ear.draft = null; end(); }
   function discard() {
-    nav.confirm = { title: "Discard result", message: "Discard this Set by ear? The gains you set are not saved.", label: "Discard", run: finish };
+    nav.confirm = changed
+      ? { title: "Discard changes", message: "Discard the changes since you last saved? The saved result keeps the gains it had.", label: "Discard", run: finish }
+      : { title: "Discard result", message: "Discard this Set by ear? The gains you set are not saved.", label: "Discard", run: finish };
   }
 
   // ----- the big level slider, locked to the neighbouring steps -----
@@ -234,16 +241,18 @@
     </div>
   {:else if d.cur === "result"}
     <div class="box">
-      {#if saved}
+      {#if changed}
+        <p class="warn">Changes not saved. The result under Preview, Profile still has the gains you saved before.</p>
+      {:else if saved}
         <p>Saved under Preview, Profile. Send it from there at any time, or now. Pick a marker above to change its gains and save again: this result is updated.</p>
         <EarCard r={saved} onedit={() => (d.cur = d.steps[0]!.id)} />
       {:else}
         <p>Not saved yet.</p>
       {/if}
       <div class="row">
-        <button class="btn" class:primary={!saved} onclick={save}>{saved ? "Save again" : "Save result"}</button>
+        <button class="btn" class:primary={!saved || changed} onclick={save}>{changed ? "Save changes" : saved ? "Save again" : "Save result"}</button>
         <button class="btn" onclick={() => (nav.eq.tab = "preview")}>Go to Preview, Profile</button>
-        {#if saved}
+        {#if saved && !changed}
           <button class="btn" onclick={finish}>Done</button>
         {:else}
           <button class="btn" onclick={discard}>Discard</button>
@@ -301,9 +310,9 @@
           {@const nx = d.steps[idx + 1]!}
           <button class="btn primary" onclick={() => goStep(nx)}>Next: {nx.name} ({fmt(nx.db, 0)} dB)</button>
           <span class="muted">This changes the volume.</span>
-          <button class="btn" onclick={save}>Save result</button>
+          <button class="btn" onclick={save}>{changed ? "Save changes" : "Save result"}</button>
         {:else}
-          <button class="btn primary" onclick={save}>Save result</button>
+          <button class="btn primary" onclick={save}>{changed ? "Save changes" : "Save result"}</button>
         {/if}
         <button class="btn" onclick={end}>Stop for now</button>
       </div>
