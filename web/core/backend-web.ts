@@ -343,6 +343,7 @@ export const webBackend: Backend = {
     return { id, name, kind, builtIn: false };
   },
 
+  setSystemVolumeScalar: () => Promise.reject(new Error("not on the web")),
   setSystemVolume: () => Promise.reject(new Error("not on the web: the player volume is set instead (web/eq/util.ts setListeningLevel)")),
 
   getUpdate: async (): Promise<UpdateStatus> => ({

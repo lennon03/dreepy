@@ -58,6 +58,7 @@ export const api = {
   },
 
   setSystemVolume: (db: number) => backend.setSystemVolume(db),
+  setSystemVolumeScalar: (scalar: number) => backend.setSystemVolumeScalar(scalar),
   getUpdate: () => backend.getUpdate(),
   setUpdate: (patch: { auto?: boolean; channel?: "release" | "commit" }) => backend.setUpdate(patch),
   checkUpdate: () => backend.checkUpdate(),
