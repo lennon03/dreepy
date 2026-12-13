@@ -56,7 +56,7 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
   specs in `docs/specs/`:
   `bun_js_scan_ahead_music_loudness_handoff_spec.txt` and
   `adaptive_iso_226_chrome_extension_handoff_spec.txt`.
-- [ ] 9. (orchestrator, after task 8) Put task 7 (boost curve types + new fit, commit e262116 on
+- [x] 9. (orchestrator, after task 8) Put task 7 (boost curve types + new fit, commit e262116 on
   `claude/experimental`) into `main` (the user asked for this explicitly: cherry-pick onto main,
   resolve conflicts, check, push main) and into the web app (`claude/pwa` merges main), then
   redeploy the web app to Vercel.
