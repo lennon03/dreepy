@@ -3,6 +3,7 @@
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
   import { setUnknown } from "../../shared/gear";
   import { api, app, player } from "../core";
+  import { features } from "../core/platform";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -10,7 +11,7 @@
   import NumInput from "./NumInput.svelte";
   import NumRow from "./NumRow.svelte";
   import ProfileBar from "./ProfileBar.svelte";
-  import { flatAt, gearName, sensitivityName } from "../../shared/math";
+  import { flatAt, gearName } from "../../shared/math";
   import type { GearKind } from "../../shared/types";
   import { clamp, fmt, foldCap, marksOf } from "./util";
 
@@ -38,7 +39,6 @@
 
   const g = $derived(app.settings.gear);
   const name = $derived(gearName(g.kind));
-  const speakers = $derived(g.kind === "speakers");
   const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
   const marks = $derived(marksOf(app.settings.markers));
   const flatPick = $derived(marks.find((m) => m.id === g.flatAtMarker)?.id ?? "custom"); // an unknown marker means the custom number
@@ -72,16 +72,16 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
+  {#if features.volumeSlider}
   <div class="lab set-row">
-    <div class="t">I don't know my sensitivity or DAC volume
+    <div class="t">I don't know my starting gain
       {#if g.unknown}<small>{g.referenceDb === null ? "Not set up yet." : `Set up: your loudest comfortable volume counts as ${fmt(g.comfortDb, 0)} dB.`}</small>{/if}</div>
     <span class="end">{#if g.unknown}<button class="link" onclick={() => nav.openTab("volume")}>Find my volume</button>{/if}
-      <Switch label="I don't know my sensitivity or DAC volume" checked={g.unknown} onchange={toggleUnknown} /></span>
+      <Switch label="I don't know my starting gain" checked={g.unknown} onchange={toggleUnknown} /></span>
   </div>
+  {/if}
   <div class="set-rows dim" class:off={g.unknown}>
-    <NumRow title={sensitivityName(g.kind)} sub={speakers ? "dB/Vrms at your listening spot" : "dB/Vrms"} value={g.sensitivityDb} min={60} max={150} step={0.5} onchange={(v) => (g.sensitivityDb = v)} disabled={g.unknown} />
-    <NumRow title={speakers ? "Amp output" : "DAC output"} sub="Vrms at full volume." value={g.dacVrms} min={0.01} max={20} step={0.1} onchange={(v) => (g.dacVrms = v)} disabled={g.unknown} />
-    <NumRow title="DAC volume" sub="dB, 0 is 100%." value={g.dacVolumeDb} min={-100} max={0} step={0.5} onchange={(v) => (g.dacVolumeDb = v)} disabled={g.unknown} />
+    <NumRow title="Starting gain" sub="dB SPL, the loudest your gear can get: sensitivity plus amp output at full volume." value={g.startingGainDb} min={60} max={200} step={0.5} onchange={(v) => (g.startingGainDb = v)} disabled={g.unknown} />
   </div>
   <div class="lab set-row"><div class="t">Flat at<small>No boost at this level or louder.</small></div>
     <div class="flat">

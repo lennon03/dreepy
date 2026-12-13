@@ -31,8 +31,12 @@ export function loudLevelDb(s: Settings, systemDb = 0): number {
   }).levelDb;
 }
 
+/** Desktop sets this: the modes are then plain preamp steps (High 0 dB, Mid -10, Low -20), not tied to "Make it loud". */
+export const gainScale = { fixed: false };
+
 /** The gain of a mode, in the range offered. */
 export function modeGainDb(s: Settings, mode: Exclude<GainMode, "custom">, systemDb = 0): number {
+  if (gainScale.fixed) return -GAIN_MODES.find((m) => m.id === mode)!.belowDb;
   const below = GAIN_MODES.find((m) => m.id === mode)!.belowDb;
   return clampGain(r1(s.preampDb + LOUD_DB - below - loudLevelDb(s, systemDb)));
 }

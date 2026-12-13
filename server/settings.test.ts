@@ -175,9 +175,9 @@ test("settings without gear profiles or the newer gear fields get them", () => {
   const s: any = structuredClone(DEFAULT_SETTINGS);
   delete s.gearProfiles; delete s.gearProfileId;
   for (const k of ["kind", "unknown", "referenceDb", "comfortDb"]) delete s.gear[k];
-  s.gear.sensitivityDb = 99; s.volumeWarnPercent = 45;
+  s.gear.startingGainDb = 99; s.volumeWarnPercent = 45;
   const r = validateSettings(s);
-  expect(r.gear).toMatchObject({ kind: "iem", unknown: false, referenceDb: null, comfortDb: 80, sensitivityDb: 99 });
+  expect(r.gear).toMatchObject({ kind: "iem", unknown: false, referenceDb: null, comfortDb: 80, startingGainDb: 99 });
   expect(r.gearProfiles).toEqual([{ id: "gear1", name: "My gear", gear: r.gear, markers: r.markers, volumeWarnPercent: 45 }]);
   expect(r.gearProfileId).toBe("gear1");
 });
@@ -224,4 +224,11 @@ test("a group that is off stays off and boosts nothing", async () => {
   const live = computeLevel({ settings: r, windowsVolumeDb: -60, track: null, sampleRate: 48000 }, { bass: 5, treble: 4 });
   expect(live.groups.map((g) => g.boostDb)).toEqual([0, 4]);
   expect(live.groups[0]!.filters.every((f) => f.gainDb === 0)).toBe(true);
+});
+
+test("old sensitivity and DAC fields become the starting gain", () => {
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  delete s.gear.startingGainDb;
+  Object.assign(s.gear, { sensitivityDb: 100, dacVrms: 2, dacVolumeDb: -10 });
+  expect(validateSettings(s).gear.startingGainDb).toBe(96);
 });

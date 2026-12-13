@@ -97,7 +97,7 @@ describe("level rows and clip cut", () => {
 
   test("no NaN with garbage input", () => {
     const s = clone();
-    (s.gear as any).sensitivityDb = NaN;
+    (s.gear as any).startingGainDb = NaN;
     const r = computeLevel({ settings: s, windowsVolumeDb: NaN, track: null, sampleRate: 48000 });
     expect(Number.isFinite(r.levelDb)).toBe(true);
     expect(Number.isFinite(r.clipCutDb)).toBe(true);

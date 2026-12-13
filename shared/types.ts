@@ -74,12 +74,10 @@ export interface Gear {
   kind: GearKind; // what the user listens on; only changes how the app names it
   iemCurveId: string;
   targetCurveId: string;
-  sensitivityDb: number; // dB SPL at 1 Vrms
-  dacVrms: number;
-  dacVolumeDb: number;
+  startingGainDb: number; // the most the gear can reach: max theoretical level in dB SPL (sensitivity + amp output at full volume)
   flatAtDb: number; // the custom value
   flatAtMarker?: string; // id of a marker; absent or unknown = flatAtDb
-  unknown: boolean; // sensitivity and DAC are not known: referenceDb stands for all three rows, once set up
+  unknown: boolean; // the starting gain is not known: referenceDb stands for it, once set up
   referenceDb: number | null; // the level the gear adds in that mode; null = not set up yet
   comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)
 }

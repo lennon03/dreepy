@@ -39,8 +39,8 @@
   const dbText = $derived(muted ? "Muted" : `${db.toFixed(1)} dB`);
   const win = $derived(app.windowsVolume);
   let volHover = $state(false);
-  let volEl: HTMLDivElement;
-  const tipX = $derived.by(() => { volHover; const r = volEl?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
+  let volEl = $state<HTMLDivElement>(), volBtn = $state<HTMLButtonElement>();
+  const tipX = $derived.by(() => { volHover; const r = (volEl ?? volBtn)?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
   const wheel = (n: HTMLElement) => {
     const f = (e: WheelEvent) => { e.preventDefault(); setDb(db + (e.deltaY < 0 ? 1 : -1)); };
     n.addEventListener("wheel", f, { passive: false });
@@ -89,13 +89,20 @@
     <Slider label="Position" text={fmtTime(pos)} value={pos} max={dur || 1} step={0.1} disabled={!t} oninput={(v) => (scrub = v)} onrelease={release} />
   </div>
   <Handle panel="right" side="right" />
-  <div class="panel right" style:width="{nav.ui.size.right + (features.gainModes ? 56 : 0)}px">
+  <div class="panel right" style:width="{nav.ui.size.right + 56}px">
     <div class="in">
       {#if features.gainModes}<button class="gain" data-tour="gain" disabled={gainState.measuring} onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>{/if}
+      {#if features.volumeSlider}
       <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={14} /></button>
       <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={db} min={PLAYER_MIN_DB} max={0} step={0.5} oninput={setDb} />
       </div>
+      {:else}
+      <!-- Desktop: no slider. Hover the icon for the level data, click it for the gain settings. -->
+      <button class="sq" data-tour="volume" aria-label="Gain settings" bind:this={volBtn} onclick={() => { nav.main.page = "gear"; nav.openTab("main"); }}
+        onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}><Icon name="volume" size={14} /></button>
+      <div class="vol"></div>
+      {/if}
       <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
       <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
@@ -105,7 +112,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at your loudest)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{#if features.volumeSlider}{dbText}<br />{:else}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at your loudest)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

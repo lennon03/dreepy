@@ -67,7 +67,7 @@ test("gear profiles keep their own gear and markers, add copies the active one, 
   addGear(s, "g2");
   expect(s.gearProfileId).toBe("g2");
   expect(s.gearProfiles.map((p) => p.name)).toEqual(["My gear", "Gear 2"]);
-  s.gear.kind = "speakers"; s.gear.sensitivityDb = 90; s.markers = [{ id: "a", name: "A", db: 50 }]; s.volumeWarnPercent = 30;
+  s.gear.kind = "speakers"; s.gear.startingGainDb = 90; s.markers = [{ id: "a", name: "A", db: 50 }]; s.volumeWarnPercent = 30;
   s.preampDb = 3; // global, not part of a gear profile
   switchGear(s, "gear1");
   expect(s.gear).toEqual(DEFAULT_SETTINGS.gear);
@@ -75,7 +75,7 @@ test("gear profiles keep their own gear and markers, add copies the active one, 
   expect(s.volumeWarnPercent).toBe(60);
   expect(s.preampDb).toBe(3);
   const out = synced(s);
-  expect(out.gearProfiles[1]!.gear.sensitivityDb).toBe(90);
+  expect(out.gearProfiles[1]!.gear.startingGainDb).toBe(90);
   switchGear(s, "g2");
   expect(s.gear.kind).toBe("speakers");
   expect(s.markers).toEqual([{ id: "a", name: "A", db: 50 }]);

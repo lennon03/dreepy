@@ -141,15 +141,25 @@ function flatMarker(g: Record<string, unknown>, list: Marker[], migrating: boole
   return migrating && (old === "high" || old === "max") && list.some((m) => m.id === old) ? { flatAtMarker: old } : {};
 }
 
+/** gear.startingGainDb; settings from before it have the sensitivity and DAC fields, which add up to it. */
+function startingGain(g: Record<string, unknown>, n: string): number {
+  if (g.startingGainDb !== undefined) return num(g.startingGainDb, `${n}.startingGainDb`, 0, 300);
+  if (typeof g.sensitivityDb === "number" && g.sensitivityDb >= 0 && g.sensitivityDb <= 200) {
+    const vrms = typeof g.dacVrms === "number" && g.dacVrms > 0 ? g.dacVrms : 1;
+    const vol = typeof g.dacVolumeDb === "number" && Math.abs(g.dacVolumeDb) <= 120 ? g.dacVolumeDb : 0;
+    const db = g.sensitivityDb + 20 * Math.log10(vrms) + vol;
+    if (Number.isFinite(db)) return Math.min(300, Math.max(0, Math.round(db * 10) / 10));
+  }
+  return DEFAULT_GEAR.startingGainDb;
+}
+
 /** A Gear; the fields added later have defaults, so older files load. */
 function gear(g: Record<string, unknown>, n: string, list: Marker[], migrating: boolean): Gear {
   return {
     kind: oneOf(g.kind ?? DEFAULT_GEAR.kind, `${n}.kind`, ["iem", "headphones", "speakers"] as const),
     iemCurveId: str(g.iemCurveId, `${n}.iemCurveId`, 100),
     targetCurveId: str(g.targetCurveId, `${n}.targetCurveId`, 100),
-    sensitivityDb: num(g.sensitivityDb, `${n}.sensitivityDb`, 0, 200),
-    dacVrms: num(g.dacVrms, `${n}.dacVrms`, 0, 100, true),
-    dacVolumeDb: num(g.dacVolumeDb, `${n}.dacVolumeDb`, -120, 20),
+    startingGainDb: startingGain(g, n),
     flatAtDb: num(g.flatAtDb, `${n}.flatAtDb`, -100, 300),
     unknown: g.unknown === undefined ? false : bool(g.unknown, `${n}.unknown`),
     referenceDb: g.referenceDb === undefined || g.referenceDb === null ? null : num(g.referenceDb, `${n}.referenceDb`, -300, 300),

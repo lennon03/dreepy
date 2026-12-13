@@ -153,12 +153,10 @@ export function isGainCapped(gainDb: number | null, peak: number | null): boolea
 /** What the app calls the thing the user listens on. */
 export const GEAR_NAMES: Record<GearKind, string> = { iem: "IEM", headphones: "Headphones", speakers: "Speakers" };
 export const gearName = (kind: GearKind | undefined): string => GEAR_NAMES[kind ?? "iem"] ?? "IEM";
-export const sensitivityName = (kind: GearKind | undefined): string => ({ iem: "IEM sensitivity", headphones: "Headphone sensitivity", speakers: "Speaker sensitivity" })[kind ?? "iem"] ?? "IEM sensitivity";
 
-const dacOf = (gear: Gear) => 20 * Math.log10(Math.max(num(gear.dacVrms, 1), 1e-6));
-/** What the gear adds to the level: the reference when sensitivity and DAC are not known and it is set up, else sensitivity + DAC output + DAC volume. */
+/** What the gear adds to the level: the reference when it is set up by ear, else the starting gain. */
 export const gearBaseDb = (gear: Gear): number =>
-  gear.unknown && gear.referenceDb != null ? num(gear.referenceDb) : num(gear.sensitivityDb) + dacOf(gear) + num(gear.dacVolumeDb);
+  gear.unknown && gear.referenceDb != null ? num(gear.referenceDb) : num(gear.startingGainDb);
 
 /** The markers, quietest first. */
 export const sortedMarkers = (markers: Marker[]): Marker[] => [...markers].sort((a, b) => a.db - b.db);
@@ -221,9 +219,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   const gearRows: LevelRow[] = gear.unknown && gear.referenceDb != null
     ? [{ id: "reference", label: "Set up by ear", db: num(gear.referenceDb) }]
     : [
-      { id: "sensitivity", label: sensitivityName(gear.kind), db: num(gear.sensitivityDb) },
-      { id: "dac", label: gear.kind === "speakers" ? "Amp output" : "DAC output", db: dacOf(gear) },
-      { id: "dacVolume", label: "DAC volume", db: num(gear.dacVolumeDb) },
+      { id: "startingGain", label: "Starting gain", db: num(gear.startingGainDb) },
     ];
   const rows: LevelRow[] = [
     ...gearRows,

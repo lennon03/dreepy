@@ -33,17 +33,17 @@ export const steps: Step[] = [
       : "Add the folders with your music here. Dreepy never changes your files.",
   },
   { target: "sidebar", title: "Your library", text: "Browse by album, artist or track, with your playlists and liked songs. Ctrl+K searches." },
-  { target: "volume", title: "Player volume", text: "Turn it down and the equalizer adds bass and treble back, so quiet music still sounds full." },
+  { target: "volume", title: "Player volume", text: features.volumeSlider ? "Turn it down and the equalizer adds bass and treble back, so quiet music still sounds full." : "Hover for the level, click for the gain settings. At lower gain the equalizer adds bass and treble back, so quiet music still sounds full." },
   ...(features.gainModes ? [{
     target: "gain",
     title: "Gain",
-    text: "High, Mid or Low: how loud Dreepy plays at full volume. First do \"Make it loud\" under Gear & volume, so High fits your gear.",
+    text: features.volumeSlider ? "High, Mid or Low: how loud Dreepy plays at full volume. First do \"Make it loud\" under Gear & volume, so High fits your gear." : "High, Mid or Low: how loud Dreepy plays. High is 0 dB; Mid and Low are 10 and 20 dB quieter.",
   }] : []),
   { target: "equalizer", title: "Equalizer", text: "See the curve at any volume, edit the EQ bands, or set the boost by ear." },
   {
     target: "settings",
     title: "Settings",
-    text: features.gainModes
+    text: features.volumeSlider
       ? "Your gear, the gain and \"Make it loud\", and the volume markers. Open it next."
       : "Your gear (in-ears, headphones or speakers) and the volume markers. Unknown gear? \"Find my volume\" is there.",
   },
