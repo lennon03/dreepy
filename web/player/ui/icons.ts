@@ -34,7 +34,6 @@ import i_playlist_add from "../../assets/icons/playlist-add.svg" with { type: "t
 import i_playlist_x from "../../assets/icons/playlist-x.svg" with { type: "text" };
 import i_playlist from "../../assets/icons/playlist.svg" with { type: "text" };
 import i_plus from "../../assets/icons/plus.svg" with { type: "text" };
-import i_power from "../../assets/icons/power.svg" with { type: "text" };
 import i_refresh from "../../assets/icons/refresh.svg" with { type: "text" };
 import i_repeat_once from "../../assets/icons/repeat-once.svg" with { type: "text" };
 import i_repeat from "../../assets/icons/repeat.svg" with { type: "text" };
@@ -92,7 +91,6 @@ export const icons = {
   "playlist-x": clean(i_playlist_x),
   "playlist": clean(i_playlist),
   "plus": clean(i_plus),
-  "power": clean(i_power),
   "refresh": clean(i_refresh),
   "repeat-once": clean(i_repeat_once),
   "repeat": clean(i_repeat),

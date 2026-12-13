@@ -31,9 +31,6 @@
     });
   }
   const toggleGroup = (g: VolumeGroup) => edit(() => { if (g.enabled === false) delete g.enabled; else g.enabled = false; });
-  // A click on an empty part of the box turns the group off or on. The press must start there too, so dragging out of a number field does nothing.
-  const empty = (e: Event) => !(e.target as Element).closest("button, input, select, label");
-  let pressed = false;
   function removeGroup(i: number) {
     edit(() => app.settings.groups.splice(i, 1));
   }
@@ -56,10 +53,8 @@
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
   {@const on = g.enabled !== false}
-  <!-- the switch in the header is the same as a click on an empty part (G3 removes the latter) -->
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="grp" class:off={!on} style:--group={on ? groupColor(gi) : "var(--text-off)"} title={on ? "Click an empty part to turn this group off" : "Click an empty part to turn this group on"}
-    onpointerdown={(e) => (pressed = empty(e))} onclick={(e) => { if (pressed && empty(e)) toggleGroup(g); }}>
+  <!-- only the switch in the header turns the group off or on; a click on the card does nothing (G3) -->
+  <div class="grp" class:off={!on} style:--group={on ? groupColor(gi) : "var(--text-off)"}>
     <div class="head title">
       <input class="input name" value={g.name} maxlength="100" aria-label="Group name"
         oninput={(e) => { const v = e.currentTarget.value; if (v.trim()) edit(() => (g.name = v)); }} />
@@ -98,8 +93,6 @@
   .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin: 16px 0 8px; } /* 24 under the profile card, 16 over Add group */
   .grp { flex: none; min-width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--line)); border-radius: 12px; background: var(--row-alt); }
   .addg { align-self: flex-start; }
-  .grp { cursor: pointer; }
-  .grp:hover { border-color: var(--group); }
   /* off: everything in the box is grey, still editable */
   .grp.off { --text: var(--text-off); --text2: var(--text-off); color: var(--text-off); }
   .grp.off :global(.input) { color: var(--text-off) !important; }
@@ -129,6 +122,10 @@
   /* off: the whole column is grey, still editable */
   .band.off > :global(.input) { color: var(--text-off); }
   .band.off > :global(.input:nth-child(2)) { border-color: color-mix(in srgb, var(--text-off) 45%, transparent); }
+  /* group off: the switches keep the normal thumb colours (the grey above is for text), the :root --text / --text2 */
+  .grp.off :global(:is(.sw, .hit)) { --text: #f1f2f4; --text2: #b1b3b9; }
+  /* and a filter's switch keeps its own state at 60% (A4), so an "on" filter does not read as playing */
+  .grp.off .on { opacity: .6; }
   /* 4 px of room (taken back by the margin) so the scroller does not cut the focus ring */
   .bands { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 4px; margin: -4px; }
   .add { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; text-align: center; color: var(--text2); border: 1px dashed var(--inner-border); border-radius: 8px; }
