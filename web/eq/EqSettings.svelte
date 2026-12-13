@@ -22,6 +22,7 @@
   import Preamp from "./Preamp.svelte";
   import Preview from "./Preview.svelte";
   import SetByEar from "./SetByEar.svelte";
+  import AbStrip from "./AbStrip.svelte";
   import Updates from "./Updates.svelte";
   import PageTitle from "./PageTitle.svelte";
   import { variants } from "../dev/variants.svelte";
@@ -73,6 +74,7 @@
     <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
 </div></header>
+{#if page === "tweak"}<AbStrip />{/if}
 {#if page === "tweak" && nav.eq.tab === "peq"}
   <Peq />
 {:else if page === "tweak" && nav.eq.tab === "graph"}

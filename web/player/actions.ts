@@ -63,6 +63,11 @@ const playItems = (tracks: Track[]): Menu => [
 const addItem = (tracks: Track[]) => ({ label: "Add to playlist", icon: "playlist-add" as const, run: () => { nav.addTo = idsOf(tracks); } });
 const queueItem = (tracks: Track[]) => ({ label: "Add to queue", icon: "plus" as const, run: () => player.addToQueue(tracks) });
 const shuffleItem = (tracks: Track[]) => ({ label: "Shuffle", icon: "arrows-shuffle" as const, run: () => shuffle(tracks) });
+export function addToAb(tracks: Track[]) {
+  const ids = app.settings.abIds;
+  for (const t of tracks) if (!ids.includes(t.id) && ids.length < 12) ids.push(t.id);
+}
+const abItem = (tracks: Track[]) => ({ label: "Add to A/B songs", icon: "plus" as const, run: () => addToAb(tracks) });
 const likeItem = (tracks: Track[]) => {
   const on = allLiked(idsOf(tracks));
   return { label: on ? "Unlike" : "Like", icon: on ? ("star-filled" as const) : ("star" as const), run: () => toggleLike(idsOf(tracks)) };
@@ -79,7 +84,7 @@ export function trackMenu(t: Track, opts: { list?: Track[]; index?: number; play
   const m: Menu = [...playItems([t])];
   const { list, index, playlist, at } = opts;
   if (list && index !== undefined) m.push({ label: "Play from here", run: () => player.playTracks(list, index) });
-  m.push(queueItem([t]), "sep", ...goItems(t), "sep", likeItem([t]), addItem([t]));
+  m.push(queueItem([t]), abItem([t]), "sep", ...goItems(t), "sep", likeItem([t]), addItem([t]));
   if (playlist && at !== undefined) {
     m.push("sep", { label: "Remove from playlist", icon: "playlist-x", run: () => void setPlaylistTracks(playlist.id, playlist.trackIds.filter((_, i) => i !== at)) });
   }
