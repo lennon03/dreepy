@@ -13,7 +13,7 @@ Scope: Library settings, Equalizer (Preview, EQ, Set by ear), Main settings, Fin
 Ids are from ui_findingsV2.txt. "(A/B)" = build every option behind the variant picker.
 - [x] A1 (A/B: A = only after Tab, recommended, since Chromium also treats a mouse-clicked button as :focus-visible once a key is pressed, so plain B would make Space re-press the last clicked button, e.g. Next in the player bar; B = always, as the finding says)
 - [x] A2 (no switch. Confirm dialog is a native modal `<dialog>`, Cancel focused, Tab wraps; menus focus the checked or first item when opened with the keyboard, the menu box itself when opened with the mouse; arrows, Home / End, first letter, Tab closes. Focus goes back to the opener only after a keyboard close, so after a mouse click Space still plays / pauses (A1). The change is in the shared `Overlays.svelte`, so player menus get it too; the player's playlist-name popover is not trapped, left out as player scope)
-- [ ] S3
+- [x] S3 (no switch. `LevelSlider` and `LevelScale` take the wheel only while focus is inside them (thumb or -/+ clicked, or reached with Tab); otherwise the wheel scrolls the page. Covers Find my volume, Measure (Markers), Set by ear and the Preview level. Left as is: EQ `Knob` still takes the wheel on hover (not named in S3; knobs are small and a wheel over them is usually meant), and the EQ graph only on a dot or a selected band)
 - [ ] S4
 - [ ] S1
 - [ ] S2

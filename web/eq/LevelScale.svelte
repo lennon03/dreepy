@@ -1,6 +1,6 @@
 <script lang="ts">
   // The preview's level slider, lying under the graphs and as wide as their plot: loud is on the left, like the volume change preview.
-  // Markers: a coloured tick on the track and their name below, which jumps to that level. Mouse wheel and arrow keys work.
+  // Markers: a coloured tick on the track and their name below, which jumps to that level. Mouse wheel (once focused) and arrow keys work.
   // The thumb takes the colour of the marker last passed, and its name is the one at full strength.
   interface Mark { db: number; name: string; text: string; color: string }
   let { value, min, max, step, label, text, marks = [], oninput }: {
@@ -12,7 +12,12 @@
   const set = (v: number) => oninput(Math.min(max, Math.max(min, v)));
   const part = (db: number) => (max > min ? (max - db) / (max - min) : 0); // from the left
   const wheel = (n: HTMLElement) => {
-    const f = (e: WheelEvent) => { e.preventDefault(); set(value + (e.deltaY < 0 ? step : -step)); };
+    // only once the slider has focus (clicked or reached with Tab): a wheel that merely passes over it while
+    // the page scrolls must scroll the page, not change the volume
+    const f = (e: WheelEvent) => {
+      if (!n.contains(document.activeElement)) return;
+      e.preventDefault(); set(value + (e.deltaY < 0 ? step : -step));
+    };
     n.addEventListener("wheel", f, { passive: false });
     return { destroy: () => n.removeEventListener("wheel", f) };
   };

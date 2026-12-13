@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A large slider with a thumb, -/+ buttons and mouse wheel. Works in the caller's own units.
+  // A large slider with a thumb, -/+ buttons and mouse wheel (once focused). Works in the caller's own units.
   let { value, min, max, step, label, text, oninput }: {
     value: number; min: number; max: number; step: number; label: string; text: string;
     oninput: (v: number) => void;
@@ -7,7 +7,12 @@
   const set = (v: number) => oninput(Math.min(max, Math.max(min, v)));
   const part = $derived(max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0);
   const wheel = (n: HTMLElement) => {
-    const f = (e: WheelEvent) => { e.preventDefault(); set(value + (e.deltaY < 0 ? step : -step)); };
+    // only once the slider has focus (clicked or reached with Tab): a wheel that merely passes over it while
+    // the page scrolls must scroll the page, not change the volume
+    const f = (e: WheelEvent) => {
+      if (!n.contains(document.activeElement)) return;
+      e.preventDefault(); set(value + (e.deltaY < 0 ? step : -step));
+    };
     n.addEventListener("wheel", f, { passive: false });
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
