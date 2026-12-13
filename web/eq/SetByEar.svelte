@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Set by ear: pick markers as steps, then map freely: change the volume and set each group's boost, in any order. Between two markers you hear the blend of their gains.
+  // Set by ear: every marker is a step; set them, then map freely: change the volume and set each group's boost, in any order. Between two markers you hear the blend of their gains.
   // The draft lives in earSession (memory), so leaving the tab loses nothing. A saved result goes to the history (Preview, Profile).
   import { onDestroy, onMount, untrack } from "svelte";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
@@ -81,7 +81,7 @@
   $effect(() => nav.stopWith(active, end)); // Escape is "Stop for now" first (S4): the draft is kept
 
   // ----- markers step -----
-  const chosen = $derived(list.filter((m) => d?.pick.includes(m.id)));
+  const chosen = $derived(list); // every marker is a step
   const spread = $derived(chosen.length ? chosen.at(-1)!.db - chosen[0]!.db : 0);
   const tight = $derived(chosen.some((m, i) => i > 0 && m.db - chosen[i - 1]!.db < STEP_GAP_DB));
   const now = $derived(Math.round(lvl));
@@ -91,7 +91,6 @@
     if (m) m.db = now;
     if (x) { x.db = now; d.steps.sort((p, q) => p.db - q.db); } // the steps already made follow
   }
-  function toggle(id: string, on: boolean) { d.pick = on ? [...d.pick, id] : d.pick.filter((x) => x !== id); }
   function loopHere() {
     if (!cur) return;
     const a = Math.max(0, player.timeSec);
@@ -184,7 +183,7 @@
   {#if d.cur === "markers"}
     <div class="set-card pad">
       {@render volumeRow()}
-      <p>Turn on the markers you want to tune at, play a 10 second loop, and set each marker to the right volume: move the volume until it feels right, then press Set.
+      <p>Every marker is a step. Play a 10 second loop and set each marker to the right volume: move the volume until it feels right, then press Set.
         Use Quiet markers for your quietest normal volume and Loud ones for your loudest comfortable volume, not the maximum.</p>
       <p class="muted">Song: {d.song || "none"}. ReplayGain is held on during this flow.</p>
       {@render loopRow()}
@@ -194,12 +193,11 @@
           <i style:background={m.color}></i>
           <span class="nm" style:color={m.color}>{m.name}</span>
           <span class="num">{fmt(m.db, 0)} dB</span>
-          <label class="step"><input class="check" type="checkbox" aria-label={`Step at ${m.name}`} checked={d.pick.includes(m.id)} onchange={(e) => toggle(m.id, e.currentTarget.checked)} />Step</label>
           <button class="btn" onclick={() => setMarker(m.id)} disabled={!canSet(m.id)}>Set to the level now ({now} dB)</button>
         </div>
       {/each}
       <div class="row"><button class="btn minimal" onclick={() => { nav.toRange = true; nav.openTab("main"); }}>All markers</button></div>
-      {#if chosen.length < 2}<p class="warn">Turn on at least 2 markers.</p>{:else}
+      {#if chosen.length < 2}<p class="warn">Add at least 2 markers (All markers).</p>{:else}
         {#if spread < MIN_GAP_DB}<p class="warn">The quietest and the loudest step must be at least {MIN_GAP_DB} dB apart (now {fmt(spread, 0)} dB).</p>{/if}
         {#if tight}<p class="warn">Neighbouring steps must be at least {STEP_GAP_DB} dB apart.</p>{/if}
       {/if}
@@ -304,7 +302,6 @@
   .mk i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .mk .nm { width: 150px; }
   .mk .num { width: 60px; }
-  .step { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: 13px; }
   .num { font-variant-numeric: tabular-nums; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 16px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg2); }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px 2px; border-radius: 4px; font-size: 12px; color: var(--text2); }
