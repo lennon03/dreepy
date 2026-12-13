@@ -149,6 +149,11 @@
     if (s.earResults.length > MAX_RESULTS) s.earResults.length = MAX_RESULTS;
     d.editing = r.id; d.cur = "result";
   }
+  /** Closes the draft. Done is only offered once the result is saved (S1); before that, Discard asks. */
+  function finish() { ear.draft = null; end(); }
+  function discard() {
+    nav.confirm = { title: "Discard result", message: "Discard this Set by ear? The gains you set are not saved.", label: "Discard", run: finish };
+  }
 
   // ----- the big level slider, locked to the neighbouring steps -----
   const lock = $derived.by(() => {
@@ -238,7 +243,11 @@
       <div class="row">
         <button class="btn" class:primary={!saved} onclick={save}>{saved ? "Save again" : "Save result"}</button>
         <button class="btn" onclick={() => (nav.eq.tab = "preview")}>Go to Preview, Profile</button>
-        <button class="btn" onclick={() => { ear.draft = null; end(); }}>Done</button>
+        {#if saved}
+          <button class="btn" onclick={finish}>Done</button>
+        {:else}
+          <button class="btn" onclick={discard}>Discard</button>
+        {/if}
       </div>
     </div>
   {:else if st}
