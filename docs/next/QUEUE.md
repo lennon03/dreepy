@@ -60,7 +60,7 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
   `claude/experimental`) into `main` (the user asked for this explicitly: cherry-pick onto main,
   resolve conflicts, check, push main) and into the web app (`claude/pwa` merges main), then
   redeploy the web app to Vercel.
-- [ ] 10. (Sonnet, after 9) Desktop app (exe) gets the web version's level logic: Make it loud
+- [x] 10. (Sonnet, after 9) Desktop app (exe) gets the web version's level logic: Make it loud
   calibration, Flat at set by it, % where 100% = Flat at minus the gain's safety cut, the loudness
   taper. Same as web except: the app can read the system volume, so the system volume is the
   volume control (shown where the volume toggle is), and there is no volume slider in the player
