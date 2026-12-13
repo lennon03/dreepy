@@ -67,6 +67,10 @@
   {:else}<LevelSlider label="Gain" value={gainPct()!} min={0} max={100} step={1} text={`${Math.round(gainPct()!)}%`} oninput={(p) => setGainPct(Math.min(100, p))} />
   <p class="muted">The gain moves the system volume: 100% is the warning ({s.volumeWarnPercent}%), the most it goes. System volume now {Math.round(app.windowsVolume.scalar * 100)}%.</p>{/if}
 </div>
+<div class="set-card">
+  <div class="lab set-row"><div class="t">Preamp<small>dB. The same value as the preamp in the equalizer.</small></div>
+    <NumInput value={s.preampDb} min={GAIN_MIN_DB} max={GAIN_MAX_DB} step={0.5} decimals={1} onchange={(v) => { foldCap(); setGain(s, v); }} title="Preamp, dB" /></div>
+</div>
 {:else}
 <div class="set-card">
   <div class="lab set-row"><div class="t">Gain<small>How loud Dreepy plays. High, Mid and Low set the preamp of the equalizer; each is 10 dB quieter than the one before.</small></div>
@@ -75,8 +79,9 @@
     <NumInput value={s.preampDb} min={GAIN_MIN_DB} max={GAIN_MAX_DB} step={0.5} decimals={1} disabled={measuring} onchange={(v) => { foldCap(); setGain(s, v); }} title="Gain, dB" /></div>
 </div>
 {/if}
+{#if !desk}
 <div class="set-card pad">
-  <div class="sec-title sm">{desk ? "3. " : ""}Make it loud</div>
+  <div class="sec-title sm">Make it loud</div>
   {#if measuring}
     <ol>
       {#if desk}
@@ -106,6 +111,7 @@
     <div class="row"><button class="btn" class:primary={!loudIsSet()} onclick={start}>{loudIsSet() ? "Do it again" : "Start"}</button></div>
   {/if}
 </div>
+{/if}
 <style>
   .warnbox { border: 1px solid var(--warn, #e5484d); }
   .warnbox .sec-title { color: var(--warn, #e5484d); }
