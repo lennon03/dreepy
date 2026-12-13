@@ -2,7 +2,7 @@
   // Two settings pages: Main settings (its parts Gear & volume, Advanced, About) and the Equalizer (Volume boost,
   // EQ bands, Set by ear). The settings nav picks the part or tab; the player bar has a button for each page.
   import { tick } from "svelte";
-  import { flatAt, percentRange } from "../../shared/math";
+  import { percentRange, volumeCapDb } from "../../shared/math";
   import { app } from "../core";
   import { nav, type EqTab } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -66,8 +66,6 @@
   const percent = $derived(percentRange(s.markers) !== null); // % needs two markers at different levels
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
 
-  // With a max volume set (specs or typed dB) the total is that; without one (estimated, set up by ear) it stays the flat level
-  const exactMax = $derived(!s.gear.estimated && !(s.gear.unknown && s.gear.referenceDb != null));
   const vol = $derived(app.windowsVolume);
   const volPct = $derived(vol.available && !vol.muted && Math.round(vol.scalar * 100) >= s.volumeWarnPercent ? Math.round(vol.scalar * 100) : null);
   const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%)`);
@@ -77,7 +75,7 @@
   <PageTitle />
   {#if part !== "advanced" && part !== "about"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
-    <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : exactMax ? "Level now / max volume of your gear" : "Level now / flat"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(exactMax ? s.gear.startingGainDb : flatAt(s), 1)} dB`}</span>
+    <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / volume cap (the system volume warning)"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(volumeCapDb(s), 1)} dB`}</span>
     {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
     <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
