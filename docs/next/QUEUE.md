@@ -22,7 +22,7 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
 - Never push to main, never open a PR. Tick each task here when it's committed and pushed.
 
 ## Queue
-- [ ] 1. (Opus, `claude/pwa`) Web version (PWA, hosted on Vercel; add the Vercel config), plus a first-launch interactive walkthrough
+- [x] 1. (Opus, `claude/pwa`) Web version (PWA, hosted on Vercel; add the Vercel config), plus a first-launch interactive walkthrough
   of the app (both desktop and web).
   - Reads music files like a website (file picker / folder access).
   - Big warning at the start: set the DAC/amp and system volume first; if they change later,
