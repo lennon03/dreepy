@@ -33,3 +33,8 @@ defineVariant("G5", "Column width of the Equalizer tabs", [
   { id: "A", label: "A: Wide", note: "Preview, EQ and Set by ear in a 1100 px column so the graphs and band editor stay big; Library, Main and Find my volume 848 like T3 (recommended)" },
   { id: "B", label: "B: 848 all", note: "Every settings page in T3's 848 px column, graphs included: one width everywhere, smaller graphs" },
 ]);
+
+defineVariant("G0", "Settings frame", [
+  { id: "A", label: "A: One window", note: "One Settings window with a left nav (Library, Gear & volume, Equalizer: Volume boost, EQ bands, Set by ear; Advanced, About), breadcrumb, no tab strip; Find my volume is a sub-page of Gear & volume (recommended)" },
+  { id: "B", label: "B: Separate tabs", note: "Library settings, Equalizer, Main settings and Find my volume each in their own tab next to Library, with T3's page body" },
+]);

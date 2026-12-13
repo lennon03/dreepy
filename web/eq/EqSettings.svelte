@@ -21,6 +21,8 @@
   import Preview from "./Preview.svelte";
   import SetByEar from "./SetByEar.svelte";
   import Updates from "./Updates.svelte";
+  import PageTitle from "./PageTitle.svelte";
+  import { variant } from "../dev/variants.svelte";
   import { FIXED, fmt, fmtLevel, groupColor } from "./util";
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
@@ -38,11 +40,16 @@
     { title: "Live math", sub: "" },
   ];
   const cur = $derived(tabs.find((t) => t.id === nav.eq.tab));
+  // G0 option A: the settings nav picks the Equalizer tab and the part of Main settings (Gear & volume, Advanced, About)
+  const one = $derived(variant("G0") === "A");
+  const part = $derived(page === "tweak" ? null : one ? nav.main.page : "all");
+  const has = (p: string) => part === "all" || part === p;
   let rangeEl = $state<HTMLElement>();
   // "Set markers" in the preview opens Main settings and leaves a flag: this page takes it once it shows
   $effect(() => {
     if (page !== "main" || !nav.toRange) return;
     nav.toRange = false;
+    nav.main.page = "gear"; // G0 option A: the markers are in Gear & volume
     void tick().then(() => rangeEl?.scrollIntoView({ block: "start" }));
   });
   function toRange() { nav.toRange = true; nav.openTab("main"); }
@@ -57,14 +64,14 @@
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
-  <h2 class="page-title"><span class="crumb">Settings /</span> {page === "main" ? "Main" : "Equalizer"}</h2>
-  {#if page === "tweak"}<Seg label="Equalizer" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
-  <div class="r">
+  <PageTitle b={page === "main" ? "Main" : "Equalizer"} />
+  {#if page === "tweak" && !one}<Seg label="Equalizer" value={nav.eq.tab} options={tabs.map((t) => ({ id: t.id, label: t.label }))} onpick={(v) => (nav.eq.tab = v as EqTab)} />{/if}
+  {#if part !== "advanced" && part !== "about"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / flat"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(flatAt(s), 1)} dB`}</span>
     {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
     <button class="btn" class:primary={s.eqEnabled} aria-pressed={s.eqEnabled} onclick={() => (s.eqEnabled = !s.eqEnabled)} use:tip={s.eqEnabled ? "Disable equalizer" : "Enable equalizer"}><Icon name="power" size={14} /></button>
-  </div>
+  </div>{/if}
 </div></header>
 {#if page === "tweak" && nav.eq.tab === "peq"}
   <Peq />
@@ -80,14 +87,16 @@
   </section>
 {:else}
   <section class="panel body">
-    <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page)}><div class="set-col" class:wide={page === "tweak"}>
+    <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page + (part === "all" ? "" : ":" + part))}><div class="set-col" class:wide={page === "tweak"}>
       {#if page === "main"}
-        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
-        <section class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-        <section class="set-sec"><Preamp /></section>
-        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>
-        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>
-        <section class="set-sec"><ExportReset /></section>
+        {#if has("gear")}
+          <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
+          <section class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
+          <section class="set-sec"><Preamp /></section>
+        {/if}
+        {#if has("advanced")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
+        {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
+        {#if has("advanced")}<section class="set-sec"><ExportReset /></section>{/if}
       {:else if nav.eq.tab === "preview"}
         <section class="set-sec"><Preview onsetup={toRange} /></section>
         <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>

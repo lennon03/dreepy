@@ -5,6 +5,7 @@
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
   import FindVolume from "./eq/FindVolume.svelte";
+  import SettingsNav from "./eq/SettingsNav.svelte";
   import AlbumView from "./player/AlbumView.svelte";
   import ArtistView from "./player/ArtistView.svelte";
   import { nav } from "./player/nav.svelte";
@@ -48,10 +49,14 @@
 <svelte:window onkeydown={onkey} onpointerdowncapture={(e) => (down = e.target as Node)}
   onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
-  {#if nav.open.library || nav.open.equalizer || nav.open.main || nav.open.volume}<TabStrip />{/if}
-  <!-- The settings tabs are whole pages of their own; the player bar stays. -->
-  {#if nav.settings}
-  <div class="tabpage">{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else if nav.settings === "volume"}<FindVolume />{:else}<LibraryPage />{/if}</div>
+  <!-- G0: option A is one Settings window with a left nav and no tab strip; option B, a tab per settings page -->
+  {#if variant("G0") !== "A" && (nav.open.library || nav.open.equalizer || nav.open.main || nav.open.volume)}<TabStrip />{/if}
+  <!-- The settings are whole pages of their own; the player bar stays. -->
+  {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else if nav.settings === "volume"}<FindVolume />{:else}<LibraryPage />{/if}{/snippet}
+  {#if nav.settings && variant("G0") === "A"}
+  <div class="frame"><SettingsNav /><div class="tabpage">{@render page()}</div></div>
+  {:else if nav.settings}
+  <div class="tabpage">{@render page()}</div>
   {:else}
   <div class="main">
     <Sidebar />
@@ -88,9 +93,10 @@
   .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .main { flex: 1; min-height: 0; display: flex; }
   .gap { flex: none; width: 6px; }
-  .tabpage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-  .tabpage :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
-  .tabpage :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
+  .tabpage { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .frame { flex: 1; min-height: 0; display: flex; gap: 6px; }
+  :is(.tabpage, .frame) :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
+  :is(.tabpage, .frame) :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
   main { flex: 1; min-width: 0; }
   .toast { position: fixed; right: 12px; bottom: 78px; z-index: 75; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; font-size: 14px; background: #291817; border: 1px solid #3f2423; border-radius: 6px; color: #f2e8e8; user-select: text; box-shadow: var(--shadow-md); }
   .toast.quiet { background: var(--bg2); border-color: var(--border); color: var(--text); user-select: none; }

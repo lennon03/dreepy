@@ -10,6 +10,7 @@
   import Scroll from "../player/ui/Scroll.svelte";
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
+  import PageTitle from "./PageTitle.svelte";
   import { fmt, foldCap } from "./util";
 
   const START_DB = -50;
@@ -49,7 +50,7 @@
   $effect(() => nav.stopWith(phase === "measuring", cancel)); // Escape cancels the measurement first (S4)
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
-<header class="panel hd"><div class="set-hd"><h2 class="page-title"><span class="crumb">Settings /</span> Find my volume</h2></div></header>
+<header class="panel hd"><div class="set-hd"><PageTitle b="Find my volume" /></div></header>
 <section class="panel body">
   <Scroll memo="volume"><div class="set-col"><section class="set-sec">
     <div class="set-card pad">

@@ -47,6 +47,12 @@ import i_trash from "../../assets/icons/trash.svg" with { type: "text" };
 import i_users from "../../assets/icons/users.svg" with { type: "text" };
 import i_volume_off from "../../assets/icons/volume-off.svg" with { type: "text" };
 import i_volume from "../../assets/icons/volume.svg" with { type: "text" };
+import i_headphones from "../../assets/icons/headphones.svg" with { type: "text" };
+import i_ear from "../../assets/icons/ear.svg" with { type: "text" };
+import i_info_circle from "../../assets/icons/info-circle.svg" with { type: "text" };
+import i_adjustments_horizontal from "../../assets/icons/adjustments-horizontal.svg" with { type: "text" };
+import i_chart_line from "../../assets/icons/chart-line.svg" with { type: "text" };
+import i_tool from "../../assets/icons/tool.svg" with { type: "text" };
 import i_x from "../../assets/icons/x.svg" with { type: "text" };
 
 const clean = (s: string) => s.replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -99,6 +105,12 @@ export const icons = {
   "users": clean(i_users),
   "volume-off": clean(i_volume_off),
   "volume": clean(i_volume),
+  "headphones": clean(i_headphones),
+  "ear": clean(i_ear),
+  "info-circle": clean(i_info_circle),
+  "adjustments-horizontal": clean(i_adjustments_horizontal),
+  "chart-line": clean(i_chart_line),
+  "tool": clean(i_tool),
   "x": clean(i_x),
 };
 export type IconName = keyof typeof icons;
