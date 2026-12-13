@@ -86,6 +86,7 @@
     <NumRow title="DAC volume" sub="dB, 0 is 100%." value={g.dacVolumeDb} min={-100} max={0} step={0.5} onchange={(v) => (g.dacVolumeDb = v)} disabled={g.unknown} />
   </div>
   {/if}
+  {#if !isWeb}<!-- on web, Make it loud sets Flat at to the loud level -->
   <div class="lab set-row"><div class="t">Flat at<small>No boost at this level or louder.</small></div>
     <div class="flat">
       <select class="input" aria-label="Flat at" value={flatPick} onchange={(e) => pickFlat(e.currentTarget.value)}>
@@ -94,6 +95,7 @@
       </select>
       {#if flatPick === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
     </div></div>
+  {/if}
   <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
 </div>
 
