@@ -62,12 +62,12 @@
   .s { padding: 0 24px 0 52px; }
   .track { position: relative; height: 24px; }
   input { appearance: none; position: absolute; left: -9px; top: 0; direction: rtl; width: calc(100% + 18px); height: 24px; margin: 0; background: none; cursor: pointer; }
-  input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+  input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--range-track); }
   input::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-top: -9px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
   input:focus-visible { outline: none; }
   input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); } /* the app's focus ring, on the thumb */
   input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); }
-  input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+  input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--range-track); }
   input::-moz-range-thumb { width: 14px; height: 20px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
   i { position: absolute; top: 4px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 1.5px; pointer-events: none; }
   .names { position: relative; margin-top: 2px; }

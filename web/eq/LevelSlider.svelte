@@ -37,12 +37,12 @@
   .step { width: 34px; height: 34px; font-size: 18px; }
   .track { position: relative; flex: 1; min-width: 0; }
   input { appearance: none; display: block; width: 100%; height: 34px; margin: 0; background: none; cursor: pointer; }
-  input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--primary) calc(12px + var(--part) * (100% - 24px)), var(--track) 0); }
+  input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--primary) calc(12px + var(--part) * (100% - 24px)), var(--range-track) 0); }
   input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; margin-top: -7px; border-radius: 50%; border: 3px solid var(--primary); background: var(--text); }
   input:focus-visible { outline: none; }
   input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); } /* the app's focus ring, on the thumb */
   input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); }
-  input::-moz-range-track { height: 10px; border-radius: 5px; background: var(--track); }
+  input::-moz-range-track { height: 10px; border-radius: 5px; background: var(--range-track); }
   input::-moz-range-progress { height: 10px; border-radius: 5px; background: var(--primary); }
   input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--primary); background: var(--text); }
   /* a fixed width: the track must not change length while the number changes */

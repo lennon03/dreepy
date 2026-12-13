@@ -97,7 +97,7 @@
   p, .box, li { font-size: 14px; line-height: 21px; }
   p { margin: 0 0 10px; }
   ol { margin: 0 0 10px; padding-left: 20px; }
-  .box { padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
+  .box { padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--row-alt); }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
   .small { font-size: 12px; margin: 8px 0 0; }
 </style>

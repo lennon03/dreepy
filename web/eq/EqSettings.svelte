@@ -113,8 +113,8 @@
   .add { font-size: 14px; white-space: nowrap; }
   .sets { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .sets > :global(.seg) { width: max-content; }
-  .line { flex: none; height: 1px; background: var(--border); }
-  .msec { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--border); }
+  .line { flex: none; height: 1px; background: var(--line); }
+  .msec { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--line); }
   .msec:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
   .msec h3 { margin: 0 0 12px; }
   .msec h3 + p { margin: -10px 0 12px; }

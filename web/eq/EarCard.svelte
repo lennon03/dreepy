@@ -43,13 +43,13 @@
 </div>
 
 <style>
-  .card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); font-size: 14px; line-height: 21px; }
+  .card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--row-alt); font-size: 14px; line-height: 21px; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .when { font-weight: 600; }
   .song { color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .grow { flex: 1; }
   .lv { font-variant-numeric: tabular-nums; }
-  .row { display: flex; flex-wrap: wrap; gap: 2px 14px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .row { display: flex; flex-wrap: wrap; gap: 2px 14px; padding-top: 4px; border-top: 1px solid var(--line); }
   .nm { width: 160px; font-weight: 600; }
   .pts { flex: 1 1 280px; display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .num { font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -60,7 +60,7 @@
   .failed { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text2); overflow-wrap: anywhere; user-select: text; }
   .col { display: flex; flex-direction: column; gap: 12px; }
   .hd { display: flex; align-items: center; justify-content: space-between; }
-  .row { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 8px 6px 12px; font-size: 14px; border: 1px solid var(--border); background: var(--bg2); }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 8px 6px 12px; font-size: 14px; border: 1px solid var(--line); background: var(--bg2); }
   .row + .row { border-top: 0; }
   .row:first-child { border-radius: 6px 6px 0 0; } .row:last-child { border-radius: 0 0 6px 6px; } .row:only-child { border-radius: 6px; }
   .row > :global(.icon) { color: var(--text2); }

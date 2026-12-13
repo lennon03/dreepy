@@ -92,7 +92,7 @@
 <style>
   /* One card per group, side by side; the settings inside are stacked, label left and value right. */
   .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 12px 0 8px; }
-  .grp { flex: none; min-width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--border)); border-radius: 6px; background: var(--row-alt); }
+  .grp { flex: none; min-width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--line)); border-radius: 6px; background: var(--row-alt); }
   .grp { cursor: pointer; }
   .grp:hover { border-color: var(--group); }
   /* off: everything in the box is grey, still editable */
@@ -109,15 +109,15 @@
   .set label:nth-child(2), .set label:nth-child(4) { flex: 0 0 56px; }
   .set :global(.input) { width: 100%; min-width: 0; height: 32px; }
   /* one narrow column per filter, so a group stays short */
-  .filters { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .filters { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .labels, .band { display: flex; flex-direction: column; gap: 6px; }
   .labels { flex: none; width: 62px; font-size: 12px; color: var(--text2); }
   .labels span { display: flex; align-items: center; height: 32px; }
   .band { flex: none; width: 88px; }
   .band > :global(*) { height: 32px; }
   /* no fill, so they are as dark as the card; only the type and the frequency have a border */
-  .band :global(.input) { min-width: 0; text-align: center; padding-inline: 4px; background: none; border-radius: 8px; }
-  .band > :global(.input:nth-child(2)) { border: 1px solid var(--elev-border); border-radius: 8px; }
+  .band :global(.input) { min-width: 0; text-align: center; padding-inline: 4px; background: none; border-color: transparent; border-radius: 8px; }
+  .band > :global(.input:nth-child(2)) { border: 1px solid var(--control-border); border-radius: 8px; }
   /* off: the whole column is grey, still editable */
   .band.off > :global(.input) { color: var(--text-off); }
   .band.off > :global(.input:nth-child(2)) { border-color: color-mix(in srgb, var(--text-off) 45%, transparent); }

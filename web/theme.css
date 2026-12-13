@@ -61,9 +61,18 @@
   --eq-dot: #a0a1ad;
   --eq-off: #7c7c8e; /* 4.6:1 on --bg1 */
 
+  /* Edges of things you can click or type in, slider tracks, card edges and divider lines (G8).
+     A (recommended): control edges 3:1 against the page (3.2) and a card (3.0). B: softer, 2:1, nearer T3's dark look. */
+  --control-border: #64646c;
+  --control-border-hover: #80808a;
+  --range-track: #60606a; /* 3:1 on --bg1, the thumb and the filled part carry the value */
+  --line: #3a3a40; /* card edges and dividers: 1.7:1 on --bg1, decoration, not a control */
+
   --shadow-sm: 0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a;
   --shadow-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
 }
+/* G8 option B (A/B picker; delete once chosen) */
+:root[data-g8="B"] { --control-border: #46464e; --control-border-hover: #5c5c64; --range-track: #46464e; --line: #303035; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -118,8 +127,9 @@ h1, h2, h3, p { margin: 0; font-size: inherit; font-weight: inherit; }
 .btn:disabled { opacity: .6; pointer-events: none; } /* disabled: 60% of the normal colour, never a separate grey */
 
 /* textbox.rs, dropdown.rs */
-.input { width: 100%; font-size: 14px; line-height: 14px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: var(--bg3); color: var(--text); }
+.input { width: 100%; font-size: 14px; line-height: 14px; padding: 6px 8px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg3); color: var(--text); }
 .input::placeholder { color: var(--placeholder); }
+.input:where(:hover:not(:disabled)) { border-color: var(--control-border-hover); }
 select.input { appearance: none; width: auto; white-space: nowrap; overflow: hidden; padding-right: 32px; line-height: 18px; padding-block: 4px; cursor: pointer;
   background: var(--secondary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b1b3b9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E") no-repeat right 8px center; text-overflow: ellipsis; }
 select.input:hover { background-color: var(--secondary-hover); }
@@ -136,10 +146,11 @@ select option { background: var(--elev); color: var(--text); }
 }
 
 /* checkbox.rs */
-.check { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: 4px; background: var(--bg3) center/14px no-repeat; cursor: pointer; }
+.check { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border: 1px solid var(--control-border); border-radius: 4px; background: var(--bg3) center/14px no-repeat; cursor: pointer; }
 .check:hover { background-color: var(--secondary-hover); }
-.check:checked { background-color: var(--primary); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e4ecf7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5l10 -10'/%3E%3C/svg%3E"); }
-.check:checked:hover { background-color: var(--primary-hover); }
+.check:where(:hover:not(:checked)) { border-color: var(--control-border-hover); }
+.check:checked { border-color: var(--primary); background-color: var(--primary); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e4ecf7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5l10 -10'/%3E%3C/svg%3E"); }
+.check:checked:hover { border-color: var(--primary-hover); background-color: var(--primary-hover); }
 
 /* popover.rs, tooltip.rs, menu.rs */
 .elev { background: var(--elev); border: 1px solid var(--elev-border); border-radius: 6px; box-shadow: var(--shadow-md); }

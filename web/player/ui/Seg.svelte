@@ -10,7 +10,7 @@
   {/each}
 </div>
 <style>
-  .seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--elev-border); border-radius: 6px; background: var(--bg2); }
+  .seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg2); }
   button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 3px 8px 2px; font-size: 12px; border-radius: 4px; color: var(--text2); white-space: nowrap; }
   button:hover { background: var(--nav-hover); }
   button.on { background: var(--primary); color: var(--primary-text); }

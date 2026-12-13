@@ -53,3 +53,4 @@ in `web/App.svelte`.
 | Id | Options | Recommended | Where in the code |
 |---|---|---|---|
 | A1 | A: Space presses a control reached with Tab, a mouse-clicked one still lets Space play / pause. B: Space always presses the focused control | A | `web/App.svelte`: `pressing()` (the `variant("A1")` check), `down` / `clicked` and the `onpointerdowncapture` / `onfocusin` window handlers (only A needs them) |
+| G8 | A: field, select, check box and toggle-group edges 3:1 (`#64646c`), slider tracks 3:1, card edges and lines `#3a3a40` (1.7:1). B: softer, edges and tracks `#46464e` (2:1), lines `#303035` | A | `web/theme.css`: the G8 tokens in `:root` (`--control-border`, `--control-border-hover`, `--range-track`, `--line`) and the `:root[data-g8="B"]` line; `web/App.svelte`: the `$effect` that sets `data-g8` |

@@ -24,6 +24,7 @@
 
   void init();
   const v = $derived(nav.view);
+  $effect(() => { document.documentElement.dataset.g8 = variant("G8"); }); // G8: picks the edge tokens in theme.css
 
   const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
   // A focused control takes Space itself (A1). Option A: only when the keyboard moved focus there; a control

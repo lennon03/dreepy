@@ -24,7 +24,7 @@
 
 <style>
   /* the type sits in the middle; the free space on both sides is the on / off button behind */
-  .ft { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 32px; padding: 0 2px; border: 1px solid var(--elev-border); border-radius: 8px; color: var(--text); }
+  .ft { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 32px; padding: 0 2px; border: 1px solid var(--control-border); border-radius: 8px; color: var(--text); }
   .ft:hover { background: color-mix(in srgb, var(--nav-hover) 55%, transparent); }
   .tg { position: absolute; inset: 0; border-radius: 7px; }
   .kind, .x { position: relative; display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px; color: inherit; }

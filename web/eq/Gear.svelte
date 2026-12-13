@@ -102,5 +102,5 @@
   .imp { display: flex; align-items: center; gap: 8px; }
   .dim.off { opacity: .6; }
   .link { color: var(--primary); text-decoration: underline; font-size: 14px; }
-  hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--border); }
+  hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--line); }
 </style>

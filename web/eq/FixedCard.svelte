@@ -15,7 +15,7 @@
 </button>
 
 <style>
-  .link { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; font-size: 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
+  .link { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--row-alt); }
   .link:hover { background: var(--nav-hover); }
   .link span { display: flex; flex-direction: column; }
   .link .open { flex: none; flex-direction: row; align-items: center; gap: 4px; color: var(--text2); }

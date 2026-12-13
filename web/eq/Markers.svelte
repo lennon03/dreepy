@@ -136,10 +136,10 @@
 <style>
   p, .box { font-size: 14px; line-height: 21px; }
   p { margin: 0 0 10px; }
-  .box { padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
+  .box { padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--row-alt); }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
   .unit { width: 120px; }
-  .marker { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid var(--border); }
+  .marker { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
   .marker i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .name { width: 190px; min-width: 0; font-weight: 600; }
   .grow { flex: 1; }

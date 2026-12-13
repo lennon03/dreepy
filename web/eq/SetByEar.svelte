@@ -332,7 +332,7 @@
   p, .box { font-size: 14px; line-height: 21px; }
   p { margin: 0 0 10px; }
   .small { font-size: 12px; }
-  .box { padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--row-alt); }
+  .box { padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--row-alt); }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
   .row + p { margin-top: 12px; }
   .sld { flex: 1; min-width: 160px; }
@@ -342,7 +342,7 @@
   .mk .num { width: 60px; }
   .step { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
   .num { font-variant-numeric: tabular-nums; }
-  .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 8px; padding: 2px; border: 1px solid var(--elev-border); border-radius: 6px; background: var(--bg2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 8px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg2); }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px 2px; border-radius: 4px; font-size: 12px; color: var(--text2); }
   .chip:hover:not(:disabled) { background: var(--nav-hover); }
   .chip:disabled { opacity: .6; }

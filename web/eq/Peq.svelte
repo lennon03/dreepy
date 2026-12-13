@@ -195,7 +195,7 @@
   .work { flex: 1; min-width: 0; overflow-y: auto; scroll-padding-block: 8px; } /* focus scrolls leave room for the focus ring */
   /* the same width, margins and graph height as the preview */
   .pad { max-width: 1100px; margin: 0 auto; padding: 16px; }
-  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 12px; margin-bottom: 12px; font-size: 14px; border-bottom: 1px solid var(--border); }
+  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 12px; margin-bottom: 12px; font-size: 14px; border-bottom: 1px solid var(--line); }
   .grow { flex: 1; }
   .ro { min-width: 4em; padding: 6px 8px; border-radius: 6px; background: var(--bg2); color: var(--text2); text-align: right; }
   .small, .hint { font-size: 12px; }
@@ -203,7 +203,7 @@
   .ic:hover { background: var(--nav-hover); color: var(--text); }
   .ic:disabled { opacity: .6; pointer-events: none; }
 
-  .editor { flex: none; display: flex; gap: 14px; padding: 16px 0 0; margin-top: 12px; border-top: 1px solid var(--border); }
+  .editor { flex: none; display: flex; gap: 14px; padding: 16px 0 0; margin-top: 12px; border-top: 1px solid var(--line); }
   .labels { flex: none; width: 70px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text2); }
   .lf { display: flex; align-items: center; height: 32px; }
   .lg { display: flex; align-items: center; height: 172px; }
@@ -211,12 +211,12 @@
   .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding: 4px 4px 8px; margin: -4px -4px 0; } /* room for the focus ring */
   .band { flex: none; width: 88px; display: flex; flex-direction: column; gap: 10px; }
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
-  .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--elev-border); border-radius: 8px; }
+  .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--control-border); border-radius: 8px; }
   .stepper { width: 100%; }
   .bare { border-color: transparent; } /* Q and gain: no box around them */
   .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; border-radius: 7px; color: var(--text2); }
   .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
-  .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; }
+  .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; border-color: transparent; }
   .editor.dim { opacity: .6; } /* still editable */
   /* off: the whole column is grey (still editable) */
   .band.off .vert { --primary: var(--text-off); }
@@ -227,7 +227,7 @@
   .band.off .stepper button { color: var(--text-off); }
 
   .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 20px; height: 136px; margin: 0; background: none; cursor: pointer; }
-  .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--track) 0); }
+  .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--range-track) 0); }
   .vert::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-left: -6px; border: 2px solid var(--primary); border-radius: 6px; background: var(--text); }
   .vert:focus-visible { outline: none; }
   .vert:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--toggled); } /* the focus ring, on the thumb */
