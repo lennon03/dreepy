@@ -202,7 +202,7 @@ export const webBackend: Backend = {
     let s: Settings;
     try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") ?? structuredClone(DEFAULT_SETTINGS); }
     catch { s = structuredClone(DEFAULT_SETTINGS); }
-    if (!settingsRead && s.playerVolumeDb > START_MAX_PLAYER_DB) s.playerVolumeDb = START_MAX_PLAYER_DB; // once per launch, as the server does
+    if (!settingsRead) s.playerVolumeDb = START_MAX_PLAYER_DB; // once per launch, as the server does
     settingsRead = true;
     return s;
   },

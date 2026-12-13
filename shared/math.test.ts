@@ -6,7 +6,7 @@ import {
   combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,
 } from "./math";
 
-const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [] }); // no markers: no cap, flat at gear.flatAtDb
+const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [], playerVolumeDb: -40 }); // no markers, player at -40 dB so the volume cap does not hold the level
 const tagged = { trackGainDb: -4 };
 
 /** Settings + Windows volume that give exactly `d` dB below flat for a track tagged -4 dB. */

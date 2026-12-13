@@ -281,7 +281,7 @@ export function loadSettings(): void {
   } catch {
     current = structuredClone(DEFAULT_SETTINGS);
   }
-  if (current.playerVolumeDb > START_MAX_PLAYER_DB) current.playerVolumeDb = START_MAX_PLAYER_DB;
+  current.playerVolumeDb = START_MAX_PLAYER_DB;
 }
 
 export function getSettings(): Settings { return current; }

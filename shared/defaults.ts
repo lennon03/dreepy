@@ -2,7 +2,7 @@ import type { Gear, Settings, VolumeGroup, Filter, Marker } from "./types";
 
 export const PLAYER_MIN_DB = -60;
 /** Every launch starts at or below this, whatever was saved. The DAC sits at 100%. */
-export const START_MAX_PLAYER_DB = -40;
+export const START_MAX_PLAYER_DB = 0; // the player starts at full volume: loudness is set by the preamp, the gear and the volume cap
 export const REFERENCE_LUFS = -18;
 /** Gear without exact specs: the level at the ear, in dB, when the system volume is at the warning. */
 export const ESTIMATED_WARN_DB = 90;
