@@ -36,6 +36,13 @@
   const isStep = $derived(active && !!ear.draft && d.confirmed && d.cur === "map");
   const saved = $derived(d?.editing ? s.earResults.find((x) => x.id === d.editing) : undefined);
 
+  // ----- the sliders start from the profile's boosts at the level you hear, and follow the volume until you move one -----
+  $effect(() => {
+    if (!isStep || d.touched) return;
+    const seed = seedBoosts(lvl);
+    untrack(() => { if (JSON.stringify(seed) !== JSON.stringify(d.now)) d.now = seed; });
+  });
+
   // ----- what you hear: the boosts of the sliders, at any level -----
   $effect(() => {
     if (!isStep) { untrack(() => { if (player.boostOverride) player.boostOverride = null; }); return; }
@@ -109,7 +116,7 @@
   }
 
   // ----- steps -----
-  function setBoost(id: string, v: number) { d.now[id] = v; }
+  function setBoost(id: string, v: number) { d.now[id] = v; d.touched = true; }
   function range(id: string): [number, number] {
     const g = s.groups.find((x) => x.id === id);
     const big = g ? Math.max(0, ...g.filters.map((f) => Math.abs(f.gainDb))) : 0;

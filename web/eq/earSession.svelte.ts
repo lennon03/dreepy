@@ -10,6 +10,7 @@ export interface Draft {
   songId: number | null; song: string;
   loop: { startSec: number; endSec: number } | null;
   pick: string[]; // markers turned on as steps
+  touched?: boolean; // a group slider was moved (or a result was loaded): the sliders stop following the volume
   steps: Step[]; // quietest first, once confirmed
   now: Record<string, number>; // the boosts of the sliders (by group id): what you hear, at any level
   confirmed: boolean;
@@ -50,6 +51,7 @@ export function loadResult(r: EarResult) {
     return { levelDb: p.levelDb, ...(p.marker ? { marker: p.marker } : {}), name: p.name, boosts: Object.fromEntries(Object.entries(seed).map(([id, v]) => [id, p.boosts[id] ?? v])) };
   });
   d.now = { ...d.plotted[0]?.boosts };
+  d.touched = true; // a loaded result keeps its own values
   d.confirmed = true; d.cur = "map"; d.editing = r.id; d.resume = true;
   ear.draft = d;
 }
