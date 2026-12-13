@@ -108,6 +108,7 @@ export interface Settings {
   lowMarginDb: number; // how far the graphs and the preview slider go below the quietest marker (0..40)
   gear: Gear;
   preampDb: number;
+  abIds: number[]; // track ids to A/B while configuring (max 12), in order
   playerVolumeDb: number; // PLAYER_MIN_DB..0; PLAYER_MIN_DB means muted
 }
 

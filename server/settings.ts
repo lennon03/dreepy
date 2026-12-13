@@ -224,6 +224,7 @@ export function validateSettings(x: unknown): Settings {
     gearProfiles,
     gearProfileId,
     gear: main,
+    abIds: arr(x.abIds ?? [], "abIds", 12).map((v, i) => num(v, `abIds[${i}]`, 0, 1e12)).filter((v, i, a) => a.indexOf(v) === i),
     preampDb: num(x.preampDb, "preampDb", -30, 30),
     playerVolumeDb: num(x.playerVolumeDb, "playerVolumeDb", PLAYER_MIN_DB, 0),
   };

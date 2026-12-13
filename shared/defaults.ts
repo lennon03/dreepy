@@ -59,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   groups: structuredClone(DEFAULT_GROUPS),
   fixedFilters: structuredClone(DEFAULT_FIXED),
   earResults: [],
+  abIds: [],
   gearProfiles: [{ id: "gear1", name: "My gear", gear: structuredClone(DEFAULT_GEAR), markers: structuredClone(DEFAULT_MARKERS), volumeWarnPercent: 60 }],
   gearProfileId: "gear1",
   markers: structuredClone(DEFAULT_MARKERS),
