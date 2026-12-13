@@ -29,16 +29,88 @@
     nav.menu = nav.popover = nav.confirm = null;
   }
   $effect(() => { addEventListener("keydown", key, true); return () => removeEventListener("keydown", key, true); });
+
+  // Focus (A2). Whether the keyboard or the mouse was used last: a menu opened with the keyboard focuses an item,
+  // and focus goes back to what opened it only after a keyboard close, so after a mouse click Space still plays.
+  let kbd = false;
+  const modality = (e: Event) => (kbd = e.type === "keydown");
+  $effect(() => {
+    addEventListener("keydown", modality, true); addEventListener("pointerdown", modality, true);
+    return () => { removeEventListener("keydown", modality, true); removeEventListener("pointerdown", modality, true); };
+  });
+  // What had focus before the first overlay opened; a menu item that opens the confirm dialog keeps it.
+  let opener: HTMLElement | null = null;
+  const open = $derived(!!(m || p || nav.confirm));
+  $effect.pre(() => {
+    if (open && !opener) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  });
+  $effect(() => {
+    if (open || !opener) return;
+    const o = opener;
+    opener = null;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (kbd && lost && o.isConnected) o.focus();
+  });
+
+  // Menu keys: arrows, Home / End, first letter; Tab closes it. Enter and Space press the item (a button).
+  let menuEl = $state<HTMLElement>();
+  const items = () => [...(menuEl?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+  $effect(() => {
+    if (!m || !menuEl) return;
+    const all = items();
+    const checked = m.items.findIndex((i) => i !== "sep" && i.checked);
+    const at = checked < 0 ? 0 : m.items.slice(0, checked).filter((i) => i !== "sep").length;
+    // Opened with the mouse, the menu itself takes focus, so no item looks picked until an arrow key is pressed.
+    (kbd ? all[at] ?? menuEl : menuEl).focus();
+  });
+  function menukey(e: KeyboardEvent) {
+    const all = items();
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    let to = -1;
+    if (e.key === "ArrowDown") to = (i + 1) % all.length;
+    else if (e.key === "ArrowUp") to = i < 0 ? all.length - 1 : (i - 1 + all.length) % all.length;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = all.length - 1;
+    else if (e.key === "Tab") { e.preventDefault(); nav.menu = null; return; }
+    else if ((e.key === " " || e.key === "Enter") && i < 0) { e.preventDefault(); e.stopPropagation(); return; }
+    else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const k = e.key.toLowerCase();
+      for (let n = 0; n < all.length && to < 0; n++) {
+        const j = (i + 1 + n) % all.length;
+        if (all[j].textContent?.trim().toLowerCase().startsWith(k)) to = j;
+      }
+    }
+    if (to < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    all[to]?.focus();
+  }
+
+  // Confirm dialog: a native modal <dialog> (the page behind is inert), Cancel first so Enter does not delete.
+  function modal(d: HTMLDialogElement) { d.showModal(); }
+  // Tab and Shift+Tab go round inside the dialog instead of leaving it for the browser's own controls.
+  function trap(e: KeyboardEvent) {
+    if (e.key !== "Tab") return;
+    const all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("button:not(:disabled)")];
+    const first = all[0], last = all.at(-1);
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+  }
+  // A press on the backdrop (outside the box) cancels, like a click on the old grey layer.
+  function outside(e: PointerEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) nav.confirm = null;
+  }
 </script>
 
 {#if m}
   <div class="veil" role="presentation" onpointerdown={() => (nav.menu = null)} oncontextmenu={(e) => { e.preventDefault(); nav.menu = null; }}></div>
-  <div class="elev menu" role="menu" bind:offsetWidth={mw} bind:offsetHeight={mh}
+  <div class="elev menu" role="menu" tabindex="-1" bind:this={menuEl} onkeydown={menukey} bind:offsetWidth={mw} bind:offsetHeight={mh}
     style:left="{Math.max(4, Math.min(m.x, innerWidth - mw - 4))}px" style:top="{Math.max(4, Math.min(m.y, innerHeight - mh - 4))}px">
     {#each m.items as i}
       {#if i === "sep"}<div class="sep"></div>
       {:else}
-        <button role="menuitem" onclick={() => run(i)} class:danger={armed === i}>
+        <button role="menuitem" tabindex="-1" onclick={() => run(i)} class:danger={armed === i}>
           <span class="mi">{#if i.checked}<Icon name="check" size={18} />{:else if i.icon}<Icon name={i.icon} size={18} />{/if}</span>
           {#if i.curve}<svg class="cv" width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={i.curve} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>{/if}
           <span class="mt">{armed === i ? i.confirm : i.label}</span>
@@ -59,13 +131,12 @@
 
 {#if nav.confirm}
   {@const c = nav.confirm}
-  <div class="modal" role="presentation" onpointerdown={(e) => { if (e.target === e.currentTarget) nav.confirm = null; }}>
-    <div class="elev dlg" role="alertdialog" aria-label={c.title}>
-      <div class="sec-title">{c.title}</div>
-      <p class="sec-sub">{c.message}</p>
-      <div><button class="btn" onclick={() => (nav.confirm = null)}>Cancel</button><button class="btn danger" onclick={() => { const run = c.run; nav.confirm = null; run(); }}>{c.label}</button></div>
-    </div>
-  </div>
+  <dialog class="elev dlg" role="alertdialog" aria-labelledby="dlg-title" aria-describedby="dlg-msg" use:modal onkeydown={trap} onpointerdown={outside}
+    oncancel={(e) => { e.preventDefault(); nav.confirm = null; }}>
+    <div class="sec-title" id="dlg-title">{c.title}</div>
+    <p class="sec-sub" id="dlg-msg">{c.message}</p>
+    <div><button class="btn" onclick={() => (nav.confirm = null)}>Cancel</button><button class="btn danger" onclick={() => { const run = c.run; nav.confirm = null; run(); }}>{c.label}</button></div>
+  </dialog>
 {/if}
 
 {#if tipState.text !== null}
@@ -86,8 +157,9 @@
   .sep { height: 1px; margin: 2px 0; background: var(--elev-border); }
   .pop { position: fixed; z-index: 71; min-width: 250px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .pop div, .dlg div:last-child { display: flex; justify-content: flex-end; gap: 6px; }
-  .modal { position: fixed; inset: 0; z-index: 72; display: flex; background: #0000007a; }
-  .dlg { margin: auto; width: min(420px, calc(100vw - 24px)); padding: 12px 16px 16px; border-radius: 8px; }
+  .menu:focus { outline: none; }
+  .dlg { margin: auto; width: min(420px, calc(100vw - 24px)); max-width: none; padding: 12px 16px 16px; border-radius: 8px; color: var(--text); }
+  .dlg::backdrop { background: #0000007a; }
   .dlg p { margin: 4px 0 16px; overflow-wrap: anywhere; user-select: text; }
   .tt { position: fixed; z-index: 80; }
 </style>
