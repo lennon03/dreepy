@@ -1,11 +1,9 @@
 <script lang="ts">
   // Gain modes: High, Mid, Low or a custom gain, all one value, the EQ preamp (shared/gain.ts). "Make it loud" sets what
-  // High means: with the player at 100%, the gain the user finds loud plays a song at LOUD_DB. Shown under Gear & volume
-  // where features.gainModes is on.
+  // High means: with the player at 100%, the gain the user finds loud plays a song at LOUD_DB.
   import { onDestroy } from "svelte";
   import { calibrateLoud, GAIN_MAX_DB, GAIN_MIN_DB, GAIN_MODES, gainModeOf, LOUD_DB, setGain, setGainMode, type GainMode } from "../../shared/gain";
   import { app, player } from "../core";
-  import { features } from "../core/platform";
   import { nav } from "../player/nav.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import LevelSlider from "./LevelSlider.svelte";
@@ -52,12 +50,11 @@
 </script>
 
 <div class="set-card">
-  <div class="lab set-row"><div class="t">Gain<small>How loud Dreepy plays. High, Mid and Low set the preamp of the equalizer; each is 10 dB quieter than the one before.{features.volumeSlider ? "" : " High is 0 dB."}</small></div>
+  <div class="lab set-row"><div class="t">Gain<small>How loud Dreepy plays. High, Mid and Low set the preamp of the equalizer; each is 10 dB quieter than the one before.</small></div>
     <div class="seg"><Seg label="Gain" value={mode} {options} onpick={pickMode} /></div></div>
   <div class="lab set-row"><div class="t">Custom gain<small>dB. The same value as the preamp in the equalizer.</small></div>
     <NumInput value={s.preampDb} min={GAIN_MIN_DB} max={GAIN_MAX_DB} step={0.5} decimals={1} disabled={measuring} onchange={(v) => { foldCap(); setGain(s, v); }} title="Gain, dB" /></div>
 </div>
-{#if features.volumeSlider}
 <div class="set-card pad">
   <div class="sec-title sm">Make it loud</div>
   {#if measuring}
@@ -80,7 +77,6 @@
     <div class="row"><button class="btn" class:primary={!loudIsSet()} onclick={start}>{loudIsSet() ? "Do it again" : "Start"}</button></div>
   {/if}
 </div>
-{/if}
 <style>
   .seg { width: 280px; }
   .sm { margin-bottom: 8px; }

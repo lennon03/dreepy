@@ -1,19 +1,16 @@
 <script lang="ts">
   // The gear profile: what you listen on, the curves, how the level at your ear is estimated, and the system volume warning.
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
-  import { setUnknown } from "../../shared/gear";
   import { api, app, player } from "../core";
-  import { isWeb } from "../core/platform";
+  import { features } from "../core/platform";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
-  import Switch from "../player/ui/Switch.svelte";
-  import NumInput from "./NumInput.svelte";
   import NumRow from "./NumRow.svelte";
   import ProfileBar from "./ProfileBar.svelte";
-  import { flatAt, gearName } from "../../shared/math";
+  import { gearName } from "../../shared/math";
   import type { GearKind } from "../../shared/types";
-  import { clamp, fmt, foldCap, marksOf } from "./util";
+  import { foldCap } from "./util";
 
   const iems = $derived(app.curves.filter((c) => c.kind === "iem"));
   const targets = $derived(app.curves.filter((c) => c.kind === "target"));
@@ -40,16 +37,9 @@
   const g = $derived(app.settings.gear);
   const name = $derived(gearName(g.kind));
   const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
-  const marks = $derived(marksOf(app.settings.markers));
-  const flatPick = $derived(marks.find((m) => m.id === g.flatAtMarker)?.id ?? "custom"); // an unknown marker means the custom number
-  function pickFlat(v: string) {
-    if (v === "custom") { g.flatAtDb = clamp(flatAt(app.settings), 40, 120); delete g.flatAtMarker; } // starts from what was used
-    else g.flatAtMarker = v;
-  }
   // the volume cap lets go when the gear or scale changes: the cut is folded into the player volume first
   const pick = (id: string) => { foldCap(); player.boostOverride = null; switchGear(app.settings, id); };
   const remove = () => { foldCap(); player.boostOverride = null; removeGear(app.settings); };
-  const toggleUnknown = (on: boolean) => { foldCap(); setUnknown(app.settings, on); };
 </script>
 
 <div class="set-card">
@@ -72,30 +62,12 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
-  {#if !isWeb}<!-- the web version sets its scale with "Make it loud" (Gain card), not from gear specs -->
-  <div class="set-rows dim" class:off={g.unknown}>
-    <NumRow title="Starting gain" sub="dB SPL, the loudest your gear can get: sensitivity plus amp output at full volume." value={g.startingGainDb} min={60} max={200} step={0.5} onchange={(v) => (g.startingGainDb = v)} />
-  </div>
-  {/if}
-  {#if !isWeb}<!-- on web, Make it loud sets Flat at to the loud level -->
-  <div class="lab set-row"><div class="t">Flat at<small>No boost at this level or louder.</small></div>
-    <div class="flat">
-      <select class="input" aria-label="Flat at" value={flatPick} onchange={(e) => pickFlat(e.currentTarget.value)}>
-        {#each marks as m (m.id)}<option value={m.id}>{m.name} · {fmt(m.db, 0)} dB</option>{/each}
-        <option value="custom">Custom</option>
-      </select>
-      {#if flatPick === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
-    </div></div>
-  {/if}
-  {#if !isWeb}<!-- the browser cannot read the system volume -->
+  {#if features.systemVolume}<!-- the browser cannot read the system volume -->
   <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
   {/if}
 </div>
 
 <style>
   .lab > select { max-width: 300px; }
-  .flat { display: flex; align-items: center; gap: 8px; }
-  .flat select { max-width: 220px; }
   .imp { display: flex; align-items: center; gap: 8px; }
-  .dim.off { opacity: .6; }
 </style>

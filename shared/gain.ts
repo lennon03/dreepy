@@ -1,7 +1,7 @@
 // Gain modes: High, Mid, Low or a custom gain. The gain is one value, the EQ preamp (settings.preampDb); a mode only sets it.
 // The reference: with the player at 100% (0 dB) and a song at the reference loudness, High is LOUD_DB at the ear,
 // Mid and Low are 10 and 20 dB below. "Make it loud" (calibrateLoud) sets that scale from the gain the user found loud.
-// Pure functions on settings, for the web version now and the desktop app later.
+// Pure functions on settings, for both versions.
 import { REFERENCE_LUFS } from "./defaults";
 import { calibrate } from "./gear";
 import { computeLevel } from "./math";
@@ -31,12 +31,8 @@ export function loudLevelDb(s: Settings, systemDb = 0): number {
   }).levelDb;
 }
 
-/** Desktop sets this: the modes are then plain preamp steps (High 0 dB, Mid -10, Low -20), not tied to "Make it loud". */
-export const gainScale = { fixed: false };
-
 /** The gain of a mode, in the range offered. */
 export function modeGainDb(s: Settings, mode: Exclude<GainMode, "custom">, systemDb = 0): number {
-  if (gainScale.fixed) return -GAIN_MODES.find((m) => m.id === mode)!.belowDb;
   const below = GAIN_MODES.find((m) => m.id === mode)!.belowDb;
   return clampGain(r1(s.preampDb + LOUD_DB - below - loudLevelDb(s, systemDb)));
 }

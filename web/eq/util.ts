@@ -4,7 +4,6 @@ import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Setti
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
-import { isWeb } from "../core/platform";
 import { modeGainDb } from "../../shared/gain";
 
 export const SR = 48000;
@@ -44,11 +43,11 @@ export function marksOf(markers: Marker[]) {
   return sorted.map((m, i) => ({ id: m.id, name: m.name, db: m.db, color: i === sorted.length - 1 ? CAP_COLOR : OTHER[i % OTHER.length]! }));
 }
 
-/** The range a percentage runs over: the quietest to the loudest marker. On web 100% is the current gain at full:
+/** The range a percentage runs over: the quietest to the loudest marker. 100% is the current gain at full:
  *  Flat at minus the gain's safety cut below High (High = Flat at, Mid = 10 dB under it, a custom gain its own cut). */
 export function levelRange(s: Settings): { minDb: number; maxDb: number } | null {
   const r = percentRange(s.markers);
-  if (!r || !isWeb) return r;
+  if (!r) return r;
   const maxDb = flatAt(s) - Math.max(0, modeGainDb(s, "high") - s.preampDb);
   return maxDb > r.minDb ? { minDb: r.minDb, maxDb } : r;
 }
