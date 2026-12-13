@@ -41,7 +41,7 @@
   const name = $derived(gearName(g.kind));
   const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
   // the volume cap lets go when the gear or scale changes: the cut is folded into the player volume first
-  const estimated = $derived(!!g.estimated && features.systemVolume);
+  const estimated = $derived(!!g.estimated);
   const fromSpecs = $derived(!estimated && (g.maxFrom ?? "specs") === "specs");
   const sens = $derived(g.sensitivityDb ?? DEFAULT_GEAR.sensitivityDb!), vrms = $derived(g.ampVrms ?? DEFAULT_GEAR.ampVrms!);
   const setMax = (db: number) => { foldCap(); g.startingGainDb = db; };
@@ -78,8 +78,13 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
+  {#if !features.systemVolume}
+    <div class="lab set-row"><div class="t">Max volume<small>Don't know: the web version cannot see your gear or system volume, so levels are estimates (about {ESTIMATED_WARN_DB} dB at your loudest).</small></div></div>
+  {:else}
   <div class="lab set-row"><div class="t">Max volume<small>The loudest your gear can play, in dB SPL: from the sensitivity and the amp output, or typed in.</small></div>
     <Seg label="Max volume from" value={estimated ? "none" : (g.maxFrom ?? "specs")} options={maxOptions} onpick={(v) => pickMax(v as "specs" | "db" | "none")} /></div>
+  {/if}
+  {#if features.systemVolume}
   {#if estimated}
     <div class="lab set-row"><div class="t">Not exact<small>Levels are estimates: {ESTIMATED_WARN_DB} dB when the system volume is at the warning ({app.settings.volumeWarnPercent}%).</small></div></div>
   {:else if fromSpecs}
@@ -88,6 +93,7 @@
     <div class="lab set-row"><div class="t">Max volume</div><span class="read">{g.startingGainDb} dB</span></div>
   {:else}
     <NumRow title="Max volume" sub="dB SPL, the most the gear can reach at full volume." value={g.startingGainDb} min={0} max={300} step={0.5} onchange={setMax} />
+  {/if}
   {/if}
   {#if !features.systemVolume}<Reminder />{/if}
 </div>

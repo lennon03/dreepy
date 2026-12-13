@@ -3,6 +3,8 @@ import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "../../shared/defaults";
 import { computeLevel } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
+import { setEstimated } from "../../shared/gear";
+import { isWeb } from "./platform";
 import type {
   CurveInfo, Folder, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
 } from "../../shared/types";
@@ -531,6 +533,13 @@ export async function init(): Promise<void> {
       s.profileId; JSON.stringify([s.groups, s.fixedFilters]); // watched, deep
       if (!settingsLoaded) return;
       untrack(() => { const id = "p" + Date.now().toString(36); if (forkBuiltin(s, id)) app.forked = id; });
+    });
+    // web: the page cannot know the gear's real max volume, so it is always "Don't know" (estimated), whichever gear profile is active
+    $effect(() => {
+      const s = app.settings;
+      s.gearProfileId; s.gear.estimated; // watched
+      if (!isWeb || !settingsLoaded || s.gear.estimated) return;
+      untrack(() => setEstimated(s, true));
     });
     // debounced settings save
     $effect(() => {
