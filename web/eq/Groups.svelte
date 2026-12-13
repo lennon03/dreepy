@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { BOOST_CURVES, curveInfo, type ParamSpec } from "../../shared/boostcurves";
   import { flatAt, fullAtDbOf } from "../../shared/math";
   import type { CurveKind, Filter, FilterType as FType, VolumeGroup } from "../../shared/types";
@@ -11,8 +12,8 @@
   import { remove, removeFilter } from "./remove";
   import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
 
-  // noCurve: only the groups and their filters (type, freq, Q, gain), no curve / power / full at; Set by ear uses it, the curve comes later
-  let { noCurve = false }: { noCurve?: boolean } = $props();
+  // gain: Set by ear passes its boost slider; the cards then show only that, no curve settings and no filters
+  let { gain }: { gain?: Snippet<[VolumeGroup]> } = $props();
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
   // Full at: a marker below flat, or a number of dB below flat. A marker that is no longer below flat shows as Custom, which is what is used.
@@ -56,9 +57,9 @@
   </div>
 {/snippet}
 
-{#if !noCurve}<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>{/if}
+{#if !gain}<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>{/if}
 
-<div class="groups">
+<div class="groups" class:ear={!!gain}>
 {#each s.groups as g, gi (g.id)}
   {@const on = g.enabled !== false}
   <!-- only the switch in the header turns the group off or on; a click on the card does nothing (G3) -->
@@ -69,7 +70,9 @@
       <Switch label={`${g.name} on`} checked={on} onchange={() => toggleGroup(g)} />
       <button class="btn minimal" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>
     </div>
-    {#if !noCurve}
+    {#if gain}
+    {@render gain(g)}
+    {:else}
     <div class="set">
       <label>Curve
         <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
@@ -93,7 +96,6 @@
       </div>
     {/if}
     {#if g.curve === "lut"}<div class="muted lut">{g.params?.lut?.length ? `Look up table of ${g.params.lut.length} points, from a Set by ear result` : "No table yet: Calculate it from a Set by ear result. Until then it is Steady."}</div>{/if}
-    {/if}
     <div class="filters">
       <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span></div>
       <div class="bands">
@@ -101,6 +103,7 @@
         <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
       </div>
     </div>
+    {/if}
   </div>
 {/each}
 </div>
@@ -111,6 +114,8 @@
   .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin: 16px 0 8px; } /* 24 under the profile card, 16 over Add group */
   .grp { flex: none; min-width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; border: 1px solid color-mix(in srgb, var(--group) 55%, var(--line)); border-radius: 12px; background: var(--row-alt); }
   .addg { align-self: flex-start; }
+  /* Set by ear: one card per row, so the sliders are long */
+  .groups.ear { flex-direction: column; align-items: stretch; }
   /* off: everything in the box is grey, still editable */
   .grp.off { --text: var(--text-off); --text2: var(--text-off); color: var(--text-off); }
   .grp.off :global(.input) { color: var(--text-off) !important; }

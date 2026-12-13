@@ -3,7 +3,7 @@
   // The draft lives in earSession (memory), so leaving the tab loses nothing. A saved result goes to the history (Preview, Profile).
   import { onDestroy, onMount, untrack } from "svelte";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
-    import type { EarResult } from "../../shared/types";
+    import type { EarResult, VolumeGroup } from "../../shared/types";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
     import Slider from "../player/ui/Slider.svelte";
@@ -304,26 +304,15 @@
       {/if}
       {@render loopRow()}
 
-      {#each groups as g (g.id)}
-        {@const [lo, hi] = range(g.id)}
-        {@const v = d.now[g.id] ?? 0}
-        <div class="row sl">
-          <span class="nm">{g.name}</span>
-          <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(v)} dB`} value={v} min={lo} max={hi} step={0.1} oninput={(x) => setBoost(g.id, x)} /></span>
-          <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} label={`${g.name} boost, dB`} onchange={(x) => setBoost(g.id, x)} />
-          <span class="muted">dB</span>
-        </div>
-      {/each}
-      <div class="row">
-        <button class="btn primary" onclick={plot}>Plot values</button>
-        <span class="muted">{d.plotted.length} plotted</span>
-      </div>
-
       <div class="graphs">
         <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
         {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted} />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
       </div>
-      <div class="groups"><Groups noCurve /></div>
+      <div class="groups"><Groups gain={boost} /></div>
+      <div class="row">
+        <button class="btn primary" onclick={plot}>Plot values</button>
+        <span class="muted">{d.plotted.length} plotted</span>
+      </div>
 
       <div class="row">
         <button class="btn primary" onclick={save} disabled={d.plotted.length < 2}>{changed ? "Save changes" : "Save result"}</button>
@@ -333,6 +322,21 @@
   {/if}
 {/if}
 </div>
+
+{#snippet boost(g: VolumeGroup)}
+  {#if groups.some((x) => x.id === g.id)}
+    {@const [lo, hi] = range(g.id)}
+    {@const v = d.now[g.id] ?? 0}
+    <div class="sl">
+      <span class="muted">Gain</span>
+      <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(v)} dB`} value={v} min={lo} max={hi} step={0.1} oninput={(x) => setBoost(g.id, x)} /></span>
+      <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} label={`${g.name} boost, dB`} onchange={(x) => setBoost(g.id, x)} />
+      <span class="muted">dB</span>
+    </div>
+  {:else}
+    <span class="muted">Not tuned: the group is off or has no gain.</span>
+  {/if}
+{/snippet}
 
 {#snippet volumeRow()}
   <div class="row first">
@@ -360,8 +364,9 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
   .row.first { margin-top: 0; }
   .row + p { margin-top: 16px; }
+  .sl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .sld { flex: 1; min-width: 160px; }
-  .nm { width: 90px; font-weight: 600; }
+  .nm { font-weight: 600; }
   .mk i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .mk .nm { width: 150px; }
   .mk .num { width: 60px; }
