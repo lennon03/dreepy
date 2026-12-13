@@ -20,6 +20,8 @@
   import NumInput from "./NumInput.svelte";
   import EqProfileBar from "./EqProfileBar.svelte";
   import FilterType from "./FilterType.svelte";
+  import RemoveBand from "./RemoveBand.svelte";
+  import { variant } from "../dev/variants.svelte";
   import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
 
   const s = $derived(app.settings);
@@ -164,7 +166,7 @@
     <FreqGraph {freqs} {lines} />
 
     <div class="editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
-      <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
+      <div class="labels"><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
       <div class="bands">
         {#each bands as f, i (i)}
           <div class="band" class:off={f.enabled === false}>
@@ -179,6 +181,7 @@
             </div>
             <div class="box"><NumInput value={f.freq} min={MIN_FREQ} max={MAX_FREQ} step={10} decimals={0} width="100%" title={`Band ${i + 1} frequency in Hz`} onchange={(v) => setFreq(i, v)} /></div>
             <div class="box bare"><NumInput value={f.q} min={MIN_Q} max={MAX_Q} step={0.1} decimals={2} width="100%" title={`Band ${i + 1} Q`} onchange={(v) => setQ(i, v)} /></div>
+            {#if variant("A6") === "A"}<RemoveBand label={`Band ${i + 1}`} onremove={() => removeBand(i)} />{/if}
           </div>
         {/each}
         <button class="add" disabled={bands.length >= MAX_FILTERS} onclick={addBand}><Icon name="circle-plus" size={16} />Add band</button>
@@ -208,13 +211,14 @@
   .lf { display: flex; align-items: center; height: 32px; }
   .lg { display: flex; align-items: center; height: 172px; }
   .ln { display: flex; align-items: center; height: 32px; }
+  .lr { height: 28px; }
   .bands { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding: 4px 4px 8px; margin: -4px -4px 0; } /* room for the focus ring */
   .band { flex: none; width: 88px; display: flex; flex-direction: column; gap: 10px; }
   .gain { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 172px; }
   .box, .stepper { display: flex; align-items: center; height: 32px; border: 1px solid var(--control-border); border-radius: 8px; }
-  .stepper { width: 100%; }
+  .stepper { width: calc(100% + 8px); margin-inline: -4px; } /* 24 px -/+ targets; runs 4 px into the gap so -12.5 still fits */
   .bare { border-color: transparent; } /* Q and gain: no box around them */
-  .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; border-radius: 7px; color: var(--text2); }
+  .stepper button { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 100%; border-radius: 7px; color: var(--text2); }
   .stepper button:hover { background: var(--secondary-hover); color: var(--text); }
   .box :global(.input), .stepper :global(.input) { min-width: 0; padding-inline: 2px; text-align: center; background: none; border-color: transparent; }
   .editor.dim { opacity: .6; } /* still editable */
@@ -226,7 +230,7 @@
   .band.off :is(.stepper, .box) :global(.input) { color: var(--text-off); }
   .band.off .stepper button { color: var(--text-off); }
 
-  .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 20px; height: 136px; margin: 0; background: none; cursor: pointer; }
+  .vert { appearance: none; writing-mode: vertical-lr; direction: rtl; width: 24px; height: 136px; margin: 0; background: none; cursor: pointer; }
   .vert::-webkit-slider-runnable-track { width: 6px; border-radius: 3px; background: linear-gradient(to top, var(--primary) calc(var(--part) * 100%), var(--range-track) 0); }
   .vert::-webkit-slider-thumb { appearance: none; width: 18px; height: 24px; margin-left: -6px; border: 2px solid var(--primary); border-radius: 6px; background: var(--text); }
   .vert:focus-visible { outline: none; }

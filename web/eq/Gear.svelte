@@ -73,7 +73,7 @@
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
   <hr />
   <div class="lab">
-    <input class="check" id="unknown" type="checkbox" checked={g.unknown} onchange={(e) => toggleUnknown(e.currentTarget.checked)} />
+    <label class="hit"><input class="check" id="unknown" type="checkbox" checked={g.unknown} onchange={(e) => toggleUnknown(e.currentTarget.checked)} /></label>
     <div class="t"><label for="unknown">I don't know my sensitivity or DAC volume</label>
       {#if g.unknown}<small>{g.referenceDb === null ? "Not set up yet." : `Set up: your loudest comfortable volume counts as ${fmt(g.comfortDb, 0)} dB.`}</small>{/if}</div>
     {#if g.unknown}<button class="link" onclick={() => nav.openTab("volume")}>Find my volume</button>{/if}
@@ -101,6 +101,7 @@
   .flat select { max-width: 220px; }
   .imp { display: flex; align-items: center; gap: 8px; }
   .dim.off { opacity: .6; }
-  .link { color: var(--primary); text-decoration: underline; font-size: 14px; }
+  .link { min-height: 24px; color: var(--primary); text-decoration: underline; font-size: 14px; }
+  .hit { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -2px; cursor: pointer; } /* a 24 px target round the 20 px box */
   hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--line); }
 </style>

@@ -54,6 +54,6 @@
   .read { min-width: 5em; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .unit { width: 120px; }
   label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
-  .follow { margin-left: auto; }
+  .follow { min-height: 24px; margin-left: auto; } /* a 24 px tall target */
   .ear select { width: auto; max-width: 260px; }
 </style>

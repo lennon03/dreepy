@@ -6,6 +6,8 @@
   import EqProfileBar from "./EqProfileBar.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import FilterType from "./FilterType.svelte";
+  import RemoveBand from "./RemoveBand.svelte";
+  import { variant } from "../dev/variants.svelte";
   import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
 
   const edit = (fn: () => void) => fn();
@@ -44,6 +46,7 @@
     <NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="100%" title="Frequency in Hz" label={`${name} frequency in Hz`} onchange={(v) => apply(() => (f.freq = v))} />
     <NumInput value={f.q} min={0.1} max={20} step={0.01} width="100%" title="Q" label={`${name} Q`} onchange={(v) => apply(() => (f.q = v))} />
     <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" label={`${name} max gain in dB`} onchange={(v) => apply(() => (f.gainDb = v))} />
+    {#if variant("A6") === "A"}<RemoveBand label={name} onremove={remove} />{/if}
   </div>
 {/snippet}
 
@@ -78,7 +81,7 @@
       {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} label={`${g.name} full at level, dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
     </div>
     <div class="filters">
-      <div class="labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span></div>
+      <div class="labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span>{#if variant("A6") === "A"}<span class="lr"></span>{/if}</div>
       <div class="bands">
         {#each g.filters as f, fi}{@render band(f, `${g.name} filter ${fi + 1}`, edit, () => edit(() => g.filters.splice(fi, 1)))}{/each}
         <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
@@ -113,8 +116,9 @@
   .labels, .band { display: flex; flex-direction: column; gap: 6px; }
   .labels { flex: none; width: 62px; font-size: 12px; color: var(--text2); }
   .labels span { display: flex; align-items: center; height: 32px; }
+  .labels .lr { height: 28px; }
   .band { flex: none; width: 88px; }
-  .band > :global(*) { height: 32px; }
+  .band > :global(:not(.rm)) { height: 32px; }
   /* no fill, so they are as dark as the card; only the type and the frequency have a border */
   .band :global(.input) { min-width: 0; text-align: center; padding-inline: 4px; background: none; border-color: transparent; border-radius: 8px; }
   .band > :global(.input:nth-child(2)) { border: 1px solid var(--control-border); border-radius: 8px; }
@@ -129,6 +133,8 @@
   .head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text2); }
   .dim { opacity: .6; }
-  .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--group); }
+  /* a 14 px dot in a 24 px target */
+  .dot { flex: none; width: 24px; height: 24px; margin: -5px; border-radius: 50%; background: radial-gradient(circle, var(--group) 6.5px, transparent 7.5px); }
+  .dot:hover { background-color: var(--nav-hover); }
   .name { flex: 1; min-width: 0; font-weight: 600; }
 </style>

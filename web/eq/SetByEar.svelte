@@ -340,7 +340,7 @@
   .mk i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .mk .nm { width: 150px; }
   .mk .num { width: 60px; }
-  .step { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .step { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: 13px; }
   .num { font-variant-numeric: tabular-nums; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px; width: max-content; max-width: 100%; margin: 0 0 8px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--bg2); }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px 2px; border-radius: 4px; font-size: 12px; color: var(--text2); }
