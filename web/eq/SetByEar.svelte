@@ -140,6 +140,17 @@
     const level = Math.round(lvl), mk = d.steps.find((x) => Math.abs(x.db - level) < 0.5);
     const p: Plotted = { levelDb: level, ...(mk ? { marker: mk.id } : {}), name: mk?.name ?? `${level} dB`, boosts: Object.fromEntries(groups.map((g) => [g.id, d.now[g.id] ?? 0])) };
     d.plotted = [...d.plotted.filter((x) => x.levelDb !== level), p].sort((a, b) => a.levelDb - b.levelDb);
+    lastPlotDb = level;
+  }
+  let lastPlotDb: number | null = null; // the level of the dot plotted last (else the quietest dot is "last")
+  const lastDot = $derived(d.plotted.find((x) => x.levelDb === lastPlotDb) ?? d.plotted[0]);
+  /** Quick check at the end: moves the player volume to the last dot's level and puts the sliders on its boosts. */
+  function goToLastDot() {
+    const p = lastDot;
+    if (!p) return;
+    s.playerVolumeDb = Math.min(0, Math.max(PLAYER_MIN_DB, s.playerVolumeDb + (p.levelDb - lvl)));
+    d.now = Object.fromEntries(groups.map((g) => [g.id, p.boosts[g.id] ?? 0]));
+    d.touched = true;
   }
   /** The points the draft would save now: the plotted dots. */
   function points(): EarResult["points"] {
@@ -316,6 +327,7 @@
       {/each}
       <div class="row">
         <button class="btn primary" onclick={plot}>Plot values</button>
+        <button class="btn" onclick={goToLastDot} disabled={!lastDot} title="Move the volume and the sliders to the dot plotted last, to check that every value is in line">Go to last dot{lastDot ? ` (${lastDot.levelDb} dB)` : ""}</button>
         <span class="muted">{d.plotted.length} plotted</span>
       </div>
 
