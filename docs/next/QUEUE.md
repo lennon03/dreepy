@@ -48,7 +48,7 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
   volume icon: hover shows the data, click opens gain mode. Remove sensitivity / DAC output /
   DAC volume; replace them with one "Starting gain" (max theoretical SPL from sensitivity and
   amp power), default the Kasier + Dawn 2 value (about 133 dB).
-- [ ] 7. (Opus, experimental branch) Improve the power function calculation and add the curve
+- [x] 7. (Opus, experimental branch) Improve the power function calculation and add the curve
   functions from RawAccel's guide (end of
   https://github.com/RawAccelOfficial/rawaccel/blob/master/doc/Guide.md).
 - [ ] 8. (Opus, experimental branch) Experimental ISO 226 loudness weighting (roadmap.txt), for
