@@ -301,5 +301,6 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     clipCutDb,
     finalLevelDb: levelDb + clipCutDb,
     capCutDb,
+    silent: !!input.silent,
   };
 }

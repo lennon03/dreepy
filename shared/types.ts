@@ -132,6 +132,7 @@ export interface LevelInput {
   /** null when nothing is loaded: treated like a song without a gain. */
   track: Pick<Track, "trackGainDb" | "loudnessLufs"> | null;
   sampleRate: number;
+  silent?: boolean; // the system volume is over the warning: the sound is cut
   noCap?: boolean; // leave the volume cap out: while a marker is measured, and for what-if levels
 }
 export interface LevelRow { id: string; label: string; db: number }
@@ -156,6 +157,7 @@ export interface MathResult {
   peakBoostDb: number; // highest point of the combined response, >= 0
   clipCutDb: number; // <= 0
   finalLevelDb: number; // levelDb + clipCutDb
+  silent: boolean; // the sound is cut (system volume over the warning)
   capCutDb: number; // <= 0, cut that holds the level at the volume cap (the system volume warning)
 }
 

@@ -66,9 +66,8 @@
   const percent = $derived(percentRange(s.markers) !== null); // % needs two markers at different levels
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
 
-  const vol = $derived(app.windowsVolume);
-  const volPct = $derived(vol.available && !vol.muted && Math.round(vol.scalar * 100) >= s.volumeWarnPercent ? Math.round(vol.scalar * 100) : null);
-  const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%)`);
+  const volPct = $derived(app.overWarning);
+  const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%). The sound is cut.`);
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>

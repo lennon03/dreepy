@@ -169,7 +169,7 @@ export class Engine {
 
   private targets(live: MathResult): Targets {
     const pv = fin(live.playerVolumeDb, PLAYER_MIN_DB);
-    const vol = pv <= PLAYER_MIN_DB ? 0 : Math.min(1, lin(pv));
+    const vol = pv <= PLAYER_MIN_DB || live.silent ? 0 : Math.min(1, lin(pv));
     const cutDb = Math.min(0, fin(live.clipCutDb, 0)) + Math.min(0, fin(live.capCutDb, 0));
     const clean = (f: Filter): Filter => ({
       freq: Math.min(Math.max(fin(f.freq, 1000), 10), this.sampleRate / 2 * 0.99),
