@@ -5,6 +5,13 @@
   import { animate } from "motion";
   import { getAnalyser, player } from "../core";
   import { reduced } from "../motion";
+  import GainBars from "./GainBars.svelte";
+
+  // the two tabs: the visualiser, or the same space as draggable gain bars for the volume groups' filters
+  const TABS = ["Visualiser", "Gain"] as const;
+  const savedTab = (() => { try { return localStorage.getItem("dreepy-vis-tab"); } catch { return null; } })();
+  let tab = $state<(typeof TABS)[number]>(savedTab === "Gain" ? "Gain" : "Visualiser");
+  const setTab = (t: (typeof TABS)[number]) => { tab = t; try { localStorage.setItem("dreepy-vis-tab", t); } catch {} };
 
   const MODES = ["Bars", "Wave", "Rings", "Orbit", "Mirror"] as const;
   type Mode = (typeof MODES)[number];
@@ -35,7 +42,7 @@
   let hue = 0;
 
   $effect(() => {
-    const c = canvas, g = c?.getContext("2d");
+    const c = tab === "Visualiser" ? canvas : undefined, g = c?.getContext("2d");
     if (!c || !g) return;
     let raf = 0, easing: { stop(): void } | null = null, tick = 0;
     const size = () => { const r = c.getBoundingClientRect(), d = devicePixelRatio || 1; c.width = Math.max(1, r.width * d); c.height = Math.max(1, r.height * d); g.setTransform(d, 0, 0, d, 0, 0); };
@@ -94,15 +101,25 @@
   });
 </script>
 <div class="vis">
-  <canvas bind:this={canvas} aria-hidden="true" onclick={() => pick(MODES[(MODES.indexOf(mode) + 1) % MODES.length])}></canvas>
-  <div class="pills" role="radiogroup" aria-label="Visualiser">
-    <span class="pill" bind:this={pill}></span>
-    {#each MODES as m, i}<button role="radio" aria-checked={m === mode} class:on={m === mode} bind:this={pills[i]} onclick={() => pick(m)}>{m}</button>{/each}
+  <div class="tabs" role="tablist" aria-label="Sidebar panel">
+    {#each TABS as t}<button role="tab" aria-selected={t === tab} class:on={t === tab} onclick={() => setTab(t)}>{t}</button>{/each}
   </div>
+  {#if tab === "Visualiser"}
+    <canvas bind:this={canvas} aria-hidden="true" onclick={() => pick(MODES[(MODES.indexOf(mode) + 1) % MODES.length])}></canvas>
+    <div class="pills" role="radiogroup" aria-label="Visualiser">
+      <span class="pill" bind:this={pill}></span>
+      {#each MODES as m, i}<button role="radio" aria-checked={m === mode} class:on={m === mode} bind:this={pills[i]} onclick={() => pick(m)}>{m}</button>{/each}
+    </div>
+  {:else}
+    <GainBars />
+  {/if}
 </div>
 <style>
   .vis { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
   canvas { flex: 1; min-height: 60px; width: 100%; border-radius: 8px; background: var(--bg2); cursor: pointer; }
+  .tabs { flex: none; display: flex; gap: 2px; }
+  .tabs button { flex: 1; padding: 3px 0; border-radius: 5px; font-size: 11px; color: var(--text2); }
+  .tabs button.on { background: var(--nav-active); color: var(--text); }
   .pills { position: relative; flex: none; display: flex; padding: 2px; border-radius: 6px; background: var(--bg2); }
   .pill { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 4px; background: var(--nav-active); }
   button { position: relative; flex: 1; padding: 3px 0; font-size: 11px; color: var(--text2); }
