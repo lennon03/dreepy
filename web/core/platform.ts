@@ -8,6 +8,6 @@ export const features = {
   gainModes: true,
   /** The app updates itself (desktop). The web version is new on every reload. */
   updates: !isWeb,
-  /** The system volume can be read (desktop; a page never sees it). It is then the volume control: a readout in the player bar, no slider. */
+  /** The system volume can be read (desktop; a page never sees it). Shown in the player bar tooltip; the player volume slider stays the control. */
   systemVolume: !isWeb,
 };

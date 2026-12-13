@@ -33,7 +33,7 @@ export const steps: Step[] = [
       : "Add the folders with your music here. Dreepy never changes your files.",
   },
   { target: "sidebar", title: "Your library", text: "Browse by album, artist or track, with your playlists and liked songs. Ctrl+K searches." },
-  { target: "volume", title: "Player volume", text: !features.systemVolume ? "Turn it down and the equalizer adds bass and treble back, so quiet music still sounds full." : "This is your system volume: hover for the level, click for the gain settings. At lower gain the equalizer adds bass and treble back, so quiet music still sounds full." },
+  { target: "volume", title: "Player volume", text: "Turn it down and the equalizer adds bass and treble back, so quiet music still sounds full." },
   ...(features.gainModes ? [{
     target: "gain",
     title: "Gain",
