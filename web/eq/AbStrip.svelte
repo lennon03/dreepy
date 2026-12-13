@@ -52,7 +52,7 @@
   </div>
   {#if app.settings.abIds.length < 12}
     <button class="btn" onclick={() => (adding = "song")}>Add song</button>
-    <button class="btn" disabled={!player.queue.length} onclick={() => addToAb(player.queue)} title="Add the songs of the play queue (up to 12 in all)">Add queue</button>
+    <button class="btn" disabled={!player.queue.length} onclick={() => addToAb(player.queue)} title="Add the songs of the play queue (up to 12 in all)">Add songs from queue</button>
     <button class="btn" disabled={!app.playlists.length} onclick={() => (adding = "playlist")}>Add playlist</button>
   {/if}
   {#if tracks.length}<button class="btn" class:on={edit} onclick={() => (edit = !edit)}>{edit ? "Done" : "Edit"}</button>{/if}
