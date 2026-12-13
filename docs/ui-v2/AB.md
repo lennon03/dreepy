@@ -5,7 +5,7 @@ so the options can be compared live in the app. Once the human has chosen, the l
 
 ## Open the picker
 
-Press **Ctrl+Shift+V** anywhere in the app (dev server or built app). A small panel opens at the bottom left.
+Press **Ctrl+Shift+V** anywhere in the app (dev server or built app), or open Settings > About > Design switches > **Open**. A small panel opens at the bottom left.
 Each row is one finding: its id, title, and a segmented control with its options. The note of the chosen
 option is shown under it. Picks apply at once and are kept in localStorage (`sev-variants`).
 
