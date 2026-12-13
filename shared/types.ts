@@ -115,6 +115,40 @@ export interface Settings {
   preampDb: number;
   abIds: number[]; // track ids to A/B while configuring (max 12), in order
   playerVolumeDb: number; // PLAYER_MIN_DB..0; PLAYER_MIN_DB means muted
+  /** Experimental adaptive ISO 226 loudness (shared/loudness/). Absent = off. */
+  loudnessLab?: LoudnessLab;
+}
+
+/**
+ * Experimental: what the scan-ahead loudness profile of a song does during playback (shared/loudness/, roadmap.txt).
+ * off; iso-static: the gain from the ISO 226-weighted loudness instead of LUFS; dynamic: plus a slow gain that levels quiet
+ * and loud parts (at most maxSwingDb); hybrid: dynamic, and an adaptive ISO 226 EQ instead of the volume groups.
+ */
+export type LoudnessLabMode = "off" | "iso-static" | "dynamic" | "hybrid";
+export interface LoudnessLab {
+  mode: LoudnessLabMode;
+  strength: number; // 0..1.25, share of the ISO 226 difference that is applied
+  maxSwingDb: number; // 0..12
+  smoothing: "zero-phase" | "predictive-attack" | "causal";
+  lookaheadSec: number; // 0.2..5
+  eqTopology: "musical-3band" | "iso-fitted-6band";
+  spectralTilt: boolean; // less bass boost for bass-heavy passages
+  minBassScale: number; // 0..1
+}
+
+/** Scan-ahead analysis of one song (shared/loudness/analyze.ts): one frame every hopSec, rounded to 0.1 dB. */
+export interface LoudnessProfile {
+  v: number; // analysis version
+  hopSec: number;
+  sampleRate: number;
+  durationSec: number;
+  integratedLufs: number; // BS.1770, our own meter
+  isoLufs: number; // the same blocks and gates with ISO 226 weighting at isoPhon, shifted so pink noise reads as with K-weighting
+  isoPhon: number;
+  maxTruePeakDb: number;
+  meanBassToMidDb: number;
+  /** Per frame; -99 stands for no reading (silence). held: 1 while the sliding reading is frozen by Silence Hold. */
+  frames: { momentary: number[]; sliding: number[]; bassToMid: number[]; sibToMid: number[]; peak: number[]; held: number[] };
 }
 
 export interface CurveInfo { id: string; name: string; kind: "iem" | "target"; builtIn: boolean }
