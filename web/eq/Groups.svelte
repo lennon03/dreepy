@@ -11,6 +11,8 @@
   import { remove, removeFilter } from "./remove";
   import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
 
+  // noCurve: only the groups and their filters (type, freq, Q, gain), no curve / power / full at; Set by ear uses it, the curve comes later
+  let { noCurve = false }: { noCurve?: boolean } = $props();
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
   // Full at: a marker below flat, or a number of dB below flat. A marker that is no longer below flat shows as Custom, which is what is used.
@@ -54,7 +56,7 @@
   </div>
 {/snippet}
 
-<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>
+{#if !noCurve}<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>{/if}
 
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
@@ -67,6 +69,7 @@
       <Switch label={`${g.name} on`} checked={on} onchange={() => toggleGroup(g)} />
       <button class="btn minimal" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>
     </div>
+    {#if !noCurve}
     <div class="set">
       <label>Curve
         <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
@@ -90,6 +93,7 @@
       </div>
     {/if}
     {#if g.curve === "lut"}<div class="muted lut">{g.params?.lut?.length ? `Look up table of ${g.params.lut.length} points, from a Set by ear result` : "No table yet: Calculate it from a Set by ear result. Until then it is Steady."}</div>{/if}
+    {/if}
     <div class="filters">
       <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span></div>
       <div class="bands">

@@ -8,6 +8,7 @@
   import { nav } from "../player/nav.svelte";
     import Slider from "../player/ui/Slider.svelte";
   import BoostChart from "./BoostChart.svelte";
+  import Groups from "./Groups.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import EarCard from "./EarCard.svelte";
   import { ear, earGroups, newDraft, seedBoosts, songLabel, type Plotted, type Step } from "./earSession.svelte";
@@ -273,6 +274,7 @@
         <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
         {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted} />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
       </div>
+      <div class="groups"><Groups noCurve /></div>
 
       <div class="row">
         <button class="btn primary" onclick={save} disabled={d.plotted.length < 2}>{changed ? "Save changes" : "Save result"}</button>
@@ -322,4 +324,5 @@
   /* one above the other, so they have the same shape as in the preview */
   .graphs { min-width: 0; margin-top: 16px; }
   .views { max-width: 420px; margin-bottom: 16px; }
+  .groups { margin-top: 16px; }
 </style>
