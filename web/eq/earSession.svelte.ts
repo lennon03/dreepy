@@ -2,7 +2,7 @@ import { persist } from "../core/persist.svelte";
 // The Set by ear draft, kept in memory while the tab is left: the song, the loop, the markers used as steps and the gains made at each.
 import type { EarResult } from "../../shared/types";
 import { app, player } from "../core";
-import { atLevel, largestGain, marksOf } from "./util";
+import { largestGain, marksOf } from "./util";
 
 export interface Step { id: string; name: string; db: number; color: string }
 export interface Plotted { levelDb: number; marker?: string; name: string; boosts: Record<string, number> }
@@ -10,9 +10,8 @@ export interface Draft {
   songId: number | null; song: string;
   loop: { startSec: number; endSec: number } | null;
   pick: string[]; // markers turned on as steps
-  touched?: boolean; // a group slider was moved (or a result was loaded): the sliders stop following the volume
   steps: Step[]; // quietest first, once confirmed
-  now: Record<string, number>; // the boosts of the sliders (by group id): what you hear, at any level
+  now: Record<string, number>; // the boosts of the sliders (by group id, 0 when missing): what you hear, at any level
   confirmed: boolean;
   cur: string; // "markers", "map" or "result"
   editing: string | null; // id of the result this draft saves into
@@ -37,23 +36,14 @@ export function defaultPick(): string[] {
 export function newDraft(): Draft {
   return { songId: player.current?.id ?? null, song: songLabel(), loop: null, pick: defaultPick(), steps: [], now: {}, confirmed: false, cur: "markers", editing: null, plotted: [], resume: false };
 }
-/** The preset curve's boosts at a level, for every group that can be tuned (pure: nothing is played or changed). */
-export function seedBoosts(db: number): Record<string, number> {
-  const r = atLevel(db, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true } });
-  return Object.fromEntries(earGroups().map((g) => { const v = r.groups.find((x) => x.id === g.id)?.boostDb; return [g.id, Number.isFinite(v) ? v! : 0]; }));
-}
-/** Loads a saved result into the draft, at its first marker. Groups it lacks are seeded from the preset; groups that are gone are ignored. The volume does not move. */
+/** Loads a saved result into the draft, at its first marker. Groups it lacks are at 0; groups that are gone are ignored. The volume does not move. */
 export function loadResult(r: EarResult) {
   const marks = marksOf(app.settings.markers);
   const d = newDraft();
   d.steps = r.points.map((p, i) => ({ id: p.marker ?? "p" + i, name: p.name, db: p.levelDb, color: marks.find((m) => m.id === p.marker)?.color ?? "var(--text2)" }));
   d.pick = d.steps.map((s) => s.id);
-  d.plotted = r.points.map((p) => {
-    const seed = seedBoosts(p.levelDb);
-    return { levelDb: p.levelDb, ...(p.marker ? { marker: p.marker } : {}), name: p.name, boosts: Object.fromEntries(Object.entries(seed).map(([id, v]) => [id, p.boosts[id] ?? v])) };
-  });
+  d.plotted = r.points.map((p) => ({ levelDb: p.levelDb, ...(p.marker ? { marker: p.marker } : {}), name: p.name, boosts: Object.fromEntries(earGroups().map((g) => [g.id, p.boosts[g.id] ?? 0])) }));
   d.now = { ...d.plotted[0]?.boosts };
-  d.touched = true; // a loaded result keeps its own values
   d.confirmed = true; d.cur = "map"; d.editing = r.id; d.resume = true;
   ear.draft = d; ear.activeId = r.id;
 }

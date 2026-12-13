@@ -3,13 +3,14 @@
   import { flatAt } from "../../shared/math";
   import { curveInfo } from "../../shared/boostcurves";
   import type { EarResult } from "../../shared/types";
-  import { app } from "../core";
+  import { app, player } from "../core";
   import { preview } from "./previewState.svelte";
   import { atLevel, chartRange, earFitAt, earRows, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn } from "./util";
 
   // Optional: `level` replaces the preview's level, and `points` (boosts chosen by ear at levels) are drawn as dots over the curves; they never change the curves.
   // `target`: a Set by ear result whose boosts are drawn as hollow dots over the curves.
-  let { level: levelProp, points, target }: { level?: number; points?: { levelDb: number; boosts: Record<string, number> }[]; target?: EarResult | null } = $props();
+  // `noCurves`: Set by ear, where the curves are off: only the dots, and the level's dots are what you hear.
+  let { level: levelProp, points, target, noCurves = false }: { level?: number; points?: { levelDb: number; boosts: Record<string, number> }[]; target?: EarResult | null; noCurves?: boolean } = $props();
 
   // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card. Loud is on the left.
   const H = 380, X0 = 52, T = 12, PH = 320; // as tall as the frequency response
@@ -53,7 +54,7 @@
     return ci < 0 || row.group?.enabled === false || !row.fit ? [] : [{ id: row.id, ci, ys: curves.levels.map((l) => earFitAt(target, row, l)) }];
   }) : []);
   const yr = $derived.by(() => {
-    const all = [0, ...curves.groups.flatMap((g) => g.ys), ...fits.flatMap((f) => f.ys), ...dots.map((d) => d.boost), ...plotted.map((d) => d.boost)].filter(Number.isFinite);
+    const all = [0, ...(noCurves ? now.groups.map((g) => g.boostDb) : curves.groups.flatMap((g) => g.ys)), ...fits.flatMap((f) => f.ys), ...dots.map((d) => d.boost), ...plotted.map((d) => d.boost)].filter(Number.isFinite);
     const lo = Math.min(...all), hi = Math.max(...all);
     const step = niceStep(hi - lo || 4, 4);
     return { lo: Math.floor(lo / step) * step, hi: Math.max(Math.ceil(hi / step) * step, step), step };
@@ -71,12 +72,12 @@
   function move(e: PointerEvent) {
     const r = (e.currentTarget as SVGElement).getBoundingClientRect();
     const t = (e.clientX - r.left - X0) / PW;
-    hover = t >= 0 && t <= 1 ? Math.round((1 - t) * (N - 1)) : null;
+    hover = !noCurves && t >= 0 && t <= 1 ? Math.round((1 - t) * (N - 1)) : null;
   }
   const flat = $derived(flatAt(app.settings));
   // the level of the preview's slider (or the playing volume), with its boosts
   const level = $derived(levelProp ?? previewLevel());
-  const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: preview.follow ? undefined : null }).groups.map((g, ci) => ({ name: g.name, ci, boostDb: g.boostDb })) });
+  const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: noCurves ? player.boostOverride : null }).groups.map((g, ci) => ({ name: g.name, ci, boostDb: g.boostDb })) });
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
   const bright = (c: string) => `color-mix(in srgb, ${c} 75%, #fff)`; // the markers' lines and names
@@ -107,7 +108,7 @@
     <text x={X0 + PW / 2} y={T + PH + 40} text-anchor="middle">Level at the ear</text>
     <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
     {#each shown as m}<line x1={x(m.db)} x2={x(m.db)} y1={T} y2={T + PH} class="at" style:stroke={bright(m.color)} />{/each}
-    {#each curves.groups as g, i}
+    {#each noCurves ? [] : curves.groups as g, i}
       <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" stroke={groupColor(g.ci)} />
     {/each}
     {#each fits as f (f.id)}<path d={path(curves.levels.map(x), f.ys.map(y))} class="line fit" stroke={groupColor(f.ci)} />{/each}

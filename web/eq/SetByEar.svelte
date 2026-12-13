@@ -12,7 +12,7 @@
   import Seg from "../player/ui/Seg.svelte";
   import EarCard from "./EarCard.svelte";
   import ProfileBar from "./ProfileBar.svelte";
-  import { ear, earGroups, loadResult, newDraft, seedBoosts, songLabel, type Plotted, type Step } from "./earSession.svelte";
+  import { ear, earGroups, loadResult, newDraft, songLabel, type Plotted, type Step } from "./earSession.svelte";
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
@@ -38,19 +38,13 @@
   const isStep = $derived(active && !!ear.draft && d.confirmed && d.cur === "map");
   const saved = $derived(d?.editing ? s.earResults.find((x) => x.id === d.editing) : undefined);
 
-  // ----- the sliders start from the profile's boosts at the level you hear, and follow the volume until you move one -----
+  // ----- what you hear: in the whole flow the sliders are the only source of the group boosts, the curves are off -----
   $effect(() => {
-    if (!isStep || d.touched) return;
-    const seed = seedBoosts(lvl);
-    untrack(() => { if (JSON.stringify(seed) !== JSON.stringify(d.now)) d.now = seed; });
-  });
-
-  // ----- what you hear: the boosts of the sliders, at any level -----
-  $effect(() => {
-    if (!isStep) { untrack(() => { if (player.boostOverride) player.boostOverride = null; }); return; }
-    JSON.stringify([d.now, groups.map((g) => g.id)]); // watched, deep
+    const e = active ? ear.draft : null;
+    if (!e) { untrack(() => { if (player.boostOverride) player.boostOverride = null; }); return; }
+    JSON.stringify([e.now, groups.map((g) => g.id)]); // watched, deep
     untrack(() => {
-      const next = Object.fromEntries(groups.map((g) => [g.id, d.now[g.id] ?? 0]));
+      const next = Object.fromEntries(groups.map((g) => [g.id, e.now[g.id] ?? 0]));
       const old = player.boostOverride, keys = Object.keys(next);
       if (!old || Object.keys(old).length !== keys.length || keys.some((k) => old[k] !== next[k])) player.boostOverride = next;
     });
@@ -118,17 +112,16 @@
     if (b - a >= 1) { player.loop = { startSec: a, endSec: b }; d.loop = { ...player.loop }; }
     if (!player.playing) player.toggle();
   }
-  /** Steps are the chosen markers; gains already made stay, new steps start from the preset at their level. */
+  /** Steps are the chosen markers; gains already made stay. */
   function confirm() {
     const steps: Step[] = chosen.map((m) => ({ id: m.id, name: m.name, db: m.db, color: m.color }));
-    d.now = { ...seedBoosts(lvl), ...d.now };
     d.steps = steps; d.confirmed = true;
     if (player.loop) d.loop = { ...player.loop };
     d.cur = "map";
   }
 
   // ----- steps -----
-  function setBoost(id: string, v: number) { d.now[id] = v; d.touched = true; }
+  function setBoost(id: string, v: number) { d.now[id] = v; }
   function range(id: string): [number, number] {
     const g = s.groups.find((x) => x.id === id);
     const big = g ? Math.max(0, ...g.filters.map((f) => Math.abs(f.gainDb))) : 0;
@@ -145,7 +138,6 @@
   function goTo(p: Plotted) {
     s.playerVolumeDb = Math.min(0, Math.max(PLAYER_MIN_DB, s.playerVolumeDb + (p.levelDb - lvl)));
     d.now = Object.fromEntries(groups.map((g) => [g.id, p.boosts[g.id] ?? 0]));
-    d.touched = true;
   }
   const dropDot = (p: Plotted) => { d.plotted = d.plotted.filter((x) => x !== p); };
   /** The points the draft would save now: the plotted dots. */
@@ -313,7 +305,7 @@
 
       <div class="graphs">
         <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
-        {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted} />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
+        {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted} noCurves />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
       </div>
       <div class="groups"><Groups gain={boost} /></div>
       <div class="row">
