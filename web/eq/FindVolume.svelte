@@ -4,7 +4,7 @@
   import { onDestroy } from "svelte";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { calibrate, setComfort } from "../../shared/gear";
-  import { capDb } from "../../shared/math";
+  import { loudestDb } from "../../shared/math";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
@@ -26,7 +26,7 @@
   const put = $derived({ iem: "Put on your IEM.", headphones: "Put on your headphones.", speakers: "Go to your listening spot." }[s.gear.kind]);
 
   function start() {
-    foldCap(); // the volume put back at the end must not get louder when the cap moves up
+    foldCap(); // the volume put back at the end must not get louder when the scale moves
     before = s.playerVolumeDb;
     s.playerVolumeDb = Math.min(before, START_DB); // never starts louder than it was
     phase = "measuring";
@@ -59,7 +59,7 @@
         <li>Raise the slider slowly to the loudest volume that is still comfortable, not the loudest possible.</li>
         <li>Press the button.</li>
       </ol>
-      <p>This volume is counted as <NumInput value={s.gear.comfortDb} min={50} max={110} step={1} decimals={0} disabled={measuring} onchange={(v) => setComfort(s, v)} title="Loudest comfortable volume, dB" /> dB. That is an assumption, not a measurement. Your loudest marker, the volume cap, moves there, and the other markers move along.</p>
+      <p>This volume is counted as <NumInput value={s.gear.comfortDb} min={50} max={110} step={1} decimals={0} disabled={measuring} onchange={(v) => setComfort(s, v)} title="Loudest comfortable volume, dB" /> dB. That is an assumption, not a measurement. Your loudest marker moves there, and the other markers move along.</p>
     </div>
     {#if phase === "measuring"}
       <div class="set-card pad">
@@ -76,7 +76,7 @@
     {:else}
       <div class="set-card pad">
         {#if phase === "done"}
-          <p>Done. Your loudest comfortable volume counts as {fmt(s.gear.comfortDb, 0)} dB, and the volume cap is at {fmt(capDb(s.markers) ?? s.gear.comfortDb, 0)} dB.</p>
+          <p>Done. Your loudest comfortable volume counts as {fmt(s.gear.comfortDb, 0)} dB, and the loudest marker is at {fmt(loudestDb(s.markers) ?? s.gear.comfortDb, 0)} dB.</p>
         {/if}
         <div class="row">
           {#if phase === "done"}

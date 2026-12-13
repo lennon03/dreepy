@@ -41,8 +41,8 @@
   const dbText = $derived(muted ? "Muted" : `${db.toFixed(1)} dB`);
   const win = $derived(app.windowsVolume);
   let volHover = $state(false);
-  let volEl = $state<HTMLDivElement>(), volBtn = $state<HTMLButtonElement>();
-  const tipX = $derived.by(() => { volHover; const r = (volEl ?? volBtn)?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
+  let volEl = $state<HTMLDivElement>();
+  const tipX = $derived.by(() => { volHover; const r = volEl?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
   const wheel = (n: HTMLElement) => {
     const f = (e: WheelEvent) => { e.preventDefault(); setDb(db + (e.deltaY < 0 ? 1 : -1)); };
     n.addEventListener("wheel", f, { passive: false });
@@ -91,31 +91,24 @@
     <Slider label="Position" text={fmtTime(pos)} value={pos} max={dur || 1} step={0.1} disabled={!t} oninput={(v) => (scrub = v)} onrelease={release} />
   </div>
   <Handle panel="right" side="right" />
-  <div class="panel right" style:width="{nav.ui.size.right + 56}px">
+  <div class="panel right" style:width="{nav.ui.size.right + 110}px">
     <div class="in">
       {#if features.gainModes}<button class="gain" data-tour="gain" disabled={gainState.measuring} onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>{/if}
-      {#if !features.systemVolume}
-      <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={14} /></button>
+      <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
       <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
       </div>
-      {:else}
-      <!-- Desktop: no slider. Hover the icon for the level data, click it for the gain settings. -->
-      <button class="sq" data-tour="volume" aria-label="Gain settings" bind:this={volBtn} onclick={() => { nav.main.page = "gear"; nav.openTab("main"); }}
-        onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}><Icon name={win.available && win.muted ? "volume-off" : "volume"} size={14} /></button>
-      <div class="vol sys">{win.available ? `${Math.round(win.scalar * 100)}%` : ""}</div>
-      {/if}
-      <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
-      <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>
-      <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Main settings"}><Icon name="settings" size={14} /></button>
+      <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library settings"}><Icon name="books" size={16} /></button>
+      <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={16} /></button>
+      <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Main settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
-      <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={14} /></button>
+      <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
       <GainGauges />
     </div>
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{#if !features.systemVolume}{dbText}<br />{:else}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at your loudest)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>
@@ -131,30 +124,29 @@
   .star.liked { color: var(--primary); }
 
   .mid { flex: 1 0 330px; min-width: 0; padding: 0 13px; font-size: 15px; line-height: 16px; font-weight: 600; }
-  .times { position: relative; display: flex; align-items: flex-end; height: 30px; margin: 6px 0; }
+  .times { position: relative; display: flex; align-items: center; height: 30px; margin: 6px 0; }
   .pos { margin-right: 6px; }
   .dur { padding-left: 6px; border-left: 2px solid #4b5563; color: #cbd5e1; }
-  @media (max-width: 900px) { .dur { display: none; } }
+  @media (max-width: 1150px) { .dur { display: none; } }
   .rem { margin-left: auto; }
-  .ctl { position: absolute; top: -1px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+  .ctl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2px; pointer-events: none; }
   .ctl button { pointer-events: auto; display: flex; align-items: center; justify-content: center; }
-  .sm { width: 28px; height: 25px; margin: 3px 6px 0; border-radius: 3px; }
+  .sm { width: 28px; height: 28px; margin: 0 4px; border-radius: 6px; }
   .sm:first-child { margin-left: 0; } .sm:last-child { margin-right: 0; }
-  .pb { height: 28px; border-radius: 4px; border: 1px solid transparent; }
+  .pb { height: 28px; border-radius: 6px; border: 1px solid transparent; }
   .sm:hover, .pb:hover, .sq:hover { background: var(--nav-hover); }
   .sm:active, .pb:active, .sq:active { background: var(--pb-active); }
   .pb:disabled { background: none; }
   .on { color: var(--toggled); }
   .one { color: var(--repeat-one); }
 
-  .right { flex: 0 1 auto; min-width: 210px; display: flex; }
-  .in { display: flex; width: 100%; margin: auto 0; padding: 0 18px 2px; }
-  .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 25px; height: 25px; margin-top: 2px; border-radius: 3px; }
-  .gain { flex: none; height: 25px; margin: 2px 4px 0 0; padding: 0 6px; border-radius: 3px; font-size: 12px; font-weight: 600; color: var(--text2); white-space: nowrap; }
+  .right { flex: 0 1 auto; min-width: 360px; display: flex; }
+  .in { display: flex; align-items: center; gap: 3px; width: 100%; padding: 0 12px; }
+  .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; }
+  .gain { flex: none; height: 28px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
   .gain:hover { background: var(--nav-hover); color: var(--text); }
-  .vol { flex: 1; min-width: 50px; margin: 0 4px; padding-top: 11px; }
-  .vol.sys { font-size: 13px; color: var(--muted, inherit); white-space: nowrap; }
-  .div { flex: none; width: 1px; height: 24px; margin: 3px 4px 0; background: var(--border); }
+  .vol { flex: 1; min-width: 60px; }
+  .div { flex: none; width: 1px; height: 24px; background: var(--border); }
   .vt { position: fixed; bottom: 48px; z-index: 80; transform: translateX(-50%); max-width: none; text-align: center; line-height: 20px; white-space: nowrap; }
   .big { position: fixed; left: 12px; bottom: 72px; z-index: 80; pointer-events: none; border-radius: 10px; box-shadow: var(--shadow-md); }
 </style>

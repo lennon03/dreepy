@@ -49,6 +49,12 @@ class App {
   /** The profile the built-in one was just forked into (an edit of it), until the user switches by hand. */
   forked = $state<string | null>(null);
 
+  /** The system volume in % when it is over the warning (the sound is cut and the red icon shows), else null. At the warning itself it is fine. */
+  overWarning: number | null = $derived.by(() => {
+    const w = this.windowsVolume, pct = Math.round(w.scalar * 100);
+    return w.available && !w.muted && pct > this.settings.volumeWarnPercent ? pct : null;
+  });
+
   /** What the audio chain is using now. */
   live: MathResult = $derived.by(() =>
     computeLevel(
@@ -56,6 +62,7 @@ class App {
         // no cap while the range is measured, or it could never be raised
         settings: this.settings,
         noCap: player.measuring,
+        silent: this.overWarning !== null,
         // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
         track: player.testing ? TEST_TRACK : player.current,
@@ -67,6 +74,8 @@ class App {
 }
 
 export const app = new App();
+/** The output analyser for the visualiser; null until the first play starts the audio graph. */
+export const getAnalyser = () => engine.analyser;
 
 // ---------- Library refresh ----------
 export async function refreshFolders() { app.folders = await backend.getFolders(); }

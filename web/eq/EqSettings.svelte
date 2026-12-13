@@ -2,9 +2,9 @@
   // Two settings pages: Main settings (its parts Gear & volume, Advanced, About) and the Equalizer (Volume boost,
   // EQ bands, Set by ear). The settings nav picks the part or tab; the player bar has a button for each page.
   import { tick } from "svelte";
-  import { flatAt, percentRange } from "../../shared/math";
+  import { percentRange, volumeCapDb } from "../../shared/math";
   import { app } from "../core";
-  import { nav, type EqTab } from "../player/nav.svelte";
+  import { SIDEBAR_VIS, nav, type EqTab } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -21,6 +21,7 @@
   import FixedCard from "./FixedCard.svelte";
   import Markers from "./Markers.svelte";
   import LiveMath from "./LiveMath.svelte";
+  import MagicFinder from "./MagicFinder.svelte";
   import Peq from "./Peq.svelte";
   import Preamp from "./Preamp.svelte";
   import Preview from "./Preview.svelte";
@@ -30,6 +31,7 @@
   import Brir from "./Brir.svelte";
   import PageTitle from "./PageTitle.svelte";
   import { variants } from "../dev/variants.svelte";
+  import { reveal } from "../motion";
   import { FIXED, fmt, fmtLevel, groupColor } from "./util";
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
@@ -64,16 +66,15 @@
   const percent = $derived(percentRange(s.markers) !== null); // % needs two markers at different levels
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
 
-  const vol = $derived(app.windowsVolume);
-  const volPct = $derived(vol.available && !vol.muted && Math.round(vol.scalar * 100) >= s.volumeWarnPercent ? Math.round(vol.scalar * 100) : null);
-  const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%)`);
+  const volPct = $derived(app.overWarning);
+  const warnText = $derived(`System volume is too high: ${volPct}% (warning at ${s.volumeWarnPercent}%). The sound is cut.`);
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
   <PageTitle />
   {#if part !== "advanced" && part !== "about"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
-    <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / flat"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(flatAt(s), 1)} dB`}</span>
+    <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / volume cap (the system volume warning)"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(volumeCapDb(s), 1)} dB`}</span>
     {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
     <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
@@ -96,24 +97,27 @@
     <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page + ":" + part)}><div class="set-col" class:wide={page === "tweak"}>
       {#if page === "main"}
         {#if has("gear")}
-          {#if features.gainModes}<section class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Gain</h3></div><GainCard /></section>{/if}
-          <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
-          <section class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-          {#if !features.gainModes}<section class="set-sec"><Preamp /></section>{/if}
+          {#if features.gainModes}<section use:reveal class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Gain</h3></div><GainCard /></section>{/if}
+          <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
+          <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
+          {#if !features.gainModes}<section use:reveal class="set-sec"><Preamp /></section>{/if}
         {/if}
-        {#if has("advanced")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
-        {#if has("about") && features.updates}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
-        {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}
-        {#if has("about")}<section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
-        {#if has("advanced")}<section class="set-sec"><ExportReset /></section>{/if}
+        {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music.</small></div>
+          <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
+        {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
+        {#if has("about") && features.updates}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
+        {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}
+        {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
+        {#if has("advanced")}<section use:reveal class="set-sec"><ExportReset /></section>{/if}
       {:else if nav.eq.tab === "preview"}
-        <section class="set-sec"><Preview onsetup={toRange} /></section>
-        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>
+        <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Magic value finder</h3></div><p class="sec-sub">Keeps the bass and treble you hear at X dB the same when you turn down, instead of setting the groups by hand.</p><MagicFinder /></section>
         <EarHistory />
         <FixedCard onpeq={() => (nav.eq.tab = "peq")} />
-        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Stereo convolution</h3></div><Brir /></section>
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Stereo convolution</h3></div><Brir /></section>
       {:else}
-        <section class="set-sec">{#if cur?.sub}<p class="sec-sub">{cur.sub}</p>{/if}<SetByEar /></section>
+        <section use:reveal class="set-sec">{#if cur?.sub}<p class="sec-sub">{cur.sub}</p>{/if}<SetByEar /></section>
       {/if}
     </div></Scroll>
   </section>

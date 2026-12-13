@@ -1,7 +1,7 @@
 // All math, pure, no DOM. The only copy: the audio chain and the EQ page both use this.
 import type { CurveKind, CurveParams, Filter, Gear, GearKind, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
 import { fitShape, shape } from "./boostcurves";
-import { FALLBACK_GAIN_DB, FALLBACK_LOUDNESS, PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
+import { ESTIMATED_WARN_DB, FALLBACK_GAIN_DB, FALLBACK_LOUDNESS, PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -146,15 +146,25 @@ export function isGainCapped(gainDb: number | null, peak: number | null): boolea
 export const GEAR_NAMES: Record<GearKind, string> = { iem: "IEM", headphones: "Headphones", speakers: "Speakers" };
 export const gearName = (kind: GearKind | undefined): string => GEAR_NAMES[kind ?? "iem"] ?? "IEM";
 
+/** Gear without exact specs: what it adds so a song at the reference loudness (player 100%, no preamp) is ESTIMATED_WARN_DB at the system volume warning. The system volume is taken as 20 log10(share), an approximation. */
+export const estimatedBaseDb = (warnPercent: number): number =>
+  ESTIMATED_WARN_DB - 20 * Math.log10(Math.max(1, warnPercent) / 100) - REFERENCE_LUFS;
+
 /** What the gear adds to the level: the reference when it is set up by ear, else the starting gain. */
-export const gearBaseDb = (gear: Gear): number =>
-  gear.unknown && gear.referenceDb != null ? num(gear.referenceDb) : num(gear.startingGainDb);
+export const gearBaseDb = (gear: Gear, warnPercent = 60): number =>
+  gear.estimated ? estimatedBaseDb(warnPercent) : gear.unknown && gear.referenceDb != null ? num(gear.referenceDb) : num(gear.startingGainDb);
 
 /** The markers, quietest first. */
 export const sortedMarkers = (markers: Marker[]): Marker[] => [...markers].sort((a, b) => a.db - b.db);
 
-/** The volume cap: the loudest marker. null without markers: no cap. */
-export const capDb = (markers: Marker[]): number | null => (markers.length ? Math.max(...markers.map((m) => m.db)) : null);
+/** The loudest marker, or null without markers. It is not the volume cap. */
+export const loudestDb = (markers: Marker[]): number | null => (markers.length ? Math.max(...markers.map((m) => m.db)) : null);
+
+/** The volume cap: the level a song of the reference loudness reaches at the system volume warning, player at 100%, no preamp. The system volume is taken as 20 log10(share). */
+export const volumeCapDb = (s: { gear: Gear; volumeWarnPercent: number }): number => {
+  const warn = num(s.volumeWarnPercent, 60);
+  return gearBaseDb(s.gear, warn) + 20 * Math.log10(Math.max(1, warn) / 100) + REFERENCE_LUFS;
+};
 
 /** Quietest to loudest marker, for percentages. null unless two markers differ in level. */
 export function percentRange(markers: Marker[]): { minDb: number; maxDb: number } | null {
@@ -208,7 +218,9 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   const replayGain = num(s.preampDb) + (trackGain !== null ? trackGain : FALLBACK_GAIN_DB);
 
   const playerVolumeDb = clamp(num(s.playerVolumeDb, PLAYER_MIN_DB), PLAYER_MIN_DB, 0);
-  const gearRows: LevelRow[] = gear.unknown && gear.referenceDb != null
+  const gearRows: LevelRow[] = gear.estimated
+    ? [{ id: "estimated", label: "Estimated gear", db: estimatedBaseDb(num(s.volumeWarnPercent, 60)) }]
+    : gear.unknown && gear.referenceDb != null
     ? [{ id: "reference", label: "Set up by ear", db: num(gear.referenceDb) }]
     : [
       { id: "startingGain", label: "Starting gain", db: num(gear.startingGainDb) },
@@ -222,8 +234,8 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   ];
   let levelDb = rows.reduce((a, r) => a + r.db, 0);
 
-  // Volume cap: the level never goes past the loudest marker
-  const maxDb = input.noCap ? Infinity : (capDb(s.markers) ?? Infinity);
+  // Volume cap: the level never goes past what the system volume warning gives
+  const maxDb = input.noCap ? Infinity : volumeCapDb(s);
   const capCutDb = levelDb > maxDb ? maxDb - levelDb : 0;
   if (capCutDb < 0) {
     rows.push({ id: "cap", label: "Volume cap", db: capCutDb });
@@ -289,5 +301,6 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     clipCutDb,
     finalLevelDb: levelDb + clipCutDb,
     capCutDb,
+    silent: !!input.silent,
   };
 }

@@ -46,7 +46,7 @@ const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStat
 const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
 const { listCurves, getCurve, addCurve } = await import("./curves");
 const { replayGainStatus, startMeasuring, cancelMeasuring, measureTrack } = await import("./measure");
-const { startSystemVolume, getSystemVolume, setSystemVolume } = await import("./system-volume");
+const { startSystemVolume, getSystemVolume, setSystemVolume, setSystemVolumeScalar } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
 const update = await import("./update");
 const brir = await import("./brir");
@@ -221,6 +221,7 @@ async function route(req: Request, url: URL): Promise<Response> {
     case "system-volume":
       if (m === "PUT") {
         const b = await body(req);
+        if (typeof b?.scalar === "number") return setSystemVolumeScalar(b.scalar) ? json(getSystemVolume()) : fail(409, "the system volume cannot be set");
         if (typeof b?.db !== "number" || !Number.isFinite(b.db)) return fail(400, "db must be a number");
         return setSystemVolume(b.db) ? json(getSystemVolume()) : fail(409, "the system volume cannot be set");
       }

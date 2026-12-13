@@ -26,6 +26,7 @@ const SLOT_RELEASE = 2;
 const SLOT_GET_DEFAULT_ENDPOINT = 4; // IMMDeviceEnumerator
 const SLOT_ACTIVATE = 3; // IMMDevice
 const SLOT_SET_LEVEL_DB = 6; // SetMasterVolumeLevel(float dB, GUID* eventContext)
+const SLOT_SET_LEVEL_SCALAR = 7; // SetMasterVolumeLevelScalar(float 0..1, GUID* eventContext)
 const SLOT_GET_LEVEL_DB = 8;
 const SLOT_GET_LEVEL_SCALAR = 9;
 const SLOT_GET_MUTE = 15;
@@ -164,6 +165,20 @@ export function setWindowsVolume(db: number): boolean {
     if (!endpoint && !acquireEndpoint()) return false;
     const v = new Float32Array([Math.min(maxDb, Math.max(minDb, db))]);
     const hr = slotFn(endpoint, SLOT_SET_LEVEL_DB, [P, FFIType.f32, P], "setdb")(endpoint as never, v[0] as never, null as never) as number;
+    return hr === 0;
+  } catch {
+    try { releaseAll(); } catch {}
+    return false;
+  }
+}
+
+/** Sets the master volume as the 0..1 scalar the Windows slider shows. False when unavailable or the call failed. */
+export function setWindowsVolumeScalar(scalar: number): boolean {
+  if (process.platform !== "win32" || !Number.isFinite(scalar)) return false;
+  try {
+    if (!endpoint && !acquireEndpoint()) return false;
+    const v = new Float32Array([Math.min(1, Math.max(0, scalar))]);
+    const hr = slotFn(endpoint, SLOT_SET_LEVEL_SCALAR, [P, FFIType.f32, P], "setsc")(endpoint as never, v[0] as never, null as never) as number;
     return hr === 0;
   } catch {
     try { releaseAll(); } catch {}

@@ -1,16 +1,18 @@
 // A tiny IndexedDB wrapper for the web version: one database, a few stores, whole records in and out.
 const NAME = "dreepy";
-export type Store = "folders" | "tracks" | "playlists" | "curves" | "art";
+export type Store = "folders" | "tracks" | "playlists" | "curves" | "art" | "brir";
 
 let opening: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   opening ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(NAME, 1);
+    const req = indexedDB.open(NAME, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const s of ["folders", "tracks", "playlists"]) db.createObjectStore(s, { keyPath: "id", autoIncrement: true });
-      db.createObjectStore("curves", { keyPath: "id" });
-      db.createObjectStore("art"); // key: album key, value: Blob
+      const has = (n: string) => db.objectStoreNames.contains(n);
+      for (const s of ["folders", "tracks", "playlists"]) if (!has(s)) db.createObjectStore(s, { keyPath: "id", autoIncrement: true });
+      if (!has("curves")) db.createObjectStore("curves", { keyPath: "id" });
+      if (!has("art")) db.createObjectStore("art"); // key: album key, value: Blob
+      if (!has("brir")) db.createObjectStore("brir"); // keys "file" ({ name, bytes }) and "opts" ({ enabled, gainDb }): the convolution file of the web version
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

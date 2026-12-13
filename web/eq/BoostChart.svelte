@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Tween } from "svelte/motion";
   import { flatAt } from "../../shared/math";
   import { curveInfo } from "../../shared/boostcurves";
   import type { EarResult } from "../../shared/types";
@@ -25,7 +26,16 @@
     return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ci: gi, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
   });
   const marks = $derived(marksOf(app.settings.markers));
-  const range = $derived(chartRange());
+  // the level axis grows to hold the level (the top slider) and the dots, and eases back, animated
+  const wanted = $derived.by((): [number, number] => {
+    const [lo, hi] = chartRange(), at = [...(points ?? []).map((p) => p.levelDb), ...(levelProp !== undefined ? [levelProp] : [])].filter(Number.isFinite);
+    const pad = 3;
+    return [Math.min(lo, ...at.map((v) => v - pad)), Math.max(hi, ...at.map((v) => v + pad))];
+  });
+  const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const lowT = new Tween(wanted[0], { duration: reduce ? 0 : 300 }), highT = new Tween(wanted[1], { duration: reduce ? 0 : 300 });
+  $effect(() => { const [a, b] = wanted; lowT.set(a); highT.set(b); });
+  const range = $derived<[number, number]>([lowT.current, highT.current]);
   const shown = $derived(marks.filter((m) => m.db >= range[0] && m.db <= range[1]));
   // the boosts saved by Set by ear, as rings over the curves
   const dots = $derived(app.settings.groups.flatMap((g, ci) => g.enabled === false ? [] : (target?.points ?? []).flatMap((p) => {
