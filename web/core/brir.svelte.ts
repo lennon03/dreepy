@@ -6,7 +6,7 @@ import { request } from "./http";
 export const brir = $state({ name: null as string | null, enabled: false, gainDb: 0 });
 let raw: ArrayBuffer | null = null;
 
-const push = () => engine.setBrir(raw, brir.enabled, brir.gainDb);
+const push = () => engine.setBrir(raw, brir.enabled, 0); // no trim: the level is set with the EQ preamp
 const take = (s: { name: string | null; enabled: boolean; gainDb: number }) => { brir.name = s.name; brir.enabled = s.enabled; brir.gainDb = s.gainDb; };
 
 export async function loadBrir(): Promise<void> {
