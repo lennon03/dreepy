@@ -1,6 +1,7 @@
 <script lang="ts">
   // controls.rs: song, play buttons with scrubber, volume and panels
   import { PLAYER_MIN_DB } from "../../shared/defaults";
+  import { dbToPos, posToDb } from "../../shared/taper";
   import { app, player } from "../core";
   import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
   import { features } from "../core/platform";
@@ -22,7 +23,7 @@
   const pos = $derived(Math.min(scrub ?? player.timeSec, dur || Infinity));
   function release() { if (scrub !== null) { player.seek(scrub); scrub = null; } }
 
-  // Evenly spread in dB; the bottom is mute.
+  // Evenly spread in perceived loudness (shared/taper.ts), so most of the slider is the range in use; the bottom is mute.
   const db = $derived(app.settings.playerVolumeDb);
   const muted = $derived(db <= PLAYER_MIN_DB);
   let before = -40;
@@ -94,7 +95,7 @@
       {#if features.gainModes}<button class="gain" data-tour="gain" disabled={gainState.measuring} onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>{/if}
       <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={14} /></button>
       <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
-        <Slider label="Player volume" text={dbText} value={db} min={PLAYER_MIN_DB} max={0} step={0.5} oninput={setDb} />
+        <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
       </div>
       <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library settings"}><Icon name="books" size={14} /></button>
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={14} /></button>

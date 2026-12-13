@@ -3,6 +3,7 @@
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
   import { setUnknown } from "../../shared/gear";
   import { api, app, player } from "../core";
+  import { isWeb } from "../core/platform";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -72,6 +73,7 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
+  {#if !isWeb}<!-- the web version sets its scale with "Make it loud" (Gain card), not from gear specs -->
   <div class="lab set-row">
     <div class="t">I don't know my sensitivity or DAC volume
       {#if g.unknown}<small>{g.referenceDb === null ? "Not set up yet." : `Set up: your loudest comfortable volume counts as ${fmt(g.comfortDb, 0)} dB.`}</small>{/if}</div>
@@ -83,6 +85,7 @@
     <NumRow title={speakers ? "Amp output" : "DAC output"} sub="Vrms at full volume." value={g.dacVrms} min={0.01} max={20} step={0.1} onchange={(v) => (g.dacVrms = v)} disabled={g.unknown} />
     <NumRow title="DAC volume" sub="dB, 0 is 100%." value={g.dacVolumeDb} min={-100} max={0} step={0.5} onchange={(v) => (g.dacVolumeDb = v)} disabled={g.unknown} />
   </div>
+  {/if}
   <div class="lab set-row"><div class="t">Flat at<small>No boost at this level or louder.</small></div>
     <div class="flat">
       <select class="input" aria-label="Flat at" value={flatPick} onchange={(e) => pickFlat(e.currentTarget.value)}>

@@ -8,6 +8,7 @@
   import { nav } from "../player/nav.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import LevelSlider from "./LevelSlider.svelte";
+  import { dbToPos, posToDb } from "../../shared/taper";
   import NumInput from "./NumInput.svelte";
   import { fmt, foldCap } from "./util";
   import { gainState, loudIsSet, systemDb } from "./gain.svelte";
@@ -63,7 +64,7 @@
       <li>The player volume is at 100% now. Raise the gain slowly until the music is as loud as you would ever want it.</li>
       <li>Press the button. That gain becomes High: {LOUD_DB} dB, the top of the scale.</li>
     </ol>
-    <LevelSlider label="Gain" value={s.preampDb} min={GAIN_MIN_DB} max={GAIN_MAX_DB} step={0.5} text={`${fmt(s.preampDb, 1)} dB`} oninput={(v) => setGain(s, v)} />
+    <LevelSlider label="Gain" value={dbToPos(s.preampDb, GAIN_MIN_DB, GAIN_MAX_DB)} min={0} max={1} step={0.02} text={`${fmt(s.preampDb, 1)} dB`} oninput={(p) => setGain(s, posToDb(p, GAIN_MIN_DB, GAIN_MAX_DB))} />
     {#if !sounding}<p class="warn">Nothing is playing. Play your music from the bar below, or the test song.</p>{/if}
     <div class="row">
       <button class="btn primary" onclick={take} disabled={!sounding}>This is loud</button>
