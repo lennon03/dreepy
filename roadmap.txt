@@ -11,7 +11,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 **Version 1**
 - Player: folder scan, albums, artists, search, queue, playlists, ReplayGain (always on, track gain)
 - EQ page: preview, profiles, volume groups, fixed filters, gear, live math, Set by ear
-- Reads the system volume live
+- Reads the system volume live; on Windows the Equalizer preview level slider also sets it, when "Use currently set playing volume" is on (the user asked for this). The web version moves the player volume instead
 - Covers are served as small WebP copies cached in the `covers` folder of the data folder; it is safe to delete
 
 **ReplayGain:** every song plays at -18 LUFS, using its track gain tag. There is nothing to choose. Gains already in the files are read into the app's database by the library scan, so those songs are never measured again. A song without a gain is measured by the app before it plays, and the other such songs in the play queue in the background, one at a time. The app decodes the file in a short second copy of itself (so a broken file cannot hang or crash the app) and measures it with the ITU-R BS.1770 method (@audio/loudness). Nothing is written to the music files: the result is kept in the app's database. Library settings has "Measure all songs" for measuring the whole library at once. Only if a song cannot be measured is -10 LUFS assumed (-8 dB gain). Why there are no loudness gates or followers of our own: [gate.txt](gate.txt).
@@ -55,7 +55,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 ### Linux and macOS
 | Part | Linux | macOS |
 |---|---|---|
-| Live system volume (read only) | `pactl`, else `wpctl`, read twice a second | Core Audio. Outputs without their own volume control (many HDMI ones) count as unavailable, 0 dB |
+| Live system volume (read; Windows can also set it) | `pactl`, else `wpctl`, read twice a second | Core Audio. Outputs without their own volume control (many HDMI ones) count as unavailable, 0 dB |
 | App window | Edge, Chrome, Chromium or Brave, else the default browser | the same |
 | Folder dialog | Not yet: type the path | Not yet: type the path |
 | Data folder | `$XDG_DATA_HOME` or `~/.local/share` | `~/Library/Application Support` |
@@ -119,7 +119,7 @@ Follow the layout, features and feel of [Hummingbird](https://github.com/humming
 - **Folder dialog:** the Explorer dialog (`IFileOpenDialog`) through `bun:ffi`, shown by a short-lived second copy of the app (`--pick-folder`) so the server never blocks.
 - **System volume:** one reader per platform behind `server/system-volume.ts`. Windows: `bun:ffi` calling Core Audio, read about 10 times a second, pushed over WebSocket only on change. Bun's docs call `bun:ffi` experimental; if it is unstable, swap in a small N-API add-on. Keep it behind one module.
   - `MMDeviceEnumerator` CLSID `BCDE0395-E52F-467C-8E3D-C4579291692E`, `IMMDeviceEnumerator` IID `A95664D2-9614-4F35-A746-DE8DB63617E6`, `IAudioEndpointVolume` IID `5CDF2C82-841E-4546-9722-0CF74078229A`
-  - Vtable slots: `GetDefaultAudioEndpoint` 4, `IMMDevice::Activate` 3, `GetMasterVolumeLevel` (dB) 8, `GetMasterVolumeLevelScalar` 9, `GetMute` 15, `GetVolumeRange` 20
+  - Vtable slots: `GetDefaultAudioEndpoint` 4, `IMMDevice::Activate` 3, `GetMasterVolumeLevel` (dB) 8, `GetMasterVolumeLevelScalar` 9, `SetMasterVolumeLevel` 6 (float dB, null event-context GUID; used by the Preview level slider only, the user asked for it), `GetMute` 15, `GetVolumeRange` 20
   - Seen on this PC: Dawn Pro 2 ranges from -60 to 0 dB; 16% is -26.4 dB
 - **Audio (Web Audio):** media element → ReplayGain → fixed filters → volume filters → clip cut → player volume → output. Use peaking `BiquadFilterNode`s and ramp changes over about 30 ms so nothing clicks.
 

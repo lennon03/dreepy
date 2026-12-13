@@ -5,6 +5,7 @@ import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
 import { modeGainDb } from "../../shared/gain";
+import { features } from "../core/platform";
 
 export const SR = 48000;
 /** Volume groups, in order. Fixed filters are blue. */
@@ -119,6 +120,33 @@ export function previewLevel(): number {
   if (preview.follow || preview.slider === null) return app.live.levelDb;
   const [lo, hi] = previewRange();
   return clamp(preview.slider, lo, hi);
+}
+
+let osTimer: ReturnType<typeof setTimeout> | null = null, osLast = 0, osPending: number | null = null;
+function sendSystemVolume(db: number) {
+  osPending = db;
+  const run = () => {
+    osTimer = null;
+    if (osPending === null) return;
+    const v = osPending; osPending = null; osLast = Date.now();
+    api.setSystemVolume(v).catch(() => {}); // fail soft: the readout just stays where it is
+  };
+  if (osTimer) return; // the newest value goes out when the timer fires, which is also the final call after a drag
+  osTimer = setTimeout(run, Math.max(0, 50 - (Date.now() - osLast)));
+}
+
+/** Makes the level at the ear `db` by moving the real volume: the player volume (web) or the Windows volume (desktop, at most every ~50 ms). */
+export function setListeningLevel(db: number) {
+  const delta = db - (app.live.levelDb - app.live.capCutDb); // 1 dB of volume is 1 dB of level
+  if (features.systemVolume) {
+    const w = app.windowsVolume;
+    if (!w.available) return;
+    const next = clamp(w.db + delta, w.minDb, w.maxDb);
+    app.windowsVolume = { ...w, db: next }; // at once, so a fast drag does not use a stale level; the server's reading confirms it
+    sendSystemVolume(next);
+  } else {
+    app.settings.playerVolumeDb = clamp(app.settings.playerVolumeDb + delta, PLAYER_MIN_DB, 0);
+  }
 }
 
 /** The frequency graphs draw the curves level with this: 60 dB at 500 Hz. */

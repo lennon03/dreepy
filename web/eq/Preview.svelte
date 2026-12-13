@@ -4,6 +4,7 @@
   import { untrack } from "svelte";
   import { percentRange } from "../../shared/math";
   import { app } from "../core";
+  import { features } from "../core/platform";
   import Seg from "../player/ui/Seg.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
@@ -11,7 +12,7 @@
   import LevelScale from "./LevelScale.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
   import { preview } from "./previewState.svelte";
-  import { fmtLevel, marksOf, previewEar, previewLevel, previewRange } from "./util";
+  import { fmtLevel, marksOf, previewEar, previewLevel, previewRange, setListeningLevel } from "./util";
 
   let { onsetup }: { onsetup: () => void } = $props();
 
@@ -32,7 +33,7 @@
 <div class="graph">
   {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart target={shownEar} />{/if}
 </div>
-<LevelScale label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { preview.follow = false; preview.slider = v; }} />
+<LevelScale label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { if (preview.follow) setListeningLevel(v); else preview.slider = v; }} />
 <div class="ctl">
   <span class="read">{fmtLevel(level)}</span>
   {#if percent}
@@ -56,7 +57,7 @@
       </label>
     {/if}
   {/if}
-  <span class="follow" use:tip={"Moves the preview with your real volume and the playing song. Off: the slider picks the level, and nothing you hear changes."}>Use currently set playing volume instead of slider<Switch label="Use currently set playing volume instead of slider" checked={preview.follow} onchange={(v) => (preview.follow = v)} /></span>
+  <span class="follow" use:tip={"On: the preview follows your real volume and the playing song, and the Preview level slider changes the real volume" + (features.systemVolume ? " (your Windows volume)." : " (the player volume).") + " Off: the slider only previews, and nothing you hear changes."}>Use currently set playing volume instead of slider<Switch label="Use currently set playing volume instead of slider" checked={preview.follow} onchange={(v) => (preview.follow = v)} /></span>
 </div>
 </div>
 

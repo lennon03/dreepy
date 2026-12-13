@@ -7,7 +7,7 @@
 | `shared/types.ts`, `shared/defaults.ts` | The contract. Do not change without asking the guide. |
 | `shared/math.ts` + test | All math, pure. The only copy. |
 | `shared/boostcurves.ts` + test | The volume boost curve types (after RawAccel's styles) and their least squares fit. |
-| `server/` | Bun server. Entry `server/main.ts`; system volume behind `server/system-volume.ts`, one read-only reader per OS. |
+| `server/` | Bun server. Entry `server/main.ts`; system volume behind `server/system-volume.ts`, one reader per OS (Windows can also set it, see Safety). |
 | `build.ts`, `appimage.ts`, `package.json`, `tsconfig.json` | Dev and `.exe` build; `build.ts` also writes the version and commit into `server/embedded.gen.ts`. `appimage.ts` packs the Linux AppImages (pinned runtime plus `mksquashfs`). |
 | `server/update.ts`, `server/update-pick.ts` + tests | Self-update from GitHub releases; `pickUpdate()` is the pure choice of release. State in `DATA_DIR/update.json`. |
 | `.github/workflows/release.yml`, `.github/*.sh` | CI: build, smoke test, draft release, publish. |
@@ -55,6 +55,7 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 | `GET /api/brir` → `{ name, enabled, gainDb }` | The BRIR convolution file and options (`server/brir.ts`, stored in `DATA_DIR`) |
 | `PUT /api/brir` `{ enabled?, gainDb? }` / `DELETE` | Options / remove the file |
 | `POST /api/brir?name=` raw WAV body → state | Store the file (switches it on); `GET /api/brir/file` returns it |
+| `PUT /api/system-volume` `{ db }` → `WindowsVolume` | Windows only: sets the master volume (clamped to the endpoint's range); 409 if it cannot. The web version sets the player volume instead |
 | `GET /ws` | `ServerMessage` (`windowsVolume`, `scan`, `curves`, `update`) |
 
 ## Client core (`web/core/index.ts`)
@@ -93,6 +94,6 @@ export const api;                // typed wrappers for every route above; folder
 
 ## Safety
 
-- Never call a system volume setter. Do not even bind one.
+- The system volume is only set on Windows, by `setWindowsVolume()` (`server/windows-volume.ts`, `PUT /api/system-volume`), and only when the user moves the Equalizer preview level with "Use currently set playing volume" on. The user asked for this. No other code sets it.
 - Never play audio while developing or testing. Never touch Equalizer APO files.
 - Tests and dev runs set `SEV_DATA_DIR` to a throwaway folder.
