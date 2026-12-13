@@ -7,6 +7,7 @@
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import NumRow from "./NumRow.svelte";
+  import Reminder from "./Reminder.svelte";
   import ProfileBar from "./ProfileBar.svelte";
   import { gearName } from "../../shared/math";
   import type { GearKind } from "../../shared/types";
@@ -62,6 +63,7 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
+  {#if !features.systemVolume}<Reminder />{/if}
   {#if features.systemVolume}<!-- the browser cannot read the system volume -->
   <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
   {/if}
