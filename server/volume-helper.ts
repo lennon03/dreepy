@@ -1,11 +1,19 @@
 // `Dreepy --volume-helper`: serves only the system volume on localhost, for the web version (PWA) and the extension, which cannot read it.
 // No window, no library, no main server. Safety: the volume is set only on Windows, only by PUT /api/system-volume (the Gain feature).
 import type { ServerMessage } from "../shared/types";
+import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalStatus } from "../shared/global";
 import { HELPER_PORT, helperOriginAllowed } from "../shared/helper";
 import { fail, isLocalHost, json } from "./http-util";
+import { DATA_DIR } from "./config";
 import { getSystemVolume, setSystemVolume, setSystemVolumeScalar, startSystemVolume } from "./system-volume";
 
 const HOST = "127.0.0.1";
+const SMALL_BODY = 1024;
+
+const UNSUPPORTED: GlobalStatus = {
+  supported: false, backend: null, enabled: false, loudness: true, eq: true, active: false,
+  problem: "All system sound needs Windows with Equalizer APO, or Linux with EasyEffects.", lufs: null, correctionDb: 0, gainDb: 0, peakDb: null,
+};
 
 /** Extra allowed origins from `--allow-origin=<origin>` (repeatable) and the env var DREEPY_HELPER_ORIGINS (comma separated). */
 export function extraOrigins(argv: string[], env: Record<string, string | undefined>): string[] {
@@ -16,13 +24,31 @@ export function extraOrigins(argv: string[], env: Record<string, string | undefi
 export async function runVolumeHelper(argv: string[], env: Record<string, string | undefined>): Promise<void> {
   const port = Number(env.SEV_HELPER_PORT) || HELPER_PORT;
   const extra = extraOrigins(argv, env);
+  // Global mode: Linux only (EasyEffects); on other systems the routes answer supported:false
+  let ctl: import("./global-linux").GlobalController | null = null;
+  if (process.platform === "linux") {
+    const { GlobalController } = await import("./global-linux");
+    const { socketPath, unixTransport } = await import("./easyeffects");
+    const { startCapture } = await import("./linux-capture");
+    const { statSync } = await import("node:fs");
+    const sock = socketPath(env);
+    ctl = new GlobalController({
+      dataDir: DATA_DIR,
+      transport: sock ? unixTransport(sock) : null,
+      socketId: () => { try { const st = sock ? statSync(sock) : null; return st ? `${st.ino}:${st.ctimeMs}` : null; } catch { return null; } },
+      capture: startCapture,
+      volumeDb: () => getSystemVolume().db,
+    });
+  }
+  const globalStatus = (): GlobalStatus => ctl?.status() ?? UNSUPPORTED;
+  const globalMsg = () => JSON.stringify({ type: "global", status: globalStatus() });
   const msg = () => JSON.stringify({ type: "windowsVolume", volume: getSystemVolume() } satisfies ServerMessage);
 
   // CORS for an allowed origin; Private Network Access: an https page may reach localhost when the (pre)flight says so.
   const cors = (origin: string): Record<string, string> => ({
     "access-control-allow-origin": origin,
     "access-control-allow-private-network": "true",
-    "access-control-allow-methods": "PUT, OPTIONS",
+    "access-control-allow-methods": "GET, PUT, OPTIONS",
     "access-control-allow-headers": "content-type",
     "access-control-max-age": "600",
     vary: "Origin",
@@ -34,7 +60,7 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
     server = Bun.serve<Record<string, never>>({
       hostname: HOST,
       port,
-      maxRequestBodySize: 1024,
+      maxRequestBodySize: GLOBAL_MAX_BODY, // 64 KB for PUT /api/global/table only: the other routes are held to SMALL_BODY below
       async fetch(req, srv) {
         const origin = req.headers.get("origin");
         // Host must be us (DNS rebinding); Origin must be listed (other websites stay out).
@@ -46,10 +72,23 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
           if (srv.upgrade(req, { data: {} })) return undefined as unknown as Response;
           return withCors(fail(400, "websocket upgrade required"), o);
         }
+        if (path === "/api/global" && req.method === "GET") return withCors(json(globalStatus()), o);
+        if (path === "/api/global" && req.method === "PUT") {
+          const b = await readJson(req, SMALL_BODY);
+          if (typeof b === "string" || Array.isArray(b)) return withCors(fail(400, typeof b === "string" ? b : "body must be an object"), o);
+          const bool = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+          if (ctl) await ctl.set({ enabled: bool(b.enabled), loudness: bool(b.loudness), eq: bool(b.eq) });
+          return withCors(json(globalStatus()), o);
+        }
+        if (path === "/api/global/table" && req.method === "PUT") {
+          const b = await readJson(req, GLOBAL_MAX_BODY);
+          if (typeof b === "string") return withCors(fail(400, b), o);
+          const error = ctl ? ctl.setTable(b) : typeof parseGlobalTable(b) === "string" ? (parseGlobalTable(b) as string) : null;
+          return withCors(error ? fail(400, error) : json(globalStatus()), o);
+        }
         if (path === "/api/system-volume" && req.method === "PUT") {
-          let b: Record<string, unknown>;
-          try { b = (await req.json()) as Record<string, unknown>; } catch { return withCors(fail(400, "body must be JSON"), o); }
-          if (typeof b !== "object" || b === null) return withCors(fail(400, "body must be an object"), o);
+          const b = await readJson(req, SMALL_BODY);
+          if (typeof b === "string" || Array.isArray(b)) return withCors(fail(400, typeof b === "string" ? b : "body must be an object"), o);
           let ok: boolean;
           if (typeof b.scalar === "number" && Number.isFinite(b.scalar)) ok = setSystemVolumeScalar(b.scalar);
           else if (typeof b.db === "number" && Number.isFinite(b.db)) ok = setSystemVolume(b.db);
@@ -59,7 +98,7 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
         return withCors(fail(404, "not found"), o);
       },
       websocket: {
-        open(ws) { ws.subscribe("volume"); ws.send(msg()); },
+        open(ws) { ws.subscribe("volume"); ws.send(msg()); ws.send(globalMsg()); },
         message() {},
       },
     });
@@ -68,5 +107,27 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
     throw e;
   }
   startSystemVolume(() => server.publish("volume", msg()));
+  if (ctl) {
+    // the status of global mode, when it changed and at most twice a second
+    let lastMsg = "";
+    setInterval(() => { const m = globalMsg(); if (m !== lastMsg) { lastMsg = m; server.publish("volume", m); } }, 500);
+    await ctl.start();
+    // the EQ goes flat on a signal and on an unhandled error (a normal exit has no async step: the signal path is the exit path)
+    const quit = (code: number) => () => { void ctl!.shutdown().finally(() => process.exit(code)); };
+    process.on("SIGINT", quit(0));
+    process.on("SIGTERM", quit(0));
+    process.on("SIGHUP", quit(0));
+    process.on("uncaughtException", (e) => { console.error(e); quit(1)(); });
+  }
   console.log(`Dreepy volume helper on ws://${HOST}:${port}/ws`);
+}
+
+/** The JSON body of a request, at most `limit` bytes; a sentence when it is not fine. */
+async function readJson(req: Request, limit: number): Promise<Record<string, unknown> | unknown[] | string> {
+  const text = await req.text();
+  if (text.length > limit) return "body too large";
+  try {
+    const b = JSON.parse(text) as unknown;
+    return typeof b === "object" && b !== null ? (b as Record<string, unknown>) : "body must be an object";
+  } catch { return "body must be JSON"; }
 }

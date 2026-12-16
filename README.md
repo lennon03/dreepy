@@ -39,6 +39,8 @@ Both are set up under Settings, Browser extension.
 
 With the helper and [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) Settings, All system sound puts your gain, EQ and volume boost on everything the computer plays, in the web version and the desktop app. Choose "Measure and even out" or "Already evened out" for music with ReplayGain. While it is on, the player and the extension do not apply their own EQ again.
 
+On Linux the same works through [EasyEffects](https://github.com/wwmm/easyeffects) 8.2.8 or newer: add a second Equalizer effect at the end of its output effects (Dreepy controls only that one), and the Dreepy app starts its helper when you turn it on. It needs `parec` or `pw-record`.
+
 ## Desktop app
 
 Get the file for your system from the [latest release](https://github.com/lennon03/dreepy/releases/latest). There is no installer: keep it in a folder you can write to, so it can update itself.

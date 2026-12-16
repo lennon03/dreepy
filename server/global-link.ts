@@ -3,7 +3,9 @@
 // The helper only answers an allowed Origin, so every request names the PWA's. Nothing here touches audio or files.
 import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalStatus } from "../shared/global";
 import { HELPER_PORT, HELPER_PWA_ORIGINS } from "../shared/helper";
+import { embedded } from "./embedded.gen";
 import { fail, json } from "./http-util";
+import { join } from "node:path";
 
 const port = () => Number(process.env.SEV_HELPER_PORT) || HELPER_PORT;
 const ORIGIN = HELPER_PWA_ORIGINS[0]!;
@@ -33,6 +35,16 @@ export function startGlobalLink(on: (s: GlobalStatus | null) => void): void {
   connect();
 }
 
+/** Linux: the app's own `--volume-helper` does global mode (EasyEffects). When the user turns it on and nothing answers on the port, start one,
+ * detached so it goes on with the browser and this app closed. The AppImage's own path is used when there is one ($APPIMAGE). */
+async function ensureLinuxHelper(): Promise<void> {
+  const up = () => fetch(`http://127.0.0.1:${port()}/api/global`, { headers: { origin: ORIGIN }, signal: AbortSignal.timeout(800) }).then(() => true, () => false);
+  if (process.platform !== "linux" || await up()) return;
+  const cmd = embedded !== null ? [process.env.APPIMAGE || process.execPath, "--volume-helper"] : [process.execPath, "run", join(import.meta.dir, "main.ts"), "--volume-helper"];
+  try { Bun.spawn(cmd, { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref(); } catch { return; }
+  for (let i = 0; i < 12 && !(await up()); i++) await Bun.sleep(250);
+}
+
 /** GET /api/global, PUT /api/global and PUT /api/global/table, forwarded to the helper. 503: it is not running; 501: it has no such route (older). */
 export async function forwardGlobal(req: Request, path: "/api/global" | "/api/global/table"): Promise<Response> {
   let body: string | undefined;
@@ -46,6 +58,7 @@ export async function forwardGlobal(req: Request, path: "/api/global" | "/api/gl
       if (typeof t === "string") return fail(400, t);
     }
   } else if (req.method !== "GET") return fail(405, "method not allowed");
+  if (path === "/api/global" && body && /"enabled"\s*:\s*true/.test(body)) await ensureLinuxHelper();
   let r: Response;
   try {
     r = await fetch(`http://127.0.0.1:${port()}${path}`, {

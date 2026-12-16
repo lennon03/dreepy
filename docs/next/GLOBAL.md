@@ -88,4 +88,4 @@ The table and the switches are kept on disk by the helper, so global mode works 
 
 - [x] 1. Windows helper
 - [x] 2. Table, apps, no double correction
-- [ ] 3. Linux
+- [x] 3. Linux (EasyEffects 8.2.8+, Dreepy's own Equalizer instance; not yet tried against a real EasyEffects)
