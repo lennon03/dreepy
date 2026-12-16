@@ -52,7 +52,7 @@
   <div class="set-card">
     {#if helper.connected}
       <div class="lab set-row">
-        <div class="t">Running{info ? `, version ${info.version}` : ""}<small>{vol.available ? `System volume ${Math.round(vol.scalar * 100)}% (${vol.db.toFixed(1)} dB)${vol.muted ? ", muted" : ""}` : "It cannot read this output."}{helper.via === "extension" ? ", through the extension" : ""}</small></div>
+        <div class="t">Running{info ? `, version ${info.version}` : ""}<small>{vol.available ? `System volume ${Math.round(vol.scalar * 100)}%${vol.muted ? ", muted" : ""}` : "It cannot read this output."}{helper.via === "extension" ? ", through the extension" : ""}</small></div>
       </div>
       {#if info}
         <div class="lab set-row">

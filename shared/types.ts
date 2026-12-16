@@ -114,7 +114,7 @@ export interface Settings {
   gearProfiles: GearProfile[]; // the active one's saved entry may be behind; gear, markers and volumeWarnPercent below are what is used
   gearProfileId: string;
   markers: Marker[];
-  levelUnit: LevelUnit; // "percent" needs two markers with a different level, else dB is shown
+  levelUnit: LevelUnit; // kept so stored settings stay valid; the UI no longer reads it (levels always show in %)
   volumeWarnPercent: number; // warn when the system volume is at or above this
   lowMarginDb: number; // how far the graphs and the preview slider go below the quietest marker (0..40)
   gear: Gear;

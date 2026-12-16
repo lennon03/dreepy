@@ -6,14 +6,14 @@
   import { player } from "../core";
   import Icon from "../player/ui/Icon.svelte";
   import { tip } from "../player/ui/tip.svelte";
-  import { earMarker, earRows, fmt, sgn, sendEar } from "./util";
+  import { earMarker, earRows, fmt, fmtLevel, sgn, sendEar } from "./util";
 
   let { r, ondelete, onedit }: { r: EarResult; ondelete?: () => void; onedit?: () => void } = $props();
   const rows = $derived(earRows(r, preview.fitKind));
   const info = $derived(curveInfo(preview.fitKind));
   const can = $derived(rows.some((x) => x.sendable));
   const first = $derived(r.points[0]!);
-  const fullAt = $derived(earMarker(r)?.name ?? `${fmt(first.levelDb, 1)} dB`);
+  const fullAt = $derived(earMarker(r)?.name ?? fmtLevel(first.levelDb));
   // the fitted values of the curve, by name ("as it is" when the fit keeps the group's own)
   function values(x: (typeof rows)[number]): string[] {
     const f = x.fit!;
@@ -45,7 +45,7 @@
     {#if onedit}<button class="btn" disabled={!player.current} onclick={onedit} use:tip={player.current ? "Change the gains of this result again" : "Load a song in the player first"}>Edit</button>{/if}
     {#if ondelete}<button class="btn minimal" aria-label="Delete result" onclick={ondelete}><Icon name="trash" size={14} /></button>{/if}
   </div>
-  <div class="lv">{#each r.points as p, i}{#if i}<span class="muted"> &rarr; </span>{/if}{p.name} {fmt(p.levelDb, 1)} dB{/each}</div>
+  <div class="lv">{#each r.points as p, i}{#if i}<span class="muted"> &rarr; </span>{/if}{p.name} {fmtLevel(p.levelDb)}{/each}</div>
   {#each rows as x (x.id)}
     <div class="row">
       <span class="nm">{x.name}{#if !x.group} <span class="muted">(not in this profile)</span>{/if}</span>

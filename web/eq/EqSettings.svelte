@@ -2,7 +2,6 @@
   // Two settings pages: Main settings (its parts Gear & volume, Advanced, About) and the Equalizer (Volume boost,
   // EQ bands, Set by ear). The settings nav picks the part or tab; the player bar has a button for each page.
   import { tick } from "svelte";
-  import { percentRange, volumeCapDb } from "../../shared/math";
   import { app } from "../core";
   import { SIDEBAR_VIS, nav, type EqTab } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -36,7 +35,7 @@
   import PageTitle from "./PageTitle.svelte";
   import { variants } from "../dev/variants.svelte";
   import { reveal } from "../motion";
-  import { FIXED, fmt, fmtLevel, groupColor } from "./util";
+  import { FIXED, fmtLevel, groupColor } from "./util";
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
   const SHOW_STALE_GRAPH: boolean = false;
@@ -67,7 +66,6 @@
   function toRange() { nav.toRange = true; nav.openTab("main"); }
   let set = $state("fixed");
   const s = $derived(app.settings);
-  const percent = $derived(percentRange(s.markers) !== null); // % needs two markers at different levels
   const target = $derived(set === "fixed" || s.groups.some((g) => g.id === set) ? set : "fixed");
 
   const volPct = $derived(app.overWarning);
@@ -78,8 +76,7 @@
   <PageTitle />
   {#if part !== "advanced" && part !== "about" && part !== "extension" && part !== "global"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
-    <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / volume cap (the system volume warning)"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(volumeCapDb(s), 1)} dB`}</span>
-    {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
+    <span class="now" use:tip={"Volume now: 0% is your quietest marker, 100% is full"}>{fmtLevel(app.live.levelDb)}</span>
     <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
 </div></header>
@@ -110,7 +107,7 @@
         {/if}
         {#if has("global")}<GlobalSound />{/if}
         {#if has("extension")}<Extension />{/if}
-        {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music.</small></div>
+        {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music. The small gain bars in the player bar show when the gain bars are not here.</small></div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
         {#if has("about") && features.updates}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
@@ -137,7 +134,6 @@
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .warn { display: flex; flex: none; color: var(--error); }
   .now { font-size: var(--fs-readout); font-weight: var(--fw-readout); line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .unit { width: 120px; }
   .eqon { display: flex; align-items: center; gap: 8px; margin-left: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .sub { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 16px; }

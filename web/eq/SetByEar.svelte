@@ -16,7 +16,7 @@
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
-  import { bounds, earLabel, fmt, largestGain, marksOf, sgn } from "./util";
+  import { bounds, earLabel, fmt, fmtGap, fmtLevel, fmtPlayerVolume, largestGain, marksOf, sgn } from "./util";
   import { remove } from "./remove";
 
   const MIN_GAP_DB = 6, STEP_GAP_DB = 1, MAX_RESULTS = 30;
@@ -131,7 +131,7 @@
   /** Adds the level now and the boosts of the sliders as dots on the volume change graph; a dot at the same level is replaced. */
   function plot() {
     const level = Math.round(lvl), mk = d.steps.find((x) => Math.abs(x.db - level) < 0.5);
-    const p: Plotted = { levelDb: level, ...(mk ? { marker: mk.id } : {}), name: mk?.name ?? `${level} dB`, boosts: Object.fromEntries(groups.map((g) => [g.id, d.now[g.id] ?? 0])) };
+    const p: Plotted = { levelDb: level, ...(mk ? { marker: mk.id } : {}), name: mk?.name ?? fmtLevel(level), boosts: Object.fromEntries(groups.map((g) => [g.id, d.now[g.id] ?? 0])) };
     d.plotted = [...d.plotted.filter((x) => x.levelDb !== level), p].sort((a, b) => a.levelDb - b.levelDb);
   }
   /** Goes back to a plotted dot: the player volume (listening gain) moves to its level and the sliders (filter gains) to its boosts. */
@@ -248,19 +248,19 @@
         Use Quiet markers for your quietest normal volume and Loud ones for your loudest comfortable volume, not the maximum.</p>
       <p class="muted">Song: {songLabel() || "none"}. ReplayGain is held on during this flow. Switching songs (e.g. the A/B songs) is fine.</p>
       {@render loopRow()}
-      <p class="muted small">Level now {fmt(lvl, 1)} dB. System volume also counts{app.windowsVolume.available ? ` (now ${Math.round(app.windowsVolume.scalar * 100)}%)` : ""}: change it if the slider runs out.</p>
+      <p class="muted small">Level now {fmtLevel(lvl)}. System volume also counts{app.windowsVolume.available ? ` (now ${Math.round(app.windowsVolume.scalar * 100)}%)` : ""}: change it if the slider runs out.</p>
       {#each list as m (m.id)}
         <div class="row mk">
           <i style:background={m.color}></i>
           <span class="nm" style:color={m.color}>{m.name}</span>
-          <span class="num">{fmt(m.db, 0)} dB</span>
-          <button class="btn" onclick={() => setMarker(m.id)} disabled={!canSet(m.id)}>Set to the level now ({now} dB)</button>
+          <span class="num">{fmtLevel(m.db)}</span>
+          <button class="btn" onclick={() => setMarker(m.id)} disabled={!canSet(m.id)}>Set to the level now ({fmtLevel(now)})</button>
         </div>
       {/each}
       <div class="row"><button class="btn minimal" onclick={() => { nav.toRange = true; nav.openTab("main"); }}>All markers</button></div>
       {#if chosen.length < 2}<p class="warn">Add at least 2 markers (All markers).</p>{:else}
-        {#if spread < MIN_GAP_DB}<p class="warn">The quietest and the loudest step must be at least {MIN_GAP_DB} dB apart (now {fmt(spread, 0)} dB).</p>{/if}
-        {#if tight}<p class="warn">Neighbouring steps must be at least {STEP_GAP_DB} dB apart.</p>{/if}
+        {#if spread < MIN_GAP_DB}<p class="warn">The quietest and the loudest step must be at least {fmtGap(MIN_GAP_DB, true)} apart (now {fmtGap(spread)}).</p>{/if}
+        {#if tight}<p class="warn">Neighbouring steps must be at least {fmtGap(STEP_GAP_DB, true)} apart.</p>{/if}
       {/if}
       {#if untagged}<p class="warn">The loudness of this song could not be measured, so it is only guessed. Pick another song.</p>{/if}
       {#if !groups.length}<p class="warn">No group in this profile has a filter that is on and not 0 dB, so there is nothing to tune.</p>{/if}
@@ -319,11 +319,11 @@
             {#each d.plotted as p (p.levelDb)}
               <tr class:here={Math.round(lvl) === p.levelDb}>
                 <td>{p.name}</td>
-                <td>{fmt(Math.min(0, Math.max(PLAYER_MIN_DB, vol + p.levelDb - lvl)), 0)} dB</td>
+                <td>{fmtPlayerVolume(Math.min(0, Math.max(PLAYER_MIN_DB, vol + p.levelDb - lvl)))}</td>
                 {#each groups as g (g.id)}<td>{sgn(p.boosts[g.id] ?? 0)} dB</td>{/each}
                 <td class="act">
                   <button class="btn" onclick={() => goTo(p)} title="Set the volume and the sliders to this dot">Go to</button>
-                  <button class="btn" onclick={() => dropDot(p)} aria-label={`Remove the dot at ${p.levelDb} dB`} title="Remove this dot">×</button>
+                  <button class="btn" onclick={() => dropDot(p)} aria-label={`Remove the dot at ${fmtLevel(p.levelDb)}`} title="Remove this dot">×</button>
                 </td>
               </tr>
             {/each}
@@ -357,7 +357,7 @@
 
 {#snippet volumeRow()}
   <div class="row first">
-    <LevelSlider label="Player volume" text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`} value={vol} min={PLAYER_MIN_DB} max={0} step={1} flip marks={volMarks} oninput={(v) => (s.playerVolumeDb = v)} />
+    <LevelSlider label="Player volume" text={fmtPlayerVolume(vol)} value={vol} min={PLAYER_MIN_DB} max={0} step={1} flip marks={volMarks} oninput={(v) => (s.playerVolumeDb = v)} />
   </div>
 {/snippet}
 

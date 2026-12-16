@@ -2,6 +2,7 @@
 import { curveShape, volumeCapDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
 import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Settings, VolumeGroup } from "../../shared/types";
 import { PLAYER_MIN_DB } from "../../shared/defaults";
+import { dbToPos } from "../../shared/taper";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
 import { modeGainDb } from "../../shared/gain";
@@ -46,18 +47,28 @@ export function marksOf(markers: Marker[]) {
 
 /** The range a percentage runs over: the quietest to the loudest marker. 100% is the current gain at full:
  *  Flat at minus the gain's safety cut below High (High = Flat at, Mid = 10 dB under it, a custom gain its own cut). */
-export function levelRange(s: Settings): { minDb: number; maxDb: number } | null {
-  const r = percentRange(s.markers);
-  if (!r) return r;
+export function levelRange(s: Settings): { minDb: number; maxDb: number } {
+  const r = percentRange(s.markers), flat = flatAt(s);
+  if (!r) return { minDb: flat - 40, maxDb: flat }; // fewer than two markers: a span to show something sane
   const maxDb = flatAt(s) - Math.max(0, modeGainDb(s, "high") - s.preampDb);
   return maxDb > r.minDb ? { minDb: r.minDb, maxDb } : r;
 }
 
-/** A level at the ear as the user wants it shown: a percentage over levelRange, or dB. */
-export function fmtLevel(db: number): string {
+/** A level at the ear as shown: a percentage over levelRange (0 = quietest marker, 100 = full). */
+export const fmtLevel = (db: number): string => `${Math.round(toPercent(db)) + 0}%`;
+/** A level in dB -> percent over levelRange, and back. */
+export const toPercent = (db: number): number => levelPercent(db, levelRange(app.settings));
+export function fromPercent(pct: number): number {
   const r = levelRange(app.settings);
-  return r && app.settings.levelUnit === "percent" ? `${Math.round(levelPercent(db, r))}%` : `${fmt(db, 1)} dB`;
+  return r.minDb + (pct / 100) * (r.maxDb - r.minDb);
 }
+/** A difference between two levels, in percent points of the range (rounded up when it is a minimum to reach). */
+export function fmtGap(db: number, up = false): string {
+  const r = levelRange(app.settings), p = (Math.abs(db) / (r.maxDb - r.minDb)) * 100;
+  return `${up ? Math.ceil(p - 1e-9) : Math.round(p)}%`;
+}
+/** The player volume as its slider shows it: its position, at least 1% when not muted. */
+export const fmtPlayerVolume = (db: number): string => (db <= PLAYER_MIN_DB ? "Muted" : `${Math.max(1, Math.round(dbToPos(db, PLAYER_MIN_DB, 0) * 100))}%`);
 
 /** Lowers the player volume by what the volume cap cuts now, so sound cannot jump louder when the cap lets go (another gear profile, another scale). */
 export function foldCap() {

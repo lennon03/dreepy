@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { Tween } from "svelte/motion";
+  import { untrack } from "svelte";
+  import { Spring } from "svelte/motion";
   import { flatAt } from "../../shared/math";
   import { curveInfo } from "../../shared/boostcurves";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { reduced } from "../motion";
   import { preview } from "./previewState.svelte";
-  import { atLevel, chartRange, earFitAt, earRows, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn } from "./util";
+  import { atLevel, chartRange, earFitAt, earRows, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn, fromPercent, toPercent } from "./util";
 
   // Optional: `level` replaces the preview's level, and `points` (boosts chosen by ear at levels) are drawn as dots over the curves; they never change the curves.
   // `target`: a Set by ear result whose boosts are drawn as hollow dots over the curves.
@@ -27,16 +29,21 @@
     return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ci: gi, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
   });
   const marks = $derived(marksOf(app.settings.markers));
-  // the level axis grows to hold the level (the top slider) and the dots, and eases back, animated
+  // The level axis grows to hold the preview's level, the level prop and the dots, and eases back when they return.
+  // It grows only outside the normal range, and continuously: the pad is the distance outside, at most 3 dB (no jump at the edge).
   const wanted = $derived.by((): [number, number] => {
-    const [lo, hi] = chartRange(), at = [...(points ?? []).map((p) => p.levelDb), ...(levelProp !== undefined ? [levelProp] : [])].filter(Number.isFinite);
-    const pad = 3;
-    return [Math.min(lo, ...at.map((v) => v - pad)), Math.max(hi, ...at.map((v) => v + pad))];
+    const [lo, hi] = chartRange(), at = [levelProp ?? previewLevel(), ...(points ?? []).map((p) => p.levelDb)].filter(Number.isFinite);
+    let a = lo, b = hi;
+    for (const v of at) {
+      if (v < lo) a = Math.min(a, v - Math.min(3, lo - v));
+      if (v > hi) b = Math.max(b, v + Math.min(3, v - hi));
+    }
+    return [a, b];
   });
-  const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const lowT = new Tween(wanted[0], { duration: reduce ? 0 : 300 }), highT = new Tween(wanted[1], { duration: reduce ? 0 : 300 });
-  $effect(() => { const [a, b] = wanted; lowT.set(a); highT.set(b); });
-  const range = $derived<[number, number]>([lowT.current, highT.current]);
+  // follows the wanted range smoothly (critically damped, no overshoot), also when it changes on every drag event
+  const follow = new Spring<[number, number]>(untrack(() => wanted), { stiffness: 0.15, damping: 0.77 });
+  $effect(() => { follow.set(wanted, { instant: reduced() }); });
+  const range = $derived<[number, number]>([follow.current[0], follow.current[1]]);
   const shown = $derived(marks.filter((m) => m.db >= range[0] && m.db <= range[1]));
   // the boosts saved by Set by ear, as rings over the curves
   const dots = $derived(app.settings.groups.flatMap((g, ci) => g.enabled === false ? [] : (target?.points ?? []).flatMap((p) => {
@@ -62,10 +69,13 @@
   const x = (l: number) => X0 + ((range[1] - l) / (range[1] - range[0])) * PW;
   const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
   const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
+  // ticks at round percent values, left to right (loud first), skipping any whose label would run into the last
   const xt = $derived.by(() => {
-    const a: number[] = [], step = niceStep(range[1] - range[0], 5);
-    for (let v = Math.ceil(range[0] / step) * step; v <= range[1]; v += step) a.push(v);
-    return a;
+    const p0 = toPercent(range[0]), p1 = toPercent(range[1]), step = niceStep(p1 - p0, 5), a: { x: number; text: string }[] = [];
+    for (let v = Math.ceil(p0 / step - 1e-9) * step; v <= p1 + 1e-9; v += step) a.push({ x: x(fromPercent(v)), text: `${Math.round(v) + 0}%` });
+    const out: typeof a = [];
+    for (const t of a.sort((m, n) => m.x - n.x)) if (!out.length || t.x - out.at(-1)!.x >= 40) out.push(t);
+    return out;
   });
   const db = (v: number) => (v === 0 ? "0dB" : `${v > 0 ? "+" : ""}${+v.toFixed(1)}dB`);
   let hover = $state<number | null>(null);
@@ -102,10 +112,10 @@
       <text x={X0 - 8} y={y(v) + 4} text-anchor="end">{db(v)}</text>
     {/each}
     {#each xt as v}
-      <line x1={x(v)} x2={x(v)} y1={T} y2={T + PH} class="grid" />
-      <text x={x(v)} y={T + PH + 20} text-anchor="middle">{v}dB</text>
+      <line x1={v.x} x2={v.x} y1={T} y2={T + PH} class="grid" />
+      <text x={v.x} y={T + PH + 20} text-anchor="middle">{v.text}</text>
     {/each}
-    <text x={X0 + PW / 2} y={T + PH + 40} text-anchor="middle">Level at the ear</text>
+    <text x={X0 + PW / 2} y={T + PH + 40} text-anchor="middle">Volume</text>
     <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
     {#each shown as m}<line x1={x(m.db)} x2={x(m.db)} y1={T} y2={T + PH} class="at" style:stroke={bright(m.color)} />{/each}
     {#each noCurves ? [] : curves.groups as g, i}
@@ -136,7 +146,7 @@
     {@const hl = curves.levels[hover]!}
     {@const near = dots.filter((d) => Math.abs(d.levelDb - hl) <= (range[1] - range[0]) / (N - 1)).sort((a, b) => Math.abs(a.levelDb - hl) - Math.abs(b.levelDb - hl))[0]}
     <div class="elev tipcard" style:left="{hx > W / 2 ? hx - 200 : hx + 12}px">
-      <b>{fmt(hl, 1)} dB</b>
+      <b>{fmtLevel(hl)}</b>
       {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i>{g.name}<em>{sgn(g.ys[hover]!)} dB</em></span>{/each}
       {#if near}
         {#each dots.filter((d) => d.levelDb === near.levelDb) as d}<span><i style:background={groupColor(d.ci)}></i><span class="nm">{d.name} by ear</span><em>{sgn(d.boost)} dB</em></span>{/each}

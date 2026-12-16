@@ -55,6 +55,8 @@ class Nav {
   /** Stops the flow that is running on a settings page (a measurement, Set by ear). Escape calls it before it leaves the page. */
   stop = $state<(() => void) | null>(null);
   ui = $state<Saved>(load());
+  /** The big gain bars show at the bottom of the sidebar: the small ones in the player bar then stay hidden. */
+  get bigGainBars() { return !this.ui.collapsed && this.ui.sidebarVis === "gain"; }
 
   constructor() {
     $effect.root(() => {

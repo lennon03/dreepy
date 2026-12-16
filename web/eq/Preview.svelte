@@ -2,7 +2,6 @@
   import { BOOST_CURVES } from "../../shared/boostcurves";
   import type { CurveKind } from "../../shared/types";
   import { untrack } from "svelte";
-  import { percentRange } from "../../shared/math";
   import { app } from "../core";
   import { features } from "../core/platform";
   import Seg from "../player/ui/Seg.svelte";
@@ -13,17 +12,16 @@
   import LevelScale from "./LevelScale.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
   import { preview } from "./previewState.svelte";
-  import { fmtLevel, marksOf, previewEar, previewLevel, previewRange, setListeningLevel } from "./util";
+  import { fmtLevel, levelRange, marksOf, previewEar, previewLevel, previewRange, setListeningLevel } from "./util";
 
   let { onsetup }: { onsetup: () => void } = $props();
 
   const marks = $derived(marksOf(app.settings.markers));
   const range = $derived(previewRange());
-  const percent = $derived(percentRange(app.settings.markers) !== null); // % needs two markers at different levels
   preview.slider ??= untrack(() => app.live.levelDb); // kept while switching views and tabs
   const level = $derived(previewLevel());
-  // In percent one step is half a percent; small steps keep the thumb under the mouse on a short range.
-  const step = $derived(percent && app.settings.levelUnit === "percent" ? (range[1] - range[0]) / 200 : 0.1);
+  // One step is half a percent of the range; small steps keep the thumb under the mouse.
+  const step = $derived((levelRange(app.settings).maxDb - levelRange(app.settings).minDb) / 200);
 
   const shownEar = $derived(previewEar());
   const tooLoud = $derived(!preview.follow && app.live.levelDb > range[1] + 0.05); // the playing level is above what the slider can set: syncing to it is not possible
@@ -40,9 +38,7 @@
 <LevelScale label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { if (preview.follow) setListeningLevel(v); else preview.slider = v; }} />
 <div class="ctl">
   <span class="read">{fmtLevel(level)}</span>
-  {#if percent}
-    <div class="unit"><Seg label="Show levels as" value={app.settings.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (app.settings.levelUnit = v)} /></div>
-  {:else if !marks.length}
+  {#if !marks.length}
     <button class="btn" onclick={onsetup}>Set markers</button>
   {/if}
   {#if preview.view === "volume" && app.settings.earResults.length}
@@ -71,7 +67,6 @@
   .graph { min-width: 0; margin-bottom: 4px; }
   .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
   .read { min-width: 5em; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .unit { width: 120px; }
   label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
   .follow { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; min-height: 24px; margin-left: auto; font-size: 12px; color: var(--text2); }
   .follow.off { opacity: .6; }

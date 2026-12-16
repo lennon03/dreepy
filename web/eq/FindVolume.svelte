@@ -11,7 +11,7 @@
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
   import PageTitle from "./PageTitle.svelte";
-  import { fmt, foldCap } from "./util";
+  import { fmt, fmtLevel, fmtPlayerVolume, foldCap } from "./util";
 
   const START_DB = -50;
   let phase = $state<"idle" | "measuring" | "done">("idle");
@@ -63,7 +63,7 @@
     </div>
     {#if phase === "measuring"}
       <div class="set-card pad">
-        <LevelSlider label="Test volume" value={vol} min={PLAYER_MIN_DB} max={0} step={1} text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`}
+        <LevelSlider label="Test volume" value={vol} min={PLAYER_MIN_DB} max={0} step={1} text={fmtPlayerVolume(vol)}
           oninput={(v) => (s.playerVolumeDb = v)} />
         <p class="muted small">This is the player volume. System volume also counts{win.available ? ` (now ${Math.round(win.scalar * 100)}%)` : ""}: change it if the slider runs out, and lower the slider first.</p>
         {#if !sounding}<p class="warn">Nothing is playing. Play your music from the bar below, or the test song.</p>{/if}
@@ -76,7 +76,7 @@
     {:else}
       <div class="set-card pad">
         {#if phase === "done"}
-          <p>Done. Your loudest comfortable volume counts as {fmt(s.gear.comfortDb, 0)} dB, and the loudest marker is at {fmt(loudestDb(s.markers) ?? s.gear.comfortDb, 0)} dB.</p>
+          <p>Done. Your loudest comfortable volume counts as {fmt(s.gear.comfortDb, 0)} dB, and the loudest marker is at {fmtLevel(loudestDb(s.markers) ?? s.gear.comfortDb)}.</p>
         {/if}
         <div class="row">
           {#if phase === "done"}

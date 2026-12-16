@@ -10,7 +10,7 @@
   import FilterType from "./FilterType.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { remove, removeFilter } from "./remove";
-  import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
+  import { fromPercent, fmtLevel, groupColor, marksOf, toPercent, MAX_FILTERS, MAX_GAIN } from "./util";
 
   // gain: Set by ear passes its boost slider, shown in place of the filters' max gain; the curve settings are hidden then
   let { gain }: { gain?: Snippet<[VolumeGroup]> } = $props();
@@ -84,7 +84,7 @@
           <option value="custom" style:color="var(--text)">Custom</option>
         </select>
       </label>
-      {#if fullPick(g) === "custom"}<label>Level<NumInput value={fullLevel(g)} min={flatAt(s) - 80} max={flatAt(s) - 1} step={1} decimals={1} width="100%" title={`Below flat, ${+flatAt(s).toFixed(1)} dB`} label={`${g.name} full at level, dB`} onchange={(v) => edit(() => (g.fullAtLevelDb = v))} /></label>{/if}
+      {#if fullPick(g) === "custom"}<label>Level<NumInput value={Math.round(toPercent(fullLevel(g)))} min={Math.ceil(toPercent(flatAt(s) - 80))} max={Math.floor(toPercent(flatAt(s) - 1))} step={1} decimals={0} width="100%" title={`Below flat, ${fmtLevel(flatAt(s))}`} label={`${g.name} full at level, %`} onchange={(v) => edit(() => (g.fullAtLevelDb = Math.round(fromPercent(v) * 10) / 10))} /></label>{/if}
     </div>
     {#if extra(g).length}
       <div class="set extra">

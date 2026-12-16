@@ -6,7 +6,7 @@
   import { app } from "../core";
   import NumRow from "./NumRow.svelte";
   import { canUndo, groupWords, magic, refDb, runMagic, undoMagic } from "./magic.svelte";
-  import { chartRange, fmt } from "./util";
+  import { chartRange, fmt, fmtGap, fmtLevel } from "./util";
 
   const s = $derived(app.settings);
   const flat = $derived(flatAt(s));
@@ -35,7 +35,7 @@
       <div class="t">{undoable ? `Put in ${profileName}` : "Last result"}<small>X {fmt(last.result.refDb, 0)} dB, {fmt(last.result.lowDb, 1)} to {fmt(last.result.flatDb, 1)} dB. Off from the contours by {fmt(last.result.rmsDb, 1)} dB on average (the groups' filters stay where they are).</small>
         {#each last.result.groups as m (m.id)}
           <div class="g"><b>{group(m.id)?.name ?? m.name}</b>
-            <span>{m.gainDb > 0 ? "+" : ""}{fmt(m.gainDb, 1)} dB, Power {fmt(m.power)}{m.outOffset ? `, Start ${fmt(m.outOffset)}` : ""}, full at {fmt(m.fullAtLevelDb, 1)} dB ({fmt(m.fullAtDb, 1)} below flat){m.missDb > 0.3 ? `, closest fit, up to ${fmt(m.missDb, 1)} dB off` : ""}</span>
+            <span>{m.gainDb > 0 ? "+" : ""}{fmt(m.gainDb, 1)} dB, Power {fmt(m.power)}{m.outOffset ? `, Start ${fmt(m.outOffset)}` : ""}, full at {fmtLevel(m.fullAtLevelDb)} ({fmtGap(m.fullAtDb)} below flat){m.missDb > 0.3 ? `, closest fit, up to ${fmt(m.missDb, 1)} dB off` : ""}</span>
             <span class="muted">Was {last.was[m.id]}{undoable || !group(m.id) ? "" : `. Now ${groupWords(group(m.id)!)}`}</span>
           </div>
         {/each}

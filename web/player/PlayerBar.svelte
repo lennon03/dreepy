@@ -6,7 +6,7 @@
   import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
   import { features } from "../core/platform";
   import { gainState, systemDb } from "../eq/gain.svelte";
-  import { fmtLevel, foldCap } from "../eq/util";
+  import { fmtLevel, fmtPlayerVolume, foldCap } from "../eq/util";
   import { goArtist, toggleLike } from "./actions";
   import { albumKeyOf, lib } from "./library.svelte";
   import { fmtTime, nav, type Menu } from "./nav.svelte";
@@ -38,7 +38,7 @@
     if (muted) setDb(before);
     else { before = db; app.settings.playerVolumeDb = PLAYER_MIN_DB; }
   }
-  const dbText = $derived(muted ? "Muted" : `${db.toFixed(1)} dB`);
+  const dbText = $derived(muted ? "Muted" : fmtPlayerVolume(db));
   const win = $derived(app.windowsVolume);
   let volHover = $state(false);
   let volEl = $state<HTMLDivElement>();
@@ -108,7 +108,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{win.available ? `System ${Math.round(win.scalar * 100)}%, ${win.db.toFixed(1)} dB${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>
