@@ -52,9 +52,9 @@
   function setup(m: Mode) { const a = availability(m); close(false); openSetup(a.missing); }
 </script>
 
-<button bind:this={btn} class="mode" class:collapsed class:item={look === "item"} aria-haspopup="menu" aria-expanded={open} aria-label={collapsed ? `Mode: ${title}${warn ? ", needs setup" : ""}` : null}
+<button bind:this={btn} class="mode" class:collapsed class:navlook={look === "item"} aria-haspopup="menu" aria-expanded={open} aria-label={collapsed ? `Mode: ${title}${warn ? ", needs setup" : ""}` : null}
   onclick={() => (open ? close() : void show())} use:tip={collapsed ? `Mode: ${title}${warn ? " (needs setup)" : ""}` : (warn ? "Something this mode needs is missing" : "")}>
-  <span class="ic"><Icon name={MODE_ICON[cur]} size={18} />{#if warn}<i class="dot" aria-hidden="true"></i>{/if}</span>
+  <span class="ic"><Icon name={MODE_ICON[cur]} size={look === "item" ? 16 : 18} />{#if warn}<i class="dot" aria-hidden="true"></i>{/if}</span>
   {#if !collapsed}<span class="ellipsis nm">{title}</span><Icon name="chevron-up" size={14} />{/if}
 </button>
 {#if open}
@@ -84,11 +84,11 @@
   .mode[aria-expanded="true"] { background: var(--nav-on); }
   .mode:focus-visible { outline-offset: -2px; }
   .mode.collapsed { width: 36px; height: 34px; padding: 0; justify-content: center; }
-  .mode.item { gap: 8px; height: 32px; padding: 6px 10px; border-radius: 8px; font-weight: 500; line-height: 20px; color: var(--text2); }
-  .mode.item .ic { color: var(--text-off); }
-  .mode.item:hover, .mode.item[aria-expanded="true"] { background: var(--nav-hover); color: var(--text); }
-  .mode.item:is(:hover, [aria-expanded="true"]) .ic { color: var(--text); }
-  .mode.item.collapsed { width: 40px; padding: 0; }
+  .mode.navlook { gap: 8px; height: 32px; padding: 6px 10px; border-radius: 8px; font-weight: 500; line-height: 20px; color: var(--text2); }
+  .mode.navlook .ic { color: var(--text-off); }
+  .mode.navlook:hover, .mode.navlook[aria-expanded="true"] { background: var(--nav-hover); color: var(--text); }
+  .mode.navlook:is(:hover, [aria-expanded="true"]) .ic { color: var(--text); }
+  .mode.navlook.collapsed { width: 40px; padding: 0; }
   .nm { flex: 1; min-width: 0; }
   .ic { position: relative; display: flex; }
   .dot { position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--error); border: 1px solid var(--bg1, #121213); }
