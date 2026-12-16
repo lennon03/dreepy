@@ -1,6 +1,6 @@
-// The system output volume, READ ONLY, from the reader for this platform. No reader ever sets it.
+// The system output volume, read by the reader for this platform. Only Windows can also set it (the user asked for that, for the Equalizer preview).
 import type { WindowsVolume as SystemVolume } from "../shared/types";
-import { getWindowsVolume, startWindowsVolume } from "./windows-volume";
+import { getWindowsVolume, setWindowsVolume, setWindowsVolumeScalar, startWindowsVolume } from "./windows-volume";
 import { getLinuxVolume, startLinuxVolume } from "./linux-volume";
 import { getMacVolume, startMacVolume } from "./mac-volume";
 
@@ -14,4 +14,14 @@ export function startSystemVolume(onChange: (v: SystemVolume) => void): void {
   if (process.platform === "linux") startLinuxVolume(onChange);
   else if (process.platform === "darwin") startMacVolume(onChange);
   else startWindowsVolume(onChange);
+}
+
+/** Windows only; false elsewhere or on failure. */
+export function setSystemVolume(db: number): boolean {
+  return process.platform === "win32" && setWindowsVolume(db);
+}
+
+/** Windows only: the 0..1 volume the Windows slider shows. */
+export function setSystemVolumeScalar(scalar: number): boolean {
+  return process.platform === "win32" && setWindowsVolumeScalar(scalar);
 }

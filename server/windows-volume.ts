@@ -1,4 +1,5 @@
-// Windows master volume, READ ONLY, via Core Audio (bun:ffi). Never binds or calls a setter.
+// Windows master volume via Core Audio (bun:ffi): read live, and set only when the user moves the Equalizer preview level
+// with "Use currently set playing volume" on (the user asked for this; nothing else ever sets it). Fails soft: no crash, just false.
 // Kept behind this one module so it can be swapped for another binding.
 import { CFunction, dlopen, ptr, read, FFIType } from "bun:ffi";
 import type { WindowsVolume } from "../shared/types";
@@ -20,10 +21,12 @@ const IID_IMMDeviceEnumerator = guid("A95664D2-9614-4F35-A746-DE8DB63617E6");
 const IID_IAudioEndpointVolume = guid("5CDF2C82-841E-4546-9722-0CF74078229A");
 
 const CLSCTX_ALL = 23;
-// Vtable slots (roadmap.txt). Only read slots are used.
+// Vtable slots (roadmap.txt).
 const SLOT_RELEASE = 2;
 const SLOT_GET_DEFAULT_ENDPOINT = 4; // IMMDeviceEnumerator
 const SLOT_ACTIVATE = 3; // IMMDevice
+const SLOT_SET_LEVEL_DB = 6; // SetMasterVolumeLevel(float dB, GUID* eventContext)
+const SLOT_SET_LEVEL_SCALAR = 7; // SetMasterVolumeLevelScalar(float 0..1, GUID* eventContext)
 const SLOT_GET_LEVEL_DB = 8;
 const SLOT_GET_LEVEL_SCALAR = 9;
 const SLOT_GET_MUTE = 15;
@@ -153,6 +156,34 @@ export function startWindowsVolume(onChange: (v: WindowsVolume) => void): void {
   if (process.platform !== "win32") return;
   poll(onChange);
   timer = setInterval(() => poll(onChange), 100);
+}
+
+/** Sets the master volume in dB (clamped to the endpoint's range). False when unavailable or the call failed. */
+export function setWindowsVolume(db: number): boolean {
+  if (process.platform !== "win32" || !Number.isFinite(db)) return false;
+  try {
+    if (!endpoint && !acquireEndpoint()) return false;
+    const v = new Float32Array([Math.min(maxDb, Math.max(minDb, db))]);
+    const hr = slotFn(endpoint, SLOT_SET_LEVEL_DB, [P, FFIType.f32, P], "setdb")(endpoint as never, v[0] as never, null as never) as number;
+    return hr === 0;
+  } catch {
+    try { releaseAll(); } catch {}
+    return false;
+  }
+}
+
+/** Sets the master volume as the 0..1 scalar the Windows slider shows. False when unavailable or the call failed. */
+export function setWindowsVolumeScalar(scalar: number): boolean {
+  if (process.platform !== "win32" || !Number.isFinite(scalar)) return false;
+  try {
+    if (!endpoint && !acquireEndpoint()) return false;
+    const v = new Float32Array([Math.min(1, Math.max(0, scalar))]);
+    const hr = slotFn(endpoint, SLOT_SET_LEVEL_SCALAR, [P, FFIType.f32, P], "setsc")(endpoint as never, v[0] as never, null as never) as number;
+    return hr === 0;
+  } catch {
+    try { releaseAll(); } catch {}
+    return false;
+  }
 }
 
 export function stopWindowsVolume(): void {

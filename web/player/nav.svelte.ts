@@ -1,5 +1,6 @@
 // UI-only state: current page, history, windows, menus and popovers. Panel sizes are kept in localStorage.
 import type { IconName } from "./ui/icons";
+import { persist } from "../core/persist.svelte";
 
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
@@ -16,14 +17,17 @@ export interface Confirm { title: string; message: string; label: string; run: (
 export interface Sort { col: string; desc: boolean }
 
 export const SIZES = { sidebar: [225, 175, 350], queue: [275, 225, 800], left: [275, 150, 500], right: [250, 210, 500] } as const;
+/** What shows at the bottom of the sidebar: the gain bars, or one of the visualiser's looks. */
+export const SIDEBAR_VIS = [["gain", "Gain bars"], ["bars", "Bars"], ["wave", "Wave"], ["rings", "Rings"], ["orbit", "Orbit"], ["mirror", "Mirror"]] as const;
+export type SidebarVis = (typeof SIDEBAR_VIS)[number][0];
 type Panel = keyof typeof SIZES;
 interface Saved {
-  collapsed: boolean; queueOpen: boolean; albumGrid: boolean;
+  collapsed: boolean; queueOpen: boolean; albumGrid: boolean; sidebarVis: SidebarVis;
   size: Record<Panel, number>; sort: Record<string, Sort>; cols: Record<string, Record<string, number>>;
 }
 const KEY = "sev-ui";
 function load(): Saved {
-  const d: Saved = { collapsed: false, queueOpen: true, albumGrid: true, size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
+  const d: Saved = { collapsed: false, queueOpen: true, albumGrid: true, sidebarVis: "gain", size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>;
     return { ...d, ...s, size: { ...d.size, ...s.size } };
@@ -55,6 +59,16 @@ class Nav {
     $effect.root(() => {
       $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
     });
+    // where the user was (page, history, settings page and tab) comes back after a reload
+    persist("dreepy.nav", () => ({ view: this.view, stack: this.stack, ahead: this.ahead, settings: this.settings, eqTab: this.eq.tab, mainPage: this.main.page }),
+      (v) => {
+        if (v.view?.kind) this.view = v.view;
+        if (Array.isArray(v.stack)) this.stack = v.stack;
+        if (Array.isArray(v.ahead)) this.ahead = v.ahead;
+        this.settings = v.settings ?? null;
+        if (v.eqTab) this.eq.tab = v.eqTab;
+        if (v.mainPage) this.main.page = v.mainPage;
+      });
   }
   /** Show a settings page in the Settings window, as it was left. */
   openTab(t: SettingsTab) { this.settings = t; }

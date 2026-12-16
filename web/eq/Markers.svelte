@@ -1,9 +1,9 @@
 <script lang="ts">
   // The user's volume markers, found with their own music or the built-in test song.
-  // The loudest one is the volume cap. Markers show in the preview and can be used for Flat at and Full at.
+  // Markers show in the preview and can be used for Flat at and Full at.
   import { onDestroy } from "svelte";
   import { DEFAULT_MARKERS, PLAYER_MIN_DB, ZERO_MARKER } from "../../shared/defaults";
-  import { capDb, gearName, percentRange, sortedMarkers } from "../../shared/math";
+  import { volumeCapDb, gearName, percentRange, sortedMarkers } from "../../shared/math";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -20,7 +20,7 @@
   const live = $derived(app.live);
   const s = $derived(app.settings);
   const list = $derived(marksOf(s.markers)); // quietest first, with colours
-  const cap = $derived(capDb(s.markers));
+  const cap = $derived(volumeCapDb(s)); // the system volume warning, not a marker
   const percent = $derived(percentRange(s.markers) !== null);
   const showPct = $derived(percent && s.levelUnit === "percent");
   const mark = $derived(list.find((m) => m.id === measuring));
@@ -29,7 +29,7 @@
   const win = $derived(app.windowsVolume);
   const vol = $derived(s.playerVolumeDb);
   const sounding = $derived(player.playing || player.testing); // nothing to mark in silence
-  const isCap = $derived(!!mark && list.at(-1)?.id === mark.id);
+  const isTop = $derived(!!mark && list.at(-1)?.id === mark.id); // the loudest marker
 
   function start(id: string) {
     before = s.playerVolumeDb;
@@ -82,23 +82,22 @@
     s.markers.push({ id, name: "New marker", db: Math.max(LOW, db) });
   }
   const ask = () => (nav.confirm = { title: "Default markers", message: "Replace your markers with the defaults?", label: "Replace", run: () => setMarkers(structuredClone(DEFAULT_MARKERS)) });
-  const help = (name: string) => (isCap
-    ? "Raise it slowly to the loudest you still enjoy and will ever allow, not the loudest possible. The player never goes past this."
+  const help = (name: string) => (isTop
+    ? "Raise it slowly to the loudest you still enjoy, not the loudest possible."
     : measuring === ZERO_MARKER.id ? "Turn it down to where you can only just hear it."
     : `Set the volume to where you want "${name}".`);
 </script>
 
 {#if !measuring}
-  <p class="sec-sub">The loudest marker caps the volume: the player never goes louder than it, so you cannot blast it by accident. Markers show in the preview and can be used for Flat at and Full at.</p>
+  <p class="sec-sub">The volume is capped at the system volume warning, not at a marker: the player never goes louder than it, so you cannot blast it by accident. Markers show in the preview and can be used for Flat at and Full at.</p>
   <div class="set-card">
-    <div class="set-row">{#if cap !== null}Volume capped at {fmt(cap, 0)} dB. Now at {fmtLevel(live.levelDb)}.{:else}No markers, so the volume is not capped.{/if}</div>
+    <div class="set-row">Volume capped at {fmt(cap, 0)} dB, the system volume warning ({s.volumeWarnPercent}%). Now at {fmtLevel(live.levelDb)}.</div>
     {#each list as m (m.id)}
       {@const [lo, hi] = bounds(m.id)}
       <div class="set-row marker">
         <i style:background={m.color}></i>
         <input class="input name" value={m.name} maxlength="40" aria-label="Marker name" style:color={m.color}
           onchange={(e) => rename(e, m.id)} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-        {#if m.id === list.at(-1)?.id}<span class="muted small">volume cap</span>{/if}
         <span class="grow"></span>
         <NumInput value={m.db} min={lo} max={hi} step={1} decimals={0} onchange={(v) => set(m.id, v)} title={`${m.name}, dB`} />
         <span class="muted">dB{showPct ? ` · ${fmtLevel(m.db)}` : ""}</span>
@@ -124,12 +123,12 @@
   <p class="sec-sub">Measure again after changing the gear, DAC volume or {gearName(s.gear.kind) === "IEM" ? "IEM" : gearName(s.gear.kind).toLowerCase()}.</p>
 {:else if mark}
   <div class="set-card pad">
-    <p><b>{mark.name}{isCap ? " (volume cap)" : ""}.</b> {help(mark.name)}</p>
+    <p><b>{mark.name}.</b> {help(mark.name)}</p>
     <LevelSlider label="Test volume" value={vol} min={PLAYER_MIN_DB} max={0} step={1} text={vol <= PLAYER_MIN_DB ? "Muted" : `${fmt(vol, 0)} dB`}
       oninput={(v) => (s.playerVolumeDb = v)} />
     <p class="muted small">This is the player volume. System volume also counts{win.available ? ` (now ${Math.round(win.scalar * 100)}%)` : ""}: change it if the slider runs out, and lower the slider first.</p>
-    {#if sounding && live.levelDb < limits[0]!}<p class="warn">Raise it {fmt(limits[0]! - live.levelDb, 1)} dB more: {isCap ? "the volume cap has to stay above the other markers" : `the lowest marker is ${LOW} dB`}.</p>{/if}
-    {#if sounding && live.levelDb > limits[1]!}<p class="warn">Lower it {fmt(live.levelDb - limits[1]!, 1)} dB: {isCap ? `the highest is ${HIGH} dB` : "it has to be below the volume cap"}.</p>{/if}
+    {#if sounding && live.levelDb < limits[0]!}<p class="warn">Raise it {fmt(limits[0]! - live.levelDb, 1)} dB more: {isTop ? "the loudest marker has to stay above the other markers" : `the lowest marker is ${LOW} dB`}.</p>{/if}
+    {#if sounding && live.levelDb > limits[1]!}<p class="warn">Lower it {fmt(live.levelDb - limits[1]!, 1)} dB: {isTop ? `the highest is ${HIGH} dB` : "it has to be below the loudest marker"}.</p>{/if}
     {#if !sounding}<p class="warn">Nothing is playing. Play your music from the bar below, or the test song.</p>{/if}
     <div class="row">
       <button class="btn primary" onclick={take} disabled={!sounding || vol <= PLAYER_MIN_DB || live.levelDb < limits[0]! || live.levelDb > limits[1]!}>This is {mark.name}</button>

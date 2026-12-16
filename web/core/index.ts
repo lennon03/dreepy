@@ -1,2 +1,2 @@
-export { app, player, init } from "./store.svelte";
+export { app, player, init, getAnalyser } from "./store.svelte";
 export { api } from "./api";

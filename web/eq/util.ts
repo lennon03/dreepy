@@ -1,11 +1,11 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
-import { curveShape, capDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
+import { curveShape, volumeCapDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
 import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Settings, VolumeGroup } from "../../shared/types";
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
-import { isWeb } from "../core/platform";
 import { modeGainDb } from "../../shared/gain";
+import { features } from "../core/platform";
 
 export const SR = 48000;
 /** Volume groups, in order. Fixed filters are blue. */
@@ -35,7 +35,7 @@ export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.ma
 export const fmt = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.005 ? 0 : x).toFixed(d) : "-");
 export const sgn = (x: number, d = 1) => (x > 0 ? "+" : "") + fmt(x, d);
 
-/** The loudest marker (the volume cap) is always this colour; the others, quietest first, cycle through OTHER. */
+/** The loudest marker is always this colour; the others, quietest first, cycle through OTHER. */
 export const CAP_COLOR = "#b9777a";
 const OTHER = ["#6f93a8", "#7fa58c", "#bfa26f", "#8a8fb5", "#b08fa8"];
 /** The markers quietest first, with their colours. */
@@ -44,11 +44,11 @@ export function marksOf(markers: Marker[]) {
   return sorted.map((m, i) => ({ id: m.id, name: m.name, db: m.db, color: i === sorted.length - 1 ? CAP_COLOR : OTHER[i % OTHER.length]! }));
 }
 
-/** The range a percentage runs over: the quietest to the loudest marker. On web 100% is the current gain at full:
+/** The range a percentage runs over: the quietest to the loudest marker. 100% is the current gain at full:
  *  Flat at minus the gain's safety cut below High (High = Flat at, Mid = 10 dB under it, a custom gain its own cut). */
 export function levelRange(s: Settings): { minDb: number; maxDb: number } | null {
   const r = percentRange(s.markers);
-  if (!r || !isWeb) return r;
+  if (!r) return r;
   const maxDb = flatAt(s) - Math.max(0, modeGainDb(s, "high") - s.preampDb);
   return maxDb > r.minDb ? { minDb: r.minDb, maxDb } : r;
 }
@@ -105,7 +105,7 @@ function lowDb(): number {
 
 /** Range of the preview's level slider: up to the cap. */
 export function previewRange(): [number, number] {
-  const s = app.settings, hi = capDb(s.markers) ?? flatAt(s) + 6;
+  const s = app.settings, hi = volumeCapDb(s);
   return [Math.min(lowDb(), hi - 5), hi];
 }
 
@@ -120,6 +120,33 @@ export function previewLevel(): number {
   if (preview.follow || preview.slider === null) return app.live.levelDb;
   const [lo, hi] = previewRange();
   return clamp(preview.slider, lo, hi);
+}
+
+let osTimer: ReturnType<typeof setTimeout> | null = null, osLast = 0, osPending: number | null = null;
+function sendSystemVolume(db: number) {
+  osPending = db;
+  const run = () => {
+    osTimer = null;
+    if (osPending === null) return;
+    const v = osPending; osPending = null; osLast = Date.now();
+    api.setSystemVolume(v).catch(() => {}); // fail soft: the readout just stays where it is
+  };
+  if (osTimer) return; // the newest value goes out when the timer fires, which is also the final call after a drag
+  osTimer = setTimeout(run, Math.max(0, 50 - (Date.now() - osLast)));
+}
+
+/** Makes the level at the ear `db` by moving the real volume: the player volume (web) or the Windows volume (desktop, at most every ~50 ms). */
+export function setListeningLevel(db: number) {
+  const delta = db - (app.live.levelDb - app.live.capCutDb); // 1 dB of volume is 1 dB of level
+  if (features.systemVolume) {
+    const w = app.windowsVolume;
+    if (!w.available) return;
+    const next = clamp(w.db + delta, w.minDb, w.maxDb);
+    app.windowsVolume = { ...w, db: next }; // at once, so a fast drag does not use a stale level; the server's reading confirms it
+    sendSystemVolume(next);
+  } else {
+    app.settings.playerVolumeDb = clamp(app.settings.playerVolumeDb + delta, PLAYER_MIN_DB, 0);
+  }
 }
 
 /** The frequency graphs draw the curves level with this: 60 dB at 500 Hz. */
@@ -159,7 +186,7 @@ export function niceStep(span: number, target = 5): number {
 
 /** A marker's level stays within these: between the lowest and highest a level can be. */
 export const LOW = -20, HIGH = 120;
-/** Where a marker may be set: other markers stay below the cap; the cap stays above the others, so editing one can never raise the cap. */
+/** Where a marker may be set: the loudest stays above the others, and the others below it. */
 export function bounds(markers: Marker[], id: string): [number, number] {
   const list = sortedMarkers(markers), top = list.at(-1), second = list.at(-2);
   return top?.id === id ? [second ? second.db + 1 : LOW, HIGH] : [LOW, top ? top.db - 1 : HIGH];
@@ -214,3 +241,6 @@ export function sendEar(r: EarResult): number {
   player.boostOverride = null;
   return n;
 }
+
+/** What a Set by ear result is called: its name, else the date and the song. */
+export const earLabel = (r: { name?: string; at: number; song: string }) => r.name || `${new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}${r.song ? ` · ${r.song}` : ""}`;

@@ -202,7 +202,7 @@ export const webBackend: Backend = {
     let s: Settings;
     try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") ?? structuredClone(DEFAULT_SETTINGS); }
     catch { s = structuredClone(DEFAULT_SETTINGS); }
-    if (!settingsRead && s.playerVolumeDb > START_MAX_PLAYER_DB) s.playerVolumeDb = START_MAX_PLAYER_DB; // once per launch, as the server does
+    if (!settingsRead) s.playerVolumeDb = START_MAX_PLAYER_DB; // once per launch, as the server does
     settingsRead = true;
     return s;
   },
@@ -342,6 +342,9 @@ export const webBackend: Backend = {
     push({ type: "curves" });
     return { id, name, kind, builtIn: false };
   },
+
+  setSystemVolumeScalar: () => Promise.reject(new Error("not on the web")),
+  setSystemVolume: () => Promise.reject(new Error("not on the web: the player volume is set instead (web/eq/util.ts setListeningLevel)")),
 
   getUpdate: async (): Promise<UpdateStatus> => ({
     supported: false, reason: "The web version is always the latest: reload the page.", build: null, auto: false, channel: "release",

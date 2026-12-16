@@ -57,6 +57,8 @@ export const api = {
     await refreshPlaylists();
   },
 
+  setSystemVolume: (db: number) => backend.setSystemVolume(db),
+  setSystemVolumeScalar: (scalar: number) => backend.setSystemVolumeScalar(scalar),
   getUpdate: () => backend.getUpdate(),
   setUpdate: (patch: { auto?: boolean; channel?: "release" | "commit" }) => backend.setUpdate(patch),
   checkUpdate: () => backend.checkUpdate(),

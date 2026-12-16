@@ -74,7 +74,7 @@ export interface EqProfile { id: string; name: string; groups: VolumeGroup[]; fi
 /** One point of a Set by ear result: the level at the ear (the marker's) and the boost chosen per group id, in dB of the group's largest filter. */
 export interface EarPoint { levelDb: number; marker?: string; name: string; boosts: Record<string, number> }
 /** A saved Set by ear result: 2 to 20 points, quietest first. `names` are the group names at the time, so a result still reads when the group is gone. */
-export interface EarResult { id: string; at: number; song: string; names: Record<string, string>; points: EarPoint[] }
+export interface EarResult { id: string; name?: string; at: number; song: string; names: Record<string, string>; points: EarPoint[] }
 
 export type GearKind = "iem" | "headphones" | "speakers";
 export interface Gear {
@@ -82,6 +82,10 @@ export interface Gear {
   iemCurveId: string;
   targetCurveId: string;
   startingGainDb: number; // the most the gear can reach: max theoretical level in dB SPL (sensitivity + amp output at full volume)
+  estimated?: boolean; // the exact sensitivity and amp output are not known: 90 dB at the system volume warning
+  maxFrom?: "specs" | "db"; // how the max level is set: from the sensitivity and amp output, or typed in as dB
+  sensitivityDb?: number; // dB/Vrms, for maxFrom "specs"
+  ampVrms?: number; // the amp's output at full volume, Vrms, for maxFrom "specs"
   flatAtDb: number; // the custom value
   flatAtMarker?: string; // id of a marker; absent or unknown = flatAtDb
   unknown: boolean; // the starting gain is not known: referenceDb stands for it, once set up
@@ -89,7 +93,7 @@ export interface Gear {
   comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)
 }
 
-/** A level at the ear the user marked, measured with their own music or the test song. The loudest one is the volume cap. */
+/** A level at the ear the user marked, measured with their own music or the test song. */
 export interface Marker { id: string; name: string; db: number }
 /** Everything about one pair of gear: the level estimate and the user's markers. ReplayGain settings are global. */
 export interface GearProfile { id: string; name: string; gear: Gear; markers: Marker[]; volumeWarnPercent: number }
@@ -115,6 +119,7 @@ export interface Settings {
   preampDb: number;
   abIds: number[]; // track ids to A/B while configuring (max 12), in order
   playerVolumeDb: number; // PLAYER_MIN_DB..0; PLAYER_MIN_DB means muted
+  magicRefDb?: number; // Magic value finder: the level whose bass and treble are kept (shared/magic.ts); absent = 75
   /** Experimental adaptive ISO 226 loudness (shared/loudness/). Absent = off. */
   loudnessLab?: LoudnessLab;
 }
@@ -161,6 +166,7 @@ export interface LevelInput {
   /** null when nothing is loaded: treated like a song without a gain. */
   track: Pick<Track, "trackGainDb" | "loudnessLufs"> | null;
   sampleRate: number;
+  silent?: boolean; // the system volume is over the warning: the sound is cut
   noCap?: boolean; // leave the volume cap out: while a marker is measured, and for what-if levels
 }
 export interface LevelRow { id: string; label: string; db: number }
@@ -185,7 +191,8 @@ export interface MathResult {
   peakBoostDb: number; // highest point of the combined response, >= 0
   clipCutDb: number; // <= 0
   finalLevelDb: number; // levelDb + clipCutDb
-  capCutDb: number; // <= 0, cut that holds the level at the loudest marker
+  silent: boolean; // the sound is cut (system volume over the warning)
+  capCutDb: number; // <= 0, cut that holds the level at the volume cap (the system volume warning)
 }
 
 // ---------- WebSocket /ws, server to client ----------

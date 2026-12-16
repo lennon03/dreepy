@@ -42,6 +42,11 @@ export interface Backend {
   getCurve(id: string): Promise<CurveData>;
   importCurve(name: string, kind: "iem" | "target", text: string): Promise<CurveInfo>;
 
+  /** Desktop only: sets the Windows master volume in dB (409 if it cannot be set). */
+  setSystemVolume(db: number): Promise<void>;
+  /** Desktop only: sets the Windows master volume as the 0..1 value its slider shows. */
+  setSystemVolumeScalar(scalar: number): Promise<void>;
+
   getUpdate(): Promise<UpdateStatus>;
   setUpdate(patch: { auto?: boolean; channel?: "release" | "commit" }): Promise<UpdateStatus>;
   checkUpdate(): Promise<UpdateStatus>;

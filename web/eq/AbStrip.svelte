@@ -1,6 +1,6 @@
 <script lang="ts">
   // A/B songs: a short list of songs (about 5 is good) to switch between with one click while configuring.
-  // The list is app.settings.abIds, saved with the other settings. "Edit" reorders and removes; "Add" searches the library.
+  // The list is app.settings.abIds, saved with the other settings. "Edit" reorders and removes; "Add song" searches the library, "Add current song" takes the playing one, "Add songs from queue" the play queue, "Add playlist" a playlist (up to 12 songs in all).
   import { app, player } from "../core";
   import { addToAb } from "../player/actions";
   import Icon from "../player/ui/Icon.svelte";
@@ -10,10 +10,16 @@
 
   const tracks = $derived(app.settings.abIds.map((id) => app.tracks.find((t) => t.id === id)).filter((t): t is Track => !!t));
   let edit = $state(false);
-  let adding = $state(false);
+  let adding = $state<false | "song" | "playlist">(false);
   let query = $state("");
+  const byId = (ids: number[]) => ids.map((id) => app.tracks.find((t) => t.id === id)).filter((t): t is Track => !!t);
   const groups: PaletteGroup[] = $derived.by(() => {
     const q = query.trim().toLowerCase();
+    if (adding === "playlist") {
+      const items = app.playlists.filter((p) => p.trackIds.length && (!q || p.name.toLowerCase().includes(q)))
+        .map((p) => ({ key: String(p.id), title: p.name, right: `${p.trackIds.length} songs`, art: p.trackIds[0], pick: () => addToAb(byId(p.trackIds)) }));
+      return [{ items }];
+    }
     const items = app.tracks.filter((t) => !app.settings.abIds.includes(t.id) && (!q || `${t.title} ${t.artist} ${t.album}`.toLowerCase().includes(q))).slice(0, 50)
       .map((t) => ({ key: String(t.id), title: t.title, right: t.artist, art: t.id, pick: () => addToAb([t]) }));
     return [{ items }];
@@ -44,10 +50,15 @@
       <span class="hint">Pick about 5 songs to switch between while you listen. Right click a song for "Add to A/B songs".</span>
     {/each}
   </div>
-  {#if app.settings.abIds.length < 12}<button class="btn" onclick={() => (adding = true)}>Add</button>{/if}
+  {#if app.settings.abIds.length < 12}
+    <button class="btn" onclick={() => (adding = "song")}>Add song</button>
+    <button class="btn" disabled={!player.current || app.settings.abIds.includes(player.current.id)} onclick={() => player.current && addToAb([player.current])}>Add current song</button>
+    <button class="btn" disabled={!player.queue.length} onclick={() => addToAb(player.queue)} title="Add the songs of the play queue (up to 12 in all)">Add songs from queue</button>
+    <button class="btn" disabled={!app.playlists.length} onclick={() => (adding = "playlist")}>Add playlist</button>
+  {/if}
   {#if tracks.length}<button class="btn" class:on={edit} onclick={() => (edit = !edit)}>{edit ? "Done" : "Edit"}</button>{/if}
 </div>
-{#if adding}<Palette bind:query placeholder="Add a song to A/B" {groups} empty="No songs found." onclose={() => { adding = false; query = ""; }} />{/if}
+{#if adding}<Palette bind:query placeholder={adding === "playlist" ? "Add a playlist's songs to A/B" : "Add a song to A/B"} {groups} empty={adding === "playlist" ? "No playlists found." : "No songs found."} onclose={() => { adding = false; query = ""; }} />{/if}
 
 <style>
   .ab { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 40px; }

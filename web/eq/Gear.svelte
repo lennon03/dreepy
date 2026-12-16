@@ -1,19 +1,19 @@
 <script lang="ts">
-  // The gear profile: what you listen on, the curves, how the level at your ear is estimated, and the system volume warning.
+  // The gear profile: what you listen on, the curves, and how the level at your ear is estimated.
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
-  import { setUnknown } from "../../shared/gear";
   import { api, app, player } from "../core";
-  import { isWeb } from "../core/platform";
+  import { features } from "../core/platform";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
-  import Switch from "../player/ui/Switch.svelte";
-  import NumInput from "./NumInput.svelte";
   import NumRow from "./NumRow.svelte";
+  import Reminder from "./Reminder.svelte";
   import ProfileBar from "./ProfileBar.svelte";
-  import { flatAt, gearName } from "../../shared/math";
+  import { gearName } from "../../shared/math";
   import type { GearKind } from "../../shared/types";
-  import { clamp, fmt, foldCap, marksOf } from "./util";
+  import { foldCap } from "./util";
+  import { maxFromSpecs, setEstimated } from "../../shared/gear";
+  import { DEFAULT_GEAR, ESTIMATED_WARN_DB } from "../../shared/defaults";
 
   const iems = $derived(app.curves.filter((c) => c.kind === "iem"));
   const targets = $derived(app.curves.filter((c) => c.kind === "target"));
@@ -40,16 +40,22 @@
   const g = $derived(app.settings.gear);
   const name = $derived(gearName(g.kind));
   const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
-  const marks = $derived(marksOf(app.settings.markers));
-  const flatPick = $derived(marks.find((m) => m.id === g.flatAtMarker)?.id ?? "custom"); // an unknown marker means the custom number
-  function pickFlat(v: string) {
-    if (v === "custom") { g.flatAtDb = clamp(flatAt(app.settings), 40, 120); delete g.flatAtMarker; } // starts from what was used
-    else g.flatAtMarker = v;
-  }
   // the volume cap lets go when the gear or scale changes: the cut is folded into the player volume first
+  const estimated = $derived(!!g.estimated);
+  const fromSpecs = $derived(!estimated && (g.maxFrom ?? "specs") === "specs");
+  const sens = $derived(g.sensitivityDb ?? DEFAULT_GEAR.sensitivityDb!), vrms = $derived(g.ampVrms ?? DEFAULT_GEAR.ampVrms!);
+  const setMax = (db: number) => { foldCap(); g.startingGainDb = db; };
+  const setSpecs = (sdb: number, v: number) => { g.sensitivityDb = sdb; g.ampVrms = v; setMax(maxFromSpecs(sdb, v)); };
+  const pickMax = (m: "specs" | "db" | "none") => {
+    foldCap();
+    if (m === "none") { setEstimated(app.settings, true); return; }
+    if (g.estimated) setEstimated(app.settings, false);
+    g.maxFrom = m;
+    if (m === "specs") setMax(maxFromSpecs(sens, vrms));
+  };
+  const maxOptions = $derived([{ id: "specs", label: "Specs" }, { id: "db", label: "dB" }, ...(features.systemVolume ? [{ id: "none", label: "Don't know" }] : [])]);
   const pick = (id: string) => { foldCap(); player.boostOverride = null; switchGear(app.settings, id); };
   const remove = () => { foldCap(); player.boostOverride = null; removeGear(app.settings); };
-  const toggleUnknown = (on: boolean) => { foldCap(); setUnknown(app.settings, on); };
 </script>
 
 <div class="set-card">
@@ -72,28 +78,28 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
-  {#if !isWeb}<!-- the web version sets its scale with "Make it loud" (Gain card), not from gear specs -->
-  <div class="set-rows dim" class:off={g.unknown}>
-    <NumRow title="Starting gain" sub="dB SPL, the loudest your gear can get: sensitivity plus amp output at full volume." value={g.startingGainDb} min={60} max={200} step={0.5} onchange={(v) => (g.startingGainDb = v)} />
-  </div>
+  {#if !features.systemVolume}
+    <div class="lab set-row"><div class="t">Max volume<small>Don't know: the web version cannot see your gear or system volume, so levels are estimates (about {ESTIMATED_WARN_DB} dB at your loudest).</small></div></div>
+  {:else}
+  <div class="lab set-row"><div class="t">Max volume<small>The loudest your gear can play, in dB SPL: from the sensitivity and the amp output, or typed in.</small></div>
+    <Seg label="Max volume from" value={estimated ? "none" : (g.maxFrom ?? "specs")} options={maxOptions} onpick={(v) => pickMax(v as "specs" | "db" | "none")} /></div>
   {/if}
-  {#if !isWeb}<!-- on web, Make it loud sets Flat at to the loud level -->
-  <div class="lab set-row"><div class="t">Flat at<small>No boost at this level or louder.</small></div>
-    <div class="flat">
-      <select class="input" aria-label="Flat at" value={flatPick} onchange={(e) => pickFlat(e.currentTarget.value)}>
-        {#each marks as m (m.id)}<option value={m.id}>{m.name} · {fmt(m.db, 0)} dB</option>{/each}
-        <option value="custom">Custom</option>
-      </select>
-      {#if flatPick === "custom"}<NumInput value={g.flatAtDb} min={40} max={120} step={1} decimals={1} onchange={(v) => (g.flatAtDb = v)} title="Flat at, dB" />{/if}
-    </div></div>
+  {#if features.systemVolume}
+  {#if estimated}
+    <div class="lab set-row"><div class="t">Not exact<small>Levels are estimates: {ESTIMATED_WARN_DB} dB when the system volume is at the warning ({app.settings.volumeWarnPercent}%).</small></div></div>
+  {:else if fromSpecs}
+    <NumRow title={`${name} sensitivity`} sub="dB/Vrms, from the spec sheet (Kasier: 121)." value={sens} min={0} max={200} step={0.5} onchange={(v) => setSpecs(v, vrms)} />
+    <NumRow title="Amp output" sub="Vrms at full volume (Dawn Pro 2, 4.4 mm: 4.1). Max volume = sensitivity + 20 log10(Vrms)." value={vrms} min={0.01} max={100} step={0.1} onchange={(v) => setSpecs(sens, v)} />
+    <div class="lab set-row"><div class="t">Max volume</div><span class="read">{g.startingGainDb} dB</span></div>
+  {:else}
+    <NumRow title="Max volume" sub="dB SPL, the most the gear can reach at full volume." value={g.startingGainDb} min={0} max={300} step={0.5} onchange={setMax} />
   {/if}
-  <NumRow title="System volume warning" sub="%, shows a red warning at the top right at this system volume or louder." value={app.settings.volumeWarnPercent} min={1} max={100} step={1} onchange={(v) => (app.settings.volumeWarnPercent = v)} />
+  {/if}
+  {#if !features.systemVolume}<Reminder />{/if}
 </div>
 
 <style>
   .lab > select { max-width: 300px; }
-  .flat { display: flex; align-items: center; gap: 8px; }
-  .flat select { max-width: 220px; }
+  .read { font-weight: 600; font-variant-numeric: tabular-nums; }
   .imp { display: flex; align-items: center; gap: 8px; }
-  .dim.off { opacity: .6; }
 </style>

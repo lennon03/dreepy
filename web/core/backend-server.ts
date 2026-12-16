@@ -32,6 +32,9 @@ export const serverBackend: Backend = {
   getCurve: (id) => request<CurveData>("GET", `/api/curves/${encodeURIComponent(id)}`),
   importCurve: (name, kind, text) => request<CurveInfo>("POST", "/api/curves", { name, kind, text }),
 
+  setSystemVolumeScalar: (scalar) => request<unknown>("PUT", "/api/system-volume", { scalar }).then(() => undefined),
+  setSystemVolume: (db) => request<unknown>("PUT", "/api/system-volume", { db }).then(() => undefined),
+
   getUpdate: () => request<UpdateStatus>("GET", "/api/update"),
   setUpdate: (patch) => request<UpdateStatus>("PUT", "/api/update", patch),
   checkUpdate: () => request<UpdateStatus>("POST", "/api/update/check"),

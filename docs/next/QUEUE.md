@@ -51,8 +51,23 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
 - [x] 7. (Opus, experimental branch) Improve the power function calculation and add the curve
   functions from RawAccel's guide (end of
   https://github.com/RawAccelOfficial/rawaccel/blob/master/doc/Guide.md).
-- [ ] 8. (Opus, experimental branch) Experimental ISO 226 loudness weighting (roadmap.txt), for
+- [ ] 8. (PAUSED by the user, do later; WIP on `claude/iso226-wip`) (Opus, experimental branch) Experimental ISO 226 loudness weighting (roadmap.txt), for
   read-ahead scanning, for gain, and a Chrome extension for live streams. Follow the user's two
   specs in `docs/specs/`:
   `bun_js_scan_ahead_music_loudness_handoff_spec.txt` and
   `adaptive_iso_226_chrome_extension_handoff_spec.txt`.
+- [x] 9. (orchestrator, after task 8) Put task 7 (boost curve types + new fit, commit e262116 on
+  `claude/experimental`) into `main` (the user asked for this explicitly: cherry-pick onto main,
+  resolve conflicts, check, push main) and into the web app (`claude/pwa` merges main), then
+  redeploy the web app to Vercel.
+- [x] 10. (Sonnet, after 9) Desktop app (exe) gets the web version's level logic: Make it loud
+  calibration, Flat at set by it, % where 100% = Flat at minus the gain's safety cut, the loudness
+  taper. Same as web except: the app can read the system volume, so the system volume is the
+  volume control (shown where the volume toggle is), and there is no volume slider in the player
+  bar. Gear rows (starting gain / sensitivity) go as on web.
+- [x] 11. (Sonnet, after 10) Gain gauges: at the bottom right of the app, a row of small vertical
+  gauges, one per volume group (bass, treble...), in the group's colour, showing how much gain is
+  being applied by that group right now (live, from the current level), so the user sees at a
+  glance whether a lot of bass is being added or a little. Hover shows the group name and dB.
+  Desktop and web.
+- [x] (done) Web: no system volume warning row (the browser can't read the system volume).

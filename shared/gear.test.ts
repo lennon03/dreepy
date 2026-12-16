@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_SETTINGS } from "./defaults";
 import { calibrate, setComfort, setUnknown, shiftLevels } from "./gear";
-import { capDb, computeLevel, gearBaseDb } from "./math";
+import { loudestDb, computeLevel, gearBaseDb } from "./math";
 import type { Settings } from "./types";
 
 const track = { trackGainDb: -6, loudnessLufs: null };
@@ -24,15 +24,14 @@ test("gearBaseDb and the rows: the known rows, or one reference row once set up"
   expect(level(s).rows.map((x) => x.label).slice(0, 1)).toEqual(["Starting gain"]);
 });
 
-test("calibrate: the loudest comfortable volume gets comfortDb, and the cap is there too", () => {
+test("calibrate: the loudest comfortable volume gets comfortDb, and the loudest marker is there too", () => {
   const s = fresh();
   s.gear.comfortDb = 75;
   const at = level(s, true, -12).levelDb;
   calibrate(s, at);
   expect(s.gear.unknown).toBe(true);
   expect(level(s, true, -12).levelDb).toBeCloseTo(75, 9);
-  expect(capDb(s.markers)).toBe(75);
-  expect(level(s, false, -5).levelDb).toBe(75); // the cap holds it
+  expect(loudestDb(s.markers)).toBe(75);
 });
 
 test("calibrate keeps the markers' distances, and without markers only adds the cap", () => {
@@ -71,7 +70,7 @@ test("setComfort moves the reference, and the markers in unknown mode", () => {
   const ref = s.gear.referenceDb!;
   setComfort(s, 85);
   expect(s.gear.referenceDb).toBe(ref - 5);
-  expect(capDb(s.markers)).toBe(85);
+  expect(loudestDb(s.markers)).toBe(85);
   const t = fresh();
   t.gear.referenceDb = 100; // set up, but known specs are used
   setComfort(t, 90);

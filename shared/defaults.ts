@@ -2,8 +2,10 @@ import type { Gear, Settings, VolumeGroup, Filter, Marker } from "./types";
 
 export const PLAYER_MIN_DB = -60;
 /** Every launch starts at or below this, whatever was saved. The DAC sits at 100%. */
-export const START_MAX_PLAYER_DB = -40;
+export const START_MAX_PLAYER_DB = 0; // the player starts at full volume: loudness is set by the preamp, the gear and the volume cap
 export const REFERENCE_LUFS = -18;
+/** Gear without exact specs: the level at the ear, in dB, when the system volume is at the warning. */
+export const ESTIMATED_WARN_DB = 90;
 /** Used only when a song could not be measured, so a song has no gain: assumed loudness and the gain applied (-10 - 8 = -18). */
 export const FALLBACK_LOUDNESS = -10;
 export const FALLBACK_GAIN_DB = -8;
@@ -30,7 +32,6 @@ export const ZERO_MARKER: Marker = { id: "zero", name: "Absolute zero", db: 40 }
 export const DEFAULT_MARKERS: Marker[] = [
   ZERO_MARKER,
   { id: "low", name: "Low", db: 54 },
-  { id: "mid", name: "Mid", db: 60 },
   { id: "high", name: "High", db: 62 },
   { id: "max", name: "Dangerously high", db: 67 },
 ];
@@ -40,6 +41,10 @@ export const DEFAULT_GEAR: Gear = {
   iemCurveId: "kasier",
   targetCurveId: "iem-df-tilt-0.4-bass-8",
   startingGainDb: 133.3, // Kasier (121 dB/Vrms) on a Dawn 2 (4.1 Vrms): 121 + 20 log10(4.1)
+  estimated: false,
+  maxFrom: "specs",
+  sensitivityDb: 121,
+  ampVrms: 4.1,
   flatAtDb: 80,
   flatAtMarker: "max",
   unknown: false,

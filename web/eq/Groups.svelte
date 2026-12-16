@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { BOOST_CURVES, curveInfo, type ParamSpec } from "../../shared/boostcurves";
   import { flatAt, fullAtDbOf } from "../../shared/math";
   import type { CurveKind, Filter, FilterType as FType, VolumeGroup } from "../../shared/types";
@@ -11,6 +12,8 @@
   import { remove, removeFilter } from "./remove";
   import { groupColor, marksOf, MAX_FILTERS, MAX_GAIN } from "./util";
 
+  // gain: Set by ear passes its boost slider, shown in place of the filters' max gain; the curve settings are hidden then
+  let { gain }: { gain?: Snippet<[VolumeGroup]> } = $props();
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
   // Full at: a marker below flat, or a number of dB below flat. A marker that is no longer below flat shows as Custom, which is what is used.
@@ -50,11 +53,11 @@
       ontype={(kind) => apply(() => { if (kind === "pk") delete f.type; else f.type = kind as FType; })} />
     <NumInput value={f.freq} min={10} max={22000} step={1} decimals={0} width="100%" title="Frequency in Hz" label={`${name} frequency in Hz`} onchange={(v) => apply(() => (f.freq = v))} />
     <NumInput value={f.q} min={0.1} max={20} step={0.01} width="100%" title="Q" label={`${name} Q`} onchange={(v) => apply(() => (f.q = v))} />
-    <NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" label={`${name} max gain in dB`} onchange={(v) => apply(() => (f.gainDb = v))} />
+    {#if !gain}<NumInput value={f.gainDb} min={-MAX_GAIN} max={MAX_GAIN} step={0.1} decimals={1} width="100%" title="Max gain in dB" label={`${name} max gain in dB`} onchange={(v) => apply(() => (f.gainDb = v))} />{/if}
   </div>
 {/snippet}
 
-<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>
+{#if !gain}<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>{/if}
 
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
@@ -67,6 +70,7 @@
       <Switch label={`${g.name} on`} checked={on} onchange={() => toggleGroup(g)} />
       <button class="btn minimal" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>
     </div>
+    {#if !gain}
     <div class="set">
       <label>Curve
         <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
@@ -90,13 +94,15 @@
       </div>
     {/if}
     {#if g.curve === "lut"}<div class="muted lut">{g.params?.lut?.length ? `Look up table of ${g.params.lut.length} points, from a Set by ear result` : "No table yet: Calculate it from a Set by ear result. Until then it is Steady."}</div>{/if}
+    {/if}
     <div class="filters">
-      <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span><span>Max gain</span></div>
+      <div class="labels"><span class="lo">On</span><span>Type</span><span>Freq (Hz)</span><span>Q</span>{#if !gain}<span>Max gain</span>{/if}</div>
       <div class="bands">
         {#each g.filters as f, fi}{@render band(f, `${g.name} filter ${fi + 1}`, edit, () => removeFilter(g.id, fi))}{/each}
         <button class="add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
       </div>
     </div>
+    {@render gain?.(g)}
   </div>
 {/each}
 </div>

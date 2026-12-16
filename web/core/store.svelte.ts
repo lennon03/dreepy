@@ -3,6 +3,8 @@ import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "../../shared/defaults";
 import { computeLevel } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
+import { setEstimated } from "../../shared/gear";
+import { isWeb } from "./platform";
 import type {
   CurveInfo, Folder, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
 } from "../../shared/types";
@@ -49,6 +51,12 @@ class App {
   /** The profile the built-in one was just forked into (an edit of it), until the user switches by hand. */
   forked = $state<string | null>(null);
 
+  /** The system volume in % when it is over the warning (the sound is cut and the red icon shows), else null. At the warning itself it is fine. */
+  overWarning: number | null = $derived.by(() => {
+    const w = this.windowsVolume, pct = Math.round(w.scalar * 100);
+    return w.available && !w.muted && pct > this.settings.volumeWarnPercent ? pct : null;
+  });
+
   /** What the audio chain is using now. */
   live: MathResult = $derived.by(() =>
     computeLevel(
@@ -56,6 +64,7 @@ class App {
         // no cap while the range is measured, or it could never be raised
         settings: this.settings,
         noCap: player.measuring,
+        silent: this.overWarning !== null,
         // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
         track: player.testing ? TEST_TRACK : player.current,
@@ -67,6 +76,8 @@ class App {
 }
 
 export const app = new App();
+/** The output analyser for the visualiser; null until the first play starts the audio graph. */
+export const getAnalyser = () => engine.analyser;
 
 // ---------- Library refresh ----------
 export async function refreshFolders() { app.folders = await backend.getFolders(); }
@@ -156,6 +167,27 @@ class Player {
   private ownError = false;
   private measureBusy = false; // the background loop is running
   private gainFailed = new Set<number>(); // could not be measured this session: not tried again
+  private resumeAt = 0; // a restored position (after a reload): the next load of that song starts there
+
+  /** After a reload: the saved queue, song and position, paused. Nothing loads until play is pressed. */
+  restore(saved: { ids: number[]; index: number; timeSec: number; shuffle?: boolean; repeat?: "off" | "all" | "one"; loop?: { startSec: number; endSec: number } | null }, all: Track[]) {
+    if (this.queue.length) return;
+    if (typeof saved.shuffle === "boolean") this.shuffle = saved.shuffle;
+    if (saved.repeat === "off" || saved.repeat === "all" || saved.repeat === "one") this.repeat = saved.repeat;
+    if (saved.loop && loopOk(saved.loop)) this.loop = saved.loop;
+    const byId = new Map(all.map((t) => [t.id, t]));
+    const cur = saved.ids[saved.index];
+    const q = saved.ids.map((id) => byId.get(id)).filter((t): t is Track => !!t);
+    const i = q.findIndex((t) => t.id === cur);
+    if (!q.length || i < 0) return;
+    this.queue = q;
+    this.heard = q.map(() => false);
+    this.index = i;
+    this.timeSec = Math.max(0, saved.timeSec || 0);
+    this.durationSec = q[i]!.durationSec;
+    this.resumeAt = this.timeSec;
+    this.syncMediaSession();
+  }
 
   playTracks(tracks: Track[], startIndex = 0) {
     if (!tracks.length) return;
@@ -364,9 +396,11 @@ class Player {
     if (engine.ready) await engine.hold(); // the old song is silent before anything changes
     if (token !== this.token) return;
     engine.el.pause();
+    const at = i === this.index && this.resumeAt > 0 ? this.resumeAt : 0;
+    this.resumeAt = 0;
     this.index = i;
     this.heard[i] = true;
-    this.timeSec = 0;
+    this.timeSec = at;
     this.durationSec = t.durationSec;
     this.failedToken = -1;
     if (t.trackGainDb === null) {
@@ -388,6 +422,7 @@ class Player {
     this.loadedId = t.id;
     engine.el.src = src;
     engine.el.load();
+    if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(at); }, { once: true });
     // the new song's ReplayGain and clip cut are set while the output is still silent
     if (engine.ready) engine.applyDirect(app.live);
     this.syncMediaSession();
@@ -499,6 +534,13 @@ export async function init(): Promise<void> {
       if (!settingsLoaded) return;
       untrack(() => { const id = "p" + Date.now().toString(36); if (forkBuiltin(s, id)) app.forked = id; });
     });
+    // web: the page cannot know the gear's real max volume, so it is always "Don't know" (estimated), whichever gear profile is active
+    $effect(() => {
+      const s = app.settings;
+      s.gearProfileId; s.gear.estimated; // watched
+      if (!isWeb || !settingsLoaded || s.gear.estimated) return;
+      untrack(() => setEstimated(s, true));
+    });
     // debounced settings save
     $effect(() => {
       const json = JSON.stringify(app.settings);
@@ -516,8 +558,25 @@ export async function init(): Promise<void> {
   while (!(await loadSettings())) await new Promise((r) => setTimeout(r, 2000));
   await Promise.allSettled([refreshLibrary(), refreshCurves()]);
   void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
+  restorePlayback();
   app.ready = true;
   if (app.error?.startsWith("Could not load")) app.error = null;
+}
+
+// The queue, song, position, shuffle, repeat and loop survive a reload of the page (they come back paused). Kept in this browser only.
+const PLAYBACK_KEY = "dreepy.playback";
+function restorePlayback() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PLAYBACK_KEY) ?? "null");
+    if (saved && Array.isArray(saved.ids)) player.restore(saved, app.tracks);
+  } catch {}
+  const save = () => {
+    if (player.testing) return;
+    try { localStorage.setItem(PLAYBACK_KEY, JSON.stringify({ ids: player.queue.map((t) => t.id), index: player.index, timeSec: Math.round(player.timeSec * 10) / 10, shuffle: player.shuffle, repeat: player.repeat, loop: player.loop })); } catch {}
+  };
+  setInterval(save, 2000);
+  addEventListener("pagehide", save);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
 }
 
 function untrackedUpdate(live: MathResult) {

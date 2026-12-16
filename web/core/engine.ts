@@ -38,6 +38,8 @@ export class Engine {
   private brirOn = false;
   private brirDb = 0;
   private brirSeq = 0;
+  /** Taps the signal after the EQ and before the player volume, for the sidebar visualiser. Not connected to the speakers. */
+  analyser: AnalyserNode | null = null;
   private fixedSlots: Slot[] = [];
   private volSlots: Slot[] = [];
   private shelfSlots: Shelf[] = [];
@@ -75,6 +77,13 @@ export class Engine {
       src.connect(this.rg);
       this.rewire();
       this.volume.connect(ctx.destination);
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 1024;
+      this.analyser.smoothingTimeConstant = 0.8;
+      // Tapped before the player volume (and its silent hold), so a low volume or the start-up hold does not flatten the picture to nothing.
+      this.analyser.minDecibels = -90;
+      this.analyser.maxDecibels = -15;
+      this.brirOut.connect(this.analyser);
       this.held = true;
       this.applyDirect(live);
       if (this.brirRaw) void this.applyBrir(true).catch(() => {});
@@ -120,6 +129,7 @@ export class Engine {
     for (let i = 0; i < nodes.length - 1; i++) nodes[i][1].connect(nodes[i + 1][0]);
     // the last node is connected to the destination by start()
     if (this.ctx && this.volume) { try { this.volume.connect(this.ctx.destination); } catch {} }
+    if (this.analyser) { try { this.brirOut.connect(this.analyser); } catch {} }
   }
 
   private newShelf(ctx: AudioContext): Shelf {
@@ -159,7 +169,7 @@ export class Engine {
 
   private targets(live: MathResult): Targets {
     const pv = fin(live.playerVolumeDb, PLAYER_MIN_DB);
-    const vol = pv <= PLAYER_MIN_DB ? 0 : Math.min(1, lin(pv));
+    const vol = pv <= PLAYER_MIN_DB || live.silent ? 0 : Math.min(1, lin(pv));
     const cutDb = Math.min(0, fin(live.clipCutDb, 0)) + Math.min(0, fin(live.capCutDb, 0));
     const clean = (f: Filter): Filter => ({
       freq: Math.min(Math.max(fin(f.freq, 1000), 10), this.sampleRate / 2 * 0.99),
