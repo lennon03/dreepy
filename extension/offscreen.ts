@@ -2,6 +2,7 @@
 // engine's source and it plays to the speakers (capture mutes the tab). The EQ level is computeLevel (shared/math.ts) from the
 // user's settings and the system volume, which the volume helper (`Dreepy --volume-helper`) sends over a localhost WebSocket.
 import { HELPER_PORT } from "../shared/helper";
+import { globalActive, neutralLevel } from "../shared/global";
 import { computeLevel } from "../shared/math";
 import type { MathResult, ServerMessage, Settings, WindowsVolume } from "../shared/types";
 import { Engine } from "../web/core/engine";
@@ -14,19 +15,28 @@ let settings: Settings;
 let liveOn = false;
 let volume = NO_VOLUME;
 let helperUp = false;
+/** All system sound is really applying (the helper says so): the chain is neutral, or the EQ and the correction would be applied twice. */
+let globalOn = false;
+function setGlobal(on: boolean) {
+  if (on === globalOn) return;
+  globalOn = on;
+  for (const s of sessions.values()) s.engine.setLiveCorrection(liveOn && !globalOn);
+  updateAll();
+}
 
 const notify = (m: ToPopup) => { chrome.runtime.sendMessage(m).catch(() => {}); }; // the popup may be closed
 
 /** What the engine uses now: the same as the app's `app.live` (store.svelte.ts), with the track's loudness estimated live. */
 function levelFor(engine: Engine): MathResult {
   const pct = Math.round(volume.scalar * 100);
-  return computeLevel({
+  const r = computeLevel({
     settings,
     windowsVolumeDb: volume.available ? volume.db : 0, // no helper: counts as 0 dB, the loudest case, so no boost
     track: engine.liveTrack(),
     sampleRate: engine.sampleRate,
     silent: volume.available && !volume.muted && pct > settings.volumeWarnPercent, // over the system volume warning: the sound is cut
   });
+  return globalOn ? neutralLevel(r) : r;
 }
 const updateAll = () => { for (const s of sessions.values()) s.engine.update(levelFor(s.engine)); };
 
@@ -40,6 +50,7 @@ function connectHelper() {
   s.onmessage = (ev) => {
     let m: ServerMessage;
     try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type === "global") return setGlobal(globalActive(m.status));
     if (m.type !== "windowsVolume") return;
     helperUp = true;
     volume = m.volume;
@@ -47,6 +58,7 @@ function connectHelper() {
   };
   s.onclose = () => {
     sock = null;
+    setGlobal(false); // the helper is gone: back to the tab's own chain
     const seen = helperUp; // retry faster when it was running a moment ago
     if (seen) { helperUp = false; volume = NO_VOLUME; updateAll(); }
     setTimeout(connectHelper, seen ? 5_000 : 10_000);
@@ -82,7 +94,7 @@ async function capture(tabId: number, streamId: string) {
     engine.start(levelFor(engine), stream); // silent until release()
     engine.applyDirect(levelFor(engine)); // the real sample rate is known now
     await engine.startLive(chrome.runtime.getURL("live-worklet.js"));
-    engine.setLiveCorrection(liveOn);
+    engine.setLiveCorrection(liveOn && !globalOn);
     stream.getAudioTracks()[0]?.addEventListener("ended", () => stop(tabId, "ended")); // tab closed or capture revoked
     sessions.set(tabId, { engine, stream });
     engine.release(levelFor(engine));
@@ -103,7 +115,7 @@ chrome.runtime.onMessage.addListener((msg: ToOffscreen | { target?: string }, _s
     capture(m.tabId, m.streamId).catch((e) => { notify({ target: "popup", type: "error", tabId: m.tabId, message: String(e?.message ?? e) }); if (!sessions.size) idle(); });
   } else if (m.type === "stop") stop(m.tabId);
   else if (m.type === "settings") { settings = m.settings; updateAll(); }
-  else if (m.type === "live") { liveOn = m.on; for (const s of sessions.values()) s.engine.setLiveCorrection(m.on); }
+  else if (m.type === "live") { liveOn = m.on; for (const s of sessions.values()) s.engine.setLiveCorrection(m.on && !globalOn); }
   else if (m.type === "status") {
     const s = sessions.get(m.tabId);
     const r: Status = { readings: s?.engine.liveReadings() ?? null, volumeDb: helperUp && volume.available ? volume.db : null };

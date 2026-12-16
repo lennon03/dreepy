@@ -16,6 +16,7 @@
     { id: "preview", label: "Volume boost", icon: "chart-line", group: "Equalizer", on: isEq("preview"), open: eq("preview") },
     { id: "peq", label: "EQ bands", icon: "adjustments-horizontal", group: "Equalizer", on: isEq("peq"), open: eq("peq") },
     { id: "ear", label: "Set by ear", icon: "ear", group: "Equalizer", on: isEq("ear"), open: eq("ear") },
+    { id: "global", label: "All system sound", icon: "headphones", bottom: true, on: isMain("global"), open: main("global") },
     // the extension and the volume helper belong to the web version
     ...(isWeb ? [{ id: "extension", label: "Browser extension", icon: "volume" as const, bottom: true, on: isMain("extension"), open: main("extension") }] : []),
     { id: "advanced", label: "Advanced", icon: "tool", bottom: true, on: isMain("advanced"), open: main("advanced") },

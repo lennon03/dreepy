@@ -17,17 +17,23 @@ export interface ExtensionStatus { ok: true; version: string; liveCorrection: bo
 /** What the volume helper's GET /api/status answers (the tray helper; the older `Dreepy --volume-helper` has no such route). */
 export interface HelperStatus { version: string; autostart: boolean }
 
+export type GlobalPath = "/api/global" | "/api/global/table";
+export const GLOBAL_PATHS: readonly string[] = ["/api/global", "/api/global/table"];
+
 /** The port named VOLUME_PORT, opened by the PWA's own origin only. Requests carry an id and get a "reply"; "ping" keeps the worker awake. */
 export const VOLUME_PORT = "volume";
 export type BridgeRequest =
   | { type: "ping" }
   | { type: "set"; id: number; body: { db: number } | { scalar: number } }
   | { type: "status"; id: number }
-  | { type: "autostart"; id: number; on: boolean };
+  | { type: "autostart"; id: number; on: boolean }
+  // all system sound (shared/global.ts): the helper's two routes, passed through; the table (about 40 KB) is the only large body
+  | { type: "global"; id: number; method: "GET" | "PUT"; path: GlobalPath; body?: unknown };
 export type BridgeMessage =
   | Extract<ServerMessage, { type: "windowsVolume" }>
   | { type: "helper"; up: false }
-  | { type: "reply"; id: number; ok: boolean; status?: HelperStatus; volume?: WindowsVolume };
+  | Extract<ServerMessage, { type: "global" }> // the helper's global status on connect and on change
+  | { type: "reply"; id: number; ok: boolean; status?: HelperStatus; volume?: WindowsVolume; http?: number; data?: unknown };
 
 /** Opened with this address, the tray helper starts (the protocol it registers when installed). */
 export const HELPER_LAUNCH_URL = "dreepy-helper:start";

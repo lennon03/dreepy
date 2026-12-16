@@ -35,6 +35,10 @@ The zipped manifest has no `key` (the store refuses it). Needs `zip` (or `tar` o
 - `live-worklet.ts`: the loudness tap of the live correction (K-weighted, gated, `shared/liveCorrection.ts`).
 - `popup.ts` / `popup.css` (the app's look): power for the tab, the active profile, track loudness, correction, the live-correction switch (also on the website), the helper's system volume with a **Start** button, details (value the capture uses, last 10 s, limiter, helper link), and **Settings**, which opens the web version's Settings, Browser extension (`#extension`).
 
+## All system sound (global mode)
+
+The extension also carries the web version's global mode requests to the tray helper (same port and origin check as the volume): `GET /api/global`, `PUT /api/global` and `PUT /api/global/table` (the table is about 40 KB, the one large message), and passes the helper's `global` status pushes on. While the helper reports `active`, the offscreen document makes every captured tab neutral (no EQ, preamp or live correction; the tab's own volume stays) through `neutralLevel` in `shared/global.ts`, and goes back at once when it stops or the helper is gone.
+
 ## The volume helper
 
 It serves the system volume on `127.0.0.1:4478`. Without it the volume counts as unavailable (0 dB, the loudest case, so no volume boost).

@@ -127,8 +127,11 @@ namespace Dreepy
                 "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[0,0]]}",
                 "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[0,99],[0,0]]}",
                 "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[0,\"x\"],[0,0]]}",
+                "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[-121,0],[0,0]]}",
+                "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[{\"type\":\"pk\",\"freq\":100,\"q\":1}],\"rows\":[[0,0,-31],[0,0,0]]}",
                 "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[0,0,0],[0,0]]}" })
                 Check(GlobalTable.Parse(Json.Parse(bad), out error) == null, "a bad table is refused: " + bad);
+            Check(GlobalTable.Parse(Json.Parse("{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[-100,0],[-120,0]]}"), out error) != null, "a low preamp is fine: " + error);
         }
 
         // ---------- config.txt ----------

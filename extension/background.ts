@@ -1,10 +1,10 @@
 // Service worker. The popup asks it to start a capture (it gets the one-time stream id and makes sure the offscreen
 // document exists). The PWA pushes the settings here (kept in chrome.storage, passed on to the offscreen document), asks for the
 // extension's state, and reaches the volume helper through a port. The offscreen document tells it when no capture is left.
-import { VOLUME_PORT, type BridgeMessage, type BridgeRequest, type ExtensionRequest, type ExtensionStatus, type PushSettings } from "../shared/extension";
+import { GLOBAL_PATHS, VOLUME_PORT, type BridgeMessage, type BridgeRequest, type ExtensionRequest, type ExtensionStatus, type PushSettings } from "../shared/extension";
 import { DEFAULT_SETTINGS } from "../shared/defaults";
 import { HELPER_PWA_ORIGINS } from "../shared/helper";
-import { helperStatus, setAutostart, setVolume, watchVolume } from "./helper-link";
+import { globalCall, helperStatus, setAutostart, setVolume, watchVolume } from "./helper-link";
 import type { ToBackground, ToOffscreen } from "./messages";
 import { cleanSettings, loadLive, loadSettings, saveLive, saveSettings } from "./settings";
 
@@ -68,11 +68,14 @@ chrome.runtime.onMessageExternal.addListener((msg: PushSettings | ExtensionReque
 chrome.runtime.onConnectExternal.addListener((port) => {
   if (port.name !== VOLUME_PORT || !HELPER_PWA_ORIGINS.includes(port.sender?.origin ?? "")) return port.disconnect();
   const send = (m: BridgeMessage) => { try { port.postMessage(m); } catch { /* gone */ } };
-  const close = watchVolume((volume) => send(volume ? { type: "windowsVolume", volume } : { type: "helper", up: false }));
+  const close = watchVolume((volume) => send(volume ? { type: "windowsVolume", volume } : { type: "helper", up: false }), 3000, (status) => send({ type: "global", status }));
   port.onDisconnect.addListener(close);
   port.onMessage.addListener((m: BridgeRequest) => {
     if (m.type === "set") setVolume(m.body).then((ok) => send({ type: "reply", id: m.id, ok }));
     else if (m.type === "status") helperStatus().then((s) => send({ type: "reply", id: m.id, ok: !!s, status: s ?? undefined }));
-    else if (m.type === "autostart") setAutostart(m.on === true).then((ok) => send({ type: "reply", id: m.id, ok }));
+    else if (m.type === "global") {
+      if (!GLOBAL_PATHS.includes(m.path) || (m.method !== "GET" && m.method !== "PUT")) return send({ type: "reply", id: m.id, ok: false, http: 400 });
+      globalCall(m.method, m.path, m.body).then((r) => send({ type: "reply", id: m.id, ok: r.http >= 200 && r.http < 300, http: r.http, data: r.data }));
+    } else if (m.type === "autostart") setAutostart(m.on === true).then((ok) => send({ type: "reply", id: m.id, ok }));
   });
 });

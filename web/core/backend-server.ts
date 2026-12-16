@@ -1,7 +1,16 @@
 // Desktop backend: the Bun server on this PC (routes in ARCHITECTURE.md).
+import { globalReply, type GlobalReply } from "../../shared/global";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
 import { request } from "./http";
+
+/** The app's /api/global routes forward to the helper; 503 is "helper not running", 501 "helper too old". */
+async function globalCall(method: "GET" | "PUT", path: string, body?: unknown): Promise<GlobalReply> {
+  try {
+    const r = await fetch(path, { method, headers: body === undefined ? undefined : { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return globalReply(r.status, await r.json().catch(() => null));
+  } catch { return globalReply(0, null); }
+}
 
 export const serverBackend: Backend = {
   getSettings: () => request<Settings>("GET", "/api/settings"),
@@ -35,6 +44,10 @@ export const serverBackend: Backend = {
 
   setSystemVolumeScalar: (scalar) => request<unknown>("PUT", "/api/system-volume", { scalar }).then(() => undefined),
   setSystemVolume: (db) => request<unknown>("PUT", "/api/system-volume", { db }).then(() => undefined),
+
+  globalGet: () => globalCall("GET", "/api/global"),
+  globalSet: (patch) => globalCall("PUT", "/api/global", patch),
+  globalTable: (table) => globalCall("PUT", "/api/global/table", table),
 
   getUpdate: () => request<UpdateStatus>("GET", "/api/update"),
   setUpdate: (patch) => request<UpdateStatus>("PUT", "/api/update", patch),

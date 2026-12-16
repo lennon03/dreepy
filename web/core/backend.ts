@@ -1,5 +1,6 @@
 // The one place the UI talks to its storage and library. Desktop: the Bun server (backend-server.ts, HTTP + WebSocket).
 // Web: the browser itself (backend-web.ts: IndexedDB, picked files, localStorage). Both keep the routes of ARCHITECTURE.md.
+import type { GlobalReply, GlobalTable } from "../../shared/global";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
 import { isWeb } from "./platform";
 import { serverBackend } from "./backend-server";
@@ -48,6 +49,11 @@ export interface Backend {
   setSystemVolume(db: number): Promise<void>;
   /** Desktop only: sets the Windows master volume as the 0..1 value its slider shows. */
   setSystemVolumeScalar(scalar: number): Promise<void>;
+
+  /** All system sound (shared/global.ts), through the helper. Never throw: a reply says "none" (no helper), "old" or "error". */
+  globalGet(): Promise<GlobalReply>;
+  globalSet(patch: { enabled?: boolean; loudness?: boolean; eq?: boolean }): Promise<GlobalReply>;
+  globalTable(table: GlobalTable): Promise<GlobalReply>;
 
   getUpdate(): Promise<UpdateStatus>;
   setUpdate(patch: { auto?: boolean; channel?: "release" | "commit" }): Promise<UpdateStatus>;

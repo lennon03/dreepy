@@ -9,7 +9,7 @@ export type View =
 export type SettingsTab = "library" | "equalizer" | "main" | "volume";
 export type EqTab = "preview" | "peq" | "ear" | "graph";
 /** G0: the parts of Main settings, each its own entry in the settings nav. */
-export type MainPage = "gear" | "extension" | "advanced" | "about";
+export type MainPage = "gear" | "global" | "extension" | "advanced" | "about";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
 export type Menu = (MenuItem | "sep")[];

@@ -37,6 +37,8 @@ Quiet music sounds thin, because ears hear less bass and treble at low volume. D
 
 Both are set up under Settings, Browser extension.
 
+With the helper and [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) Settings, All system sound puts your gain, EQ and volume boost on everything the computer plays, in the web version and the desktop app. Choose "Measure and even out" or "Already evened out" for music with ReplayGain. While it is on, the player and the extension do not apply their own EQ again.
+
 ## Desktop app
 
 Get the file for your system from the [latest release](https://github.com/lennon03/dreepy/releases/latest). There is no installer: keep it in a folder you can write to, so it can update itself.

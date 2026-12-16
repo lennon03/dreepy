@@ -3,6 +3,8 @@
 // the Linux helper) only look rows up and interpolate. The pure functions here are shared by both, and
 // helper/DreepyHelper's C# twins are checked against them by helper/global-vectors.json.
 import { REFERENCE_LUFS } from "./defaults";
+import { computeLevel, gearBaseDb, volumeCapDb } from "./math";
+import type { MathResult, Settings } from "./types";
 
 export const GLOBAL_MAX_FILTERS = 32;
 export const GLOBAL_MAX_ROWS = 400;
@@ -27,8 +29,8 @@ export interface GlobalStatus {
   supported: boolean; // EQ software found
   backend: "equalizerapo" | "easyeffects" | null;
   enabled: boolean; // the user's switch
-  loudness: boolean; // even out loudness (live correction)
-  eq: boolean; // EQ and volume boost from the table
+  loudness: boolean; // true: measure and even out (live correction). false: "already evened out": nothing is captured, only the EQ follows the volume
+  eq: boolean; // EQ and volume boost from the table (always true while loudness is false)
   active: boolean; // really applying: enabled, set up, and the output device is covered
   problem: string | null; // one plain sentence for the user, null when fine
   lufs: number | null;
@@ -91,10 +93,83 @@ export function parseGlobalTable(raw: unknown): GlobalTable | string {
   if (!Array.isArray(t.rows) || t.rows.length < 2 || t.rows.length > GLOBAL_MAX_ROWS) return `rows must be 2..${GLOBAL_MAX_ROWS}`;
   for (const r of t.rows) {
     if (!Array.isArray(r) || r.length !== 2 + t.filters.length) return "each row needs gain, peak and one gain per filter";
-    if (!r.every((v) => within(v, -30, 30))) return "row gains must be -30..30";
+    // the gain is the preamp plus the volume cap cut, which can be far below the filters' limits
+    if (!within(r[0], -120, 30)) return "row gain must be -120..30";
+    if (!r.slice(1).every((v) => within(v, -30, 30))) return "row gains must be -30..30";
   }
   return {
     v: 1, referenceLufs: t.referenceLufs, minDb: t.minDb, stepDb: t.stepDb,
     filters: t.filters.map((f) => ({ type: f.type, freq: f.freq, q: f.q })), rows: t.rows.map((r) => [...r]),
   };
+}
+
+const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : 0));
+const round3 = (v: number) => Math.round(v * 100) / 100; // 0.01 dB: keeps the table well under the 64 KB body limit
+const TABLE_MIN_DB = -150;
+const TABLE_STEP_DB = 1;
+
+/**
+ * Samples computeLevel into the table the helper looks up. x is the system volume dB plus the track loudness plus the live
+ * correction, so a row is computeLevel at windowsVolumeDb = x with the player at 0 dB and a song at the reference loudness
+ * (the song gain is the helper's live correction, the clip cut its `appliedGain`; both stay out of the row).
+ * Row gainDb = the preamp plus the volume cap cut (the static gain of the player's chain). Filters = the fixed filters, then every
+ * volume group's, in the settings' order, with the enabled flags applied by computeLevel. With more than 32 filters those without
+ * gain anywhere go first; if there are still too many a sentence says so instead of a table.
+ */
+export function buildGlobalTable(settings: Settings): GlobalTable | string {
+  const input = { settings, windowsVolumeDb: 0, track: { trackGainDb: 0, loudnessLufs: 0 }, sampleRate: 48000 };
+  // from far below the quietest sound to well past the volume cap (past it the row only goes on falling, linearly)
+  const capX = volumeCapDb(settings) - gearBaseDb(settings.gear, settings.volumeWarnPercent) - settings.preampDb;
+  const maxDb = Math.min(TABLE_MIN_DB + (GLOBAL_MAX_ROWS - 1) * TABLE_STEP_DB, Math.max(20, Math.ceil(Number.isFinite(capX) ? capX : 0) + 10));
+  const count = Math.round((maxDb - TABLE_MIN_DB) / TABLE_STEP_DB) + 1;
+
+  const fixedFilters = settings.fixedFilters;
+  const slots = [...fixedFilters, ...settings.groups.flatMap((g) => g.filters)];
+  const rows: number[][] = [];
+  for (let i = 0; i < count; i++) {
+    const r = computeLevel({ ...input, windowsVolumeDb: TABLE_MIN_DB + i * TABLE_STEP_DB });
+    // computeLevel leaves the fixed filters out when they are off, and keeps the groups' filters (at gain 0 when off)
+    const gains = [
+      ...fixedFilters.map((_, k) => r.fixed[k]?.gainDb ?? 0),
+      ...r.groups.flatMap((g) => g.filters.map((f) => f.gainDb)),
+    ];
+    rows.push([
+      round3(clampTo(r.replayGainDb + r.capCutDb, -120, 30)),
+      round3(clampTo(r.peakBoostDb, 0, 30)),
+      ...gains.map((g) => round3(clampTo(g, -30, 30))),
+    ]);
+  }
+  let filters: GlobalFilter[] = slots.map((f) => ({
+    type: f.type ?? "pk", freq: round3(clampTo(f.freq, 20, 20000)), q: round3(clampTo(f.q, 0.1, 20)),
+  }));
+  let keep = filters.map((_, k) => k);
+  if (filters.length > GLOBAL_MAX_FILTERS) {
+    keep = keep.filter((k) => rows.some((row) => row[2 + k] !== 0));
+    if (keep.length > GLOBAL_MAX_FILTERS) return `Too many EQ filters for all system sound: ${keep.length} of them do something, at most ${GLOBAL_MAX_FILTERS} fit. Turn some off.`;
+    filters = keep.map((k) => filters[k]!);
+  }
+  return { v: 1, referenceLufs: REFERENCE_LUFS, filters, minDb: TABLE_MIN_DB, stepDb: TABLE_STEP_DB, rows: rows.map((row) => [row[0]!, row[1]!, ...keep.map((k) => row[2 + k]!)]) };
+}
+
+/** What a client gets back from the helper's global routes: the status, or why not (no helper, an older one, or a refusal). */
+export type GlobalReply = { ok: true; status: GlobalStatus } | { ok: false; reason: "none" | "old" | "error"; message: string };
+
+/** Reads the helper's answer to one of the global routes; `http` 0 or 503 = nothing answered (the desktop app's "helper not running"). */
+export function globalReply(http: number, body: unknown): GlobalReply {
+  const b = body as { error?: unknown; supported?: unknown } | null;
+  if (http === 0 || http === 503) return { ok: false, reason: "none", message: "The helper is not running." };
+  if (http === 404 || http === 405 || http === 501) return { ok: false, reason: "old", message: "The helper needs an update." };
+  if (http >= 200 && http < 300 && b && typeof b === "object" && typeof b.supported === "boolean") return { ok: true, status: body as GlobalStatus };
+  return { ok: false, reason: "error", message: b && typeof b.error === "string" ? b.error : `The helper answered ${http}.` };
+}
+
+/** Global mode really applies the gain and EQ: the player and the captured tabs must not do it a second time. */
+export const globalActive = (s: GlobalStatus | null | undefined): boolean => !!s && s.active;
+
+/**
+ * The same result with the chain made neutral: no EQ (fixed filters and groups), no preamp or song gain, no cap or clip cut. The player
+ * volume (and the silence over the volume warning) stay. The user's settings are not touched; this is only what the audio chain is given.
+ */
+export function neutralLevel(r: MathResult): MathResult {
+  return { ...r, groups: [], fixed: [], replayGainDb: 0, clipCutDb: 0, capCutDb: 0, peakBoostDb: 0, finalLevelDb: r.levelDb };
 }

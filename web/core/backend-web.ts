@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { LoudnessAnalyzer, PROFILE_VERSION } from "../../shared/loudness";
 import { isGainCapped } from "../../shared/math";
 import { tagsOf } from "../../shared/tags";
-import { helperPutVolume, startHelper } from "./helper.svelte";
+import { helperGlobal, helperPutVolume, startHelper } from "./helper.svelte";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
@@ -377,6 +377,9 @@ export const webBackend: Backend = {
   // Only through the volume helper (web/core/helper.svelte.ts); without it the player volume is set instead (web/eq/util.ts setListeningLevel).
   setSystemVolumeScalar: (scalar) => helperPutVolume({ scalar }),
   setSystemVolume: (db) => helperPutVolume({ db }),
+  globalGet: () => helperGlobal("GET", "/api/global"),
+  globalSet: (patch) => helperGlobal("PUT", "/api/global", patch),
+  globalTable: (table) => helperGlobal("PUT", "/api/global/table", table),
 
   getUpdate: async (): Promise<UpdateStatus> => ({
     supported: false, reason: "The web version is always the latest: reload the page.", build: null, auto: false, channel: "release",

@@ -29,8 +29,8 @@ interface GlobalStatus {
   supported: boolean;               // EQ software found
   backend: "equalizerapo" | "easyeffects" | null;
   enabled: boolean;                 // the user's switch
-  loudness: boolean;                // even out loudness (live correction)
-  eq: boolean;                      // EQ and volume boost from the table
+  loudness: boolean;                // true: measure and even out (live correction). false: "already evened out", see below
+  eq: boolean;                      // EQ and volume boost from the table (always true while loudness is false)
   active: boolean;                  // really applying: enabled, set up, and the output device is covered
   problem: string | null;           // one plain sentence for the user, null when fine
   lufs: number | null; correctionDb: number; gainDb: number; peakDb: number | null;
@@ -40,6 +40,10 @@ interface GlobalStatus {
 `x` = system volume dB + track loudness (LUFS) + live correction dB. Until a loudness is known, use `referenceLufs` for the last two together.
 
 `gainDb` of a row is everything static the chain would apply (the Gain preamp, the volume cap cut) without the song gain and without the clip cut. `responsePeakDb` is the highest point of the filters' combined response, at least 0.
+
+### Already evened out (`loudness: false`)
+
+For music that is already loudness-levelled (ReplayGain, LUFS normalization). Nothing is captured or measured: no tap runs, correction is 0, the track loudness is taken as `referenceLufs`, so `x = system volume dB + referenceLufs`; the EQ follows the system volume only. `row.gainDb` (the Gain preamp) still applies. With no measured peak the headroom assumes 0 dBFS: `gain = min(row.gainDb, -row.responsePeakDb)`. `lufs` and `peakDb` are null, `eq` is reported true (an EQ-less evened-out mode would do nothing), and capture errors never show as a problem or make `active` false. Switching modes starts or stops capture at once, and the tracker starts fresh when measuring resumes. Writes follow the same rules (4 a second, 0.3 dB).
 
 ### Applied gain
 
@@ -75,7 +79,7 @@ The table and the switches are kept on disk by the helper, so global mode works 
 
 ## Apps
 
-- Settings gets a "All system sound" section (web version and desktop app): on/off, the two switches, live readings, the problem line, and setup help.
+- Settings gets a "All system sound" section (web version and desktop app): on/off, the choice "Measure and even out" / "Already evened out", the EQ switch, live readings, the problem line, and setup help.
 - The table is pushed whenever the settings change, as the extension's settings push does. The web version goes through the extension's bridge or straight to the helper, like the volume. The desktop server forwards to the helper on 4478.
 - While `active`, the player and captured tabs turn off their own EQ, preamp, song gain and live correction, or everything would be applied twice. Player volume stays.
 - Convolution (BRIR) is not part of global mode.
@@ -83,5 +87,5 @@ The table and the switches are kept on disk by the helper, so global mode works 
 ## Progress
 
 - [x] 1. Windows helper
-- [ ] 2. Table, apps, no double correction
+- [x] 2. Table, apps, no double correction
 - [ ] 3. Linux

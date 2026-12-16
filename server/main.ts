@@ -57,6 +57,7 @@ const { replayGainStatus, startMeasuring, cancelMeasuring, measureTrack, trackPr
 const { startSystemVolume, getSystemVolume, setSystemVolume, setSystemVolumeScalar } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
 const update = await import("./update");
+const globalLink = await import("./global-link");
 const brir = await import("./brir");
 
 loadSettings();
@@ -240,6 +241,10 @@ async function route(req: Request, url: URL): Promise<Response> {
         return setSystemVolume(b.db) ? json(getSystemVolume()) : fail(409, "the system volume cannot be set");
       }
       break;
+    case "global": // all system sound: forwarded to the helper (docs/next/GLOBAL.md)
+      if (!p1) return globalLink.forwardGlobal(req, "/api/global");
+      if (p1 === "table" && !p2) return globalLink.forwardGlobal(req, "/api/global/table");
+      break;
     case "update":
       if (!p1) {
         if (m === "GET") return json(update.getUpdateStatus());
@@ -321,6 +326,7 @@ const listen = () => Bun.serve<Record<string, never>>({
       if (quitTimer) { clearTimeout(quitTimer); quitTimer = null; }
       ws.subscribe("all");
       ws.send(JSON.stringify({ type: "windowsVolume", volume: getSystemVolume() } satisfies ServerMessage));
+      ws.send(JSON.stringify({ type: "global", status: globalLink.globalStatus() } satisfies ServerMessage));
       ws.send(JSON.stringify({ type: "scan", status: getScanStatus() } satisfies ServerMessage));
       ws.send(JSON.stringify({ type: "update", status: update.getUpdateStatus() } satisfies ServerMessage));
     },
@@ -343,6 +349,7 @@ for (let tries = 0; !server; tries++) {
 console.log(`Dreepy on ${URL_BASE} (data: ${DATA_DIR})`);
 onScanStatus((status) => publish({ type: "scan", status }));
 startSystemVolume((volume) => publish({ type: "windowsVolume", volume }));
+globalLink.startGlobalLink((status) => publish({ type: "global", status }));
 update.onUpdateStatus((status) => publish({ type: "update", status }));
 update.initUpdates();
 void startScan();

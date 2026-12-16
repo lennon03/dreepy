@@ -20,6 +20,7 @@
 | `helper/DreepyHelper.cs`, `scripts/build-helper.ts` | The volume helper as a tiny Windows tray program (C#, built by the compiler in Windows; the build compiles every `helper/*.cs`): the same protocol as `server/volume-helper.ts` plus `GET /api/status` and `PUT /api/autostart`; installs itself and `dreepy-helper:`. Keep its two allowed origins in step with `shared/helper.ts`. |
 | `shared/global.ts` + test, `helper/global-vectors.json`, `scripts/gen-global-vectors.ts` | Global mode (docs/next/GLOBAL.md): the table and status types, the table lookup and the applied-gain formula shared with Linux, and the test vectors (made from the TypeScript tracker and meter) that the C# port must reproduce. Run the generator again when `shared/liveCorrection.ts` changes. |
 | `helper/Global.cs`, `LiveTracker.cs`, `Capture.cs`, `EqualizerApo.cs`, `Diagnostics.cs`, `SelfTest.cs` | Windows global mode in the helper: the controller, routes `GET/PUT /api/global` and `PUT /api/global/table` (and the `global` WebSocket message), the port of `LiveTracker`/`LiveMeter`, WASAPI loopback taps (process loopback, endpoint loopback as fallback), the edit of Equalizer APO's `config.txt` and `dreepy.txt`, and the hidden `--capture-test`, `--feedback-test`, `--self-test <file>`. Settings and table: `%LOCALAPPDATA%\Dreepy\global.json`. |
+| `server/global-link.ts`, `web/core/global.svelte.ts`, `web/eq/GlobalSound.svelte` | Global mode in the apps: the desktop server forwards `/api/global` routes to the helper and passes its status to `/ws` (`global` message, null when the helper is gone); the page keeps the status (`globalMode`), pushes `buildGlobalTable(settings)` (`shared/global.ts`) debounced and when the helper (re)connects, and the Settings page "All system sound". While the status is `active`, `app.audio` (the engine's input) and the extension's tabs use `neutralLevel(...)`; `app.live` and the settings stay untouched. |
 | `web/eq/Extension.svelte` | Settings, Browser extension (web version only): the extension's state and live correction, the helper's state and start with Windows. Without the extension the web version reaches localhost only after Start or Connect here, or once the helper has worked (no local-network prompt for a plain music player). |
 | `build-pwa.ts`, `web/pwa/`, `vercel.json` | The web version (PWA): `dist/pwa` with manifest, icons and service worker. `web/core/install.svelte.ts` drives the Install app button (sidebar, Settings): the browser's offer, or a toast on installing by hand. |
 | `shared/gain.ts` + test | Gain modes (High / Mid / Low / custom) on the preamp, and "Make it loud". |
@@ -64,7 +65,8 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 | `PUT /api/brir` `{ enabled?, gainDb? }` / `DELETE` | Options / remove the file |
 | `POST /api/brir?name=` raw WAV body → state | Store the file (switches it on); `GET /api/brir/file` returns it |
 | `PUT /api/system-volume` `{ db }` → `WindowsVolume` | Windows only: sets the master volume (clamped to the endpoint's range); 409 if it cannot. The web version sets the player volume instead |
-| `GET /ws` | `ServerMessage` (`windowsVolume`, `scan`, `curves`, `update`) |
+| `GET /api/global`, `PUT /api/global`, `PUT /api/global/table` | All system sound: forwarded to the volume helper on 4478 (`SEV_HELPER_PORT` overrides). 503 `helper not running`, 501 the helper has no such route (needs an update), the helper's own 4xx otherwise; the table is checked here too (64 KB) |
+| `GET /ws` | `ServerMessage` (`windowsVolume`, `global`, `scan`, `curves`, `update`) |
 
 ## Volume helper (`Dreepy --volume-helper`)
 
@@ -77,7 +79,7 @@ Start with the system (opt-in, Windows): `Dreepy.exe --volume-helper --install-s
 | `GET /ws` | `ServerMessage` `windowsVolume` only: on connect, then on change (same message as the app's `/ws`) |
 | `PUT /api/system-volume` `{ db }` or `{ scalar }` → `WindowsVolume` | The same route and safety rule as the app's: Windows only, for the Gain feature; 409 if it cannot. Nothing else is settable |
 | `GET /api/global` → `GlobalStatus`, `PUT /api/global` `{ enabled?, loudness?, eq? }` → `GlobalStatus` | Global mode (the Windows tray helper only, `shared/global.ts`): enabling sets up Equalizer APO (backup, include line). Switches and table are kept in `global.json` |
-| `PUT /api/global/table` `GlobalTable` → `GlobalStatus` | The table the helper looks up (body limit 64 KB, this route only; 400 with the reason when invalid). `/ws` also sends `{ type: "global", status }` on connect and on change, at most twice a second |
+| `PUT /api/global/table` `GlobalTable` → `GlobalStatus` | The table the helper looks up (rows: gain -120..30, the rest -30..30; body limit 64 KB, this route only; 400 with the reason when invalid). `/ws` also sends `{ type: "global", status }` on connect and on change, at most twice a second |
 
 `web/core/helper.svelte.ts` (started by `backend-web.ts` `listen`) connects when the helper runs, retries quietly (every 30 s, every 5 s once it has been seen, and on focus; not while the page is hidden; the browser may still log the failed connection itself) and sets `helper.connected`; `features.systemVolume` (`platform.ts`) is then true on the web and the system-volume calls of `backend-web.ts` go to the helper.
 

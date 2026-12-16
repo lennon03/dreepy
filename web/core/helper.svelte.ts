@@ -2,7 +2,8 @@
 // With the Chrome extension it goes through the extension (no local-network question from the browser); else straight to the
 // helper on localhost, but only for someone who asked for it or has used it: reaching localhost can make the browser ask a question,
 // which a music player alone must not do. The helper may come and go: the link is retried quietly and slowly, and on focus.
-import { EXTENSION_ID, VOLUME_PORT, type BridgeMessage, type BridgeRequest, type HelperStatus } from "../../shared/extension";
+import { EXTENSION_ID, VOLUME_PORT, type BridgeMessage, type BridgeRequest, type GlobalPath, type HelperStatus } from "../../shared/extension";
+import { globalReply, type GlobalReply } from "../../shared/global";
 import { HELPER_PORT } from "../../shared/helper";
 import type { ServerMessage, WindowsVolume } from "../../shared/types";
 import { extensionRuntime, type Port } from "./extension-link";
@@ -48,6 +49,7 @@ function lost() {
   helper.connected = false;
   helper.via = null;
   emit({ type: "windowsVolume", volume: GONE });
+  emit({ type: "global", status: null });
 }
 const later = (ms: number) => { if (timer) clearTimeout(timer); timer = setTimeout(connect, ms); };
 
@@ -64,6 +66,7 @@ function bridge(): boolean {
     const m = raw as BridgeMessage;
     answered = true;
     if (m.type === "windowsVolume") got(m.volume, "extension");
+    else if (m.type === "global") emit(m);
     else if (m.type === "helper") lost();
     else { waiting.get(m.id)?.(m); waiting.delete(m.id); }
   });
@@ -89,6 +92,7 @@ function direct() {
     let m: ServerMessage;
     try { m = JSON.parse(ev.data); } catch { return; }
     if (m.type === "windowsVolume") got(m.volume, "direct");
+    else if (m.type === "global") emit(m);
   };
   s.onclose = () => { sock = null; if (!port) { lost(); later(delay); } };
   s.onerror = () => { try { s.close(); } catch {} };
@@ -111,14 +115,15 @@ export function startHelper(on: (m: ServerMessage) => void): void {
   connect();
 }
 
-type Ask = { type: "set"; body: { db: number } | { scalar: number } } | { type: "status" } | { type: "autostart"; on: boolean };
+type Ask = { type: "set"; body: { db: number } | { scalar: number } } | { type: "status" } | { type: "autostart"; on: boolean }
+  | { type: "global"; method: "GET" | "PUT"; path: GlobalPath; body?: unknown };
 function ask(req: Ask): Promise<Extract<BridgeMessage, { type: "reply" }> | null> {
   const p = port;
   if (!p) return Promise.resolve(null);
   const id = ++ids;
   return new Promise((resolve) => {
     waiting.set(id, resolve);
-    setTimeout(() => { if (waiting.delete(id)) resolve(null); }, 3_000);
+    setTimeout(() => { if (waiting.delete(id)) resolve(null); }, 5_000);
     p.postMessage({ ...req, id });
   });
 }
@@ -146,4 +151,17 @@ export async function helperInfo(): Promise<HelperStatus | null> {
 export async function helperAutostart(on: boolean): Promise<boolean> {
   if (helper.via === "extension") return !!(await ask({ type: "autostart", on }))?.ok;
   try { return (await put("/api/autostart", { enabled: on })).ok; } catch { return false; }
+}
+
+/** One of the helper's global routes (all system sound), through the extension or straight. Never throws. */
+export async function helperGlobal(method: "GET" | "PUT", path: GlobalPath, body?: unknown): Promise<GlobalReply> {
+  if (!helper.connected) return globalReply(0, null);
+  if (helper.via === "extension") {
+    const r = await ask({ type: "global", method, path, body });
+    return r ? globalReply(r.http ?? 0, r.data) : globalReply(0, null);
+  }
+  try {
+    const r = await fetch(`http://${BASE}${path}`, { method, headers: body === undefined ? undefined : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return globalReply(r.status, await r.json().catch(() => null));
+  } catch { return globalReply(0, null); }
 }

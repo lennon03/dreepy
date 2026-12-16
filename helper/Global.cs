@@ -100,7 +100,7 @@ namespace Dreepy
                 if (r == null || r.Count != 2 + fs.Count) { error = "each row needs gain, peak and one gain per filter"; return null; }
                 t.Rows[i] = new double[r.Count];
                 for (var k = 0; k < r.Count; k++)
-                    if (!In(r[k], -30, 30, out t.Rows[i][k])) { error = "row gains must be -30..30"; return null; }
+                    if (!In(r[k], k == 0 ? -120 : -30, 30, out t.Rows[i][k])) { error = k == 0 ? "row gain must be -120..30" : "row gains must be -30..30"; return null; }
             }
             return t;
         }
@@ -269,7 +269,7 @@ namespace Dreepy
                 var problem = Problem(supported);
                 var active = supported && settings.Enabled && setupProblem == null && covered != false && restores < MaxRestores;
                 return "{\"supported\":" + Json.B(supported) + ",\"backend\":" + (supported ? "\"equalizerapo\"" : "null") +
-                       ",\"enabled\":" + Json.B(settings.Enabled) + ",\"loudness\":" + Json.B(settings.Loudness) + ",\"eq\":" + Json.B(settings.Eq) +
+                       ",\"enabled\":" + Json.B(settings.Enabled) + ",\"loudness\":" + Json.B(settings.Loudness) + ",\"eq\":" + Json.B(EqOn) +
                        ",\"active\":" + Json.B(active) + ",\"problem\":" + Json.Q(problem) +
                        ",\"lufs\":" + (statusLufs > Loudness.NoReading ? Json.N(statusLufs, 1) : "null") +
                        ",\"correctionDb\":" + Json.N(statusCorrection, 1) + ",\"gainDb\":" + Json.N(statusGain, 1) +
@@ -287,7 +287,7 @@ namespace Dreepy
             if (restores >= MaxRestores) return "Another program keeps removing Dreepy's line from the Equalizer APO config.txt. Close it or add the line \"Include: dreepy.txt\" yourself.";
             if (covered == false) return "Equalizer APO is not turned on for your current output device. Open its Device Selector and tick this device.";
             if (writeProblem != null) return writeProblem;
-            if (DateTime.UtcNow - enabledAt > TimeSpan.FromSeconds(8) && !Listening())
+            if (settings.Loudness && DateTime.UtcNow - enabledAt > TimeSpan.FromSeconds(8) && !Listening())
                 return "Dreepy cannot listen to the system sound" + (ListenError() != null ? " (" + ListenError() + ")" : "") + ". It tries again every few seconds.";
             if (covered == null && !EqualizerApo.Overridden) return "Dreepy could not check that Equalizer APO is on your output device. If you hear no change, turn it on in its Device Selector.";
             return null;
@@ -308,6 +308,27 @@ namespace Dreepy
 
         /// <summary>After an unhandled error: the EQ file goes flat (the next tick writes the gain again if the program goes on).</summary>
         public void FlatNow() { lock (sync) Flat(); }
+
+        /// <summary>The EQ is applied: its switch, and always in "Already evened out" (where the EQ is all there is).</summary>
+        bool EqOn { get { return settings.Eq || !settings.Loudness; } }
+
+        bool measuring;
+
+        /// <summary>A fresh tracker, meter and peaks: the next time loudness is measured it starts from nothing.</summary>
+        void ResetMeasuring()
+        {
+            lock (audio)
+            {
+                tracker = new LiveTracker(table != null ? table.ReferenceLufs : DefaultReference);
+                meter = new LiveMeter(Tap.SampleRate, OnBlock, 2);
+                peak = priorPeak = 0;
+                musicBlocks = tracks = 0;
+            }
+            measuring = false;
+            statusLufs = Loudness.NoReading;
+            statusCorrection = 0;
+            statusPeak = double.NaN;
+        }
 
         public bool Enabled { get { lock (sync) return settings.Enabled; } }
         public bool Supported { get { return apo != null && apo.Exists; } }
@@ -356,23 +377,30 @@ namespace Dreepy
                 if (lastWritten != null) Flat();
                 return;
             }
-            Listen();
-
-            // the level, then the row, then the gain
-            double lufs, correction;
-            double? peakDb;
-            lock (audio)
+            // "Already evened out" (loudness off): nothing is captured or measured, the songs count as the reference loudness
+            double lufs = Loudness.NoReading, correction = 0;
+            double? peakDb = null;
+            if (settings.Loudness)
             {
-                lufs = tracker.Lufs;
-                correction = settings.Loudness ? tracker.CorrectionDb : 0;
-                // this track's peak once it has played 10 s, before that at least the last track's
-                var pk = musicBlocks >= 100 ? peak : Math.Max(peak, priorPeak);
-                peakDb = pk > 0 ? 20 * Math.Log10(pk) : (double?)null;
+                Listen();
+                lock (audio)
+                {
+                    lufs = tracker.Lufs;
+                    correction = tracker.CorrectionDb;
+                    // this track's peak once it has played 10 s, before that at least the last track's
+                    var pk = musicBlocks >= 100 ? peak : Math.Max(peak, priorPeak);
+                    peakDb = pk > 0 ? 20 * Math.Log10(pk) : (double?)null;
+                }
+            }
+            else if (main != null || fallback != null || measuring)
+            {
+                StopListening();
+                ResetMeasuring();
             }
             var known = lufs != Loudness.NoReading;
             var reference = table != null ? table.ReferenceLufs : DefaultReference;
             var x = Program.VolumeDb + (known ? lufs + correction : reference);
-            var useTable = settings.Eq && table != null;
+            var useTable = EqOn && table != null;
             var row = useTable ? table.Lookup(x) : new TableRow { FilterGains = new double[0] };
             var gain = Math.Max(-60, Math.Min(30, Math.Min(correction + row.Gain, -(peakDb ?? 0) - row.Peak)));
 
@@ -414,6 +442,7 @@ namespace Dreepy
 
         void Listen()
         {
+            measuring = true;
             if (main == null)
             {
                 var endpointOnly = settings.Tap == "endpoint";

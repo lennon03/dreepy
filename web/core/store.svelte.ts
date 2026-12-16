@@ -2,12 +2,14 @@
 import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
 import { cleanLab } from "../../shared/loudness/config";
+import { neutralLevel } from "../../shared/global";
 import { computeLevel, flatAt } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { setEstimated } from "../../shared/gear";
 import { features, isWeb } from "./platform";
 import { helperSeen } from "./helper.svelte";
 import { pushSettingsToExtension } from "./extension-link";
+import { globalTakesOver, onGlobalStatus, settingsChangedForGlobal, startGlobal } from "./global.svelte";
 import type {
   CurveInfo, Folder, LoudnessProfile, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
 } from "../../shared/types";
@@ -24,10 +26,10 @@ let sampleRate = $state(48000);
 
 /** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
 function startEngine() {
-  engine.start(app.live);
+  engine.start(app.audio);
   if (sampleRate !== engine.sampleRate) {
     sampleRate = engine.sampleRate;
-    engine.applyDirect(app.live);
+    engine.applyDirect(app.audio);
   }
 }
 
@@ -89,6 +91,12 @@ class App {
       player.boostOverride,
     ),
   );
+
+  /** All system sound is really applying: the helper's own EQ and gain are on everything this app plays, so its own chain is neutral (the settings stay). */
+  globalNeutral: boolean = $derived(globalTakesOver());
+
+  /** What the audio chain is given: `live`, or the neutral chain while all system sound is active (player volume stays). */
+  audio: MathResult = $derived(this.globalNeutral ? neutralLevel(this.live) : this.live);
 }
 
 export const app = new App();
@@ -144,6 +152,7 @@ async function loadSettings(): Promise<boolean> {
 // ---------- Pushed messages (the server's WebSocket, or the web backend) ----------
 function onMessage(m: ServerMessage) {
   if (m.type === "windowsVolume") app.windowsVolume = m.volume;
+  else if (m.type === "global") onGlobalStatus(m.status);
   else if (m.type === "scan") {
     const was = app.scan.running;
     app.scan = m.status;
@@ -152,7 +161,7 @@ function onMessage(m: ServerMessage) {
   else if (m.type === "update") app.update = m.status;
 }
 function onReconnect() {
-  if (app.ready) { void refreshLibrary(); void refreshCurves().catch(() => {}); } // we may have missed changes
+  if (app.ready) { void refreshLibrary(); void refreshCurves().catch(() => {}); startGlobal(() => app.settings); } // we may have missed changes
 }
 
 // ---------- Player ----------
@@ -307,9 +316,9 @@ class Player {
     if (this.playing) await this.pause();
     else await engine.hold();
     this.testing = true;
-    engine.applyDirect(app.live); // still silent
+    engine.applyDirect(app.audio); // still silent
     engine.playTest(testSong(engine.sampleRate));
-    engine.release(app.live);
+    engine.release(app.audio);
   }
   async stopTest() {
     if (!this.testing) return;
@@ -371,7 +380,7 @@ class Player {
     }
     if (token !== this.token) return;
     this.playing = true;
-    engine.release(app.live);
+    engine.release(app.audio);
     this.syncMediaSession();
   }
 
@@ -463,7 +472,7 @@ class Player {
     engine.el.load();
     if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(at); }, { once: true });
     // the new song's ReplayGain and clip cut are set while the output is still silent
-    if (engine.ready) { engine.applyDirect(app.live); labTick(true); }
+    if (engine.ready) { engine.applyDirect(app.audio); labTick(true); }
     this.syncMediaSession();
     if (!autoplay) return;
     await this.resume();
@@ -557,7 +566,7 @@ export async function init(): Promise<void> {
   $effect.root(() => {
     // audio follows app.live and nothing else
     $effect(() => {
-      const live = app.live;
+      const live = app.audio;
       untrackedUpdate(live);
     });
     // songs in the queue without a gain are measured in the background
@@ -592,6 +601,12 @@ export async function init(): Promise<void> {
       if (!settingsLoaded) return;
       untrack(() => pushSettingsToExtension(JSON.parse(json)));
     });
+    // all system sound: the helper gets the table again (debounced) when the settings change
+    $effect(() => {
+      const json = JSON.stringify(app.settings);
+      if (!settingsLoaded) return;
+      untrack(() => settingsChangedForGlobal(() => JSON.parse(json)));
+    });
     // debounced settings save
     $effect(() => {
       const json = JSON.stringify(app.settings);
@@ -611,6 +626,7 @@ export async function init(): Promise<void> {
   await Promise.allSettled([refreshLibrary(), refreshCurves()]);
   void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
   restorePlayback();
+  startGlobal(() => app.settings);
   app.ready = true;
   if (app.error?.startsWith("Could not load")) app.error = null;
 }
@@ -635,7 +651,7 @@ function restorePlayback() {
 function labTick(direct = false) {
   const p = player.labProfile, cur = player.current;
   lab.tick({
-    lab: cleanLab(app.settings.loudnessLab),
+    lab: app.globalNeutral ? undefined : cleanLab(app.settings.loudnessLab), // global mode: the lab's stage goes back to unity
     profile: p && cur && p.id === cur.id && !player.testing ? p.profile : null,
     timeSec: engine.el.currentTime,
     levelDb: app.live.levelDb,

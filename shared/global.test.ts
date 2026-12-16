@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { appliedGain, FLAT_ROW, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalTable } from "./global";
+import { DEFAULT_SETTINGS } from "./defaults";
+import { computeLevel } from "./math";
+import { appliedGain, buildGlobalTable, FLAT_ROW, globalActive, globalReply, neutralLevel, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalTable } from "./global";
 import { LiveMeter, LiveTracker } from "./liveCorrection";
 import { lufsToEnergy } from "./loudness";
 
@@ -42,7 +44,85 @@ describe("global table", () => {
     bad({ filters: [{ type: "pk", freq: 100, q: 50 }], rows: [[0, 0, 0], [0, 0, 0]] });
     bad({ rows: [[0, 0, 0, 0, 0]] });
     bad({ rows: [[0, 0, 0, 0, 99], [0, 0, 0, 0, 0]] });
+    bad({ rows: [[-121, 0, 0, 0, 0], [0, 0, 0, 0, 0]] });
+    bad({ rows: [[0, 0, -31, 0, 0], [0, 0, 0, 0, 0]] });
+    expect(typeof parseGlobalTable({ ...table, rows: [[-100, 0, 0, 0, 0], [0, 0, 0, 0, 0]] })).toBe("object");
     bad({ rows: [[0, 0, 0], [0, 0, 0]] });
+  });
+});
+
+describe("buildGlobalTable", () => {
+  const settings = () => ({ ...structuredClone(DEFAULT_SETTINGS), preampDb: -6 });
+  const built = (s = settings()) => { const t = buildGlobalTable(s); if (typeof t === "string") throw new Error(t); return t; };
+
+  test("always passes the helper's validation, and the interpolated row is what computeLevel gives", () => {
+    for (const s of [settings(), { ...settings(), preampDb: -40 }, { ...settings(), eqEnabled: false }, { ...settings(), volumeEqEnabled: false }]) {
+      const t = built(s);
+      expect(typeof parseGlobalTable(t)).toBe("object");
+      for (const x of [-140.3, -90, -63.7, -48.2, -40, -33.3, -25.5, -18.1, -9.9, -3, 0, 7.5]) {
+        const row = lookupRow(t, x);
+        const r = computeLevel({ settings: s, windowsVolumeDb: x, track: { trackGainDb: 0, loudnessLufs: 0 }, sampleRate: 48000 });
+        expect(row.gainDb).toBeCloseTo(r.replayGainDb + r.capCutDb, 1);
+        expect(row.responsePeakDb).toBeCloseTo(Math.max(0, r.peakBoostDb), 0);
+        const want = [...s.fixedFilters.map((_, k) => r.fixed[k]?.gainDb ?? 0), ...r.groups.flatMap((g) => g.filters.map((f) => f.gainDb))];
+        const got = row.filterGains;
+        expect(got.length).toBe(t.filters.length);
+        if (t.filters.length === want.length) got.forEach((g, k) => expect(g).toBeCloseTo(want[k]!, 0));
+      }
+    }
+  });
+  test("the song gain and the clip cut stay out of the row", () => {
+    const s = settings();
+    const t = built(s);
+    // a quiet level (no cap): the row's gain is the preamp alone
+    expect(lookupRow(t, -80).gainDb).toBeCloseTo(-6, 6);
+  });
+  test("a low preamp gives a gain below -30 that is still valid", () => {
+    const t = built({ ...settings(), preampDb: -60 });
+    expect(t.rows[0]![0]).toBe(-60);
+    expect(typeof parseGlobalTable(t)).toBe("object");
+  });
+  test("the enabled flags decide which filters have gain", () => {
+    const off = built({ ...settings(), eqEnabled: false });
+    expect(off.rows.every((r) => r.slice(2).every((g) => g === 0))).toBe(true);
+    const on = built();
+    expect(on.rows.some((r) => r.slice(2).some((g) => g !== 0))).toBe(true);
+    expect(on.filters.length).toBe(settings().fixedFilters.length + settings().groups.flatMap((g) => g.filters).length);
+  });
+  test("more than 32 filters: those without gain go first, else a sentence", () => {
+    const s = settings();
+    s.fixedFilters = Array.from({ length: 30 }, (_, i) => ({ freq: 100 + i * 100, q: 1, gainDb: 0 }));
+    const t = built(s);
+    expect(t.filters.length).toBeLessThanOrEqual(32);
+    s.fixedFilters = Array.from({ length: 40 }, (_, i) => ({ freq: 100 + i * 100, q: 1, gainDb: 2 }));
+    expect(typeof buildGlobalTable(s)).toBe("string");
+  });
+});
+
+describe("global mode in the apps", () => {
+  test("the neutral chain has no EQ, preamp or cuts, but keeps the player volume", () => {
+    const r = computeLevel({ settings: { ...structuredClone(DEFAULT_SETTINGS), preampDb: -6, playerVolumeDb: -12 }, windowsVolumeDb: -30, track: { trackGainDb: -4 }, sampleRate: 48000 });
+    expect(r.groups.length + r.fixed.length).toBeGreaterThan(0);
+    const n = neutralLevel(r);
+    expect([n.groups.length, n.fixed.length, n.replayGainDb, n.clipCutDb, n.capCutDb, n.peakBoostDb]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(n.playerVolumeDb).toBe(-12);
+    expect(r.replayGainDb).not.toBe(0); // the original is untouched
+  });
+  test("replies: no helper, an old one, a refusal", () => {
+    expect(globalReply(0, null)).toMatchObject({ ok: false, reason: "none" });
+    expect(globalReply(503, { error: "x" })).toMatchObject({ reason: "none" });
+    expect(globalReply(404, null)).toMatchObject({ reason: "old" });
+    expect(globalReply(501, null)).toMatchObject({ reason: "old" });
+    expect(globalReply(400, { error: "bad" })).toMatchObject({ reason: "error", message: "bad" });
+    expect(globalReply(200, { supported: true, active: true })).toMatchObject({ ok: true });
+    expect(globalActive(null)).toBe(false);
+  });
+  test("the table is small enough for the 64 KB body", () => {
+    const s = structuredClone(DEFAULT_SETTINGS);
+    s.fixedFilters = Array.from({ length: 24 }, (_, i) => ({ freq: 50 * 1.25 ** i, q: 1.1, gainDb: 3.37 }));
+    const t = buildGlobalTable(s);
+    if (typeof t === "string") throw new Error(t);
+    expect(JSON.stringify(t).length).toBeLessThan(64 * 1024);
   });
 });
 

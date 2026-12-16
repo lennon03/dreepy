@@ -209,7 +209,7 @@ export type ServerMessage =
   | { type: "scan"; status: ScanStatus } // library changed when running goes false
   | { type: "curves" }
   | { type: "update"; status: UpdateStatus } // on connect, then on change (progress is throttled)
-  | { type: "global"; status: GlobalStatus }; // the helper only: on connect, then on change (at most twice a second)
+  | { type: "global"; status: GlobalStatus | null }; // from the helper (also through the app and the extension): on connect, then on change (at most twice a second); null: the helper is gone
 
 // ---------- Updates (GET /api/update, and the "update" message) ----------
 export interface BuildInfo { version: string; commit: string; time: number }
