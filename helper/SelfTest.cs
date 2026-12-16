@@ -215,8 +215,8 @@ namespace Dreepy
                 Check(File.ReadAllText(apo.DreepyPath) == "Stage: post-mix\r\nPreamp: 0 dB\r\nStage: post-mix capture\r\n", "flat dreepy.txt");
                 var row = table.Lookup(-55);
                 Check(apo.Write(-3.456, table.Filters, row.FilterGains) == null, "write");
-                var expected = "Stage: post-mix\r\nPreamp: -3.46 dB\r\nFilter 1: ON LSQ Fc 100 Hz Gain 5 dB Q 0.7\r\nFilter 2: ON PK Fc 1000 Hz Gain 1.5 dB Q 1.2\r\n" +
-                               "Filter 3: ON HSQ Fc 8000 Hz Gain 0.75 dB Q 0.7\r\nStage: post-mix capture\r\n";
+                var expected = "Stage: post-mix\r\nPreamp: -3.46 dB\r\nFilter 1: ON LSC Fc 100 Hz Gain 5 dB Q 0.7\r\nFilter 2: ON PK Fc 1000 Hz Gain 1.5 dB Q 1.2\r\n" +
+                               "Filter 3: ON HSC Fc 8000 Hz Gain 0.75 dB Q 0.7\r\nStage: post-mix capture\r\n";
                 Check(File.ReadAllText(apo.DreepyPath) == expected, "dreepy.txt text: " + File.ReadAllText(apo.DreepyPath).Replace("\r\n", "|"));
                 Check(apo.WriteFlat() == null && File.ReadAllText(apo.DreepyPath).StartsWith("Stage: post-mix\r\nPreamp: 0 dB"), "flat again (a shorter file)");
                 Check(File.ReadAllText(apo.DreepyPath).Length == "Stage: post-mix\r\nPreamp: 0 dB\r\nStage: post-mix capture\r\n".Length, "nothing of the longer file is left");

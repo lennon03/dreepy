@@ -1,11 +1,12 @@
-// The Equalizer APO / AutoEQ text format: "Preamp: -2 dB" and "Filter 1: ON PK Fc 450 Hz Gain 2 dB Q 0.7" (LSQ / HSQ for shelves).
+// The Equalizer APO / AutoEQ text format: "Preamp: -2 dB" and "Filter 1: ON PK Fc 450 Hz Gain 2 dB Q 0.7". Shelves are written as LSC / HSC:
+// Equalizer APO has no LSQ / HSQ and skips such lines (older Dreepy exports have them, so they are still read).
 import type { Filter } from "./types";
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
 export function formatPeq(filters: Filter[], preampDb: number): string {
   const lines = filters.map((f, i) =>
-    `Filter ${i + 1}: ${f.enabled === false ? "OFF" : "ON"} ${f.type ? f.type.toUpperCase() : "PK"} Fc ${+f.freq.toFixed(1)} Hz Gain ${+f.gainDb.toFixed(2)} dB Q ${+f.q.toFixed(3)}`);
+    `Filter ${i + 1}: ${f.enabled === false ? "OFF" : "ON"} ${f.type === "lsq" ? "LSC" : f.type === "hsq" ? "HSC" : "PK"} Fc ${+f.freq.toFixed(1)} Hz Gain ${+f.gainDb.toFixed(2)} dB Q ${+f.q.toFixed(3)}`);
   return [`Preamp: ${+preampDb.toFixed(2)} dB`, ...lines].join("\r\n") + "\r\n";
 }
 

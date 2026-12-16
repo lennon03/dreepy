@@ -9,7 +9,7 @@ import { setEstimated } from "../../shared/gear";
 import { features, isWeb } from "./platform";
 import { helperSeen } from "./helper.svelte";
 import { pushSettingsToExtension } from "./extension-link";
-import { globalTakesOver, onGlobalStatus, settingsChangedForGlobal, startGlobal } from "./global.svelte";
+import { globalMode, globalTakesOver, onGlobalStatus, settingsChangedForGlobal, startGlobal } from "./global.svelte";
 import type {
   CurveInfo, Folder, LoudnessProfile, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
 } from "../../shared/types";
@@ -95,8 +95,13 @@ class App {
   /** All system sound is really applying: the helper's own EQ and gain are on everything this app plays, so its own chain is neutral (the settings stay). */
   globalNeutral: boolean = $derived(globalTakesOver());
 
-  /** What the audio chain is given: `live`, or the neutral chain while all system sound is active (player volume stays). */
-  audio: MathResult = $derived(this.globalNeutral ? neutralLevel(this.live) : this.live);
+  /** What the audio chain is given: `live`, or the neutral chain while all system sound is active (player volume stays). In "Already
+   * evened out" the helper leaves the loudness alone, so the song's ReplayGain stays here, up to what cannot clip. */
+  audio: MathResult = $derived.by(() => {
+    if (!this.globalNeutral) return this.live;
+    const songGain = globalMode.status?.loudness === false ? Math.min(this.live.replayGainDb - this.settings.preampDb, -this.live.playerVolumeDb) : 0;
+    return neutralLevel(this.live, songGain);
+  });
 }
 
 export const app = new App();

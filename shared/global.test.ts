@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS } from "./defaults";
 import { computeLevel } from "./math";
-import { appliedGain, buildGlobalTable, FLAT_ROW, globalActive, globalReply, neutralLevel, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalTable } from "./global";
+import { appliedGain, buildGlobalTable, easePeak, FLAT_ROW, globalActive, globalReply, neutralLevel, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalTable } from "./global";
 import { LiveMeter, LiveTracker } from "./liveCorrection";
 import { lufsToEnergy } from "./loudness";
 
@@ -106,7 +106,13 @@ describe("global mode in the apps", () => {
     const n = neutralLevel(r);
     expect([n.groups.length, n.fixed.length, n.replayGainDb, n.clipCutDb, n.capCutDb, n.peakBoostDb]).toEqual([0, 0, 0, 0, 0, 0]);
     expect(n.playerVolumeDb).toBe(-12);
+    expect(neutralLevel(r, -7).replayGainDb).toBe(-7); // "Already evened out" keeps the song's gain
     expect(r.replayGainDb).not.toBe(0); // the original is untouched
+  });
+  test("the held peak rises at once and falls slowly", () => {
+    expect(easePeak(-10, -1)).toBe(-1);
+    expect(easePeak(-1, -10)).toBe(-1.25);
+    expect(easePeak(-10, null)).toBe(0);
   });
   test("replies: no helper, an old one, a refusal", () => {
     expect(globalReply(0, null)).toMatchObject({ ok: false, reason: "none" });

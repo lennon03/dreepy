@@ -133,10 +133,11 @@ namespace Dreepy
 
         public bool Exists { get { return Directory.Exists(Folder) && File.Exists(ConfigPath); } }
 
-        public bool IncludePresent()
+        /// <summary>Null when config.txt cannot be read right now (another program has it open).</summary>
+        public bool? IncludePresent()
         {
             try { return ConfigText.HasInclude(File.ReadAllBytes(ConfigPath)); }
-            catch (Exception) { return false; }
+            catch (Exception) { return null; }
         }
 
         /// <summary>Backs config.txt up once, then puts the include line first. Null when done, else a sentence for the user.</summary>
@@ -178,13 +179,16 @@ namespace Dreepy
             return r.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>Equalizer APO's names: LSC and HSC are its shelves with a centre frequency and Q. It skips a line with a name it does not know (LSQ, HSQ).</summary>
+        static string TypeName(string type) { return type == "lsq" ? "LSC" : type == "hsq" ? "HSC" : "PK"; }
+
         /// <summary>The text of dreepy.txt, in the format of shared/peqtext.ts. Stage lines keep microphones out of it and restore the default after.</summary>
         public static string Format(double preampDb, IList<GlobalFilter> filters, IList<double> gains)
         {
             var sb = new StringBuilder("Stage: post-mix\r\nPreamp: " + N(preampDb, 2) + " dB\r\n");
             if (filters != null)
                 for (var i = 0; i < filters.Count; i++)
-                    sb.Append("Filter " + (i + 1) + ": ON " + filters[i].Type.ToUpperInvariant() + " Fc " + N(filters[i].Freq, 1) + " Hz Gain " + N(gains[i], 2) + " dB Q " + N(filters[i].Q, 3) + "\r\n");
+                    sb.Append("Filter " + (i + 1) + ": ON " + TypeName(filters[i].Type) + " Fc " + N(filters[i].Freq, 1) + " Hz Gain " + N(gains[i], 2) + " dB Q " + N(filters[i].Q, 3) + "\r\n");
             return sb.Append("Stage: post-mix capture\r\n").ToString();
         }
 

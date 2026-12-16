@@ -47,7 +47,7 @@ For music that is already loudness-levelled (ReplayGain, LUFS normalization). No
 
 ### Applied gain
 
-`gain = min(correction + row.gainDb, -(peakDb) - row.responsePeakDb)`, where `peakDb` is the highest sample peak of the current track (dBFS) before our EQ. A new track starts from the previous track's peak; 0 dBFS when nothing is known. `loudness` off: correction 0. `eq` off: row is [0, 0, ...]. No table yet: the same as `eq` off with reference -18 or the project's REFERENCE_LUFS.
+`gain = min(correction + row.gainDb, -(peakDb) - row.responsePeakDb)`, where `peakDb` is the highest sample peak of the current track (dBFS) before our EQ. A new track starts from the previous track's peak; 0 dBFS when nothing is known. The peak used rises at once and falls by 1 dB a second at most (`easePeak`). `loudness` off: correction 0. `eq` off: row is [0, 0, ...]. No table yet: the same as `eq` off with reference -18 or the project's REFERENCE_LUFS.
 
 Write at most 4 times a second, only when the gain or a filter moved by 0.3 dB or more since the last write, plus one last write once things settle. No music: hold.
 
@@ -66,7 +66,7 @@ The table and the switches are kept on disk by the helper, so global mode works 
 - `--capture-test`: prints loudness and peak of both taps every second. Read only.
 - `--feedback-test`: for the user. Asks first, then while music plays alternates `dreepy.txt` between 0 and -12 dB a few times and says whether each tap hears it, then restores everything. Saves which tap to trust.
 - Equalizer APO: config folder from `HKLM\SOFTWARE\EqualizerAPO` `ConfigPath` (64-bit view), or `DREEPY_APO_CONFIG`. On enable: back up `config.txt` to `config-before-dreepy.txt` (once, never overwritten), then put `Include: dreepy.txt` as its **first** line (a `Device:` line further down must not limit it), keeping the other bytes and the encoding. If another program (Peace) drops the line, put it back at most a few times, then report a problem instead of fighting.
-- `dreepy.txt`: `Stage: post-mix` first (microphones stay untouched), `Preamp:`, `Filter n:` lines as in `shared/peqtext.ts`, then `Stage: post-mix capture` to restore the default. Invariant culture numbers.
+- `dreepy.txt`: `Stage: post-mix` first (microphones stay untouched), `Preamp:`, `Filter n:` lines as in `shared/peqtext.ts` (shelves as `LSC` / `HSC`: Equalizer APO skips `LSQ` / `HSQ`), then `Stage: post-mix capture` to restore the default. Invariant culture numbers.
 - Flat (`Preamp: 0 dB`, no filters) on start, quit, disable, uninstall, session end and unhandled errors. Disable leaves the include line; uninstall removes it.
 - Is Equalizer APO on the default output device? Read it from the registry; if not, `active` is false and `problem` says to turn it on in the Device Selector.
 - Tray menu: a checked item for global mode, with the applied gain in the status line.
@@ -81,7 +81,7 @@ The table and the switches are kept on disk by the helper, so global mode works 
 
 - Settings gets a "All system sound" section (web version and desktop app): on/off, the choice "Measure and even out" / "Already evened out", the EQ switch, live readings, the problem line, and setup help.
 - The table is pushed whenever the settings change, as the extension's settings push does. The web version goes through the extension's bridge or straight to the helper, like the volume. The desktop server forwards to the helper on 4478.
-- While `active`, the player and captured tabs turn off their own EQ, preamp, song gain and live correction, or everything would be applied twice. Player volume stays.
+- While `active`, the player and captured tabs turn off their own EQ, preamp, song gain and live correction, or everything would be applied twice. Player volume stays. In "Already evened out" the player also keeps its song gain, as the helper leaves the loudness alone.
 - Convolution (BRIR) is not part of global mode.
 
 ## Progress

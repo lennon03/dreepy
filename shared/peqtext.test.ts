@@ -11,3 +11,11 @@ test("shelves are read, other filter types are skipped and counted", () => {
   expect(r.skipped).toBe(1);
   expect(r.filters).toEqual([{ freq: 105, gainDb: 5, q: 0.7, type: "lsq" }, { freq: 20000, gainDb: 20, q: 1 }]);
 });
+
+test("shelves are written with the names Equalizer APO knows", () => {
+  const shelves = [{ freq: 105, q: 0.7, gainDb: 5, type: "lsq" as const }, { freq: 8000, q: 0.7, gainDb: 2, type: "hsq" as const }];
+  const text = formatPeq(shelves, 0);
+  expect(text).toContain("ON LSC Fc 105 Hz");
+  expect(text).toContain("ON HSC Fc 8000 Hz");
+  expect(parsePeq(text).filters).toEqual(shelves);
+});

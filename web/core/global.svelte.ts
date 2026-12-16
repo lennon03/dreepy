@@ -21,9 +21,9 @@ let settingsNow: (() => Settings) | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 function take(r: GlobalReply): boolean {
-  if (r.ok) { globalMode.status = r.status; globalMode.old = false; globalMode.error = null; return true; }
-  if (r.reason === "none") { globalMode.status = null; globalMode.old = false; globalMode.error = null; }
-  else if (r.reason === "old") { globalMode.status = null; globalMode.old = true; globalMode.error = null; }
+  if (r.ok) { onGlobalStatus(r.status); return true; }
+  if (r.reason === "none") { onGlobalStatus(null); globalMode.old = false; globalMode.error = null; }
+  else if (r.reason === "old") { onGlobalStatus(null); globalMode.old = true; globalMode.error = null; }
   else globalMode.error = r.message;
   return false;
 }

@@ -134,7 +134,9 @@ namespace Dreepy
         public const double DefaultReference = -18; // REFERENCE_LUFS in shared/defaults.ts
         const int TickMs = 250;           // at most 4 writes a second
         const double MinMove = 0.3;       // dB
-        const int MaxRestores = 3;        // how often the include line is put back
+        const int MaxRestores = 3;        // how often the include line is put back within RestoreWindow
+        static readonly TimeSpan RestoreWindow = TimeSpan.FromMinutes(10);
+        const double PeakFallDb = 0.25;   // per tick (1 dB a second): headroom comes back slowly, so the gain never jumps up inside a song
 
         readonly object sync = new object();
         readonly object audio = new object();
@@ -149,7 +151,8 @@ namespace Dreepy
         string deviceId;
         string setupProblem, writeProblem;
         int restores;
-        DateTime lastCheck = DateTime.MinValue, lastDeviceCheck = DateTime.MinValue, enabledAt = DateTime.MinValue;
+        DateTime lastCheck = DateTime.MinValue, lastDeviceCheck = DateTime.MinValue, enabledAt = DateTime.MinValue, lastRestore = DateTime.MinValue;
+        double heldPeakDb;                // the peak the headroom is kept for: up at once, down slowly (easePeak in shared/global.ts)
         bool force;
         double[] lastWritten;             // gain, then the filter gains
         DateTime lastWriteAt = DateTime.MinValue;
@@ -184,7 +187,6 @@ namespace Dreepy
             lock (sync)
             {
                 if (settings.Enabled && apo != null && apo.Exists) { setupProblem = apo.Install(); enabledAt = DateTime.UtcNow; }
-                if (settings.Enabled && setupProblem != null) { settings.Enabled = false; Save(); }
             }
             new Thread(Loop) { IsBackground = true, Name = "dreepy-global" }.Start();
         }
@@ -233,9 +235,7 @@ namespace Dreepy
                     setupProblem = null;
                     StopListening();
                     Flat();
-                    statusLufs = Loudness.NoReading;
-                    statusCorrection = 0;
-                    statusPeak = double.NaN;
+                    ResetMeasuring(); // what played before says nothing about what plays when this is turned on again
                 }
                 force = true;
                 Save();
@@ -267,7 +267,7 @@ namespace Dreepy
             {
                 var supported = apo != null && apo.Exists;
                 var problem = Problem(supported);
-                var active = supported && settings.Enabled && setupProblem == null && covered != false && restores < MaxRestores;
+                var active = !stop && supported && settings.Enabled && setupProblem == null && covered != false && restores < MaxRestores;
                 return "{\"supported\":" + Json.B(supported) + ",\"backend\":" + (supported ? "\"equalizerapo\"" : "null") +
                        ",\"enabled\":" + Json.B(settings.Enabled) + ",\"loudness\":" + Json.B(settings.Loudness) + ",\"eq\":" + Json.B(EqOn) +
                        ",\"active\":" + Json.B(active) + ",\"problem\":" + Json.Q(problem) +
@@ -325,6 +325,7 @@ namespace Dreepy
                 musicBlocks = tracks = 0;
             }
             measuring = false;
+            heldPeakDb = 0;
             statusLufs = Loudness.NoReading;
             statusCorrection = 0;
             statusPeak = double.NaN;
@@ -365,11 +366,15 @@ namespace Dreepy
             if (now - lastCheck > TimeSpan.FromSeconds(5))
             {
                 lastCheck = now;
-                if (restores < MaxRestores && !apo.IncludePresent())
+                var present = apo.IncludePresent(); // null: the file is locked just now, which says nothing
+                if (present == true && (restores >= MaxRestores || now - lastRestore > RestoreWindow)) restores = 0;
+                else if (present == false && restores < MaxRestores)
                 {
                     restores++; // another program (Peace) dropped our line: put it back, but not for ever
+                    lastRestore = now;
                     if (restores < MaxRestores) setupProblem = apo.Install();
                 }
+                else if (setupProblem != null) setupProblem = apo.Install(); // a setup that failed is tried again
             }
             if (covered == false || restores >= MaxRestores || setupProblem != null)
             {
@@ -402,7 +407,8 @@ namespace Dreepy
             var x = Program.VolumeDb + (known ? lufs + correction : reference);
             var useTable = EqOn && table != null;
             var row = useTable ? table.Lookup(x) : new TableRow { FilterGains = new double[0] };
-            var gain = Math.Max(-60, Math.Min(30, Math.Min(correction + row.Gain, -(peakDb ?? 0) - row.Peak)));
+            heldPeakDb = settings.Loudness ? Math.Max(peakDb ?? 0, heldPeakDb - PeakFallDb) : 0;
+            var gain = Math.Max(-60, Math.Min(30, Math.Min(correction + row.Gain, -heldPeakDb - row.Peak)));
 
             var next = new double[1 + row.FilterGains.Length];
             next[0] = gain;

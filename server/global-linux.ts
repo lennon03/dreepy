@@ -3,7 +3,7 @@
 // Dreepy's own Equalizer effect in EasyEffects (easyeffects.ts). Mirrors helper/Global.cs; the audio never passes through Dreepy.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appliedGain, FLAT_ROW, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalStatus, type GlobalTable } from "../shared/global";
+import { appliedGain, easePeak, FLAT_ROW, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalStatus, type GlobalTable } from "../shared/global";
 import { REFERENCE_LUFS } from "../shared/defaults";
 import { LiveMeter, LiveTracker } from "../shared/liveCorrection";
 import { NO_READING } from "../shared/loudness";
@@ -62,6 +62,7 @@ export class GlobalController {
   private tracker: LiveTracker;
   private peak = 0;
   private priorPeak = 0;
+  private heldPeakDb = 0; // the peak the headroom is kept for (easePeak)
   private musicBlocks = 0;
   private quiet = 0;
   private statusLufs: number | null = null;
@@ -238,7 +239,8 @@ export class GlobalController {
     const x = globalX(this.d.volumeDb(), known ? lufs : null, correction, reference);
     const useTable = this.eqOn && this.table !== null;
     const row = useTable ? lookupRow(this.table!, x) : FLAT_ROW;
-    const gain = Math.max(EE_GAIN_MIN, Math.min(EE_GAIN_MAX, appliedGain(correction, row, peakDb)));
+    this.heldPeakDb = this.s.loudness ? easePeak(this.heldPeakDb, peakDb) : 0;
+    const gain = Math.max(EE_GAIN_MIN, Math.min(EE_GAIN_MAX, appliedGain(correction, row, this.heldPeakDb)));
     const next = [gain, ...row.filterGains];
 
     this.statusLufs = known ? lufs : null;
@@ -269,7 +271,7 @@ export class GlobalController {
   private resetMeasuring() {
     this.tracker = new LiveTracker(this.table?.referenceLufs ?? REFERENCE_LUFS);
     this.meter = new LiveMeter(CAPTURE_RATE, (e) => this.onBlock(e), 2);
-    this.peak = this.priorPeak = 0;
+    this.peak = this.priorPeak = this.heldPeakDb = 0;
     this.musicBlocks = this.quiet = 0;
     this.statusLufs = null;
     this.statusCorrection = 0;

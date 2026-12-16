@@ -68,6 +68,11 @@ export function appliedGain(correctionDb: number, row: GlobalRow, peakDb: number
   return Math.min(correctionDb + row.gainDb, -(peakDb ?? 0) - row.responsePeakDb);
 }
 
+/** The peak the headroom is kept for: a higher one counts at once, a lower one by at most `fallDb` per tick, so the gain never jumps up inside a song. */
+export function easePeak(heldDb: number, peakDb: number | null, fallDb = 0.25): number {
+  return Math.max(peakDb ?? 0, heldDb - fallDb);
+}
+
 /** True when a write is due: any gain moved by `minMove` dB or more since the last one. */
 export function movedEnough(last: number[], next: number[], minMove = GLOBAL_MIN_MOVE_DB): boolean {
   if (last.length !== next.length) return true;
@@ -168,8 +173,9 @@ export const globalActive = (s: GlobalStatus | null | undefined): boolean => !!s
 
 /**
  * The same result with the chain made neutral: no EQ (fixed filters and groups), no preamp or song gain, no cap or clip cut. The player
- * volume (and the silence over the volume warning) stay. The user's settings are not touched; this is only what the audio chain is given.
+ * volume (and the silence over the volume warning) stay. `songGainDb`: the song's ReplayGain, kept in "Already evened out", where the
+ * helper does not touch the loudness and counts every song as evened out. The user's settings are not touched; this is only what the audio chain is given.
  */
-export function neutralLevel(r: MathResult): MathResult {
-  return { ...r, groups: [], fixed: [], replayGainDb: 0, clipCutDb: 0, capCutDb: 0, peakBoostDb: 0, finalLevelDb: r.levelDb };
+export function neutralLevel(r: MathResult, songGainDb = 0): MathResult {
+  return { ...r, groups: [], fixed: [], replayGainDb: songGainDb, clipCutDb: 0, capCutDb: 0, peakBoostDb: 0, finalLevelDb: r.levelDb };
 }
