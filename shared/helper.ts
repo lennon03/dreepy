@@ -3,8 +3,8 @@
 /** Fixed localhost port of the helper's WebSocket (`/ws`) and `PUT /api/system-volume`. The main app uses 4477. */
 export const HELPER_PORT = 4478;
 
-/** Websites that may talk to the helper: the PWA's production domain. PLACEHOLDER until the real domain is known. More: `--allow-origin=<origin>` or the env var DREEPY_HELPER_ORIGINS (comma separated). */
-export const HELPER_PWA_ORIGINS: readonly string[] = ["https://dreepy.example.invalid"];
+/** Websites that may talk to the helper: the PWA's production domain. More: `--allow-origin=<origin>` or the env var DREEPY_HELPER_ORIGINS (comma separated). */
+export const HELPER_PWA_ORIGINS: readonly string[] = ["https://dreepy-inky.vercel.app"];
 
 /** Any Chrome extension may connect for now (an id is 32 letters a-p); pin one id here later. */
 const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;

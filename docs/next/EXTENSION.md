@@ -54,7 +54,7 @@ The extension stops being a separate EQ and becomes the same Dreepy chain applie
 
 ## Progress
 
-- [x] Phase 1: volume helper (032a1b7; PWA domain in `shared/helper.ts` is a placeholder)
+- [x] Phase 1: volume helper (032a1b7)
 - [ ] Phase 2: one audio chain for any source
 - [ ] Phase 3: the extension uses that chain
 - [ ] Phase 4: shipping
