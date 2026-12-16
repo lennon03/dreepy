@@ -1,20 +1,26 @@
 // Plain class, no reactivity, no store: it only imports shared/ code, so the extension's offscreen page can run it too.
 // It only ever receives a MathResult computed by shared/math.ts.
-// With a MediaStream (tab capture) instead of the element, the song gain is replaced by an optional slow live correction + limiter:
-// element or stream -> ReplayGain -> [live correction -> limiter, streams only] -> ... (the rest is the same).
+// With a MediaStream (tab capture) instead of the element, the song's loudness is estimated live (shared/liveCorrection.ts) and fed to
+// computeLevel through liveTrack(). A cut goes through ReplayGain like a song's own; a boost goes through the live gain and limiter:
+// element or stream -> ReplayGain -> [live boost -> limiter -> makeup trim, streams only] -> ... (the rest is the same).
 import { PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
-import { liveCorrectionStep } from "../../shared/liveCorrection";
+import { LiveTracker } from "../../shared/liveCorrection";
 import { shelfParts } from "../../shared/math";
 import type { Filter, MathResult } from "../../shared/types";
 
 const RAMP = 0.03; // seconds
 const MAX_SLOTS = 64;
+const LIVE_GLIDE = 0.3; // seconds: a live source's gains glide from one correction step to the next
+const LIMIT_DB = -1;
+const LIMIT_RATIO = 20;
+/** DynamicsCompressorNode adds makeup gain on its own (Web Audio: the full-scale reduction to the power 0.6). Taken off after it. */
+export const LIMITER_MAKEUP_DB = -0.6 * (LIMIT_DB - LIMIT_DB / LIMIT_RATIO);
 
 const fin = (x: number, fallback: number) => (Number.isFinite(x) ? x : fallback);
 const lin = (db: number) => Math.pow(10, fin(db, 0) / 20);
 
-/** What the popup shows for a live source. lufs is -99 until the first valid reading. */
-export interface LiveReadings { lufs: number; correctionDb: number; limiterDb: number; held: boolean; on: boolean }
+/** What the popup shows for a live source. lufs (the track's estimate) and shortLufs (last 10 s) are -99 without a reading. */
+export interface LiveReadings { lufs: number; shortLufs: number; correctionDb: number; limiterDb: number; held: boolean; on: boolean }
 
 interface Slot { node: BiquadFilterNode; used: boolean }
 /** A shelf with Q: high, band and low pass side by side (see shelfParts). All gains at 1 is transparent. */
@@ -44,11 +50,12 @@ export class Engine {
   private limiter: DynamicsCompressorNode | null = null;
   private meter: AudioWorkletNode | null = null;
   private liveOn = false;
-  private liveRef = REFERENCE_LUFS;
-  private liveDb = 0; // the correction applied now
-  private liveLufs = -99;
-  private liveHeld = false;
-  private liveAt = 0; // currentTime of the last reading
+  private trim: GainNode | null = null; // takes the limiter's makeup gain off
+  private tracker = new LiveTracker(REFERENCE_LUFS);
+  private sentDb = 0; // what onLiveChange last reported
+  private sentLufs = -99;
+  /** Live source only: the estimate or the correction moved enough to compute the level again (with liveTrack()). */
+  onLiveChange: (() => void) | null = null;
   private volume!: GainNode;
   private brirIn!: GainNode; // stereo in (mono is widened)
   private brirOut!: GainNode;
@@ -90,11 +97,12 @@ export class Engine {
         src = ctx.createMediaStreamSource(stream);
         this.liveGain = ctx.createGain();
         this.limiter = ctx.createDynamicsCompressor();
-        this.limiter.threshold.value = -1;
+        this.limiter.threshold.value = LIMIT_DB;
         this.limiter.knee.value = 0;
         this.limiter.attack.value = 0.003;
         this.limiter.release.value = 0.1;
         this.limiter.ratio.value = 1; // no reduction until the correction is on
+        this.trim = ctx.createGain();
       } else src = ctx.createMediaElementSource(this.el);
       this.src = src;
       this.rg = ctx.createGain();
@@ -153,7 +161,7 @@ export class Engine {
   private chain(): [AudioNode, AudioNode][] {
     const one = (n: AudioNode): [AudioNode, AudioNode] => [n, n];
     return [
-      one(this.rg), ...(this.liveGain && this.limiter ? [one(this.liveGain), one(this.limiter)] : []), one(this.lab), ...this.labFilters.map(one), ...this.fixedSlots.map((s) => one(s.node)), ...this.volSlots.map((s) => one(s.node)),
+      one(this.rg), ...(this.liveGain && this.limiter && this.trim ? [one(this.liveGain), one(this.limiter), one(this.trim)] : []), one(this.lab), ...this.labFilters.map(one), ...this.fixedSlots.map((s) => one(s.node)), ...this.volSlots.map((s) => one(s.node)),
       ...this.shelfSlots.map((s): [AudioNode, AudioNode] => [s.in, s.out]), one(this.cut), [this.brirIn, this.brirOut], one(this.volume),
     ];
   }
@@ -334,8 +342,9 @@ export class Engine {
     this.forSlots(this.fixedSlots, tg.fixed, boost, false);
     this.forSlots(this.volSlots, tg.vols, boost, false);
     this.forShelves(tg.shelves, boost, false);
-    this.rampTo(this.rg.gain, tg.rg, dBoost);
-    this.rampTo(this.cut.gain, tg.cut, dCut);
+    const glide = this.stream ? LIVE_GLIDE : RAMP;
+    this.rampTo(this.rg.gain, tg.rg, dBoost, glide);
+    this.rampTo(this.cut.gain, tg.cut, dCut, glide);
     // Turning down never waits: repeated updates while dragging would keep postponing it.
     const vol = this.held ? 0 : tg.vol;
     this.rampTo(this.volume.gain, vol, vol < this.volume.gain.value ? 0 : dBoost);
@@ -414,38 +423,47 @@ export class Engine {
     if (this.ctx !== ctx || this.meter) return; // closed or called twice meanwhile
     // measured on the source, before the preamp; no outputs, nothing passes through it
     const node = new AudioWorkletNode(ctx, "live-meter", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: "explicit" });
-    node.port.onmessage = (e: MessageEvent<{ lufs: number; held: boolean }>) => this.onLive(e.data.lufs, e.data.held);
+    node.port.onmessage = (e: MessageEvent<{ energy: number }>) => this.onBlock(e.data.energy);
     this.src.connect(node);
     this.meter = node;
   }
 
-  private onLive(lufs: number, held: boolean) {
-    const ctx = this.ctx;
-    if (!ctx || !this.liveGain) return;
-    const dt = Math.min(1, Math.max(0, ctx.currentTime - this.liveAt));
-    this.liveAt = ctx.currentTime;
-    this.liveLufs = fin(lufs, -99);
-    this.liveHeld = held;
-    if (!this.liveOn) return;
-    this.liveDb = liveCorrectionStep(this.liveDb, this.liveLufs, this.liveRef, dt);
-    this.rampTo(this.liveGain.gain, lin(this.liveDb), 0, 0.15);
+  private onBlock(energy: number) {
+    if (!this.ctx || !this.liveGain) return;
+    this.tracker.push(energy);
+    const db = this.liveOn ? this.tracker.correctionDb : 0;
+    if (Math.abs(db - this.sentDb) < 0.02 && Math.abs(this.tracker.lufs - this.sentLufs) < 0.25) return;
+    this.sentDb = db;
+    this.sentLufs = this.tracker.lufs;
+    this.rampTo(this.liveGain.gain, lin(Math.max(0, db)), 0, LIVE_GLIDE);
+    this.onLiveChange?.();
   }
 
-  /** Live source only: the slow correction toward the reference level, and the limiter after it. Off (the default): unity and no limiting. */
+  /** Live source only: what computeLevel takes as the track, so the EQ level and the clip cut follow the real playback level. */
+  liveTrack(): { trackGainDb: number; loudnessLufs?: number } {
+    const db = this.liveOn ? this.tracker.correctionDb : 0;
+    const lufs = this.tracker.lufs;
+    return { trackGainDb: Math.min(0, db), loudnessLufs: lufs > -99 ? lufs + Math.max(0, db) : undefined };
+  }
+
+  /** Live source only: the correction toward the reference level, and the limiter after it. Off (the default): unity and no limiting. */
   setLiveCorrection(on: boolean): void {
     this.liveOn = on;
-    if (!this.ctx || !this.liveGain || !this.limiter) return;
-    if (!on) this.liveDb = 0;
-    this.limiter.ratio.value = on ? 20 : 1;
-    this.rampTo(this.liveGain.gain, lin(this.liveDb), 0, 0.5);
+    if (!this.ctx || !this.liveGain || !this.limiter || !this.trim) return;
+    this.limiter.ratio.value = on ? LIMIT_RATIO : 1;
+    this.rampTo(this.trim.gain, on ? lin(-LIMITER_MAKEUP_DB) : 1, 0);
+    this.sentDb = on ? this.tracker.correctionDb : 0;
+    this.rampTo(this.liveGain.gain, lin(Math.max(0, this.sentDb)), 0, 0.5);
+    this.onLiveChange?.();
   }
 
   /** Live source only: the loudness the correction aims for (default REFERENCE_LUFS, the level songs are brought to). */
-  setLiveReference(lufs: number): void { this.liveRef = fin(lufs, REFERENCE_LUFS); }
+  setLiveReference(lufs: number): void { this.tracker.setReference(lufs); }
 
-  /** Live source only: current loudness (LUFS, -99 = none yet), applied correction (dB), limiter gain reduction (dB, 0 or negative). */
+  /** Live source only: the estimate, the applied correction (dB) and the limiter's gain reduction (dB, 0 or negative). */
   liveReadings(): LiveReadings {
-    return { lufs: this.liveLufs, correctionDb: this.liveDb, limiterDb: this.liveOn ? Math.min(0, fin(this.limiter?.reduction ?? 0, 0)) : 0, held: this.liveHeld, on: this.liveOn };
+    const t = this.tracker;
+    return { lufs: t.lufs, shortLufs: t.shortLufs, correctionDb: this.liveOn ? t.correctionDb : 0, limiterDb: this.liveOn ? Math.min(0, fin(this.limiter?.reduction ?? 0, 0)) : 0, held: t.held, on: this.liveOn };
   }
 
   /** Stop everything and close the context (the extension, when a tab stops). The engine is not reusable afterwards. */

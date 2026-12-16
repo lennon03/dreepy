@@ -33,7 +33,7 @@
 
 <div class="set-card pad">
 <div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Frequency response preview" }, { id: "volume", label: "Volume change preview" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
-{#if inexact}<p class="warn inexact">{preview.view === "response" ? "The volume in this graph is not accurate" : "The volume change in this preview is not accurate"}: {features.systemVolume ? "the exact sensitivity and amp output of your gear are not set (Gear settings)." : "the web version cannot read your system volume or amp, so the levels are estimates."}</p>{/if}
+{#if inexact}<p class="warn inexact">{preview.view === "response" ? "The volume in this graph is not accurate" : "The volume change in this preview is not accurate"}: {features.systemVolume ? "the exact sensitivity and amp output of your gear are not set (Gear settings)." : "your system volume is not being read (start the volume helper), so the levels are estimates."}</p>{/if}
 <div class="graph">
   {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart target={shownEar} />{/if}
 </div>

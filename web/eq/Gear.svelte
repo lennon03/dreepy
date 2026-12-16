@@ -79,7 +79,7 @@
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
   {#if !features.systemVolume}
-    <div class="lab set-row"><div class="t">Max volume<small>Don't know: the web version cannot see your gear or system volume, so levels are estimates (about {ESTIMATED_WARN_DB} dB at your loudest).</small></div></div>
+    <div class="lab set-row"><div class="t">Max volume<small>Don't know: without the volume helper (Settings, Browser extension) Dreepy cannot see your system volume, so levels are estimates (about {ESTIMATED_WARN_DB} dB at your loudest).</small></div></div>
   {:else}
   <div class="lab set-row"><div class="t">Max volume<small>The loudest your gear can play, in dB SPL: from the sensitivity and the amp output, or typed in.</small></div>
     <Seg label="Max volume from" value={estimated ? "none" : (g.maxFrom ?? "specs")} options={maxOptions} onpick={(v) => pickMax(v as "specs" | "db" | "none")} /></div>

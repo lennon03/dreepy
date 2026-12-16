@@ -16,6 +16,8 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 
 **ReplayGain:** every song plays at -18 LUFS, using its track gain tag. There is nothing to choose. Gains already in the files are read into the app's database by the library scan, so those songs are never measured again. A song without a gain is measured by the app before it plays, and the other such songs in the play queue in the background, one at a time. The app decodes the file in a short second copy of itself (so a broken file cannot hang or crash the app) and measures it with the ITU-R BS.1770 method (@audio/loudness). Nothing is written to the music files: the result is kept in the app's database. Library settings has "Measure all songs" for measuring the whole library at once. Only if a song cannot be measured is -10 LUFS assumed (-8 dB gain). Why there are no loudness gates or followers of our own: [gate.txt](gate.txt).
 
+**Main version:** the web version (PWA), with the Chrome extension and the Windows volume helper (`helper/`). The desktop app stays.
+
 **Not in version 1:** lyrics, Last.fm, Discord, EQ for YouTube or other apps, Equalizer APO.
 
 **Roadmap**

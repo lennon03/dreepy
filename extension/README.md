@@ -29,27 +29,29 @@ The zipped manifest has no `key` (the store refuses it). Needs `zip` (or `tar` o
 
 ## How it works
 
-- `background.ts` (service worker): on "start" gets the tab's one-time stream id (`tabCapture`) and creates the offscreen document. Receives the PWA's settings (`onMessageExternal`), checks their shape (`cleanSettings` in `settings.ts`: the defaults laid over them, garbage dropped), keeps a copy in `chrome.storage.local` for when the PWA is closed and forwards them to the offscreen document.
+- `background.ts` (service worker): on "start" gets the tab's one-time stream id (`tabCapture`) and creates the offscreen document. Receives the PWA's settings (`onMessageExternal`), checks their shape (`cleanSettings` in `settings.ts`), keeps a copy in `chrome.storage.local` and forwards them; answers the PWA's status and live-correction requests. It is also the PWA's way to the volume helper (a port named `volume`, the PWA's production origin only: read and set the system volume, start-with-Windows), so the browser asks no local-network question for the page.
+- `helper-link.ts`: the WebSocket and HTTP routes of the helper.
 - `offscreen.ts`: one `Engine` per captured tab (stream -> preamp -> live correction -> limiter -> EQ -> speakers; capture mutes the tab, so the processed audio is played back). Opens `ws://127.0.0.1:4478/ws` (the volume helper), turns settings + system volume into the level with `computeLevel`, and updates the engines on every change. The tab keeps its own volume (`playerVolumeDb` is forced to 0) and the loudness lab stays off.
 - `live-worklet.ts`: the loudness tap of the live correction (K-weighted, gated, `shared/liveCorrection.ts`).
-- `popup.ts`: power for the tab, the active profile (read-only: change it in Dreepy), whether the volume helper is running, live readings (loudness, applied correction, limiter reduction; polled while the popup is open), the **live correction** switch (off by default, kept in `chrome.storage.local`), and a button that opens `https://dreepy-inky.vercel.app/` (the page has no address for its settings).
+- `popup.ts` / `popup.css` (the app's look): power for the tab, the active profile, track loudness, correction, the live-correction switch (also on the website), the helper's system volume with a **Start** button, details (value the capture uses, last 10 s, limiter, helper link), and **Settings**, which opens the web version's Settings, Browser extension (`#extension`).
 
-## What needs the volume helper
+## The volume helper
 
-`Dreepy --volume-helper` (see ARCHITECTURE.md, "Volume helper") serves the system volume on `127.0.0.1:4478`. Without it the volume
-counts as unavailable (0 dB, the loudest case, so no volume boost) and the popup says "not running". The extension retries every 10 s while a tab is captured.
+It serves the system volume on `127.0.0.1:4478`. Without it the volume counts as unavailable (0 dB, the loudest case, so no volume boost).
 
+On Windows use the tray program, `bun run build:helper` -> `dist/DreepyHelper.exe` (`helper/DreepyHelper.cs`, built with the C# compiler that ships with Windows). Opening it once installs it to `%LOCALAPPDATA%\Dreepy` (it asks first), registers `dreepy-helper:` so the extension and the website can start it (the browser asks before it does), and optionally starts it with Windows. The tray menu has Start with Windows, Uninstall and Quit. It is not signed, so SmartScreen may warn. `--portable` runs it without installing.
 
-### Start the helper with the system
+macOS and Linux keep `Dreepy --volume-helper` (ARCHITECTURE.md):
 
-- Windows: `Dreepy.exe --volume-helper --install-startup` (once; `--uninstall-startup` removes it). It writes the value `DreepyVolumeHelper` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (no admin). The exe is built without a console window, so the helper runs invisibly (stop it in Task Manager).
-- macOS: `~/Library/LaunchAgents/dreepy.volume-helper.plist` with `Label` = `dreepy.volume-helper`, `ProgramArguments` = [`/path/to/Dreepy-macos-arm64`, `--volume-helper`], `RunAtLoad` = true; then `launchctl load` it. (The helper only reads the volume there.)
+- macOS: `~/Library/LaunchAgents/dreepy.volume-helper.plist` with `Label` = `dreepy.volume-helper`, `ProgramArguments` = [`/path/to/Dreepy-macos-arm64`, `--volume-helper`], `RunAtLoad` = true; then `launchctl load` it.
 - Linux: `~/.config/autostart/dreepy-volume-helper.desktop` with `[Desktop Entry]`, `Type=Application`, `Name=Dreepy volume helper`, `Exec=/path/to/Dreepy-linux-x64 --volume-helper`.
 
 ## Known limits
 
 - Not tested in a real Chrome yet (nothing here runs a browser): the capture and offscreen flow, the PWA -> extension messaging, the helper link from the offscreen page and the `numberOfOutputs: 0` loudness tap are untested.
 - The BRIR convolution is off (the extension has no BRIR file); the loudness lab is off.
-- No settings page of its own. Stereo only.
+- Settings are on the website (Settings, Browser extension). Stereo only.
+- Not tried yet: installing the tray helper, starting it from a link, and the website reaching the volume through the extension.
+- Live correction (`shared/liveCorrection.ts`) estimates each track's loudness as it plays. A new track is noticed only after 1.5 s of silence, so gapless albums and crossfades count as one. The site's own volume slider acts before the capture and looks like a quieter or louder track.
 - Chrome may close an offscreen document that has played no audio for 30 s (reason AUDIO_PLAYBACK): a paused tab for a long time can end the capture; switch it on again.
 - Output-device changes rely on Chrome following the default device; the context is only resumed on `devicechange`.

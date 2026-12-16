@@ -1,15 +1,38 @@
-:root { color-scheme: light dark; --bg: #fff; --fg: #1d1d1f; --mute: #6b6b70; --line: #d9d9de; --accent: #3b6fe0; }
-@media (prefers-color-scheme: dark) { :root { --bg: #1e1e22; --fg: #ececf0; --mute: #9a9aa3; --line: #3a3a42; --accent: #7aa2ff; } }
+/* The app's look (web/theme.css and its settings pages), in the popup. */
+@font-face { font-family: "Inter"; font-weight: 400; src: url("fonts/Inter-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("fonts/Inter-Medium.otf") format("opentype"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); }
+:root {
+  color-scheme: dark;
+  --frame: #010102; --bg1: #121213; --row-alt: #18181a; --line: #303035;
+  --text: #f1f2f4; --text2: #b1b3b9; --error: #e54d4d;
+  --secondary: #303032; --secondary-hover: #43434d; --secondary-text: #dddeec;
+  --primary: #3766ad; --primary-hover: #457bcc; --primary-text: #e0e7f7; --toggled: #507fc4; --track: #46464e;
+}
 * { box-sizing: border-box; }
-body { margin: 0; padding: 12px 14px; width: 320px; background: var(--bg); color: var(--fg); font: 13px/1.4 system-ui, sans-serif; }
-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.switch { display: flex; gap: 6px; align-items: center; cursor: pointer; }
-.note { color: var(--mute); margin: 4px 0; }
-.live { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 8px 0; border-block: 1px solid var(--line); margin-bottom: 10px; }
-.live .wide { grid-column: 1 / -1; }
-.live div { display: flex; justify-content: space-between; gap: 8px; }
-.k { color: var(--mute); }
-.v { font-variant-numeric: tabular-nums; }
-#controls { display: grid; gap: 10px; }
-label.row { display: flex; gap: 6px; align-items: center; }
-button { font: inherit; padding: 5px 8px; cursor: pointer; }
+body { margin: 0; width: 320px; padding: 8px; display: flex; flex-direction: column; gap: 8px; background: var(--frame); color: var(--text); font: 14px/20px "Inter", "Segoe UI", sans-serif; font-feature-settings: "tnum" 1; }
+h1, p { margin: 0; }
+h1 { font-size: 16px; font-weight: 600; margin-right: auto; }
+.panel { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; border-radius: 6px; background: var(--bg1); }
+.card { border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); }
+.row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; }
+.card > .row + .row, .card > details { border-top: 1px solid var(--line); }
+.t { flex: 1; min-width: 0; font-weight: 500; }
+small { display: block; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--text2); }
+.v { color: var(--text2); text-align: right; font-variant-numeric: tabular-nums; }
+.muted { color: var(--text2); }
+.note { font-size: 12px; line-height: 18px; color: var(--text2); padding: 0 12px 8px; overflow-wrap: anywhere; }
+.note.error { color: var(--error); padding: 8px 12px; }
+summary { padding: 8px 12px; font-size: 12px; color: var(--text2); cursor: pointer; }
+details .row { min-height: 32px; padding-block: 4px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px; font: inherit; line-height: 14px; border: 0; border-radius: 6px; background: var(--secondary); color: var(--secondary-text); cursor: pointer; }
+.btn:hover { background: var(--secondary-hover); }
+.btn.primary { background: var(--primary); color: var(--primary-text); }
+.btn.primary:hover { background: var(--primary-hover); }
+/* the app's switch: a 30 x 18 track with a 14 px thumb */
+.sw { appearance: none; flex: none; position: relative; width: 30px; height: 18px; margin: 0; border-radius: 9px; background: var(--track); cursor: pointer; transition: background-color .2s; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text2); transition: transform .2s; }
+.sw:checked { background: var(--primary); }
+.sw:checked::after { transform: translateX(12px); background: var(--text); }
+:focus-visible { outline: 2px solid var(--toggled); outline-offset: 2px; }
+[hidden] { display: none !important; }

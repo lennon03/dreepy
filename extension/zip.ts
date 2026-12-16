@@ -16,7 +16,7 @@ writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
 
 const zip = join(root, "dist", `dreepy-extension-${manifest.version}.zip`);
 rmSync(zip, { force: true });
-const cmd = Bun.which("zip") ? ["zip", "-r", "-q", zip, "."] : ["tar", "-a", "-c", "-f", zip, "."];
+const cmd = Bun.which("zip") ? ["zip", "-r", "-q", zip, "."] : [process.platform === "win32" ? join(process.env.WINDIR ?? "C:\\Windows", "System32", "tar.exe") : "tar", "-a", "-c", "-f", zip, "."]; // Windows' own tar: another one on the PATH reads "C:" as a host
 const r = Bun.spawnSync(cmd, { cwd: stage, stdout: "inherit", stderr: "inherit" });
 rmSync(stage, { recursive: true, force: true });
 if (r.exitCode !== 0) { console.error("zipping failed (needs `zip` or tar)"); process.exit(1); }

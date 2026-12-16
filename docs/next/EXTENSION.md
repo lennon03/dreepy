@@ -29,7 +29,7 @@ The extension stops being a separate EQ and becomes the same Dreepy chain applie
 
 ### Phase 2: one audio chain for any source
 - `web/core/engine.ts` also accepts a `MediaStream` (tab capture), not just its `<audio>` element. Everything after the source is shared: preamp, fixed filters, volume groups, convolution, clip cut, volume.
-- Live sources can't be measured first, so their song-gain stage is replaced by an optional slow live correction: the 10 s gated K-weighted LUFS window with silence hold, toward the reference level, limited to ±6 dB, with a simple limiter after it. A toggle, **off by default** until heard (gate.txt: live gates only make sense for sound that can't be measured first).
+- Live sources can't be measured first, so their song-gain stage is replaced by an optional slow live correction: a gated K-weighted estimate of the current track (as ReplayGain measures a file), which also sets the EQ level; cuts follow fast and boosts slowly, limited to -15..+6 dB (shared/liveCorrection.ts), with a simple limiter after it. A toggle, **off by default** until heard (gate.txt: live gates only make sense for sound that can't be measured first).
 - No change in behaviour for normal playback.
 
 ### Phase 3: the extension uses that chain

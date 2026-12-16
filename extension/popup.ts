@@ -1,14 +1,16 @@
-// Popup: power for the current tab, the active profile (read-only: it is changed in Dreepy), live numbers, the live-correction switch.
+// Popup: power for the current tab, the active profile (read-only: everything is set in Dreepy), live numbers, the live-correction
+// switch, and the volume helper (through the popup's own link to it, so it shows with the switch off too).
 import { DEFAULT_PROFILE_NAME } from "../shared/defaults";
+import { HELPER_LAUNCH_URL } from "../shared/extension";
+import { watchVolume } from "./helper-link";
 import type { Status, ToBackground, ToOffscreen, ToPopup } from "./messages";
 import { loadLive, loadSettings, saveLive } from "./settings";
 
-const PWA = "https://dreepy-inky.vercel.app/";
+const PWA = "https://dreepy-inky.vercel.app/#extension";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const READINGS = ["lufs", "corr", "lim"];
+const READINGS = ["lufs", "short", "corr", "lim", "used"];
 
 let tabId = -1;
-let on = false;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 const db = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} dB`;
@@ -18,26 +20,35 @@ function showMessage(text: string) {
   $("msg").textContent = text;
 }
 
-function setOn(v: boolean) {
-  on = v;
-  $<HTMLInputElement>("power").checked = v;
-  $("powerLabel").textContent = v ? "On" : "Off";
+function setOn(on: boolean) {
+  $<HTMLInputElement>("power").checked = on;
+  $("powerLabel").textContent = on ? "On this tab" : "Off";
   if (timer) { clearInterval(timer); timer = null; }
-  if (v) { timer = setInterval(poll, 250); poll(); }
-  else { for (const id of [...READINGS, "helper"]) $(id).textContent = "-"; $("held").hidden = true; }
+  if (on) { timer = setInterval(poll, 250); poll(); }
+  else { for (const id of READINGS) $(id).textContent = "-"; $("held").hidden = true; }
 }
 
 async function poll() {
   const m: ToOffscreen = { target: "offscreen", type: "status", tabId };
   const st = (await chrome.runtime.sendMessage(m).catch(() => undefined)) as Status | undefined;
-  if (!st) return;
-  $("helper").textContent = st.helper ? "running" : "not running";
-  const r = st.readings;
-  if (!r) return;
+  const r = st?.readings;
+  if (!st || !r) return;
+  $("used").textContent = st.volumeDb === null ? "none (counts as 0 dB)" : db(st.volumeDb);
   $("lufs").textContent = r.lufs > -99 ? `${r.lufs.toFixed(1)} LUFS` : "-";
+  $("short").textContent = r.shortLufs > -99 ? `${r.shortLufs.toFixed(1)} LUFS` : "-";
   $("corr").textContent = r.on ? db(r.correctionDb) : "off";
   $("lim").textContent = r.on ? db(r.limiterDb) : "-";
   $("held").hidden = !r.held;
+}
+
+function showHelper() {
+  let updates = 0;
+  watchVolume((v) => {
+    $("start").hidden = v !== null;
+    $("helper").textContent = !v ? "The volume helper is not running." : v.available ? "Read by the volume helper" : "The helper cannot read this output.";
+    $("sysvol").textContent = v?.available ? `${Math.round(v.scalar * 100)}%${v.muted ? ", muted" : ""}` : "-";
+    $("helperLog").textContent = v ? `Helper: ${db(v.db)}, update ${++updates} at ${new Date().toLocaleTimeString()}` : "No answer on 127.0.0.1:4478.";
+  });
 }
 
 async function toggle() {
@@ -54,10 +65,12 @@ async function toggle() {
 }
 
 async function init() {
+  showHelper();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? -1;
   const s = await loadSettings();
-  $("profile").textContent = s ? (s.profiles.find((p) => p.id === s.profileId)?.name ?? DEFAULT_PROFILE_NAME) : `${DEFAULT_PROFILE_NAME} (not synced: open Dreepy)`;
+  $("profile").textContent = s?.profiles.find((p) => p.id === s.profileId)?.name ?? DEFAULT_PROFILE_NAME;
+  $("synced").hidden = s !== null;
   const live = $<HTMLInputElement>("liveCorrection");
   live.checked = await loadLive();
   live.onchange = () => {
@@ -65,7 +78,9 @@ async function init() {
     const m: ToOffscreen = { target: "offscreen", type: "live", on: live.checked };
     chrome.runtime.sendMessage(m).catch(() => {});
   };
-  $("open").onclick = () => { chrome.tabs.create({ url: PWA }); }; // the page has no address for its settings
+  $("open").onclick = () => { chrome.tabs.create({ url: PWA }); };
+  // the current tab is sent to the helper's own address: Chrome asks once, starts it and leaves the page as it is
+  $("start").onclick = () => { chrome.tabs.update({ url: HELPER_LAUNCH_URL }); };
   $<HTMLInputElement>("power").onchange = toggle;
 
   const captured = await chrome.tabCapture.getCapturedTabs().catch(() => []);

@@ -6,7 +6,7 @@
 
 **A local music player that still sounds full when you turn it down.**
 
-[Download](https://github.com/lennon03/dreepy/releases/latest) for Windows, Linux and macOS
+[Open the web version](https://dreepy-inky.vercel.app) · [Downloads](https://github.com/lennon03/dreepy/releases/latest)
 
 </div>
 
@@ -26,7 +26,18 @@ Quiet music sounds thin, because ears hear less bass and treble at low volume. D
 - **Even loudness.** Every song plays at the same loudness, and your files are never changed.
 - **Updates itself.** Follow the releases, or the latest commit if you want everything first.
 
-## Install
+## Start
+
+**Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge** and install it from the address bar if you like. It plays files you pick, which stay on your device. Two small additions complete it:
+
+| Addition | What it does | Get it |
+|---|---|---|
+| Volume helper (Windows) | Lets Dreepy read your system volume, so the boost follows it. A 64 KB tray program | `DreepyHelper.exe` from the [latest release](https://github.com/lennon03/dreepy/releases/latest): open it once |
+| Browser extension | Puts your profile and EQ on other tabs, such as YouTube | `dreepy-extension-<version>.zip` from the same place: unpack, then Load unpacked on `chrome://extensions` |
+
+Both are set up under Settings, Browser extension.
+
+## Desktop app
 
 Get the file for your system from the [latest release](https://github.com/lennon03/dreepy/releases/latest). There is no installer: keep it in a folder you can write to, so it can update itself.
 
@@ -70,7 +81,7 @@ The app is then in `dist`. How everything works, and what comes next: [roadmap.t
 
 ### The web version
 
-The same app also runs in the browser as an installable web app (PWA), with no server: it plays files you pick, which stay on your device.
+The main version: an installable web app (PWA) with no server.
 
 ```sh
 bun run build:pwa
@@ -78,7 +89,7 @@ bun run build:pwa
 
 The site is then in `dist/pwa`; any static host can serve it. To put it on [Vercel](https://vercel.com), import the repository: `vercel.json` already sets the build (`bun run build:pwa`) and the output folder. Or, with the Vercel CLI, run `vercel` in the repository.
 
-The web version reads music with the folder picker of Chrome and Edge, which can remember a folder, or a plain file picker elsewhere. Set your DAC or amp and your system volume once before you start: the page cannot see them.
+The web version reads music with the folder picker of Chrome and Edge, which can remember a folder, or a plain file picker elsewhere. Without the volume helper the page cannot see your system volume: set it once and leave it. It never sees your DAC or amp volume.
 
 ## Credits
 

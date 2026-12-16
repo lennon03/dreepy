@@ -13,4 +13,6 @@ for (const [entry, format] of [["background.ts", "esm"], ["offscreen.ts", "esm"]
 }
 for (const f of ["manifest.json", "offscreen.html", "popup.html", "popup.css"]) cpSync(join(dir, f), join(out, f));
 cpSync(join(dir, "icons"), join(out, "icons"), { recursive: true });
+// the app's font, for the popup
+for (const f of ["Inter-Regular.ttf", "Inter-Medium.otf", "Inter-SemiBold.ttf"]) cpSync(join(dir, "..", "web", "assets", "fonts", f), join(out, "fonts", f));
 console.log(`extension built: ${out}`);

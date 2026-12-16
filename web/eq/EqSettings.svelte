@@ -28,6 +28,7 @@
   import SetByEar from "./SetByEar.svelte";
   import AbStrip from "./AbStrip.svelte";
   import Updates from "./Updates.svelte";
+  import Extension from "./Extension.svelte";
   import Brir from "./Brir.svelte";
   import LoudnessLab from "./LoudnessLab.svelte";
   import PageTitle from "./PageTitle.svelte";
@@ -73,7 +74,7 @@
 <svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
   <PageTitle />
-  {#if part !== "advanced" && part !== "about"}<div class="r">
+  {#if part !== "advanced" && part !== "about" && part !== "extension"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now" use:tip={percent && s.levelUnit === "percent" ? "Level now, from the quietest marker to the loudest" : "Level now / volume cap (the system volume warning)"}>{percent && s.levelUnit === "percent" ? fmtLevel(app.live.levelDb) : `${fmt(app.live.levelDb, 1)} / ${fmt(volumeCapDb(s), 1)} dB`}</span>
     {#if percent}<div class="unit"><Seg label="Show levels as" value={s.levelUnit} options={[{ id: "percent", label: "%" }, { id: "db", label: "dB" }]} onpick={(v) => (s.levelUnit = v)} /></div>{/if}
@@ -103,6 +104,7 @@
           <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
           {#if !features.gainModes}<section use:reveal class="set-sec"><Preamp /></section>{/if}
         {/if}
+        {#if has("extension")}<Extension />{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music.</small></div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}

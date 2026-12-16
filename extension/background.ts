@@ -1,10 +1,12 @@
-// Service worker: the popup asks it to start a capture (it gets the one-time stream id and makes sure the offscreen
-// document exists); the PWA pushes the settings here (kept in chrome.storage, passed on to the offscreen document);
-// the offscreen document tells it when no capture is left, so the document can close.
-import type { PushSettings } from "../shared/extension";
+// Service worker. The popup asks it to start a capture (it gets the one-time stream id and makes sure the offscreen
+// document exists). The PWA pushes the settings here (kept in chrome.storage, passed on to the offscreen document), asks for the
+// extension's state, and reaches the volume helper through a port. The offscreen document tells it when no capture is left.
+import { VOLUME_PORT, type BridgeMessage, type BridgeRequest, type ExtensionRequest, type ExtensionStatus, type PushSettings } from "../shared/extension";
 import { DEFAULT_SETTINGS } from "../shared/defaults";
+import { HELPER_PWA_ORIGINS } from "../shared/helper";
+import { helperStatus, setAutostart, setVolume, watchVolume } from "./helper-link";
 import type { ToBackground, ToOffscreen } from "./messages";
-import { cleanSettings, loadLive, loadSettings, saveSettings } from "./settings";
+import { cleanSettings, loadLive, loadSettings, saveLive, saveSettings } from "./settings";
 
 async function ensureOffscreen() {
   const open = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
@@ -26,6 +28,9 @@ async function start(tabId: number) {
   await chrome.runtime.sendMessage(msg);
 }
 
+/** To the offscreen document; without one nothing is running. */
+const toOffscreen = (m: ToOffscreen) => chrome.runtime.sendMessage(m).catch(() => {});
+
 chrome.runtime.onMessage.addListener((msg: ToBackground | { target?: string }, _sender, reply) => {
   if ("target" in msg) return; // for another context
   const m = msg as ToBackground;
@@ -36,14 +41,38 @@ chrome.runtime.onMessage.addListener((msg: ToBackground | { target?: string }, _
   if (m.type === "offscreen-idle") chrome.offscreen.closeDocument().catch(() => {});
 });
 
+async function status(): Promise<ExtensionStatus> {
+  const captured = await chrome.tabCapture.getCapturedTabs().catch(() => []);
+  return { ok: true, version: chrome.runtime.getManifest().version, liveCorrection: await loadLive(), tabs: captured.filter((c) => c.status === "active").length };
+}
+
 // From the PWA (externally_connectable in the manifest only lets Dreepy's pages in).
-chrome.runtime.onMessageExternal.addListener((msg: PushSettings, _sender, reply) => {
+chrome.runtime.onMessageExternal.addListener((msg: PushSettings | ExtensionRequest, _sender, reply) => {
+  if (msg?.type === "status") { status().then(reply); return true; }
+  if (msg?.type === "live") {
+    const on = msg.on === true;
+    saveLive(on).then(() => { toOffscreen({ target: "offscreen", type: "live", on }); return status(); }).then(reply);
+    return true;
+  }
   const settings = msg?.type === "settings" ? cleanSettings(msg.settings) : null;
   if (!settings) return reply({ ok: false });
   saveSettings(settings).then(() => {
-    const m: ToOffscreen = { target: "offscreen", type: "settings", settings };
-    chrome.runtime.sendMessage(m).catch(() => {}); // no offscreen document = nothing running
+    toOffscreen({ target: "offscreen", type: "settings", settings });
     reply({ ok: true });
   });
   return true;
+});
+
+// The volume bridge: the PWA reads and sets the system volume through here. Only the PWA's own origin (not every localhost page
+// that externally_connectable lets in): it can change how loud the computer is.
+chrome.runtime.onConnectExternal.addListener((port) => {
+  if (port.name !== VOLUME_PORT || !HELPER_PWA_ORIGINS.includes(port.sender?.origin ?? "")) return port.disconnect();
+  const send = (m: BridgeMessage) => { try { port.postMessage(m); } catch { /* gone */ } };
+  const close = watchVolume((volume) => send(volume ? { type: "windowsVolume", volume } : { type: "helper", up: false }));
+  port.onDisconnect.addListener(close);
+  port.onMessage.addListener((m: BridgeRequest) => {
+    if (m.type === "set") setVolume(m.body).then((ok) => send({ type: "reply", id: m.id, ok }));
+    else if (m.type === "status") helperStatus().then((s) => send({ type: "reply", id: m.id, ok: !!s, status: s ?? undefined }));
+    else if (m.type === "autostart") setAutostart(m.on === true).then((ok) => send({ type: "reply", id: m.id, ok }));
+  });
 });

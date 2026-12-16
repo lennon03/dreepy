@@ -1,6 +1,7 @@
 // UI-only state: current page, history, windows, menus and popovers. Panel sizes are kept in localStorage.
 import type { IconName } from "./ui/icons";
 import { persist } from "../core/persist.svelte";
+import { isWeb } from "../core/platform";
 
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
@@ -8,7 +9,7 @@ export type View =
 export type SettingsTab = "library" | "equalizer" | "main" | "volume";
 export type EqTab = "preview" | "peq" | "ear" | "graph";
 /** G0: the parts of Main settings, each its own entry in the settings nav. */
-export type MainPage = "gear" | "advanced" | "about";
+export type MainPage = "gear" | "extension" | "advanced" | "about";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
 export type Menu = (MenuItem | "sep")[];
@@ -69,6 +70,12 @@ class Nav {
         if (v.eqTab) this.eq.tab = v.eqTab;
         if (v.mainPage) this.main.page = v.mainPage;
       });
+    // the extension's Settings button opens the web version here
+    if (isWeb && location.hash === "#extension") {
+      this.settings = "main";
+      this.main.page = "extension";
+      history.replaceState(null, "", location.pathname);
+    }
   }
   /** Show a settings page in the Settings window, as it was left. */
   openTab(t: SettingsTab) { this.settings = t; }

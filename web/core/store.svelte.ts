@@ -5,7 +5,8 @@ import { cleanLab } from "../../shared/loudness/config";
 import { computeLevel, flatAt } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { setEstimated } from "../../shared/gear";
-import { isWeb } from "./platform";
+import { features, isWeb } from "./platform";
+import { helperSeen } from "./helper.svelte";
 import { pushSettingsToExtension } from "./extension-link";
 import type {
   CurveInfo, Folder, LoudnessProfile, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
@@ -582,7 +583,7 @@ export async function init(): Promise<void> {
     $effect(() => {
       const s = app.settings;
       s.gearProfileId; s.gear.estimated; // watched
-      if (!isWeb || !settingsLoaded || s.gear.estimated) return;
+      if (!isWeb || !settingsLoaded || s.gear.estimated || features.systemVolume || helperSeen()) return;
       untrack(() => setEstimated(s, true));
     });
     // web: the Chrome extension gets the settings too (it does nothing without an extension id, shared/extension.ts)

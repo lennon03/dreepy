@@ -1,0 +1,442 @@
+// Dreepy Helper: the volume helper as a tiny Windows tray program (the same localhost protocol as server/volume-helper.ts, plus
+// status and start-with-Windows). Built by `bun run build:helper` with the C# compiler that ships with Windows (so: C# 5, no packages).
+//   DreepyHelper.exe               installs itself to %LOCALAPPDATA%\Dreepy (asks first), then runs there
+//   DreepyHelper.exe --portable    runs from where it is and writes nothing to the registry
+//   dreepy-helper:start            the address the extension and the web version open to start it
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly: AssemblyTitle("Dreepy Helper")]
+[assembly: AssemblyProduct("Dreepy Helper")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
+namespace Dreepy
+{
+    static class Program
+    {
+        public const string Version = "1.0.0";
+        const string Pwa = "https://dreepy-inky.vercel.app";                 // shared/helper.ts HELPER_PWA_ORIGINS
+        const string Extension = "chrome-extension://depnoddbcanhpfncccgaineijccpedlg"; // shared/extension.ts EXTENSION_ID
+        const string Protocol = "dreepy-helper";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string RunName = "DreepyVolumeHelper"; // the value `Dreepy --volume-helper --install-startup` uses: one helper at login
+        const string ClassKey = @"Software\Classes\" + Protocol;
+        const string QuitEvent = @"Local\DreepyHelperQuit";
+
+        static readonly List<string> Origins = new List<string> { Pwa, Extension };
+        static bool portable;
+        static int port = 4478;
+
+        static string InstalledPath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dreepy", "DreepyHelper.exe"); }
+        }
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            // Started from a link: whatever else the address carries is ignored.
+            foreach (var a in args) if (a.StartsWith(Protocol + ":", StringComparison.OrdinalIgnoreCase)) { args = new string[0]; break; }
+            foreach (var a in args)
+            {
+                if (a == "--portable") portable = true;
+                if (a.StartsWith("--allow-origin=")) Origins.Add(a.Substring("--allow-origin=".Length));
+            }
+            foreach (var o in (Environment.GetEnvironmentVariable("DREEPY_HELPER_ORIGINS") ?? "").Split(','))
+                if (o.Trim().Length > 0) Origins.Add(o.Trim());
+            int p;
+            if (int.TryParse(Environment.GetEnvironmentVariable("SEV_HELPER_PORT"), out p) && p > 0) port = p;
+
+            Application.EnableVisualStyles();
+            if (!portable && !string.Equals(Application.ExecutablePath, InstalledPath, StringComparison.OrdinalIgnoreCase)) { Install(); return; }
+
+            bool first;
+            using (var mutex = new Mutex(true, @"Local\DreepyHelper" + port, out first))
+            {
+                if (!first) return; // already running
+                Run();
+            }
+        }
+
+        static void Install()
+        {
+            var target = InstalledPath;
+            var update = File.Exists(target);
+            var answer = DialogResult.None;
+            if (!update)
+            {
+                answer = MessageBox.Show("Install Dreepy Helper for this user?\n\nStart it with Windows too?\n\nYes: install and start with Windows\nNo: install only\nCancel: do nothing",
+                    "Dreepy Helper", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (answer == DialogResult.Cancel) return;
+            }
+            try
+            {
+                EventWaitHandle quit;
+                if (EventWaitHandle.TryOpenExisting(QuitEvent, out quit)) { quit.Set(); quit.Dispose(); Thread.Sleep(1500); }
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.Copy(Application.ExecutablePath, target, true);
+                using (var k = Registry.CurrentUser.CreateSubKey(ClassKey))
+                {
+                    k.SetValue("", "URL:Dreepy Helper");
+                    k.SetValue("URL Protocol", "");
+                    using (var c = k.CreateSubKey(@"shell\open\command")) c.SetValue("", "\"" + target + "\" \"%1\"");
+                }
+                if (answer == DialogResult.Yes) SetAutostart(true, target);
+                Process.Start(target);
+            }
+            catch (Exception e) { MessageBox.Show("Could not install: " + e.Message, "Dreepy Helper", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        static bool Autostart()
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
+            {
+                var v = k == null ? null : k.GetValue(RunName) as string;
+                return v != null && v.IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+        }
+
+        static void SetAutostart(bool on, string exe)
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (on) k.SetValue(RunName, "\"" + exe + "\"");
+                else k.DeleteValue(RunName, false);
+            }
+        }
+
+        static void Uninstall()
+        {
+            if (MessageBox.Show("Remove Dreepy Helper from this computer?", "Dreepy Helper", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            SetAutostart(false, null);
+            Registry.CurrentUser.DeleteSubKeyTree(ClassKey, false);
+            // a running program cannot delete itself: a short-lived command does it once this one has closed
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & del \"" + Application.ExecutablePath + "\"") { CreateNoWindow = true, UseShellExecute = false });
+            Application.Exit();
+        }
+
+        static void Run()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, port);
+            try { listener.Start(); }
+            catch (SocketException)
+            {
+                MessageBox.Show("Port " + port + " is in use, probably by another volume helper. Close it and start this one again.", "Dreepy Helper");
+                return;
+            }
+            new Thread(() => { while (true) { var c = listener.AcceptTcpClient(); new Thread(() => Serve(c)) { IsBackground = true }.Start(); } }) { IsBackground = true }.Start();
+            new Thread(Watch) { IsBackground = true }.Start();
+
+            var menu = new ContextMenuStrip();
+            var state = new ToolStripMenuItem("Volume helper") { Enabled = false };
+            var auto = new ToolStripMenuItem("Start with Windows") { Enabled = !portable };
+            auto.Click += (s, e) => SetAutostart(!Autostart(), Application.ExecutablePath);
+            menu.Items.Add(state);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(auto);
+            menu.Items.Add("Open Dreepy", null, (s, e) => Process.Start(Pwa + "/#extension"));
+            if (!portable) menu.Items.Add("Uninstall", null, (s, e) => Uninstall());
+            menu.Items.Add("Quit", null, (s, e) => Application.Exit());
+            menu.Opening += (s, e) => { state.Text = volume.Describe(); auto.Checked = Autostart(); };
+
+            using (var tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "Dreepy Helper", ContextMenuStrip = menu, Visible = true })
+            using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEvent))
+            {
+                var timer = new System.Windows.Forms.Timer { Interval = 300 };
+                timer.Tick += (s, e) => { if (quit.WaitOne(0)) Application.Exit(); };
+                timer.Start();
+                Application.Run();
+                tray.Visible = false;
+            }
+        }
+
+        // ---------- The volume, and who listens to it ----------
+        static volatile Volume volume = Volume.None;
+        static readonly List<NetworkStream> Sockets = new List<NetworkStream>();
+
+        static void Watch()
+        {
+            while (true)
+            {
+                var v = Audio.Read();
+                if (!v.Equals(volume))
+                {
+                    volume = v;
+                    lock (Sockets)
+                        for (var i = Sockets.Count - 1; i >= 0; i--)
+                            if (!Send(Sockets[i], 1, Encoding.UTF8.GetBytes(v.Message()))) { Sockets[i].Close(); Sockets.RemoveAt(i); }
+                }
+                Thread.Sleep(100);
+            }
+        }
+
+        static bool Send(NetworkStream s, int opcode, byte[] data)
+        {
+            try
+            {
+                var frame = new List<byte> { (byte)(0x80 | opcode) };
+                if (data.Length < 126) frame.Add((byte)data.Length);
+                else { frame.Add(126); frame.Add((byte)(data.Length >> 8)); frame.Add((byte)data.Length); }
+                frame.AddRange(data);
+                lock (s) s.Write(frame.ToArray(), 0, frame.Count);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        // ---------- HTTP and WebSocket, localhost only ----------
+        static void Serve(TcpClient client)
+        {
+            try
+            {
+                using (client)
+                {
+                    var s = client.GetStream();
+                    s.ReadTimeout = s.WriteTimeout = 3000;
+                    var head = new StringBuilder();
+                    while (!head.ToString().EndsWith("\r\n\r\n"))
+                    {
+                        var b = s.ReadByte();
+                        if (b < 0 || head.Length > 8192) return;
+                        head.Append((char)b);
+                    }
+                    var lines = head.ToString().Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+                    var first = lines[0].Split(' ');
+                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    for (var i = 1; i < lines.Length; i++)
+                    {
+                        var at = lines[i].IndexOf(':');
+                        if (at > 0) headers[lines[i].Substring(0, at)] = lines[i].Substring(at + 1).Trim();
+                    }
+                    string host, origin;
+                    headers.TryGetValue("host", out host);
+                    headers.TryGetValue("origin", out origin);
+                    // Host must be us (DNS rebinding); Origin must be listed (other websites stay out).
+                    if (first.Length < 2 || (host != "127.0.0.1:" + port && host != "localhost:" + port) || origin == null || !Origins.Contains(origin))
+                    { Reply(s, 403, null, "{\"error\":\"forbidden\"}"); return; }
+                    var method = first[0];
+                    var path = first[1];
+
+                    if (method == "OPTIONS") { Reply(s, 204, origin, ""); return; }
+                    if (method == "GET" && path == "/ws") { Socket(s, headers, origin); return; }
+                    if (method == "GET" && path == "/api/status") { Reply(s, 200, origin, "{\"version\":\"" + Version + "\",\"autostart\":" + (Autostart() ? "true" : "false") + "}"); return; }
+                    if (method != "PUT") { Reply(s, 404, origin, "{\"error\":\"not found\"}"); return; }
+
+                    string length;
+                    int n;
+                    if (!headers.TryGetValue("content-length", out length) || !int.TryParse(length, out n) || n < 1 || n > 1024) { Reply(s, 400, origin, "{\"error\":\"bad body\"}"); return; }
+                    var bytes = new byte[n];
+                    for (var got = 0; got < n;)
+                    {
+                        var r = s.Read(bytes, got, n - got);
+                        if (r <= 0) return;
+                        got += r;
+                    }
+                    var body = Encoding.UTF8.GetString(bytes);
+
+                    if (path == "/api/autostart")
+                    {
+                        var m = Regex.Match(body, "\"enabled\"\\s*:\\s*(true|false)");
+                        if (!m.Success || portable) { Reply(s, portable ? 409 : 400, origin, "{\"error\":\"cannot set\"}"); return; }
+                        SetAutostart(m.Groups[1].Value == "true", Application.ExecutablePath);
+                        Reply(s, 200, origin, "{}");
+                    }
+                    else if (path == "/api/system-volume")
+                    {
+                        // the only way the volume is ever set: the web version's Gain and preview sliders
+                        var scalar = Number(body, "scalar");
+                        var db = Number(body, "db");
+                        if (scalar == null && db == null) { Reply(s, 400, origin, "{\"error\":\"db or scalar must be a number\"}"); return; }
+                        if (scalar != null ? Audio.SetScalar(scalar.Value) : Audio.SetDb(db.Value)) Reply(s, 200, origin, Audio.Read().Json());
+                        else Reply(s, 409, origin, "{\"error\":\"the system volume cannot be set\"}");
+                    }
+                    else Reply(s, 404, origin, "{\"error\":\"not found\"}");
+                }
+            }
+            catch (Exception) { /* a broken request ends its own connection */ }
+        }
+
+        static float? Number(string json, string key)
+        {
+            var m = Regex.Match(json, "\"" + key + "\"\\s*:\\s*(-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?)");
+            float v;
+            if (m.Success && float.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && !float.IsInfinity(v)) return v;
+            return null;
+        }
+
+        static void Reply(NetworkStream s, int status, string origin, string json)
+        {
+            var body = Encoding.UTF8.GetBytes(json);
+            var head = "HTTP/1.1 " + status + " OK\r\nContent-Type: application/json\r\nContent-Length: " + body.Length + "\r\nConnection: close\r\nVary: Origin\r\n";
+            if (origin != null)
+                head += "Access-Control-Allow-Origin: " + origin + "\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Allow-Methods: PUT, OPTIONS\r\n" +
+                        "Access-Control-Allow-Headers: content-type\r\nAccess-Control-Max-Age: 600\r\n";
+            var h = Encoding.ASCII.GetBytes(head + "\r\n");
+            s.Write(h, 0, h.Length);
+            s.Write(body, 0, body.Length);
+        }
+
+        static void Socket(NetworkStream s, Dictionary<string, string> headers, string origin)
+        {
+            string key;
+            if (!headers.TryGetValue("sec-websocket-key", out key)) { Reply(s, 400, origin, "{\"error\":\"websocket upgrade required\"}"); return; }
+            string accept;
+            using (var sha = SHA1.Create()) accept = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            var h = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+            s.Write(h, 0, h.Length);
+            s.ReadTimeout = Timeout.Infinite;
+            lock (Sockets) { Send(s, 1, Encoding.UTF8.GetBytes(volume.Message())); Sockets.Add(s); }
+            try
+            {
+                while (true) // nothing is expected from the page: answer pings, leave on close
+                {
+                    var b0 = s.ReadByte();
+                    var b1 = s.ReadByte();
+                    if (b0 < 0 || b1 < 0) break;
+                    var len = b1 & 0x7f;
+                    if (len > 125) break; // control frames are short, and nothing else is expected
+                    var rest = new byte[((b1 & 0x80) != 0 ? 4 : 0) + len];
+                    for (var got = 0; got < rest.Length;)
+                    {
+                        var r = s.Read(rest, got, rest.Length - got);
+                        if (r <= 0) return;
+                        got += r;
+                    }
+                    var op = b0 & 0x0f;
+                    if (op == 8) break;
+                    if (op == 9)
+                    {
+                        var data = new byte[len];
+                        for (var i = 0; i < len; i++) data[i] = (byte)(rest[4 + i] ^ rest[i % 4]);
+                        Send(s, 10, data);
+                    }
+                }
+            }
+            finally { lock (Sockets) Sockets.Remove(s); }
+        }
+    }
+
+    // ---------- Windows Core Audio ----------
+    sealed class Volume
+    {
+        public bool Available, Muted;
+        public float Db, Scalar, MinDb = -60, MaxDb = 0;
+        public static readonly Volume None = new Volume { Scalar = 1 };
+
+        static string N(float v, int digits) { return Math.Round(v, digits).ToString(CultureInfo.InvariantCulture); }
+        static string B(bool b) { return b ? "true" : "false"; }
+        public string Json()
+        {
+            return "{\"available\":" + B(Available) + ",\"db\":" + N(Db, 2) + ",\"scalar\":" + N(Scalar, 3) + ",\"muted\":" + B(Muted) +
+                   ",\"minDb\":" + N(MinDb, 2) + ",\"maxDb\":" + N(MaxDb, 2) + "}";
+        }
+        public string Message() { return "{\"type\":\"windowsVolume\",\"volume\":" + Json() + "}"; }
+        public string Describe() { return Available ? "System volume " + Math.Round(Scalar * 100) + "%" + (Muted ? ", muted" : "") : "No system volume"; }
+        public override bool Equals(object o) { var v = o as Volume; return v != null && v.Json() == Json(); }
+        public override int GetHashCode() { return Json().GetHashCode(); }
+    }
+
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+    class DeviceEnumerator { }
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator
+    {
+        int EnumAudioEndpoints();
+        [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice
+    {
+        [PreserveSig] int Activate(ref Guid iid, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object result);
+    }
+
+    // the methods in their vtable order; the unused ones only hold their places
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioEndpointVolume
+    {
+        int RegisterControlChangeNotify();
+        int UnregisterControlChangeNotify();
+        int GetChannelCount();
+        [PreserveSig] int SetMasterVolumeLevel(float db, IntPtr context);
+        [PreserveSig] int SetMasterVolumeLevelScalar(float scalar, IntPtr context);
+        [PreserveSig] int GetMasterVolumeLevel(out float db);
+        [PreserveSig] int GetMasterVolumeLevelScalar(out float scalar);
+        int SetChannelVolumeLevel();
+        int SetChannelVolumeLevelScalar();
+        int GetChannelVolumeLevel();
+        int GetChannelVolumeLevelScalar();
+        int SetMute();
+        [PreserveSig] int GetMute(out int muted);
+        int GetVolumeStepInfo();
+        int VolumeStepUp();
+        int VolumeStepDown();
+        int QueryHardwareSupport();
+        [PreserveSig] int GetVolumeRange(out float min, out float max, out float step);
+    }
+
+    static class Audio
+    {
+        /// <summary>The default output, looked up every time, so a switch of device is followed.</summary>
+        static T With<T>(Func<IAudioEndpointVolume, T> use, T otherwise)
+        {
+            object enumerator = null, endpoint = null;
+            IMMDevice device = null;
+            try
+            {
+                enumerator = new DeviceEnumerator();
+                if (((IMMDeviceEnumerator)enumerator).GetDefaultAudioEndpoint(0, 1, out device) != 0) return otherwise;
+                var iid = typeof(IAudioEndpointVolume).GUID;
+                if (device.Activate(ref iid, 23, IntPtr.Zero, out endpoint) != 0) return otherwise;
+                return use((IAudioEndpointVolume)endpoint);
+            }
+            catch (Exception) { return otherwise; }
+            finally
+            {
+                if (endpoint != null) Marshal.ReleaseComObject(endpoint);
+                if (device != null) Marshal.ReleaseComObject(device);
+                if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+            }
+        }
+
+        public static Volume Read()
+        {
+            return With(e =>
+            {
+                float db, scalar, min, max, step;
+                int muted;
+                if (e.GetMasterVolumeLevel(out db) != 0 || e.GetMasterVolumeLevelScalar(out scalar) != 0 || e.GetMute(out muted) != 0) return Volume.None;
+                var v = new Volume { Available = true, Db = db, Scalar = scalar, Muted = muted != 0 };
+                if (e.GetVolumeRange(out min, out max, out step) == 0) { v.MinDb = min; v.MaxDb = max; }
+                return v;
+            }, Volume.None);
+        }
+
+        public static bool SetScalar(float scalar) { return With(e => e.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(1, scalar)), IntPtr.Zero) == 0, false); }
+
+        public static bool SetDb(float db)
+        {
+            return With(e =>
+            {
+                float min, max, step;
+                if (e.GetVolumeRange(out min, out max, out step) != 0) return false;
+                return e.SetMasterVolumeLevel(Math.Max(min, Math.Min(max, db)), IntPtr.Zero) == 0;
+            }, false);
+        }
+    }
+}

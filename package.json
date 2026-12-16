@@ -7,6 +7,7 @@
     "dev": "bun --hot server/main.ts --dev",
     "build": "bun build.ts",
     "build:pwa": "bun build-pwa.ts",
+    "build:helper": "bun scripts/build-helper.ts",
     "build:extension": "bun extension/build.ts",
     "zip:extension": "bun extension/zip.ts",
     "check": "tsc --noEmit && tsc --noEmit -p extension && svelte-check --tsconfig ./tsconfig.json",

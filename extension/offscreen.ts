@@ -17,13 +17,13 @@ let helperUp = false;
 
 const notify = (m: ToPopup) => { chrome.runtime.sendMessage(m).catch(() => {}); }; // the popup may be closed
 
-/** What the engine uses now: the same as the app's `app.live` (store.svelte.ts), with a song that has no gain (the live correction replaces it). */
+/** What the engine uses now: the same as the app's `app.live` (store.svelte.ts), with the track's loudness estimated live. */
 function levelFor(engine: Engine): MathResult {
   const pct = Math.round(volume.scalar * 100);
   return computeLevel({
     settings,
     windowsVolumeDb: volume.available ? volume.db : 0, // no helper: counts as 0 dB, the loudest case, so no boost
-    track: { trackGainDb: 0 },
+    track: engine.liveTrack(),
     sampleRate: engine.sampleRate,
     silent: volume.available && !volume.muted && pct > settings.volumeWarnPercent, // over the system volume warning: the sound is cut
   });
@@ -77,6 +77,7 @@ async function capture(tabId: number, streamId: string) {
     video: false,
   } as unknown as MediaStreamConstraints);
   const engine = new Engine();
+  engine.onLiveChange = () => engine.update(levelFor(engine));
   try {
     engine.start(levelFor(engine), stream); // silent until release()
     engine.applyDirect(levelFor(engine)); // the real sample rate is known now
@@ -105,7 +106,7 @@ chrome.runtime.onMessage.addListener((msg: ToOffscreen | { target?: string }, _s
   else if (m.type === "live") { liveOn = m.on; for (const s of sessions.values()) s.engine.setLiveCorrection(m.on); }
   else if (m.type === "status") {
     const s = sessions.get(m.tabId);
-    const r: Status = { readings: s?.engine.liveReadings() ?? null, helper: helperUp };
+    const r: Status = { readings: s?.engine.liveReadings() ?? null, volumeDb: helperUp && volume.available ? volume.db : null };
     reply(r);
   }
 });

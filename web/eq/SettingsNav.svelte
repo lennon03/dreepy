@@ -3,6 +3,7 @@
   // (LibraryPage, EqSettings, FindVolume); only the frame is new.
   import { nav, type EqTab, type MainPage } from "../player/nav.svelte";
   import type { IconName } from "../player/ui/icons";
+  import { isWeb } from "../core/platform";
 
   export interface Entry { id: string; label: string; icon: IconName; group?: string; bottom?: boolean; on: () => boolean; open: () => void }
   const main = (page: MainPage) => () => { nav.main.page = page; nav.openTab("main"); };
@@ -15,6 +16,8 @@
     { id: "preview", label: "Volume boost", icon: "chart-line", group: "Equalizer", on: isEq("preview"), open: eq("preview") },
     { id: "peq", label: "EQ bands", icon: "adjustments-horizontal", group: "Equalizer", on: isEq("peq"), open: eq("peq") },
     { id: "ear", label: "Set by ear", icon: "ear", group: "Equalizer", on: isEq("ear"), open: eq("ear") },
+    // the extension and the volume helper belong to the web version
+    ...(isWeb ? [{ id: "extension", label: "Browser extension", icon: "volume" as const, bottom: true, on: isMain("extension"), open: main("extension") }] : []),
     { id: "advanced", label: "Advanced", icon: "tool", bottom: true, on: isMain("advanced"), open: main("advanced") },
     { id: "about", label: "About", icon: "info-circle", bottom: true, on: isMain("about"), open: main("about") },
   ];

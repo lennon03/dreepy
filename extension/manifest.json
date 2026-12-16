@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dreepy",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Dreepy's equalizer for the audio of the current tab.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv+i5z9ebMJpFZlDPz562aXglPHqvralNo2doeumtwOv95GH0ICBr40CwF/sjXYYhkk11CLF7MfZw74EKHKCz02FPygrcp4nbShbmb0qtJoM1WbAaxtIoK3+1NPioVcQWTDtZMkAU9wWXjrwuIN75n+0mV5jWvVLoNRba144pUogTS2BitmRYQyVPGqVTv8Sp81RjpRkbfIYNPhKqhN5TYX4B1G7qgCEk1Xuq10nqy5qb6Srt+hXAJEk8qp6vO29IYF5VPp5ffijV88pO90XsSDsK3uSkJdlMXbY5IrJzQ1f37LqC0OoWSWmZ0EwGgjeuj8US8PTYz8b5Tu6eJLXgsQIDAQAB",
   "minimum_chrome_version": "116",

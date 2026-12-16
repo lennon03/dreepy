@@ -16,4 +16,5 @@ export type ToOffscreen =
 export type ToPopup = { target: "popup"; type: "ended"; tabId: number } | { target: "popup"; type: "error"; tabId: number; message: string };
 
 /** The offscreen document's answer to "status", polled by the open popup. */
-export interface Status { readings: LiveReadings | null; helper: boolean }
+/** volumeDb: the system volume the level is computed with, null when the capture has none from the helper (counted as 0 dB). */
+export interface Status { readings: LiveReadings | null; volumeDb: number | null }

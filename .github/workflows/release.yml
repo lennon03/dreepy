@@ -45,6 +45,7 @@ jobs:
       - name: Tools for AppImages
         run: sudo apt-get update && sudo apt-get install -y squashfs-tools fuse3
       - run: bun run build linux macos
+      - run: bun run zip:extension
       - name: Smoke test the x86_64 AppImage
         env:
           EXPECT_COMMIT: ${{ github.sha }}
@@ -66,7 +67,7 @@ jobs:
               gh release create "$TAG" --draft --prerelease --target "$SHA" --title "$subject" --notes "$subject"
             fi
           fi
-          gh release upload "$TAG" --clobber dist/Dreepy-x86_64.AppImage dist/Dreepy-aarch64.AppImage dist/Dreepy-macos-arm64 dist/Dreepy-macos-x64
+          gh release upload "$TAG" --clobber dist/Dreepy-x86_64.AppImage dist/Dreepy-aarch64.AppImage dist/Dreepy-macos-arm64 dist/Dreepy-macos-x64 dist/dreepy-extension-*.zip
 
   # The same smoke test on the arm AppImage.
   linux-arm:
@@ -112,6 +113,7 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - run: bun run build:helper
       - name: Check the exe
         env:
           EXPECT_COMMIT: ${{ github.sha }}
@@ -121,7 +123,7 @@ jobs:
       - name: Upload
         env:
           TAG: ${{ needs.linux.outputs.tag }}
-        run: gh release upload "$TAG" --clobber dist/Dreepy.exe
+        run: gh release upload "$TAG" --clobber dist/Dreepy.exe dist/DreepyHelper.exe
 
   # Published only when every file is there and every check passed.
   publish:

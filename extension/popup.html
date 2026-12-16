@@ -7,24 +7,34 @@
 <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <header>
-    <strong>Dreepy</strong>
-    <label class="switch"><input id="power" type="checkbox" /> <span id="powerLabel">Off</span></label>
+  <header class="panel">
+    <img src="icons/icon-32.png" alt="" width="20" height="20" />
+    <h1>Dreepy</h1>
+    <span id="powerLabel" class="muted">This tab</span>
+    <input id="power" class="sw" type="checkbox" role="switch" aria-label="Dreepy on this tab" />
   </header>
-  <p id="msg" class="note" hidden></p>
+  <p id="msg" class="card note error" role="alert" hidden></p>
 
-  <section class="live">
-    <div class="wide"><span class="k">Profile</span><span id="profile" class="v">-</span></div>
-    <div class="wide"><span class="k">Volume helper</span><span id="helper" class="v">-</span></div>
-    <div><span class="k">Loudness</span><span id="lufs" class="v">-</span></div>
-    <div><span class="k">Correction</span><span id="corr" class="v">-</span></div>
-    <div><span class="k">Limiter</span><span id="lim" class="v">-</span></div>
-    <div class="wide"><span id="held" class="note" hidden>Silence hold: reading frozen</span></div>
+  <section class="card">
+    <div class="row"><span class="t">Profile<small id="synced" hidden>Open the web version once to sync yours.</small></span><span id="profile" class="v">-</span></div>
+    <div class="row"><span class="t">Track loudness</span><span id="lufs" class="v">-</span></div>
+    <div class="row"><span class="t">Correction</span><span id="corr" class="v">-</span></div>
+    <label class="row"><span class="t">Live correction<small>Levels each track like the player does.</small></span><input id="liveCorrection" class="sw" type="checkbox" role="switch" /></label>
   </section>
 
-  <section id="controls">
-    <label class="row"><input id="liveCorrection" type="checkbox" /> Live correction (slowly levels loud and quiet tabs)</label>
-    <button id="open" type="button">Open Dreepy settings</button>
+  <section class="card">
+    <div class="row"><span class="t">System volume<small id="helper">Connecting to the volume helper</small></span><span id="sysvol" class="v">-</span><button id="start" class="btn" type="button" hidden>Start</button></div>
+    <details>
+      <summary>Details</summary>
+      <div class="row"><span class="t">Used by this tab</span><span id="used" class="v">-</span></div>
+      <div class="row"><span class="t">Last 10 s</span><span id="short" class="v">-</span></div>
+      <div class="row"><span class="t">Limiter</span><span id="lim" class="v">-</span></div>
+      <p id="held" class="note" hidden>Silence: nothing moves.</p>
+      <p id="helperLog" class="note"></p>
+    </details>
   </section>
+
+  <button id="open" class="btn primary" type="button">Settings</button>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
