@@ -15,6 +15,7 @@
 | `web/index.html`, `web/main.ts` | Mounts `web/App.svelte`. |
 | `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
 | `web/core/platform.ts`, `web/core/backend*.ts`, `web/core/web/` | Desktop or web: one flag (`isWeb`, `features`, set by the web build's define). `backend.ts` is the interface for every route below; `backend-server.ts` calls the server, `backend-web.ts` uses the browser (IndexedDB, picked files, localStorage). The bundle holds only the one it needs. |
+| `server/volume-helper.ts`, `shared/helper.ts` + test, `web/core/helper.svelte.ts` | The volume helper (`--volume-helper`, see below) and the web version's link to it (`helper.connected`, which `features.systemVolume` follows on the web). |
 | `build-pwa.ts`, `web/pwa/`, `vercel.json` | The web version (PWA): `dist/pwa` with manifest, icons and service worker. |
 | `shared/gain.ts` + test | Gain modes (High / Mid / Low / custom) on the preamp, and "Make it loud". |
 | `web/tour/` | First-launch tour; steps point at elements with `data-tour`. |
@@ -59,6 +60,17 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 | `POST /api/brir?name=` raw WAV body → state | Store the file (switches it on); `GET /api/brir/file` returns it |
 | `PUT /api/system-volume` `{ db }` → `WindowsVolume` | Windows only: sets the master volume (clamped to the endpoint's range); 409 if it cannot. The web version sets the player volume instead |
 | `GET /ws` | `ServerMessage` (`windowsVolume`, `scan`, `curves`, `update`) |
+
+## Volume helper (`Dreepy --volume-helper`)
+
+A mode of the exe for the web version (PWA) and the extension, which cannot read the system volume. It opens no window, library or main server: only `server/system-volume.ts` (the same readers as `/ws`) on `127.0.0.1:4478` (`HELPER_PORT` in `shared/helper.ts`; env `SEV_HELPER_PORT` overrides it for tests). A second helper on the port exits quietly. Every request needs a `Host` of ours and an `Origin` that is allowed, else 403: the PWA domains in `HELPER_PWA_ORIGINS` (a placeholder until the real domain is set), any `chrome-extension://<id>` (to be pinned to one id later), and extras from `--allow-origin=<origin>` or the env var `DREEPY_HELPER_ORIGINS` (comma separated). Allowed origins get CORS and `Access-Control-Allow-Private-Network: true` (Private Network Access, so an https page may reach localhost); `OPTIONS` answers the preflight.
+
+| Route | Meaning |
+|---|---|
+| `GET /ws` | `ServerMessage` `windowsVolume` only: on connect, then on change (same message as the app's `/ws`) |
+| `PUT /api/system-volume` `{ db }` or `{ scalar }` → `WindowsVolume` | The same route and safety rule as the app's: Windows only, for the Gain feature; 409 if it cannot. Nothing else is settable |
+
+`web/core/helper.svelte.ts` (started by `backend-web.ts` `listen`) connects when the helper runs, retries quietly (every 30 s, every 5 s once it has been seen, and on focus; not while the page is hidden; the browser may still log the failed connection itself) and sets `helper.connected`; `features.systemVolume` (`platform.ts`) is then true on the web and the system-volume calls of `backend-web.ts` go to the helper.
 
 ## Client core (`web/core/index.ts`)
 

@@ -23,6 +23,12 @@ if (process.argv.includes("--measure")) {
   process.exit(await runMeasure(process.argv[process.argv.indexOf("--measure") + 1] ?? "", process.argv.includes("--profile")));
 }
 
+if (process.argv.includes("--volume-helper")) {
+  // Only the system volume on localhost for the web version and the extension; no window, database or main server.
+  await (await import("./volume-helper")).runVolumeHelper(process.argv, process.env);
+  await new Promise(() => {}); // runs until it is closed
+}
+
 // ---------- an instance is already running: just open a window to it ----------
 async function instanceRunning(): Promise<boolean> {
   try {
