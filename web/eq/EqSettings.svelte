@@ -27,7 +27,7 @@
   import SetByEar from "./SetByEar.svelte";
   import AbStrip from "./AbStrip.svelte";
   import Updates from "./Updates.svelte";
-  import Extension from "./Extension.svelte";
+  import Mode from "./Mode.svelte";
   import GlobalSound from "./GlobalSound.svelte";
   import { install, installApp } from "../core/install.svelte";
   import Brir from "./Brir.svelte";
@@ -74,7 +74,7 @@
 <svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
   <PageTitle />
-  {#if part !== "advanced" && part !== "about" && part !== "extension" && part !== "global"}<div class="r">
+  {#if part !== "advanced" && part !== "about" && part !== "mode" && part !== "global"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now" use:tip={"Volume now: 0% is your quietest marker, 100% is full"}>{fmtLevel(app.live.levelDb)}</span>
     <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
@@ -106,7 +106,7 @@
           {#if !features.gainModes}<section use:reveal class="set-sec"><Preamp /></section>{/if}
         {/if}
         {#if has("global")}<GlobalSound />{/if}
-        {#if has("extension")}<Extension />{/if}
+        {#if has("mode")}<Mode />{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music. The small gain bars in the player bar show when the gain bars are not here.</small></div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}

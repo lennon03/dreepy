@@ -11,14 +11,14 @@
   const isMain = (page: MainPage) => () => nav.settings === "main" && nav.main.page === page;
   const isEq = (tab: EqTab) => () => nav.settings === "equalizer" && nav.eq.tab === tab;
   export const entries: Entry[] = [
+    // the one mode choice of the web version: the extension, the helper and all system sound live here
+    ...(isWeb ? [{ id: "mode", label: "Mode", icon: "layout-grid" as const, on: isMain("mode"), open: main("mode") }] : []),
     { id: "library", label: "Library", icon: "books", on: () => nav.settings === "library", open: () => nav.openTab("library") },
     { id: "gear", label: "Gear & volume", icon: "headphones", on: () => isMain("gear")() || nav.settings === "volume", open: main("gear") },
     { id: "preview", label: "Volume boost", icon: "chart-line", group: "Equalizer", on: isEq("preview"), open: eq("preview") },
     { id: "peq", label: "EQ bands", icon: "adjustments-horizontal", group: "Equalizer", on: isEq("peq"), open: eq("peq") },
     { id: "ear", label: "Set by ear", icon: "ear", group: "Equalizer", on: isEq("ear"), open: eq("ear") },
-    { id: "global", label: "All system sound", icon: "headphones", bottom: true, on: isMain("global"), open: main("global") },
-    // the extension and the volume helper belong to the web version
-    ...(isWeb ? [{ id: "extension", label: "Browser extension", icon: "volume" as const, bottom: true, on: isMain("extension"), open: main("extension") }] : []),
+    ...(isWeb ? [] : [{ id: "global", label: "All system sound", icon: "headphones" as const, bottom: true, on: isMain("global"), open: main("global") }]),
     { id: "advanced", label: "Advanced", icon: "tool", bottom: true, on: isMain("advanced"), open: main("advanced") },
     { id: "about", label: "About", icon: "info-circle", bottom: true, on: isMain("about"), open: main("about") },
   ];

@@ -58,7 +58,7 @@
 <style>
   .card { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); font-size: 14px; line-height: 20px; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .when { font-weight: 600; }
+  .when { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .song { color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .grow { flex: 1; }
   .fit { width: auto; }

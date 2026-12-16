@@ -18,8 +18,9 @@ export const steps: Step[] = [
   ...(isWeb ? [{
     warn: true,
     title: "First, set your volume once",
-    text: "Turn your DAC or amp to 100%, and your system volume as high as it goes before it gets too loud. Then leave both where they are. "
-      + "Dreepy cannot see them: if you change them later, your settings no longer fit and the sound is off. Turn music up and down in Dreepy instead.",
+    text: "For the music you play here, turn your DAC or amp to 100%, and your system volume as high as it goes before it gets too loud. Then leave both where they are. "
+      + "Dreepy cannot see them: if you change them later, your settings no longer fit and the sound is off. Turn music up and down in Dreepy instead. "
+      + "Settings, Mode can follow your system volume, or the whole computer, instead.",
   }] : []),
   {
     title: "Welcome to Dreepy",

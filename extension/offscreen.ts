@@ -4,6 +4,8 @@
 import { HELPER_PORT } from "../shared/helper";
 import { globalActive, neutralLevel } from "../shared/global";
 import { computeLevel } from "../shared/math";
+import { setEstimated } from "../shared/gear";
+import type { Mode } from "../shared/mode";
 import type { MathResult, ServerMessage, Settings, WindowsVolume } from "../shared/types";
 import { Engine } from "../web/core/engine";
 import type { Config, Status, ToBackground, ToOffscreen, ToPopup } from "./messages";
@@ -13,6 +15,9 @@ const NO_VOLUME: WindowsVolume = { available: false, db: 0, scalar: 0, muted: fa
 const sessions = new Map<number, { engine: Engine; stream: MediaStream }>();
 let settings: Settings;
 let liveOn = false;
+/** The page's mode (null: never pushed) and the web volume in dB (0 = 100%). */
+let mode: Mode | null = null;
+let webDb = 0;
 let volume = NO_VOLUME;
 let helperUp = false;
 /** All system sound is really applying (the helper says so): the chain is neutral, or the EQ and the correction would be applied twice. */
@@ -26,15 +31,30 @@ function setGlobal(on: boolean) {
 
 const notify = (m: ToPopup) => { chrome.runtime.sendMessage(m).catch(() => {}); }; // the popup may be closed
 
+/** What a tab's volume follows: the web volume (Web volume mode, or no readable system volume), else the system volume read by the helper. */
+const webSource = (): boolean => mode === "web" || !(helperUp && volume.available);
+
+// the settings as the web volume uses them: the gear is estimated (the system volume is not read), kept until the settings change
+let estimatedOf: { src: Settings; out: Settings } | null = null;
+function webSettings(): Settings {
+  if (estimatedOf?.src !== settings) {
+    const out = structuredClone(settings);
+    if (!out.gear.estimated) setEstimated(out, true);
+    estimatedOf = { src: settings, out };
+  }
+  return { ...estimatedOf.out, playerVolumeDb: globalOn ? 0 : webDb }; // Whole computer applying: the tab is left alone
+}
+
 /** What the engine uses now: the same as the app's `app.live` (store.svelte.ts), with the track's loudness estimated live. */
 function levelFor(engine: Engine): MathResult {
+  const web = webSource();
   const pct = Math.round(volume.scalar * 100);
   const r = computeLevel({
-    settings,
-    windowsVolumeDb: volume.available ? volume.db : 0, // no helper: counts as 0 dB, the loudest case, so no boost
+    settings: web ? webSettings() : settings, // the system source: the tab keeps its own volume (playerVolumeDb 0)
+    windowsVolumeDb: web ? 0 : volume.db,
     track: engine.liveTrack(),
     sampleRate: engine.sampleRate,
-    silent: volume.available && !volume.muted && pct > settings.volumeWarnPercent, // over the system volume warning: the sound is cut
+    silent: !web && !volume.muted && pct > settings.volumeWarnPercent, // over the system volume warning: the sound is cut
   });
   return globalOn ? neutralLevel(r) : r;
 }
@@ -112,13 +132,17 @@ chrome.runtime.onMessage.addListener((msg: ToOffscreen | { target?: string }, _s
   if (m.type === "capture") {
     settings = m.config.settings;
     liveOn = m.config.liveCorrection;
+    mode = m.config.mode;
+    webDb = m.config.webVolumeDb;
     capture(m.tabId, m.streamId).catch((e) => { notify({ target: "popup", type: "error", tabId: m.tabId, message: String(e?.message ?? e) }); if (!sessions.size) idle(); });
   } else if (m.type === "stop") stop(m.tabId);
   else if (m.type === "settings") { settings = m.settings; updateAll(); }
+  else if (m.type === "mode") { mode = m.mode; updateAll(); }
+  else if (m.type === "webVolume") { webDb = m.db; updateAll(); }
   else if (m.type === "live") { liveOn = m.on; for (const s of sessions.values()) s.engine.setLiveCorrection(m.on && !globalOn); }
   else if (m.type === "status") {
     const s = sessions.get(m.tabId);
-    const r: Status = { readings: s?.engine.liveReadings() ?? null, volumeDb: helperUp && volume.available ? volume.db : null };
+    const r: Status = { readings: s?.engine.liveReadings() ?? null, volumeDb: helperUp && volume.available ? volume.db : null, source: webSource() ? "web" : "system", globalOn };
     reply(r);
   }
 });

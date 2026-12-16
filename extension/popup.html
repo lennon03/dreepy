@@ -17,13 +17,16 @@
 
   <section class="card">
     <div class="row"><span class="t">Profile<small id="synced" hidden>Open the web version once to sync yours.</small></span><span id="profile" class="v">-</span></div>
+    <div id="modeRow" class="row" hidden><span class="t">Mode</span><span id="mode" class="v">-</span></div>
+    <div id="webRow" class="row" hidden><span class="t">Web volume</span><input id="webVol" class="range" type="range" min="0" max="1000" step="1" aria-label="Web volume" /><span id="webText" class="v val">100%</span></div>
+    <p id="globalNote" class="note pad" hidden>Whole computer is on: this tab is not changed again.</p>
     <div class="row"><span class="t">Track loudness</span><span id="lufs" class="v">-</span></div>
     <div class="row"><span class="t">Correction</span><span id="corr" class="v">-</span></div>
     <label class="row"><span class="t">Live correction<small>Levels each track like the player does.</small></span><input id="liveCorrection" class="sw" type="checkbox" role="switch" /></label>
   </section>
 
   <section class="card">
-    <div class="row"><span class="t">System volume<small id="helper">Connecting to the volume helper</small></span><span id="sysvol" class="v">-</span><button id="start" class="btn" type="button" hidden>Start</button></div>
+    <div id="sysRow" class="row"><span class="t">System volume<small id="helper">Connecting to the volume helper</small></span><span id="sysvol" class="v">-</span><button id="start" class="btn" type="button" hidden>Start</button></div>
     <details>
       <summary>Details</summary>
       <div class="row"><span class="t">Used by this tab</span><span id="used" class="v">-</span></div>

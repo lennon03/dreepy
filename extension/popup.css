@@ -16,12 +16,14 @@ h1 { font-size: 16px; font-weight: 600; margin-right: auto; }
 .panel { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; border-radius: 6px; background: var(--bg1); }
 .card { border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); }
 .row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; }
-.card > .row + .row, .card > details { border-top: 1px solid var(--line); }
+.card > .row + .row, .card > .note + .row, .card > details { border-top: 1px solid var(--line); }
 .t { flex: 1; min-width: 0; font-weight: 500; }
 small { display: block; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--text2); }
 .v { color: var(--text2); text-align: right; font-variant-numeric: tabular-nums; }
 .muted { color: var(--text2); }
 .note { font-size: 12px; line-height: 18px; color: var(--text2); padding: 0 12px 8px; overflow-wrap: anywhere; }
+.note.pad { padding: 8px 12px; }
+.val { min-width: 4.5em; }
 .note.error { color: var(--error); padding: 8px 12px; }
 summary { padding: 8px 12px; font-size: 12px; color: var(--text2); cursor: pointer; }
 details .row { min-height: 32px; padding-block: 4px; }
@@ -29,6 +31,9 @@ details .row { min-height: 32px; padding-block: 4px; }
 .btn:hover { background: var(--secondary-hover); }
 .btn.primary { background: var(--primary); color: var(--primary-text); }
 .btn.primary:hover { background: var(--primary-hover); }
+/* the web volume slider: the app's plain track and fill, with a thumb for the keyboard focus */
+.range { appearance: none; flex: 1; min-width: 0; height: 6px; margin: 0; border-radius: 3px; cursor: pointer; background: linear-gradient(to right, var(--primary) var(--part, 100%), var(--track) var(--part, 100%)); }
+.range::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }
 /* the app's switch: a 30 x 18 track with a 14 px thumb */
 .sw { appearance: none; flex: none; position: relative; width: 30px; height: 18px; margin: 0; border-radius: 9px; background: var(--track); cursor: pointer; transition: background-color .2s; }
 .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text2); transition: transform .2s; }

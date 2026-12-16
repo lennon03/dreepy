@@ -55,7 +55,7 @@ export function levelRange(s: Settings): { minDb: number; maxDb: number } {
 }
 
 /** A level at the ear as shown: a percentage over levelRange (0 = quietest marker, 100 = full). */
-export const fmtLevel = (db: number): string => `${Math.round(toPercent(db)) + 0}%`;
+export const fmtLevel = (db: number): string => { const p = Math.round(toPercent(db)); return p < 0 ? "Below 0%" : `${p + 0}%`; }; // never a negative volume on screen
 /** A level in dB -> percent over levelRange, and back. */
 export const toPercent = (db: number): number => levelPercent(db, levelRange(app.settings));
 export function fromPercent(pct: number): number {

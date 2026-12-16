@@ -1,9 +1,10 @@
 // The copy of the user's settings (pushed by the PWA) and the live-correction switch, in chrome.storage.local
 // (service worker and popup only; the offscreen document has no storage).
-import { DEFAULT_SETTINGS } from "../shared/defaults";
+import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "../shared/defaults";
+import { isMode, type Mode } from "../shared/mode";
 import type { Settings } from "../shared/types";
 
-const SETTINGS = "settings", LIVE = "liveCorrection";
+const SETTINGS = "settings", LIVE = "liveCorrection", MODE = "mode", WEB_VOLUME = "webVolumeDb";
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -27,6 +28,24 @@ export async function loadSettings(): Promise<Settings | null> {
 export async function saveSettings(s: Settings) {
   try { await chrome.storage.local.set({ [SETTINGS]: s }); } catch { /* not persisted */ }
 }
+
+/** The tabs' own volume in Web volume mode: dB from the player's bottom (mute) to 0 (100%), 0 when unknown. */
+export const cleanWebVolume = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) ? Math.min(0, Math.max(PLAYER_MIN_DB, x)) : 0);
+/** The mode the PWA last pushed (shared/mode.ts), or null when it never did. */
+export async function loadMode(): Promise<Mode | null> {
+  try { const m = (await chrome.storage.local.get(MODE))[MODE]; return isMode(m) ? m : null; } catch { return null; }
+}
+export async function saveMode(m: Mode) {
+  try { await chrome.storage.local.set({ [MODE]: m }); } catch { /* not persisted */ }
+}
+export async function loadWebVolume(): Promise<number> {
+  try { return cleanWebVolume((await chrome.storage.local.get(WEB_VOLUME))[WEB_VOLUME]); } catch { return 0; }
+}
+export async function saveWebVolume(db: number) {
+  try { await chrome.storage.local.set({ [WEB_VOLUME]: cleanWebVolume(db) }); } catch { /* not persisted */ }
+}
+/** The storage keys, for a popup that listens to changes. */
+export const KEYS = { mode: MODE, webVolume: WEB_VOLUME } as const;
 
 export async function loadLive(): Promise<boolean> {
   try { return (await chrome.storage.local.get(LIVE))[LIVE] === true; } catch { return false; }

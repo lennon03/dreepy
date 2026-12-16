@@ -33,7 +33,7 @@ The zipped manifest has no `key` (the store refuses it). Needs `zip` (or `tar` o
 - `helper-link.ts`: the WebSocket and HTTP routes of the helper.
 - `offscreen.ts`: one `Engine` per captured tab (stream -> preamp -> live correction -> limiter -> EQ -> speakers; capture mutes the tab, so the processed audio is played back). Opens `ws://127.0.0.1:4478/ws` (the volume helper), turns settings + system volume into the level with `computeLevel`, and updates the engines on every change. The tab keeps its own volume (`playerVolumeDb` is forced to 0) and the loudness lab stays off.
 - `live-worklet.ts`: the loudness tap of the live correction (K-weighted, gated, `shared/liveCorrection.ts`).
-- `popup.ts` / `popup.css` (the app's look): power for the tab, the active profile, track loudness, correction, the live-correction switch (also on the website), the helper's system volume with a **Start** button, details (value the capture uses, last 10 s, limiter, helper link), and **Settings**, which opens the web version's Settings, Browser extension (`#extension`).
+- `popup.ts` / `popup.css` (the app's look): power for the tab, the active profile, track loudness, correction, the live-correction switch (also on the website), the helper's system volume with a **Start** button, details (value the capture uses, last 10 s, limiter, helper link), and **Settings**, which opens the web version's Settings, Mode (`#extension`).
 
 ## All system sound (global mode)
 
@@ -54,7 +54,7 @@ macOS and Linux keep `Dreepy --volume-helper` (ARCHITECTURE.md):
 
 - Not tested in a real Chrome yet (nothing here runs a browser): the capture and offscreen flow, the PWA -> extension messaging, the helper link from the offscreen page and the `numberOfOutputs: 0` loudness tap are untested.
 - The BRIR convolution is off (the extension has no BRIR file); the loudness lab is off.
-- Settings are on the website (Settings, Browser extension). Stereo only.
+- Settings are on the website (Settings, Mode). Stereo only.
 - Not tried yet: installing the tray helper, starting it from a link, and the website reaching the volume through the extension.
 - Live correction (`shared/liveCorrection.ts`) estimates each track's loudness as it plays. A new track is noticed only after 1.5 s of silence, so gapless albums and crossfades count as one. The site's own volume slider acts before the capture and looks like a quieter or louder track.
 - Chrome may close an offscreen document that has played no audio for 30 s (reason AUDIO_PLAYBACK): a paused tab for a long time can end the capture; switch it on again.

@@ -154,13 +154,14 @@
   .mi { width: 18px; height: 18px; margin-right: 7px; color: var(--text2); flex: none; }
   .danger .mi { color: inherit; }
   .cv { flex: none; margin-right: 7px; }
-  .mt { margin-left: 2px; padding-right: 8px; white-space: nowrap; }
+  .mt { min-width: 0; max-width: 360px; margin-left: 2px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sep { height: 1px; margin: 2px 0; background: var(--elev-border); }
   .pop { position: fixed; z-index: 71; min-width: 250px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .pop div, .dlg div:last-child { display: flex; justify-content: flex-end; gap: 6px; }
   .menu:focus { outline: none; }
   .dlg { margin: auto; width: min(420px, calc(100vw - 24px)); max-width: none; padding: 12px 16px 16px; border-radius: 8px; color: var(--text); }
   .dlg::backdrop { background: #0000007a; }
+  .dlg .sec-title { overflow-wrap: anywhere; }
   .dlg p { margin: 4px 0 16px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; user-select: text; } /* the message is the body, not a hint */
   .tt { position: fixed; z-index: 80; }
 </style>

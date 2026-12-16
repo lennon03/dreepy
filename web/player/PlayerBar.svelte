@@ -4,7 +4,8 @@
   import { dbToPos, posToDb } from "../../shared/taper";
   import { app, player } from "../core";
   import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
-  import { features } from "../core/platform";
+  import { features, isWeb } from "../core/platform";
+  import { usesSystemVolume } from "../core/mode.svelte";
   import { gainState, systemDb } from "../eq/gain.svelte";
   import { fmtLevel, fmtPlayerVolume, foldCap } from "../eq/util";
   import { goArtist, toggleLike } from "./actions";
@@ -108,7 +109,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if !isWeb || usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

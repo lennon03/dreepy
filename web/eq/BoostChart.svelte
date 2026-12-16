@@ -72,7 +72,7 @@
   // ticks at round percent values, left to right (loud first), skipping any whose label would run into the last
   const xt = $derived.by(() => {
     const p0 = toPercent(range[0]), p1 = toPercent(range[1]), step = niceStep(p1 - p0, 5), a: { x: number; text: string }[] = [];
-    for (let v = Math.ceil(p0 / step - 1e-9) * step; v <= p1 + 1e-9; v += step) a.push({ x: x(fromPercent(v)), text: `${Math.round(v) + 0}%` });
+    for (let v = Math.ceil(p0 / step - 1e-9) * step; v <= p1 + 1e-9; v += step) if (v > -1e-9) a.push({ x: x(fromPercent(v)), text: `${Math.round(v) + 0}%` });
     const out: typeof a = [];
     for (const t of a.sort((m, n) => m.x - n.x)) if (!out.length || t.x - out.at(-1)!.x >= 40) out.push(t);
     return out;
@@ -91,11 +91,13 @@
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
   const bright = (c: string) => `color-mix(in srgb, ${c} 75%, #fff)`; // the markers' lines and names
+  // a long marker name is cut here (an SVG text has no ellipsis of its own)
+  const short = (n: string) => (n.length > 20 ? n.slice(0, 19) + "…" : n);
   // names at the top, on a lower line when they would run into each other
   const named = $derived.by(() => {
     const ends: number[] = [];
     return shown.toReversed().map((m) => { // left to right
-      const half = m.name.length * 3.3;
+      const half = short(m.name).length * 3.3;
       const cx = Math.min(X0 + PW - half, Math.max(X0 + half, x(m.db)));
       let row = ends.findIndex((end) => end + 6 <= cx - half);
       if (row < 0) row = ends.length;
@@ -125,7 +127,7 @@
     {#each plotted as d}<circle cx={x(d.levelDb)} cy={y(d.boost)} r="6" fill={groupColor(d.ci)} class="dot" />{/each}
     {#each dots as d}<circle cx={x(d.levelDb)} cy={y(d.boost)} r="6" fill="var(--bg1)" stroke={groupColor(d.ci)} stroke-width="2.5" />{/each}
     {#each named as m}
-      <text x={m.cx} y={T + 12 + m.row * 15} class="mk" style:fill={bright(m.color)} text-anchor="middle">{m.name}</text>
+      <text x={m.cx} y={T + 12 + m.row * 15} class="mk" style:fill={bright(m.color)} text-anchor="middle">{short(m.name)}</text>
     {/each}
     <line x1={nowX} x2={nowX} y1={T} y2={T + PH} class="now-line" />
     {#each now.groups as g}
@@ -138,7 +140,7 @@
     {/if}
   </svg>
   <div class="elev legend">
-    {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i>{g.name}</span>{/each}
+    {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i><span class="nm">{g.name}</span></span>{/each}
     {#if fits.length}<span class="muted">Dashed: {curveInfo(preview.fitKind).label} fit</span>{/if}
   </div>
   {#if hover !== null}
@@ -147,7 +149,7 @@
     {@const near = dots.filter((d) => Math.abs(d.levelDb - hl) <= (range[1] - range[0]) / (N - 1)).sort((a, b) => Math.abs(a.levelDb - hl) - Math.abs(b.levelDb - hl))[0]}
     <div class="elev tipcard" style:left="{hx > W / 2 ? hx - 200 : hx + 12}px">
       <b>{fmtLevel(hl)}</b>
-      {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i>{g.name}<em>{sgn(g.ys[hover]!)} dB</em></span>{/each}
+      {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i><span class="nm">{g.name}</span><em>{sgn(g.ys[hover]!)} dB</em></span>{/each}
       {#if near}
         {#each dots.filter((d) => d.levelDb === near.levelDb) as d}<span><i style:background={groupColor(d.ci)}></i><span class="nm">{d.name} by ear</span><em>{sgn(d.boost)} dB</em></span>{/each}
       {/if}
@@ -171,10 +173,11 @@
   .dot { stroke: var(--bg1); stroke-width: 2; }
   .cross { stroke: var(--eq-off); stroke-dasharray: 4 4; }
   .tipcard { position: absolute; top: 14px; width: 188px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; font-size: 12px; border-radius: 8px; pointer-events: none; }
-  .tipcard span, .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tipcard span, .legend span { min-width: 0; display: flex; align-items: center; gap: 6px; }
   .tipcard .nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tipcard em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
-  .legend { position: absolute; top: 48px; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
+  .legend { max-width: 240px; position: absolute; top: 48px; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
   .legend i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
   .now { text-align: right; font-size: 12px; color: var(--text2); margin-top: 4px; }
 </style>

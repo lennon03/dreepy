@@ -6,7 +6,8 @@ import { DEFAULT_SETTINGS } from "../shared/defaults";
 import { HELPER_PWA_ORIGINS } from "../shared/helper";
 import { globalCall, helperStatus, setAutostart, setVolume, watchVolume } from "./helper-link";
 import type { ToBackground, ToOffscreen } from "./messages";
-import { cleanSettings, loadLive, loadSettings, saveLive, saveSettings } from "./settings";
+import { isMode } from "../shared/mode";
+import { cleanSettings, cleanWebVolume, loadLive, loadMode, loadSettings, loadWebVolume, saveLive, saveMode, saveSettings, saveWebVolume } from "./settings";
 
 async function ensureOffscreen() {
   const open = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
@@ -23,7 +24,7 @@ async function start(tabId: number) {
   await ensureOffscreen();
   const msg: ToOffscreen = {
     target: "offscreen", type: "capture", tabId, streamId,
-    config: { settings: (await loadSettings()) ?? structuredClone(DEFAULT_SETTINGS), liveCorrection: await loadLive() },
+    config: { settings: (await loadSettings()) ?? structuredClone(DEFAULT_SETTINGS), liveCorrection: await loadLive(), mode: await loadMode(), webVolumeDb: await loadWebVolume() },
   };
   await chrome.runtime.sendMessage(msg);
 }
@@ -43,7 +44,7 @@ chrome.runtime.onMessage.addListener((msg: ToBackground | { target?: string }, _
 
 async function status(): Promise<ExtensionStatus> {
   const captured = await chrome.tabCapture.getCapturedTabs().catch(() => []);
-  return { ok: true, version: chrome.runtime.getManifest().version, liveCorrection: await loadLive(), tabs: captured.filter((c) => c.status === "active").length };
+  return { ok: true, version: chrome.runtime.getManifest().version, liveCorrection: await loadLive(), webVolumeDb: await loadWebVolume(), tabs: captured.filter((c) => c.status === "active").length };
 }
 
 // From the PWA (externally_connectable in the manifest only lets Dreepy's pages in).
@@ -54,10 +55,17 @@ chrome.runtime.onMessageExternal.addListener((msg: PushSettings | ExtensionReque
     saveLive(on).then(() => { toOffscreen({ target: "offscreen", type: "live", on }); return status(); }).then(reply);
     return true;
   }
+  if (msg?.type === "webVolume") {
+    const db = cleanWebVolume(msg.db);
+    saveWebVolume(db).then(() => { toOffscreen({ target: "offscreen", type: "webVolume", db }); return status(); }).then(reply);
+    return true;
+  }
   const settings = msg?.type === "settings" ? cleanSettings(msg.settings) : null;
   if (!settings) return reply({ ok: false });
-  saveSettings(settings).then(() => {
+  const mode = isMode(msg.mode) ? msg.mode : null;
+  saveSettings(settings).then(() => mode && saveMode(mode)).then(() => {
     toOffscreen({ target: "offscreen", type: "settings", settings });
+    if (mode) toOffscreen({ target: "offscreen", type: "mode", mode });
     reply({ ok: true });
   });
   return true;

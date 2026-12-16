@@ -2,7 +2,9 @@
   // The gear profile: what you listen on, the curves, and how the level at your ear is estimated.
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
   import { api, app, player } from "../core";
-  import { features } from "../core/platform";
+  import { features, isWeb } from "../core/platform";
+  import { usesSystemVolume } from "../core/mode.svelte";
+  import { forgetExactGear } from "../core/store.svelte";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -41,6 +43,8 @@
   const name = $derived(gearName(g.kind));
   const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
   // the volume cap lets go when the gear or scale changes: the cut is folded into the player volume first
+  // web: the exact specs count only in the modes that read the system volume (Music + browser tabs, Whole computer)
+  const exactUsed = $derived(!isWeb || usesSystemVolume());
   const estimated = $derived(!!g.estimated);
   const fromSpecs = $derived(!estimated && (g.maxFrom ?? "specs") === "specs");
   const sens = $derived(g.sensitivityDb ?? DEFAULT_GEAR.sensitivityDb!), vrms = $derived(g.ampVrms ?? DEFAULT_GEAR.ampVrms!);
@@ -48,12 +52,12 @@
   const setSpecs = (sdb: number, v: number) => { g.sensitivityDb = sdb; g.ampVrms = v; setMax(maxFromSpecs(sdb, v)); };
   const pickMax = (m: "specs" | "db" | "none") => {
     foldCap();
-    if (m === "none") { setEstimated(app.settings, true); return; }
+    if (m === "none") { forgetExactGear(app.settings.gearProfileId); setEstimated(app.settings, true); return; } // the user's own choice: a mode change does not undo it
     if (g.estimated) setEstimated(app.settings, false);
     g.maxFrom = m;
     if (m === "specs") setMax(maxFromSpecs(sens, vrms));
   };
-  const maxOptions = $derived([{ id: "specs", label: "Specs" }, { id: "db", label: "dB" }, ...(features.systemVolume ? [{ id: "none", label: "Don't know" }] : [])]);
+  const maxOptions = $derived([{ id: "specs", label: "Specs" }, { id: "db", label: "dB" }, ...(exactUsed ? [{ id: "none", label: "Don't know" }] : [])]);
   const pick = (id: string) => { foldCap(); player.boostOverride = null; switchGear(app.settings, id); };
   const remove = () => { foldCap(); player.boostOverride = null; removeGear(app.settings); };
 </script>
@@ -78,13 +82,13 @@
     <div class="imp"><Seg label="Import as" value={importKind} options={[{ id: "iem", label: name }, { id: "target", label: "Target" }]} onpick={(v) => (importKind = v)} />
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
-  {#if !features.systemVolume}
-    <div class="lab set-row"><div class="t">Max volume<small>Don't know: without the volume helper (Settings, Browser extension) Dreepy cannot see your system volume, so levels are estimates (about {ESTIMATED_WARN_DB} dB at your loudest).</small></div></div>
+  {#if !exactUsed}
+    <div class="lab set-row"><div class="t">Max volume<small>Not used in this mode: levels are estimates (about {ESTIMATED_WARN_DB} dB at your loudest). Music + browser tabs and Whole computer use your exact gear (Settings, Mode).</small></div></div>
   {:else}
   <div class="lab set-row"><div class="t">Max volume<small>The loudest your gear can play, in dB SPL: from the sensitivity and the amp output, or typed in.</small></div>
     <Seg label="Max volume from" value={estimated ? "none" : (g.maxFrom ?? "specs")} options={maxOptions} onpick={(v) => pickMax(v as "specs" | "db" | "none")} /></div>
   {/if}
-  {#if features.systemVolume}
+  {#if exactUsed}
   {#if estimated}
     <div class="lab set-row"><div class="t">Not exact<small>Levels are estimates: {ESTIMATED_WARN_DB} dB when the system volume is at the warning ({app.settings.volumeWarnPercent}%).</small></div></div>
   {:else if fromSpecs}

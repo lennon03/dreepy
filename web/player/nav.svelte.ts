@@ -9,7 +9,7 @@ export type View =
 export type SettingsTab = "library" | "equalizer" | "main" | "volume";
 export type EqTab = "preview" | "peq" | "ear" | "graph";
 /** G0: the parts of Main settings, each its own entry in the settings nav. */
-export type MainPage = "gear" | "global" | "extension" | "advanced" | "about";
+export type MainPage = "gear" | "global" | "mode" | "advanced" | "about";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
 export type Menu = (MenuItem | "sep")[];
@@ -44,6 +44,8 @@ class Nav {
   eq = $state<{ tab: EqTab }>({ tab: "preview" });
   /** G0: which part of Main settings shows (Gear & volume, Advanced, About). */
   main = $state<{ page: MainPage }>({ page: "gear" });
+  /** Settings, Mode should scroll to this setup row when it shows (the mode menu's "Set up"); the page takes the flag. */
+  toSetup = $state<"extension" | "helper" | "apo" | null>(null);
   /** Main settings should scroll to the volume markers when it shows; that page takes the flag. */
   toRange = $state(false);
   searchOpen = $state(false);
@@ -70,12 +72,12 @@ class Nav {
         if (Array.isArray(v.ahead)) this.ahead = v.ahead;
         this.settings = v.settings ?? null;
         if (v.eqTab) this.eq.tab = v.eqTab;
-        if (v.mainPage) this.main.page = v.mainPage;
+        if (v.mainPage) this.main.page = isWeb && (v.mainPage as string === "extension" || v.mainPage === "global") ? "mode" : v.mainPage === ("extension" as string) ? "gear" : v.mainPage;
       });
     // the extension's Settings button opens the web version here
     if (isWeb && location.hash === "#extension") {
       this.settings = "main";
-      this.main.page = "extension";
+      this.main.page = "mode";
       history.replaceState(null, "", location.pathname);
     }
   }

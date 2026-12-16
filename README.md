@@ -35,9 +35,9 @@ Quiet music sounds thin, because ears hear less bass and treble at low volume. D
 | Volume helper (Windows) | Lets Dreepy read your system volume, so the boost follows it. A 64 KB tray program | `DreepyHelper.exe` from the [latest release](https://github.com/lennon03/dreepy/releases/latest): open it once |
 | Browser extension | Puts your profile and EQ on other tabs, such as YouTube | `dreepy-extension-<version>.zip` from the same place: unpack, then Load unpacked on `chrome://extensions` |
 
-Both are set up under Settings, Browser extension.
+Both are set up under Settings, Mode (the web version; the desktop app keeps Settings, All system sound).
 
-With the helper and [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) Settings, All system sound puts your gain, EQ and volume boost on everything the computer plays, in the web version and the desktop app. Choose "Measure and even out" or "Already evened out" for music with ReplayGain. While it is on, the player and the extension do not apply their own EQ again.
+With the helper and [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) Settings, Mode (web version) or All system sound (desktop app) puts your gain, EQ and volume boost on everything the computer plays, in the web version and the desktop app. Choose "Measure and even out" or "Already evened out" for music with ReplayGain. While it is on, the player and the extension do not apply their own EQ again.
 
 On Linux the same works through [EasyEffects](https://github.com/wwmm/easyeffects) 8.2.8 or newer: add a second Equalizer effect at the end of its output effects (Dreepy controls only that one), and the Dreepy app starts its helper when you turn it on. It needs `parec` or `pw-record`.
 

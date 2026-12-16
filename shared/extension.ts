@@ -1,5 +1,6 @@
 // The link between the web version (PWA) and the Chrome extension (extension/README.md): the PWA pushes the user's settings,
 // asks for the extension's state, and reaches the volume helper through it (the system volume, and the helper's own switches).
+import type { Mode } from "./mode";
 import type { ServerMessage, WindowsVolume } from "./types";
 
 /**
@@ -9,10 +10,11 @@ import type { ServerMessage, WindowsVolume } from "./types";
 export const EXTENSION_ID = "depnoddbcanhpfncccgaineijccpedlg";
 
 /** Sent by the PWA with chrome.runtime.sendMessage(EXTENSION_ID, ...) (externally_connectable), whenever the settings change. */
-export interface PushSettings { type: "settings"; settings: unknown }
-/** The other one-off requests; both are answered with ExtensionStatus. */
-export type ExtensionRequest = { type: "status" } | { type: "live"; on: boolean };
-export interface ExtensionStatus { ok: true; version: string; liveCorrection: boolean; tabs: number }
+export interface PushSettings { type: "settings"; settings: unknown; /** The page's current mode (shared/mode.ts). */ mode?: Mode }
+/** The other one-off requests; all are answered with ExtensionStatus. */
+export type ExtensionRequest = { type: "status" } | { type: "live"; on: boolean } | { type: "webVolume"; db: number };
+/** `webVolumeDb`: the tabs' own volume in Web volume mode (0 = 100%); an older extension has none. */
+export interface ExtensionStatus { ok: true; version: string; liveCorrection: boolean; tabs: number; webVolumeDb?: number }
 
 /** What the volume helper's GET /api/status answers (the tray helper; the older `Dreepy --volume-helper` has no such route). */
 export interface HelperStatus { version: string; autostart: boolean }

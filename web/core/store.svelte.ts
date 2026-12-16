@@ -5,10 +5,11 @@ import { cleanLab } from "../../shared/loudness/config";
 import { neutralLevel } from "../../shared/global";
 import { computeLevel, flatAt } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
-import { setEstimated } from "../../shared/gear";
-import { features, isWeb } from "./platform";
-import { helperSeen } from "./helper.svelte";
+import { syncGear as syncGearFor } from "../../shared/mode";
+import { isWeb } from "./platform";
+import { currentMode, usesSystemVolume } from "./mode.svelte";
 import { pushSettingsToExtension } from "./extension-link";
+import { startExtensionWatch } from "./ext.svelte";
 import { globalMode, globalTakesOver, onGlobalStatus, settingsChangedForGlobal, startGlobal } from "./global.svelte";
 import type {
   CurveInfo, Folder, LoudnessProfile, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
@@ -51,11 +52,17 @@ function labTrack(t: Track | null): Track | null {
   return { ...t, trackGainDb: Math.round((REFERENCE_LUFS - p.profile.isoLufs) * 100) / 100, loudnessLufs: p.profile.isoLufs };
 }
 
+const NO_VOLUME: WindowsVolume = { available: false, db: 0, scalar: 0, muted: false, minDb: -60, maxDb: 0 };
+
 class App {
   ready = $state(false);
   error = $state<string | null>(null);
   settings = $state<Settings>(structuredClone(DEFAULT_SETTINGS));
-  windowsVolume = $state<WindowsVolume>({ available: false, db: 0, scalar: 0, muted: false, minDb: -60, maxDb: 0 });
+  /** The last volume message, as it came. The web version only counts it in the modes that follow the system volume. */
+  private rawVolume = $state<WindowsVolume>(NO_VOLUME);
+  /** The system volume the app uses: the real one (desktop, or a mode that follows it), else "not available". Assignable (an optimistic value while dragging). */
+  get windowsVolume(): WindowsVolume { return !isWeb || usesSystemVolume() ? this.rawVolume : NO_VOLUME; }
+  set windowsVolume(v: WindowsVolume) { this.rawVolume = v; }
   scan = $state<ScanStatus>({ running: false, done: 0, total: 0, error: null });
   folders = $state<Folder[]>([]);
   tracks = $state<Track[]>([]);
@@ -152,6 +159,23 @@ async function loadSettings(): Promise<boolean> {
     app.error = `Could not load settings: ${(e as Error).message}`;
     return false;
   }
+}
+
+// ---------- Gear and the mode (web) ----------
+// Exact gear specs need the system volume. In music and web the gear is "estimated"; the gear profiles switched over are remembered
+// here, so tabs and computer give their exact specs back (shared/mode.ts syncGear).
+const EXACT = "dreepy.exactGear";
+const exactIds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(EXACT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+/** A gear profile's id the user chose "Don't know" for themself (in tabs or computer) must not be given exact specs: forget it. */
+export function forgetExactGear(id: string): void {
+  const ids = exactIds();
+  if (ids.includes(id)) try { localStorage.setItem(EXACT, JSON.stringify(ids.filter((x) => x !== id))); } catch {}
+}
+/** Makes the gear estimated or exact for the current mode. Web only, after the settings are loaded. Call it before anything that builds a table from the gear. */
+export function syncGear(): void {
+  if (!isWeb || !settingsLoaded) return;
+  const next = syncGearFor(currentMode(), app.settings, exactIds());
+  if (next) try { localStorage.setItem(EXACT, JSON.stringify(next)); } catch {}
 }
 
 // ---------- Pushed messages (the server's WebSocket, or the web backend) ----------
@@ -593,18 +617,18 @@ export async function init(): Promise<void> {
       if (!settingsLoaded) return;
       untrack(() => { const id = "p" + Date.now().toString(36); if (forkBuiltin(s, id)) app.forked = id; });
     });
-    // web: the page cannot know the gear's real max volume, so it is always "Don't know" (estimated), whichever gear profile is active
+    // web: the gear is exact only in the modes that read the system volume (see syncGear)
     $effect(() => {
       const s = app.settings;
-      s.gearProfileId; s.gear.estimated; // watched
-      if (!isWeb || !settingsLoaded || s.gear.estimated || features.systemVolume || helperSeen()) return;
-      untrack(() => setEstimated(s, true));
+      s.gearProfileId; s.gear.estimated; currentMode(); // watched
+      if (!isWeb || !settingsLoaded) return;
+      untrack(syncGear);
     });
-    // web: the Chrome extension gets the settings too (it does nothing without an extension id, shared/extension.ts)
+    // web: the Chrome extension gets the settings and the mode too (it does nothing without an extension id, shared/extension.ts)
     $effect(() => {
-      const json = JSON.stringify(app.settings);
+      const json = JSON.stringify(app.settings), mode = currentMode();
       if (!settingsLoaded) return;
-      untrack(() => pushSettingsToExtension(JSON.parse(json)));
+      untrack(() => pushSettingsToExtension(JSON.parse(json), mode));
     });
     // all system sound: the helper gets the table again (debounced) when the settings change
     $effect(() => {
@@ -632,6 +656,7 @@ export async function init(): Promise<void> {
   void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
   restorePlayback();
   startGlobal(() => app.settings);
+  startExtensionWatch();
   app.ready = true;
   if (app.error?.startsWith("Could not load")) app.error = null;
 }

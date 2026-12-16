@@ -1,6 +1,7 @@
 // Web version only: talks to the Chrome extension (extension/). Pushes the user's settings (it keeps a copy for when this page is
 // closed), asks for its state and switches live correction. Without the extension, an id (shared/extension.ts) or Chrome's
 // messaging this does nothing; failures are ignored.
+import type { Mode } from "../../shared/mode";
 import { EXTENSION_ID, type ExtensionRequest, type ExtensionStatus, type PushSettings } from "../../shared/extension";
 import { isWeb } from "./platform";
 
@@ -37,13 +38,13 @@ export async function extensionRequest(msg: ExtensionRequest): Promise<Extension
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-/** Debounced: sends the latest settings 600 ms after the last change. */
-export function pushSettingsToExtension(settings: unknown): void {
+/** Debounced: sends the latest settings (and the mode) 600 ms after the last change. */
+export function pushSettingsToExtension(settings: unknown, mode?: Mode): void {
   if (!extensionRuntime()) return;
   if (timer) clearTimeout(timer);
   const json = JSON.stringify(settings);
   timer = setTimeout(() => {
     timer = null;
-    void send({ type: "settings", settings: JSON.parse(json) });
+    void send({ type: "settings", settings: JSON.parse(json), mode });
   }, 600);
 }

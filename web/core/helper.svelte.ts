@@ -21,7 +21,7 @@ export const helperSeen = (): boolean => { try { return localStorage.getItem("dr
 const WANTED = "dreepy.helperWanted";
 const directAllowed = (): boolean => { try { return helperSeen() || localStorage.getItem(WANTED) === "1"; } catch { return false; } };
 
-/** The user asked for the helper (Settings, Browser extension): connect now, and on later visits. */
+/** The user asked for the helper (Settings, Mode): connect now, and on later visits. */
 export function useHelper(): void {
   try { localStorage.setItem(WANTED, "1"); } catch {}
   delay = FAST;

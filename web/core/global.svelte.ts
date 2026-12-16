@@ -4,6 +4,7 @@
 import { buildGlobalTable, globalActive, type GlobalReply, type GlobalStatus } from "../../shared/global";
 import type { Settings } from "../../shared/types";
 import { backend } from "./backend";
+import { modeState } from "./mode.svelte";
 
 /** `status` null: no helper (or it is gone). `old`: a helper without global mode. `tableProblem`: why no table could be sent. */
 export const globalMode = $state({
@@ -32,6 +33,7 @@ function take(r: GlobalReply): boolean {
 export function onGlobalStatus(s: GlobalStatus | null): void {
   const was = globalMode.status;
   globalMode.status = s;
+  modeState.computerOn = !!s?.enabled; // what the helper really does wins
   if (s) { globalMode.old = false; globalMode.error = null; }
   if (s && !was) { lastTable = ""; later(0); }
   if (!s) lastTable = "";
@@ -70,4 +72,11 @@ export function settingsChangedForGlobal(get: () => Settings): void {
 export function startGlobal(get: () => Settings): void {
   settingsNow = get;
   void refreshGlobal().then(() => { if (globalMode.status) later(0); });
+}
+
+/** Asks for the status now and every 5 s (the desktop app's server asks for itself). Returns the stop; call it from an $effect that reads `helper.connected`. */
+export function pollGlobal(): () => void {
+  void refreshGlobal();
+  const t = setInterval(refreshGlobal, 5000);
+  return () => clearInterval(t);
 }

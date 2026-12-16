@@ -15,7 +15,7 @@
   const mode = $derived(gainModeOf(s, systemDb()));
   const options: { id: GainMode; label: string }[] = [...GAIN_MODES.map((m) => ({ id: m.id as GainMode, label: m.label })), { id: "custom", label: "Custom" }];
   const pickMode = (m: GainMode) => { if (m !== "custom") { foldCap(); setGainMode(s, m, systemDb()); } };
-  const desk = features.systemVolume;
+  const desk = $derived(features.systemVolume); // follows the mode on the web
   const measuring = $derived(gainState.measuring);
 </script>
 

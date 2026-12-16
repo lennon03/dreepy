@@ -1,10 +1,14 @@
 // Popup: power for the current tab, the active profile (read-only: everything is set in Dreepy), live numbers, the live-correction
 // switch, and the volume helper (through the popup's own link to it, so it shows with the switch off too).
-import { DEFAULT_PROFILE_NAME } from "../shared/defaults";
+import { DEFAULT_PROFILE_NAME, PLAYER_MIN_DB } from "../shared/defaults";
 import { HELPER_LAUNCH_URL } from "../shared/extension";
+import { globalActive } from "../shared/global";
+import { modeTitle, type Mode } from "../shared/mode";
+import { dbToPos, posToDb } from "../shared/taper";
+import type { WindowsVolume } from "../shared/types";
 import { watchVolume } from "./helper-link";
 import type { Status, ToBackground, ToOffscreen, ToPopup } from "./messages";
-import { loadLive, loadSettings, saveLive } from "./settings";
+import { KEYS, cleanWebVolume, loadLive, loadMode, loadSettings, loadWebVolume, saveLive, saveWebVolume } from "./settings";
 
 const PWA = "https://dreepy-inky.vercel.app/#extension";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -41,14 +45,53 @@ async function poll() {
   $("held").hidden = !r.held;
 }
 
+// What decides the rows: the mode the page pushed (null: never), the helper's volume, and whether Whole computer is applying.
+let mode: Mode | null = null;
+let vol: WindowsVolume | null = null;
+let glob = false;
+let webDb = 0;
+let dragging = false;
+
+const webText = (d: number) => (d <= PLAYER_MIN_DB ? "Muted" : `${Math.max(1, Math.round(dbToPos(d, PLAYER_MIN_DB, 0) * 100))}%`);
+function showWeb() {
+  const r = $<HTMLInputElement>("webVol"), pos = dbToPos(webDb, PLAYER_MIN_DB, 0);
+  if (!dragging) r.value = String(Math.round(pos * 1000));
+  r.style.setProperty("--part", `${pos * 100}%`);
+  r.setAttribute("aria-valuetext", webText(webDb));
+  $("webText").textContent = webText(webDb);
+}
+/** The tab follows the web volume in Web volume mode, and when no system volume is read; then there is no System volume row. */
+function render() {
+  const web = mode === "web" || !vol?.available;
+  $("modeRow").hidden = mode === null;
+  if (mode) $("mode").textContent = modeTitle(mode);
+  $("webRow").hidden = !web || glob; // Whole computer applying: this tab is left alone
+  $("globalNote").hidden = !glob;
+  $("sysRow").hidden = web;
+  showWeb();
+}
+
+let saveT: ReturnType<typeof setTimeout> | null = null;
+/** Live while dragging (the engine ramps), saved to storage at most every 50 ms. */
+function onWebInput() {
+  dragging = true;
+  webDb = cleanWebVolume(posToDb(+$<HTMLInputElement>("webVol").value / 1000, PLAYER_MIN_DB, 0));
+  showWeb();
+  const m: ToOffscreen = { target: "offscreen", type: "webVolume", db: webDb };
+  chrome.runtime.sendMessage(m).catch(() => {});
+  if (!saveT) saveT = setTimeout(() => { saveT = null; saveWebVolume(webDb); }, 50);
+}
+
 function showHelper() {
   let updates = 0;
   watchVolume((v) => {
+    vol = v;
+    render();
     $("start").hidden = v !== null;
     $("helper").textContent = !v ? "The volume helper is not running." : v.available ? "Read by the volume helper" : "The helper cannot read this output.";
     $("sysvol").textContent = v?.available ? `${Math.round(v.scalar * 100)}%${v.muted ? ", muted" : ""}` : "-";
     $("helperLog").textContent = v ? `Helper: ${db(v.db)}, update ${++updates} at ${new Date().toLocaleTimeString()}` : "No answer on 127.0.0.1:4478.";
-  });
+  }, 3000, (status) => { glob = globalActive(status); render(); });
 }
 
 async function toggle() {
@@ -71,6 +114,17 @@ async function init() {
   const s = await loadSettings();
   $("profile").textContent = s?.profiles.find((p) => p.id === s.profileId)?.name ?? DEFAULT_PROFILE_NAME;
   $("synced").hidden = s !== null;
+  mode = await loadMode();
+  webDb = await loadWebVolume();
+  const range = $<HTMLInputElement>("webVol");
+  range.oninput = onWebInput;
+  range.onchange = () => { dragging = false; };
+  render();
+  // the page pushed another mode, or the web volume was set elsewhere (the website)
+  chrome.storage.onChanged.addListener((c) => {
+    if (c[KEYS.mode]) { mode = (c[KEYS.mode].newValue as Mode) ?? null; render(); }
+    if (c[KEYS.webVolume] && !dragging) { webDb = cleanWebVolume(c[KEYS.webVolume].newValue); render(); }
+  });
   const live = $<HTMLInputElement>("liveCorrection");
   live.checked = await loadLive();
   live.onchange = () => {

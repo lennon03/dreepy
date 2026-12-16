@@ -71,7 +71,7 @@
   input::-moz-range-thumb { width: 14px; height: 20px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
   i { position: absolute; top: 4px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 1.5px; pointer-events: none; }
   .names { position: relative; margin-top: 2px; }
-  button { position: absolute; transform: translateX(-50%); padding: 0; font-size: 12px; line-height: 24px; white-space: nowrap; }
+  button { position: absolute; transform: translateX(-50%); max-width: 130px; overflow: hidden; text-overflow: ellipsis; padding: 0; font-size: 12px; line-height: 24px; white-space: nowrap; }
   button small { font-size: 12px; color: var(--text2); }
   button.on { font-weight: 600; }
   button:hover { text-decoration: underline; }
