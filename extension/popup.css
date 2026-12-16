@@ -16,7 +16,7 @@ h1 { font-size: 16px; font-weight: 600; margin-right: auto; }
 .panel { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; border-radius: 6px; background: var(--bg1); }
 .card { border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); }
 .row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; }
-.card > .row + .row, .card > .note + .row, .card > details { border-top: 1px solid var(--line); }
+.card > .row + .row, .card > .note + .row, .card > .row:not([hidden]) ~ details { border-top: 1px solid var(--line); }
 .t { flex: 1; min-width: 0; font-weight: 500; }
 small { display: block; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--text2); }
 .v { color: var(--text2); text-align: right; font-variant-numeric: tabular-nums; }

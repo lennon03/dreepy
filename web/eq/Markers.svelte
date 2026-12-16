@@ -95,7 +95,6 @@
 </script>
 
 {#if !measuring}
-  <p class="sec-sub">The volume is capped at the system volume warning, not at a marker: the player never goes louder than it, so you cannot blast it by accident. Markers show in the preview and can be used for Flat at and Full at.</p>
   <div class="set-card">
     <div class="set-row">The volume is capped by the system volume warning ({s.volumeWarnPercent}%). Now at {fmtLevel(live.levelDb)}.</div>
     {#each list as m (m.id)}

@@ -73,13 +73,13 @@
     {#if !gain}
     <div class="set">
       <label>Curve
-        <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}>
+        <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}><button><selectedcontent></selectedcontent></button>
           {#each BOOST_CURVES as c (c.kind)}<option value={c.kind}>{c.label}</option>{/each}
         </select>
       </label>
       <label class:dim={!curveInfo(g.curve).params.some((p) => p.key === "exponent")}>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="100%" title="Used by the Power and Classic curves" label={`${g.name} power`} onchange={(v) => edit(() => (g.power = v))} /></label>
       <label>Full at
-        <select class="input" aria-label={`${g.name} full at`} style:color={below.find((m) => m.id === fullPick(g))?.color} value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}>
+        <select class="input" aria-label={`${g.name} full at`} style:color={below.find((m) => m.id === fullPick(g))?.color} value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}><button><selectedcontent></selectedcontent></button>
           {#each below as m (m.id)}<option value={m.id} style:color={m.color}>{m.name}</option>{/each}
           <option value="custom" style:color="var(--text)">Custom</option>
         </select>

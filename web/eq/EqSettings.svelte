@@ -35,7 +35,7 @@
   import PageTitle from "./PageTitle.svelte";
   import { variants } from "../dev/variants.svelte";
   import { reveal } from "../motion";
-  import { FIXED, fmtLevel, groupColor } from "./util";
+  import { FIXED, fmtLevel, groupColor, toPercent } from "./util";
 
   // The Graph tab is stale: PEQ replaced it. Kept in the code; set this to true to show it again.
   const SHOW_STALE_GRAPH: boolean = false;
@@ -48,7 +48,7 @@
   let { page }: { page: "main" | "tweak" } = $props();
   const mainSecs = [
     { title: "Gear", sub: "" },
-    { title: "Volume markers", sub: "Levels at your ear you name yourself. The loudest one caps the volume." },
+    { title: "Volume markers", sub: "Levels at your ear that you name yourself, for the preview, Flat at and Full at. The system volume warning caps the volume, not a marker." },
     { title: "Live math", sub: "" },
   ];
   const cur = $derived(tabs.find((t) => t.id === nav.eq.tab));
@@ -76,7 +76,7 @@
   <PageTitle />
   {#if part !== "advanced" && part !== "about" && part !== "mode" && part !== "global"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
-    <span class="now" use:tip={"Volume now: 0% is your quietest marker, 100% is full"}>{fmtLevel(app.live.levelDb)}</span>
+    <span class="now" use:tip={"Volume now: 0% is your quietest marker, 100% is full" + (Math.round(toPercent(app.live.levelDb)) > 100 ? ". Above 100% is louder than your loudest marker: nothing is boosted there." : "")}>{fmtLevel(app.live.levelDb)}</span>
     <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
 </div></header>
@@ -108,7 +108,7 @@
         {#if has("global")}<GlobalSound />{/if}
         {#if has("mode")}<Mode />{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music. The small gain bars in the player bar show when the gain bars are not here.</small></div>
-          <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
+          <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
         {#if has("about") && features.updates}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
         {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}

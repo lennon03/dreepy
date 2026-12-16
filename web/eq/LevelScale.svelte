@@ -8,6 +8,7 @@
     marks?: Mark[]; oninput: (v: number) => void;
   } = $props();
   const ROW = 24; // a name is a 24 px tall target
+  const NAME_MAX = 24; // a longer name is cut with an ellipsis, never the level after it
   let W = $state(600);
   const set = (v: number) => oninput(Math.min(max, Math.max(min, v)));
   const part = (db: number) => (max > min ? (max - db) / (max - min) : 0); // from the left
@@ -29,7 +30,7 @@
   const names = $derived.by(() => {
     const ends: number[] = [];
     return shown.toReversed().map((m) => { // left to right
-      const half = (`${m.name} ${m.text}`.length * 6.6) / 2;
+      const half = ((Math.min(m.name.length, NAME_MAX) + 1 + m.text.length) * 6.6) / 2;
       const x = Math.min(W - half, Math.max(half, part(m.db) * W));
       let row = ends.findIndex((end) => end + 8 <= x - half);
       if (row < 0) row = ends.length;
@@ -52,7 +53,7 @@
   </div>
   <div class="names" style:height="{rows * ROW}px">
     {#each names as n (n.m.db + n.m.name)}
-      <button class:on={n.m === zone} style:left="{n.x}px" style:top="{n.row * ROW}px" style:color={n.m.color} onclick={() => set(n.m.db)}>{n.m.name} <small>{n.m.text}</small></button>
+      <button class:on={n.m === zone} style:left="{n.x}px" style:top="{n.row * ROW}px" style:color={n.m.color} onclick={() => set(n.m.db)}><span class="nm" title={n.m.name.length > NAME_MAX ? n.m.name : null}>{n.m.name}</span> <small>{n.m.text}</small></button>
     {/each}
   </div>
 </div>
@@ -71,7 +72,8 @@
   input::-moz-range-thumb { width: 14px; height: 20px; border: 2px solid var(--c); border-radius: 6px; background: var(--text); }
   i { position: absolute; top: 4px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 1.5px; pointer-events: none; }
   .names { position: relative; margin-top: 2px; }
-  button { position: absolute; transform: translateX(-50%); max-width: 130px; overflow: hidden; text-overflow: ellipsis; padding: 0; font-size: 12px; line-height: 24px; white-space: nowrap; }
+  button { position: absolute; transform: translateX(-50%); width: max-content; padding: 0; font-size: 12px; line-height: 24px; white-space: nowrap; }
+  .nm { display: inline-block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
   button small { font-size: 12px; color: var(--text2); }
   button.on { font-weight: 600; }
   button:hover { text-decoration: underline; }

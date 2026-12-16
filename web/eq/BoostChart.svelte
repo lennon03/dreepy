@@ -177,7 +177,7 @@
   .tipcard span, .legend span { min-width: 0; display: flex; align-items: center; gap: 6px; }
   .tipcard .nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tipcard em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
-  .legend { max-width: 240px; position: absolute; top: 48px; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
+  .legend { background: color-mix(in srgb, var(--elev) 78%, transparent); max-width: 240px; position: absolute; top: 48px; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
   .legend i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
   .now { text-align: right; font-size: 12px; color: var(--text2); margin-top: 4px; }
 </style>

@@ -149,9 +149,10 @@ select option { background: var(--elev); color: var(--text); }
 @supports (appearance: base-select) {
   select.input, select.input::picker(select) { appearance: base-select; }
   select.input::picker-icon { display: none; }
-  /* the selected text is its own box here: overflow on the select does not cut it, so it would run over the chevron and out of the box */
+  /* the selected text is a box of its own (<button><selectedcontent> inside the select): overflow on the select does not cut it, so it is cut here, before the chevron */
   select.input { display: inline-flex; align-items: center; }
-  select.input selectedcontent { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  select.input > button { all: unset; display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  select.input selectedcontent { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   select.input::picker(select) { box-sizing: border-box; margin-block: 4px; position-try-order: normal; padding: 4px; max-height: 320px; overflow-y: auto; background: var(--elev); border: 1px solid var(--elev-border); border-radius: 8px; box-shadow: var(--shadow-md); color: var(--text); }
   select.input option { display: flex; align-items: center; padding: 6px 10px; border-radius: 6px; font-size: 14px; line-height: 18px; cursor: pointer; }
   select.input option:hover, select.input option:focus-visible { background: var(--nav-hover); outline: none; }

@@ -44,14 +44,14 @@
   {/if}
   {#if preview.view === "volume" && app.settings.earResults.length}
     <label class="ear">Set by ear dots
-      <select class="input" value={shownEar?.id ?? ""} onchange={(e) => (preview.earId = e.currentTarget.value)}>
+      <select class="input" value={shownEar?.id ?? ""} onchange={(e) => (preview.earId = e.currentTarget.value)}><button><selectedcontent></selectedcontent></button>
         <option value="">None</option>
         {#each app.settings.earResults as r (r.id)}<option value={r.id}>{earLabel(r)}</option>{/each}
       </select>
     </label>
     {#if shownEar}
       <label class="ear">Fit
-        <select class="input" value={preview.showFit ? preview.fitKind : ""} onchange={(e) => { const v = e.currentTarget.value; preview.showFit = v !== ""; if (v) preview.fitKind = v as CurveKind; }}>
+        <select class="input" value={preview.showFit ? preview.fitKind : ""} onchange={(e) => { const v = e.currentTarget.value; preview.showFit = v !== ""; if (v) preview.fitKind = v as CurveKind; }}><button><selectedcontent></selectedcontent></button>
           <option value="">None</option>
           {#each BOOST_CURVES as c (c.kind)}<option value={c.kind}>{c.label}</option>{/each}
         </select>

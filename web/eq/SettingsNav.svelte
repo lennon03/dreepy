@@ -31,6 +31,7 @@
 </script>
 <script lang="ts">
   import Icon from "../player/ui/Icon.svelte";
+  import ModeMenu from "../player/ModeMenu.svelte";
 
   let width = $state(innerWidth);
   const rail = $derived(width < 1000); // at 800 px the column needs the room: icons only, names in tooltips
@@ -63,6 +64,7 @@
   {/each}
   <div class="fill"></div>
   {#each bottom as e (e.id)}{@render item(e)}{/each}
+  {#if isWeb}<ModeMenu collapsed={rail} look="item" />{/if}
 </nav>
 {#if rail && fly}<div class="elev fly" style:left="{fly.x}px" style:top="{fly.y}px">{fly.label}</div>{/if}
 <style>

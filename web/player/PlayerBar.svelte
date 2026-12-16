@@ -129,6 +129,7 @@
   .pos { margin-right: 6px; }
   .dur { padding-left: 6px; border-left: 2px solid #4b5563; color: #cbd5e1; }
   @media (max-width: 1150px) { .dur { display: none; } }
+  @media (max-width: 900px) { .mid { flex-basis: 270px; } .right { min-width: 390px; } } /* the right buttons need their room at 800 px: the middle gives it */
   .rem { margin-left: auto; }
   .ctl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2px; pointer-events: none; }
   .ctl button { pointer-events: auto; display: flex; align-items: center; justify-content: center; }

@@ -1,0 +1,597 @@
+// `bun scripts/screenshots.ts [outDir] [scene...]` (default docs/screenshots, all scenes) writes screenshots of the web version
+// (dist/pwa: `bun run build:pwa`; the popups need `bun run build:extension`). `--check` runs behaviour checks instead (prints pass/fail).
+// No dependencies: an in-process server for dist/pwa, an installed Edge or Chrome (headless, own temp profile, killed at the end,
+// BROWSER=<path> picks another) driven over the DevTools protocol. The page gets a fake helper and a fake extension (nothing reaches
+// 127.0.0.1:4478), and an invented demo library; no real artists or songs.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_SETTINGS } from "../shared/defaults";
+import type { EarResult, Settings } from "../shared/types";
+
+const ROOT = join(import.meta.dir, "..");
+const W = 1280, H = 800, SCALE = 2, POPUP_W = 336;
+
+// ---------- what the fake extension and helper are like ----------
+interface Sc {
+  ext: boolean; helper: boolean; vol: number; muted: boolean; volOk: boolean; // system volume 0..1
+  global: Record<string, unknown>; webDb: number; live: boolean; tabs: number; oldExt: boolean;
+}
+const SC: Sc = { ext: false, helper: false, vol: 0.6, muted: false, volOk: true, global: {}, webDb: -8, live: true, tabs: 1, oldExt: false };
+const READY: Partial<Sc> = { ext: true, helper: true, global: { supported: true } };
+
+/** Runs in the page before any page script (written as a function, sent as text: it uses nothing from this file). */
+function fakes(sc: Sc) {
+  const w = window as any;
+  w.__calls = [] as { via: string; method: string; path: string; body?: unknown }[];
+  w.__ext = [] as unknown[];
+  const copy = <T,>(x: T): T => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
+  const dbOf = (s: number) => (s <= 0.001 ? -60 : Math.max(-60, 40 * Math.log10(s)));
+  const vol = { available: sc.volOk, db: dbOf(sc.vol), scalar: sc.vol, muted: sc.muted, minDb: -60, maxDb: 0 };
+  const g: any = { supported: true, backend: "equalizerapo", enabled: false, loudness: true, eq: true, active: false, problem: null, lufs: null, correctionDb: 0, gainDb: 0, peakDb: null, ...sc.global };
+  const ext: any = { ok: true, version: "0.4.0", liveCorrection: sc.live, tabs: sc.tabs };
+  if (!sc.oldExt) ext.webVolumeDb = sc.webDb;
+  const listeners = new Set<(m: unknown) => void>();
+  const tell = (m: unknown) => listeners.forEach((f) => f(copy(m)));
+  w.__state = { vol, g, ext };
+
+  const handle = (via: string, method: string, path: string, body: any): { http: number; data?: unknown } => {
+    if (!sc.helper) return { http: 0 };
+    w.__calls.push({ via, method, path, body: copy(body) });
+    if (path === "/api/global" && method === "GET") return { http: 200, data: g };
+    if (path === "/api/global" && method === "PUT") {
+      for (const k of ["enabled", "loudness", "eq"]) if (typeof body?.[k] === "boolean") g[k] = body[k];
+      if (!g.loudness) g.eq = true;
+      g.active = g.enabled && g.supported && !g.problem;
+      tell({ type: "global", status: g });
+      return { http: 200, data: g };
+    }
+    if (path === "/api/global/table") return { http: 200, data: g };
+    if (path === "/api/system-volume") {
+      if (typeof body?.scalar === "number") { vol.scalar = body.scalar; vol.db = dbOf(body.scalar); }
+      else if (typeof body?.db === "number") { vol.db = body.db; vol.scalar = Math.pow(10, body.db / 40); }
+      tell({ type: "windowsVolume", volume: vol });
+      return { http: 200, data: { ok: true } };
+    }
+    if (path === "/api/status") return { http: 200, data: { version: "1.2.0", autostart: true } };
+    if (path === "/api/autostart") return { http: 200, data: { ok: true } };
+    return { http: 404 };
+  };
+  const helperUrl = (u: unknown) => /127\.0\.0\.1(:4478|-helper)/.test(String(u));
+
+  // a socket to the helper: opens at once when there is a helper, else it fails
+  const Real = w.WebSocket;
+  w.WebSocket = function (url: string, ...rest: unknown[]) {
+    if (!helperUrl(url)) return new Real(url, ...rest);
+    const s: any = { readyState: 0, close() { s.readyState = 3; listeners.delete(l); setTimeout(() => s.onclose?.({}), 0); }, send() {}, addEventListener() {}, removeEventListener() {} };
+    const l = (m: unknown) => s.onmessage?.({ data: JSON.stringify(m) });
+    setTimeout(() => {
+      if (!sc.helper) { s.readyState = 3; s.onerror?.({}); s.onclose?.({}); return; }
+      s.readyState = 1; s.onopen?.({}); listeners.add(l);
+      l({ type: "windowsVolume", volume: vol }); l({ type: "global", status: g });
+    }, 30);
+    return s;
+  };
+  Object.assign(w.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+  const realFetch = w.fetch.bind(w);
+  w.fetch = (input: any, init: any = {}) => {
+    const url = typeof input === "string" ? input : input?.url ?? String(input);
+    if (!helperUrl(url)) return realFetch(input, init);
+    const r = handle("direct", init.method ?? "GET", new URL(url).pathname, init.body ? JSON.parse(init.body) : undefined);
+    return r.http ? Promise.resolve(new Response(JSON.stringify(r.data ?? null), { status: r.http, headers: { "content-type": "application/json" } })) : Promise.reject(new TypeError("Failed to fetch"));
+  };
+
+  // the extension, for the page (chrome.runtime.sendMessage / connect)
+  if (!sc.ext) return;
+  const reply = (msg: any) => {
+    if (msg.type === "settings") { w.__ext.push(msg); return { ok: true }; }
+    if (msg.type === "live") ext.liveCorrection = !!msg.on;
+    if (msg.type === "webVolume" && !sc.oldExt) ext.webVolumeDb = msg.db;
+    return copy(ext);
+  };
+  w.chrome = {
+    runtime: {
+      lastError: undefined,
+      sendMessage(_id: string, msg: unknown, cb?: (r: unknown) => void) { const r = reply(msg); setTimeout(() => cb?.(r), 0); },
+      connect() {
+        const onM: ((m: unknown) => void)[] = [];
+        const send = (m: unknown) => onM.forEach((f) => f(copy(m)));
+        listeners.add(send);
+        if (sc.helper) setTimeout(() => { send({ type: "windowsVolume", volume: vol }); send({ type: "global", status: g }); }, 20);
+        return {
+          postMessage(m: any) {
+            setTimeout(() => {
+              if (m.type === "ping") return;
+              const r: any = { type: "reply", id: m.id, ok: false };
+              if (!sc.helper) r.http = 503;
+              else if (m.type === "set") { const x = handle("port", "PUT", "/api/system-volume", m.body); r.ok = x.http === 200; }
+              else if (m.type === "status") { r.ok = true; r.status = handle("port", "GET", "/api/status", undefined).data; }
+              else if (m.type === "autostart") { r.ok = true; handle("port", "PUT", "/api/autostart", { enabled: m.on }); }
+              else if (m.type === "global") { const x = handle("port", m.method, m.path, m.body); r.ok = x.http < 300; r.http = x.http; r.data = x.data; }
+              send(r);
+            }, 5);
+          },
+          disconnect() {},
+          onMessage: { addListener: (f: (m: unknown) => void) => onM.push(f) },
+          onDisconnect: { addListener() {} },
+        };
+      },
+    },
+  };
+}
+
+/** The extension's popup: a fake chrome API (storage, tabs, runtime) and the same fake helper socket. */
+function popupFakes(o: { mode: string; webDb: number; live: boolean; on: boolean; settings: unknown }) {
+  const w = window as any;
+  const store: Record<string, unknown> = { settings: o.settings, mode: o.mode, webVolumeDb: o.webDb, liveCorrection: o.live };
+  const status = { readings: { lufs: -16.8, shortLufs: -15.9, correctionDb: 1.2, limiterDb: 0, held: false, on: o.live }, volumeDb: o.mode === "web" ? null : -9.5, source: o.mode === "web" ? "web" : "system", globalOn: false };
+  w.chrome = {
+    runtime: { sendMessage: async (m: any) => (m?.type === "status" ? status : m?.type === "start" ? { ok: true } : undefined), onMessage: { addListener() {} } },
+    tabs: { query: async () => [{ id: 1 }], create() {}, update() {} },
+    tabCapture: { getCapturedTabs: async () => (o.on ? [{ tabId: 1, status: "active" }] : []) },
+    storage: { local: { get: async (k: string) => ({ [k]: store[k] }), set: async (v: object) => void Object.assign(store, v) }, onChanged: { addListener() {} } },
+  };
+}
+
+/** Helpers every page gets: the first visible element with this selector (and text). */
+function helpers() {
+  (window as any).__f = (sel: string, text?: string) =>
+    [...document.querySelectorAll<HTMLElement>(sel)].find((e) => { const r = e.getBoundingClientRect(); return (r.width > 0 || r.height > 0) && (!text || (e.textContent ?? "").trim().includes(text)); }) ?? null;
+}
+const inject = (fn: Function, ...args: unknown[]) => `(${fn})(${args.map((a) => JSON.stringify(a)).join(",")})`;
+
+// ---------- the invented library ----------
+const LONG_TITLE = "A Very Long Title That Keeps Going Past Every Column Until It Has To Be Cut Short, Part Two (Extended Studio Mix)";
+const LONG_SONG = "Quiet Hours Recording, Take 14 - Remastered Live Session at the Old Quarry Theatre with the Full Orchestra and Guest Choir (2019)";
+const ALBUMS: { artist: string; album: string; year: number; hue: number; titles: string[] }[] = [
+  { artist: "Velvet Harbour", album: "Low Tide Letters", year: 2019, hue: 205, titles: ["Salt and Lantern", "Paper Boats", "Harbour Lights at Four", "The Slow Ferry", "Seven Knots", "Letters Home"] },
+  { artist: "Moonlit Cartographers", album: "Maps of Nowhere", year: 2021, hue: 265, titles: ["North of Here", "Folded Horizon", LONG_TITLE, "Compass Rose", "Blank Margins"] },
+  { artist: "Orla Quint", album: "Glass Orchard", year: 2017, hue: 140, titles: ["Windfall", "Pear Season", "Glasshouse", "Quiet Branches", "Cold Frame", "Last Apple"] },
+  { artist: "Static Meadow", album: "Field Recordings 1-9", year: 2022, hue: 35, titles: ["Hum", "Cricket Radio", "Long Grass", "Pylon Song", "Dew", "Morning Static"] },
+  { artist: "The Brass Orchard", album: "Copper Sundays", year: 2015, hue: 20, titles: ["Sunday Parade", "Trombone Rain", "Copper Kettle", "Slow Waltz for Tuba", "Encore in Orange"] },
+  { artist: "Lumen & Fern", album: "Night Garden", year: 2023, hue: 170, titles: ["Moth Light", "Fern Hours", "Moonflower", "Soft Static", "Under the Leaves", "Dawn Chorus", "Closing Gate"] },
+  { artist: "Nine Tangerines", album: "Citrus Weather", year: 2018, hue: 50, titles: ["Zest", "Pith and Peel", "Sunny Side Up", "Orange Hour", "Rind"] },
+  { artist: "Paper Lantern Choir", album: "Small Hours", year: 2020, hue: 330, titles: ["Hush", "Candle Math", "Lullaby for Engines", "Small Hours", "Wick"] },
+];
+const rnd = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+function library() {
+  let id = 0;
+  const tracks = ALBUMS.flatMap((a, ai) => a.titles.map((title, i) => {
+    const gain = +(-3.5 + rnd(ai * 31 + i) * 5).toFixed(2), dur = 150 + Math.floor(rnd(ai * 7 + i * 3) * 150);
+    return {
+      id: ++id, folderId: 1, path: `${a.artist}/${a.album}/${String(i + 1).padStart(2, "0")} ${title}.flac`, size: dur * 40000, mtime: 1_700_000_000_000,
+      title, artist: a.artist, albumArtist: a.artist, album: a.album, trackNo: i + 1, discNo: 1, year: a.year, genre: "Demo", durationSec: dur,
+      trackGainDb: gain, albumGainDb: gain + 0.4, hasArt: true, art: `album:${a.artist}\u0000${a.album}`, format: "flac", addedAt: 1_760_000_000_000 + id * 1000,
+      loudnessLufs: -18 - gain, trackPeak: 0.93, measured: false,
+    };
+  }));
+  return { tracks, covers: ALBUMS.map((a, i) => ({ key: `album:${a.artist}\u0000${a.album}`, hue: a.hue, style: i })) };
+}
+
+const NAMES = { bass: "Bass", treble: "Treble" };
+const EARS: EarResult[] = [
+  { id: "ear-a", at: Date.UTC(2026, 4, 2, 19, 30), song: "Velvet Harbour - Salt and Lantern", names: NAMES, points: [
+    { levelDb: 40, marker: "zero", name: "Absolute zero", boosts: { bass: 9.7, treble: 6 } },
+    { levelDb: 54, marker: "low", name: "Low", boosts: { bass: 6.4, treble: 3.9 } },
+    { levelDb: 62, marker: "high", name: "High", boosts: { bass: 2.2, treble: 1.1 } },
+  ] },
+  { id: "ear-long", at: Date.UTC(2026, 3, 18, 21, 5), song: LONG_SONG, names: NAMES, points: [
+    { levelDb: 54, marker: "low", name: "Low", boosts: { bass: 7.1, treble: 4.4 } },
+    { levelDb: 62, marker: "high", name: "High", boosts: { bass: 2.9, treble: 1.6 } },
+  ] },
+];
+
+interface Opts { width?: number; sc: Partial<Sc>; ls: Record<string, unknown>; settings: (s: Settings) => void; seed: boolean }
+const NAV = (settings: string | null, extra: object = {}) => ({ view: { kind: "albums" }, stack: [], ahead: [], settings, eqTab: "preview", mainPage: "gear", ...extra });
+const settingsFor = (o: Opts): Settings => {
+  const s = structuredClone(DEFAULT_SETTINGS);
+  s.earResults = structuredClone(EARS);
+  o.settings(s);
+  return s;
+};
+
+/** Written to the page's IndexedDB and localStorage before the app starts (runs in the page). */
+async function seedPage(d: { ls: Record<string, string>; tracks: any[]; covers: { key: string; hue: number; style: number }[] }) {
+  localStorage.clear();
+  for (const [k, v] of Object.entries(d.ls)) localStorage.setItem(k, v);
+  if (!d.tracks.length) return;
+  const db: IDBDatabase = await new Promise((res, rej) => {
+    const r = indexedDB.open("dreepy", 2);
+    r.onupgradeneeded = () => {
+      for (const s of ["folders", "tracks", "playlists"]) r.result.createObjectStore(s, { keyPath: "id", autoIncrement: true });
+      r.result.createObjectStore("curves", { keyPath: "id" }); r.result.createObjectStore("art"); r.result.createObjectStore("brir");
+    };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const rand = (n: number) => { const x = Math.sin(n * 78.233) * 43758.5453; return x - Math.floor(x); };
+  const cover = (hue: number, style: number) => {
+    const c = document.createElement("canvas"); c.width = c.height = 320;
+    const x = c.getContext("2d")!, hs = (h: number, s: number, l: number) => `hsl(${(h + 360) % 360} ${s}% ${l}%)`;
+    const g = x.createLinearGradient(0, 0, 320, 320); g.addColorStop(0, hs(hue, 60, 22)); g.addColorStop(1, hs(hue + 50, 70, 52));
+    x.fillStyle = g; x.fillRect(0, 0, 320, 320);
+    const k = style % 4;
+    for (let i = 0; i < 9; i++) {
+      const a = rand(style * 10 + i), b = rand(style * 10 + i + 50), r = 20 + rand(style * 10 + i + 90) * 90;
+      x.fillStyle = hs(hue + i * 22, 70, 40 + i * 4); x.globalAlpha = 0.55;
+      x.beginPath();
+      if (k === 0) x.arc(a * 320, b * 320, r, 0, 7);
+      else if (k === 1) { x.save(); x.translate(160, 160); x.rotate(0.6); x.fillRect(-200 + i * 45, -200, 16 + r / 6, 400); x.restore(); }
+      else if (k === 2) { x.strokeStyle = hs(hue + i * 22, 75, 62); x.lineWidth = 6; x.arc(160, 190, 18 + i * 17, Math.PI, 0); x.stroke(); x.globalAlpha = 0; }
+      else { x.moveTo(a * 320, b * 320); x.lineTo(a * 320 + r, b * 320 + r * 0.4); x.lineTo(a * 320 - r * 0.3, b * 320 + r); }
+      x.fill();
+    }
+    x.globalAlpha = 0.9; x.fillStyle = hs(hue + 160, 80, 85); x.beginPath(); x.arc(230, 90, 26, 0, 7); x.fill();
+    return new Promise<Blob>((res) => c.toBlob((b) => res(b!), "image/jpeg", 0.9));
+  };
+  const blobs = await Promise.all(d.covers.map((c) => cover(c.hue, c.style)));
+  const tx = db.transaction(["folders", "tracks", "art"], "readwrite");
+  tx.objectStore("folders").put({ id: 1, path: "Demo Music" });
+  for (const t of d.tracks) tx.objectStore("tracks").put(t);
+  d.covers.forEach((c, i) => tx.objectStore("art").put(blobs[i], c.key));
+  await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  db.close();
+}
+
+// ---------- the browser ----------
+function findBrowser(): string {
+  const env = process.env.BROWSER;
+  const list = [env, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/microsoft-edge"];
+  const found = list.find((p) => p && existsSync(p));
+  if (!found) throw new Error("No Edge or Chrome found: set BROWSER to its path");
+  return found;
+}
+
+type Ev = { method: string; params: any; sessionId?: string };
+class Cdp {
+  private n = 0;
+  private waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
+  private subs = new Set<(e: Ev) => void>();
+  private constructor(private ws: WebSocket) {
+    ws.onmessage = (m) => {
+      const j = JSON.parse(String(m.data));
+      if (j.id) { const w = this.waiting.get(j.id); this.waiting.delete(j.id); if (w) j.error ? w.no(new Error(`${j.error.message}`)) : w.ok(j.result); }
+      else for (const f of this.subs) f(j);
+    };
+  }
+  static open(url: string): Promise<Cdp> {
+    return new Promise((ok, no) => { const ws = new WebSocket(url); ws.onopen = () => ok(new Cdp(ws)); ws.onerror = () => no(new Error("DevTools socket failed")); });
+  }
+  send(method: string, params: object = {}, sessionId?: string): Promise<any> {
+    const id = ++this.n;
+    return new Promise((ok, no) => { this.waiting.set(id, { ok, no }); this.ws.send(JSON.stringify({ id, method, params, sessionId })); });
+  }
+  on(f: (e: Ev) => void) { this.subs.add(f); return () => this.subs.delete(f); }
+  close() { try { this.ws.close(); } catch {} }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+class Page {
+  errors: string[] = [];
+  file = "";
+  private constructor(private cdp: Cdp, private sid: string, private ctx: string, readonly base: string) {}
+  static async open(cdp: Cdp, base: string, width = W, height = H): Promise<Page> {
+    const { browserContextId } = await cdp.send("Target.createBrowserContext", { disposeOnDetach: true }); // own storage per scene
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
+    const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    const p = new Page(cdp, sessionId, browserContextId, base);
+    cdp.on((e) => {
+      if (e.sessionId !== sessionId) return;
+      const x = e.params;
+      if (e.method === "Runtime.exceptionThrown") p.errors.push(`uncaught: ${x.exceptionDetails.exception?.description ?? x.exceptionDetails.text}`);
+      else if (e.method === "Runtime.consoleAPICalled" && x.type === "error") p.errors.push(`console.error: ${x.args.map((a: any) => a.value ?? a.description ?? "").join(" ")}`);
+      else if (e.method === "Log.entryAdded" && x.entry.level === "error" && !/4478|BLOCKED_BY_CLIENT/.test(`${x.entry.url} ${x.entry.text}`)) p.errors.push(`log: ${x.entry.text} ${x.entry.url ?? ""}`);
+    });
+    for (const m of ["Page.enable", "Runtime.enable", "Log.enable", "Network.enable"]) await p.cmd(m);
+    await p.cmd("Network.setBlockedURLs", { urls: ["*:4478*"] }); // the real helper is never contacted
+    await p.cmd("Network.setBypassServiceWorker", { bypass: true });
+    await p.cmd("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: SCALE, mobile: false });
+    await p.cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
+    return p;
+  }
+  cmd(method: string, params: object = {}) { return this.cdp.send(method, params, this.sid); }
+  async script(src: string) { await this.cmd("Page.addScriptToEvaluateOnNewDocument", { source: src }); }
+  async eval<T = unknown>(expr: string): Promise<T> {
+    const r = await this.cmd("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(`eval failed: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}\n${expr.slice(0, 200)}`);
+    return r.result.value as T;
+  }
+  async go(path: string) {
+    const loaded = new Promise<void>((ok) => { const off = this.cdp.on((e) => { if (e.sessionId === this.sid && e.method === "Page.loadEventFired") { off(); ok(); } }); });
+    await this.cmd("Page.navigate", { url: this.base + path });
+    await loaded;
+  }
+  /** Waits until the expression is truthy. */
+  async until(expr: string, what = expr, ms = 15000) {
+    for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(100)) if (await this.eval<boolean>(`!!(${expr})`).catch(() => false)) return;
+    throw new Error(`timed out waiting for ${what}`);
+  }
+  /** Fonts loaded and animations over. */
+  async settle(ms = 700) { await this.eval(`document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => r(0))))`); await sleep(ms); }
+  async center(sel: string, text?: string): Promise<[number, number]> {
+    const c = await this.eval<[number, number] | null>(`(() => { const e = __f(${JSON.stringify(sel)}, ${JSON.stringify(text ?? "")}); if (!e) return null; e.scrollIntoView({ block: "center", inline: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    if (!c) throw new Error(`no visible ${sel}${text ? ` with "${text}"` : ""}`);
+    return c;
+  }
+  async click(sel: string, text?: string) {
+    const [x, y] = await this.center(sel, text);
+    await this.mouse("mouseMoved", x, y); await this.mouse("mousePressed", x, y); await this.mouse("mouseReleased", x, y);
+    await sleep(120);
+  }
+  mouse(type: string, x: number, y: number, down = type === "mousePressed") { return this.cmd("Input.dispatchMouseEvent", { type, x, y, button: down || type === "mouseReleased" ? "left" : "none", buttons: down ? 1 : 0, clickCount: 1 }); }
+  /** Drags an <input type=range> by its thumb to `frac` of its width (past 0 or 1 it stops at the end; the preview sliders run loud to quiet from the left). */
+  async drag(sel: string, frac: number) {
+    const r = await this.eval<{ x: number; y: number; w: number; h: number; f: number }>(`(() => { const e = __f(${JSON.stringify(sel)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const f = (e.value - e.min) / (e.max - e.min); return { x: r.x, y: r.y + r.height / 2, w: r.width, h: r.height, f: getComputedStyle(e).direction === "rtl" ? 1 - f : f }; })()`);
+    const from = r.x + 12 + r.f * (r.w - 24), to = Math.min(r.x + r.w - 1, Math.max(r.x + 1, r.x + 12 + frac * (r.w - 24)));
+    await this.mouse("mouseMoved", from, r.y); await this.mouse("mousePressed", from, r.y);
+    for (let i = 1; i <= 10; i++) { await this.mouse("mouseMoved", from + ((to - from) * i) / 10, r.y, true); await sleep(20); }
+    await this.mouse("mouseReleased", to, r.y);
+  }
+  /** Sets an <input type=range> (also select, text) like the user: the value, then input and change. */
+  async setValue(sel: string, v: string | number, text?: string) {
+    await this.eval(`(() => { const e = __f(${JSON.stringify(sel)}, ${JSON.stringify(text ?? "")}); const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), "value").set; set.call(e, ${JSON.stringify(String(v))}); e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await sleep(100);
+  }
+  /** Every scrolled area back to its top. */
+  top() { return this.eval(`document.querySelectorAll("*").forEach((e) => { if (e.scrollTop) e.scrollTop = 0; })`); }
+  async rect(sel: string, text?: string) {
+    return this.eval<{ x: number; y: number; width: number; height: number }>(`(() => { const e = __f(${JSON.stringify(sel)}, ${JSON.stringify(text ?? "")}); const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+  }
+  /** A png of the window, or of the union of these elements (plus `pad` px). */
+  async shot(clip?: string[], pad = 12, file = this.file) {
+    let c: { x: number; y: number; width: number; height: number; scale: number } | undefined;
+    if (clip) {
+      const rs = await Promise.all(clip.map((s) => this.rect(s)));
+      const x0 = Math.max(0, Math.min(...rs.map((r) => r.x)) - pad), y0 = Math.max(0, Math.min(...rs.map((r) => r.y)) - pad);
+      const x1 = Math.min(W, Math.max(...rs.map((r) => r.x + r.width)) + pad), y1 = Math.min(H, Math.max(...rs.map((r) => r.y + r.height)) + pad);
+      c = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, scale: 1 };
+    }
+    const { data } = await this.cmd("Page.captureScreenshot", { format: "png", ...(c ? { clip: c } : {}) });
+    writeFileSync(file, Buffer.from(data, "base64"));
+  }
+  async close() {
+    await this.cdp.send("Target.disposeBrowserContext", { browserContextId: this.ctx }).catch(() => {});
+  }
+}
+
+
+// ---------- scenes ----------
+interface Scene { name: string; opts: Partial<Opts>; run: (p: Page) => Promise<void>; popup?: { mode: string; webDb: number; on: boolean } }
+const nav = (settings: string | null, extra: object = {}) => ({ "dreepy.nav": NAV(settings, extra) });
+const play = { "dreepy.playback": { ids: [1, 2, 3, 4, 5, 6], index: 1, timeSec: 83, shuffle: false, repeat: "off", loop: null } };
+const MUSIC = { sc: {}, ls: { "dreepy.mode": "\"music\"" } };
+const TABS = { sc: READY, ls: { "dreepy.mode": "\"tabs\"", "dreepy.helperSeen": "1" } };
+const COMPUTER: Partial<Sc> = { ext: true, helper: true, global: { supported: true, enabled: true, active: true, loudness: true, lufs: -14.2, correctionDb: -2.1, gainDb: -2.1 } };
+const modePage = (m: string, sc: Partial<Sc>): Partial<Opts> => ({ sc, ls: { "dreepy.mode": JSON.stringify(m), ...(sc.helper ? { "dreepy.helperSeen": "1" } : {}), ...play, ...nav("main", { mainPage: "mode" }) } });
+const eqPage = (tab: string, preview: object = {}): Partial<Opts> => ({ ...TABS, ls: { ...TABS.ls, ...play, ...nav("equalizer", { eqTab: tab }), "dreepy.preview": { view: "response", follow: false, slider: null, earId: null, fitKind: "power", showFit: true, ...preview } } });
+const LEVEL = `input[aria-label="Preview level"]`;
+const text = (t: string) => `document.body.innerText.includes(${JSON.stringify(t)})`;
+
+const openMenu = async (p: Page) => { await p.until(`__f(".mode")`); await sleep(1000); await p.click(".mode"); await p.until(`__f("[role=menu]")`); await p.settle(600); };
+const ready = (p: Page, t?: string) => p.until(`__f("footer") && (document.body.innerText.includes("45 tracks") || __f("nav[aria-label=Settings]") || __f("nav.collapsed"))${t ? ` && ${text(t)}` : ""}`, "the app");
+const full: Scene["run"] = async (p) => { await p.settle(1000); await p.shot(); };
+const whole = (name: string, opts: Partial<Opts>, waitFor?: string): Scene => ({ name, opts, run: async (p) => { await ready(p, waitFor); await full(p); } });
+const range = (p: Page, frac: number) => p.eval(`(() => { const e = __f(${JSON.stringify(LEVEL)}); return { v: +e.min + (e.max - e.min) * ${frac} }; })()`).then((r: any) => p.setValue(LEVEL, r.v));
+const sec = (title: string) => `[...document.querySelectorAll(".set-sec")].find((s) => s.querySelector("h3")?.textContent.trim() === ${JSON.stringify(title)})`;
+
+const SCENES: Scene[] = [
+  whole("albums", { ...MUSIC, ls: { ...MUSIC.ls, ...play } }),
+  { name: "mode-menu", opts: MUSIC, run: async (p) => { await ready(p); await openMenu(p); await p.shot([".mode", "[role=menu]"], 16); } },
+  { name: "mode-menu-ready", opts: TABS, run: async (p) => { await ready(p); await p.until(text("Helper") + " || true"); await openMenu(p); await p.shot([".mode", "[role=menu]"], 16); } },
+  whole("mode-setup", { ...modePage("music", {}) }, "Helper not connected"),
+  whole("mode-tabs", modePage("tabs", READY), "Helper running"),
+  whole("mode-web", modePage("web", { ...READY, webDb: -8 }), "Web volume"),
+  whole("mode-computer", modePage("computer", COMPUTER), "Whole computer"),
+  whole("mode-computer-even", modePage("computer", { ...COMPUTER, global: { ...COMPUTER.global, loudness: false, lufs: null, correctionDb: 0 } }), "Already evened out"),
+  { name: "boost", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.top(); await full(p); } },
+  { name: "boost-out", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await sleep(1500); await p.drag(LEVEL, -0.5); await sleep(2500); await p.top(); await sleep(300); await full(p); } },
+  whole("response", eqPage("preview", { view: "response" })),
+  whole("eq-bands", eqPage("peq")),
+  whole("set-by-ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-a\"" } }),
+  { name: "markers", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.eval(`${sec("Volume markers")}?.scrollIntoView({ block: "start" })`); await full(p); } },
+  { name: "long-names", opts: eqPage("preview", { view: "volume", earId: "ear-long" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.eval(`__f(".ear select").scrollIntoView({ block: "end" })`); await full(p); } },
+  whole("gain-bars-other", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { sidebarVis: "wave" } } }),
+  whole("gain-bars-collapsed", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { collapsed: true } } }),
+  { name: "popup-web", opts: { sc: { helper: false } }, popup: { mode: "web", webDb: -12, on: true }, run: async (p) => { await p.settle(); await p.shot(["body"], 0); } },
+  { name: "popup-system", opts: { sc: { helper: true, vol: 0.62 } }, popup: { mode: "tabs", webDb: 0, on: true }, run: async (p) => { await p.until(text("Read by the volume helper")); await p.settle(); await p.shot(["body"], 0); } },
+];
+
+// ---------- running ----------
+const MIME: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", ttf: "font/ttf", otf: "font/otf", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
+function serve() {
+  const roots = [join(ROOT, "dist", "pwa"), join(ROOT, "extension", "dist")];
+  return Bun.serve({
+    hostname: "127.0.0.1", port: 0,
+    fetch(req) {
+      const path = decodeURIComponent(new URL(req.url).pathname);
+      if (path === "/seed") return new Response("<!doctype html><title>seed</title>", { headers: { "content-type": "text/html" } });
+      const ext = path.startsWith("/ext/");
+      const file = join(roots[ext ? 1 : 0]!, ext ? path.slice(5) : path === "/" ? "index.html" : path.slice(1));
+      if (file.includes("..") || !existsSync(file)) return new Response(null, { status: path === "/favicon.ico" ? 204 : 404 });
+      return new Response(readFileSync(file), { headers: { "content-type": MIME[file.slice(file.lastIndexOf(".") + 1)] ?? "application/octet-stream", "cache-control": "no-store" } });
+    },
+  });
+}
+
+/** Opens a page for a scene: fakes and seed in place, the app (or popup) loaded. */
+async function open(cdp: Cdp, base: string, o: Partial<Opts>, popup?: Scene["popup"]): Promise<Page> {
+  const opts: Opts = { sc: {}, ls: {}, settings: () => {}, seed: true, ...o };
+  const sc: Sc = { ...SC, ...opts.sc };
+  const p = await Page.open(cdp, base, popup ? POPUP_W : opts.width ?? W, popup ? 900 : H);
+  await p.script(inject(helpers));
+  await p.script(inject(fakes, popup ? { ...sc, ext: false } : sc));
+  if (popup) {
+    await p.script(inject(popupFakes, { mode: popup.mode, webDb: popup.webDb, live: true, on: popup.on, settings: structuredClone(DEFAULT_SETTINGS) }));
+    await p.go("/ext/popup.html");
+    return p;
+  }
+  const ls: Record<string, string> = { "dreepy:tour-done": "1", "dreepy:settings": JSON.stringify(settingsFor(opts)) };
+  for (const [k, v] of Object.entries(opts.ls)) if (v !== undefined) ls[k] = typeof v === "string" ? v : JSON.stringify(v);
+  await p.go("/seed");
+  const lib = library();
+  await p.eval(`(${seedPage})(${JSON.stringify({ ls, tracks: opts.seed ? lib.tracks : [], covers: lib.covers })})`);
+  await p.go("/");
+  return p;
+}
+
+async function launch(): Promise<{ cdp: Cdp; stop: () => Promise<void> }> {
+  const dir = mkdtempSync(join(tmpdir(), "dreepy-shots-"));
+  const proc = Bun.spawn([findBrowser(), "--headless=new", "--mute-audio", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+    "--lang=en-US", "--hide-scrollbars", "--force-color-profile=srgb", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"], { stdout: "ignore", stderr: "ignore" });
+  // only the process started here is killed, and its profile removed
+  const stop = async () => { try { proc.kill(); await proc.exited; } catch {} await sleep(300); try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} };
+  try {
+    let port = 0;
+    for (let i = 0; i < 100 && !port; i++) { await sleep(150); try { port = +readFileSync(join(dir, "DevToolsActivePort"), "utf8").split("\n")[0]!; } catch {} }
+    if (!port) throw new Error("the browser did not start");
+    const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    return { cdp: await Cdp.open(v.webSocketDebuggerUrl), stop };
+  } catch (e) { await stop(); throw e; }
+}
+
+// ---------- main ----------
+async function main() {
+  const args = process.argv.slice(2), ei = args.indexOf("--eval"), evalJs = ei >= 0 ? args.splice(ei, 2)[1] : ""; // --eval <js>: prints what the js gives after each scene ran
+  const checking = args.includes("--check"), rest = args.filter((a) => !a.startsWith("--"));
+  const names = SCENES.map((s) => s.name);
+  const dir = rest.length && !names.includes(rest[0]!) ? rest.shift()! : "docs/screenshots";
+  const want = rest.length ? rest : names;
+  for (const n of want) if (!names.includes(n)) throw new Error(`unknown scene "${n}". Scenes: ${names.join(", ")}`);
+  if (!existsSync(join(ROOT, "dist", "pwa", "index.html"))) throw new Error("dist/pwa is missing: bun run build:pwa");
+  if (!checking) mkdirSync(dir, { recursive: true });
+  const server = serve(), base = `http://127.0.0.1:${server.port}`;
+  const { cdp, stop } = await launch();
+  let bad = 0;
+  try {
+    if (checking) bad = await runChecks(cdp, base);
+    else for (const name of want) {
+      const sc = SCENES.find((s) => s.name === name)!;
+      if (sc.popup && !existsSync(join(ROOT, "extension", "dist", "popup.html"))) { console.log(`${name}: skipped (bun run build:extension first)`); continue; }
+      let p: Page | null = null;
+      try {
+        p = await open(cdp, base, sc.opts, sc.popup);
+        p.file = join(dir, name + ".png");
+        await sc.run(p);
+        if (evalJs) console.log(JSON.stringify(await p.eval(evalJs)));
+        const errs = [...new Set(p.errors)];
+        console.log(`${name}: ${p.file}${errs.length ? `  (${errs.length} errors)` : ""}`);
+        for (const e of errs) console.log(`    ${e}`);
+        bad += errs.length;
+      } catch (e) {
+        console.log(`${name}: FAILED ${e instanceof Error ? e.message : e}`); bad++;
+        if (p) { for (const x of [...new Set(p.errors)]) console.log(`    ${x}`); console.log("    page: " + (await p.eval<string>("document.body.innerText.slice(0, 400)").catch(() => "?"))); }
+      }
+      finally { await p?.close(); }
+    }
+  } finally { cdp.close(); await stop(); server.stop(true); }
+  process.exit(bad ? 1 : 0);
+}
+// ---------- --check: behaviour, not looks ----------
+async function runChecks(cdp: Cdp, base: string): Promise<number> {
+  let bad = 0;
+  const check = (name: string, ok: boolean, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`); if (!ok) bad++; };
+  const lsGet = (p: Page, k: string) => p.eval<any>(`JSON.parse(localStorage.getItem(${JSON.stringify(k)}) ?? "null")`);
+  const saved = async (p: Page) => { await sleep(1200); return (await lsGet(p, "dreepy:settings")) as Settings; };
+  const calls = (p: Page) => p.eval<{ method: string; path: string; body?: any }[]>(`window.__calls`);
+  const use = async (name: string, o: Partial<Opts>, fn: (p: Page) => Promise<void>) => {
+    let p: Page | null = null;
+    try { p = await open(cdp, base, o); await ready(p); await sleep(800); await fn(p); }
+    catch (e) { check(name, false, `error: ${e instanceof Error ? e.message : e}`); }
+    finally { if (p) { for (const e of new Set(p.errors)) check(`${name}: no app errors`, false, e.slice(0, 160)); await p.close(); } }
+  };
+  const pick = async (p: Page, title: string) => { await openMenu(p); await p.click("[role=menuitemradio]", title); await sleep(900); };
+  const small = (p: Page) => p.eval<boolean>(`!!__f("footer .gauges")`), big = (p: Page) => p.eval<boolean>(`!!__f(".gb")`);
+
+  // (a) the small gain bars in the player bar show only when the big ones do not
+  await use("(a) gain bars", { ...TABS, ls: { ...TABS.ls, ...play } }, async (p) => {
+    check("(a) big bars shown: small ones hidden", (await big(p)) && !(await small(p)));
+    await p.click(".foot .nav-btn"); await sleep(500);
+    check("(a) sidebar collapsed: small bars shown", !(await big(p)) && (await small(p)));
+    await p.click(".foot .nav-btn"); await sleep(500);
+    await p.click("footer [data-tour=settings]"); await p.click("nav[aria-label=Settings] .item", "Advanced");
+    await p.setValue("select[aria-label='Sidebar visualiser']", "wave");
+    await p.click("nav[aria-label=Settings] .item", "Back to library"); await sleep(600);
+    check("(a) another visualiser: small bars shown", !(await big(p)) && (await small(p)));
+  });
+
+  // (b) a greyed mode changes nothing but opens Settings, Mode
+  await use("(b) greyed mode", { ...MUSIC, ls: { ...MUSIC.ls, ...play } }, async (p) => {
+    const before = JSON.stringify([await lsGet(p, "dreepy.mode"), await lsGet(p, "dreepy:settings")]);
+    for (const m of ["Whole computer", "Web volume", "Music + browser tabs"]) {
+      await pick(p, m);
+      const same = JSON.stringify([await lsGet(p, "dreepy.mode"), await lsGet(p, "dreepy:settings")]) === before;
+      const open = await p.eval<boolean>(text("Settings / Mode"));
+      check(`(b) "${m}": only Settings, Mode opens`, same && open && !(await calls(p)).length, `unchanged=${same} settings=${open}`);
+      await p.click("nav[aria-label=Settings] .item", "Back to library"); await sleep(400);
+    }
+  });
+
+  // (c) tabs -> music -> tabs gives the exact gear back
+  await use("(c) gear round trip", { ...TABS, ls: { ...TABS.ls, ...play } }, async (p) => {
+    const a = await saved(p);
+    await pick(p, "Music"); const b = await saved(p);
+    await pick(p, "Music + browser tabs"); const c = await saved(p);
+    check("(c) tabs: exact gear to start with", a.gear.estimated === false);
+    check("(c) music: gear estimated", b.gear.estimated === true);
+    check("(c) tabs again: exact (estimated false)", c.gear.estimated === false);
+    const d = a.markers.map((m, i) => Math.abs(m.db - (c.markers[i]?.db ?? NaN)));
+    check("(c) markers back within 0.05 dB", d.length > 0 && d.every((x) => x <= 0.05), `largest difference ${Math.max(...d).toFixed(3)} dB`);
+  });
+
+  // (d) Whole computer: table first, then PUT /api/global {enabled:true} once; leaving sends enabled:false
+  await use("(d) whole computer", { ...TABS, ls: { ...TABS.ls, ...play } }, async (p) => {
+    await pick(p, "Whole computer"); await sleep(800);
+    const on = await calls(p), ti = on.findIndex((c) => c.path === "/api/global/table"), en = on.filter((c) => c.method === "PUT" && c.path === "/api/global" && c.body?.enabled === true);
+    check("(d) enabled:true sent once", en.length === 1, `${en.length} times`);
+    check("(d) the table comes before it", ti >= 0 && on.indexOf(en[0]!) > ti, `table at ${ti}, enable at ${en[0] ? on.indexOf(en[0]) : -1}`);
+    const n = on.length;
+    await pick(p, "Music"); await sleep(800);
+    const off = (await calls(p)).slice(n).filter((c) => c.method === "PUT" && c.path === "/api/global" && c.body?.enabled === false);
+    check("(d) leaving sends enabled:false once", off.length === 1, `${off.length} times`);
+  });
+
+  // (e) volume change preview at the loudest slider position
+  const ticks = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll('svg[aria-label="Boost by volume"] text')].map((t) => t.textContent).filter((t) => /%$/.test(t))`);
+  const maxTick = (t: string[]) => Math.max(...t.map((x) => parseFloat(x)));
+  const nowIn = (p: Page) => p.eval<{ x: number; w: number }>(`(() => { const l = document.querySelector('svg[aria-label="Boost by volume"] .now-line'); return { x: +l.getAttribute("x1"), w: +l.closest("svg").getAttribute("width") }; })()`);
+  await use("(e) volume change preview", { ...eqPage("preview", { view: "volume" }), ls: { ...eqPage("preview", { view: "volume" }).ls, ...play } }, async (p) => {
+    await range(p, 0.2); await sleep(2000);
+    const t0 = maxTick(await ticks(p)), n0 = await nowIn(p);
+    check("(e) mid slider: now line inside the plot", n0.x >= 52 && n0.x <= n0.w - 24, `x=${n0.x.toFixed(0)} of ${n0.w}`);
+    await p.drag(LEVEL, -0.5); await sleep(2500);
+    const t1 = await ticks(p), n1 = await nowIn(p);
+    check("(e) loudest: now line inside the plot", n1.x >= 52 && n1.x <= n1.w - 24, `x=${n1.x.toFixed(0)} of ${n1.w}`);
+    check("(e) loudest: the axis range grew", maxTick(t1) > t0, `${t0}% -> ${maxTick(t1)}%`);
+    check("(e) no tick says a negative %", !t1.some((x) => parseFloat(x) < 0), t1.join(" "));
+    await range(p, 0.2); await sleep(3000);
+    const t2 = await ticks(p), n2 = await nowIn(p);
+    check("(e) back: now line inside, range back", n2.x >= 52 && n2.x <= n2.w - 24 && Math.abs(maxTick(t2) - t0) <= 1 && !t2.some((x) => parseFloat(x) < 0), `${maxTick(t2)}%`);
+  });
+
+  // (f) no volume in dB on the main pages
+  const dbText = (p: Page) => p.eval<Record<string, string>>(`(() => {
+    const top = [...document.querySelectorAll("*")].filter((e) => /^Settings \\//.test(e.innerText ?? "") && ![...e.children].some((c) => /^Settings \\//.test(c.innerText ?? ""))).at(0)?.parentElement;
+    return { "player volume": __f("[aria-label='Player volume']")?.getAttribute("aria-valuetext") ?? "", "preview readout": __f(".ctl .read")?.innerText ?? "", "preview graph note": __f(".now")?.innerText ?? "", header: top?.innerText ?? "" }; // the Gain button keeps dB on purpose
+  })()`);
+  const dbCheck = async (label: string, p: Page) => { for (const [k, v] of Object.entries(await dbText(p))) check(`(f) ${label}: ${k} has no dB`, !/\bdB\b/.test(v), JSON.stringify(v)); };
+  for (const [label, o] of [["albums", { ...TABS, ls: { ...TABS.ls, ...play } }], ["volume boost", eqPage("preview", { view: "volume" })], ["frequency response", eqPage("preview", { view: "response" })], ["music mode", { ...eqPage("preview", { view: "volume" }), ls: { ...eqPage("preview", { view: "volume" }).ls, "dreepy.mode": "\"music\"" } }]] as const)
+    await use(`(f) ${label}`, o, (p) => dbCheck(label, p));
+
+  // (g) no sideways scrolling at 1280 and 800 px, and the Set by ear select holds its text
+  const pages: [string, Partial<Opts>][] = [["albums", { ...TABS, ls: { ...TABS.ls, ...play } }], ["mode", modePage("tabs", READY)], ["volume boost", eqPage("preview", { view: "volume", earId: "ear-long" })],
+    ["frequency response", eqPage("preview")], ["eq bands", eqPage("peq")], ["set by ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-long\"" } }], ["gear", { ...TABS, ls: { ...TABS.ls, ...nav("main") } }], ["advanced", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "advanced" }) } }]];
+  for (const width of [1280, 800]) for (const [label, o] of pages)
+    await use(`(g) ${label} ${width}`, { ...o, width }, async (p) => {
+      const r = await p.eval<{ doc: number; body: number; w: number; wide: string[] }>(`({ doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, w: innerWidth, wide: [...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && r.width > 0 && !e.closest("svg, .fly, .veil, [role=menu]"); }).slice(0, 3).map((e) => e.tagName + "." + e.className) })`);
+      check(`(g) ${label} at ${width}: no horizontal overflow`, r.doc <= r.w && r.body <= r.w && !r.wide.length, `scrollWidth ${Math.max(r.doc, r.body)} of ${r.w}${r.wide.length ? ", wider: " + r.wide.join(" ") : ""}`);
+      if (label === "set by ear" || label === "volume boost") {
+        const s = await p.eval<{ text: number; inner: number; name: string; cut: boolean | null }[]>(`[...document.querySelectorAll("select")].filter((s) => s.getBoundingClientRect().width > 0 && s.selectedOptions[0]).map((s) => { const c = getComputedStyle(s), cv = document.createElement("canvas").getContext("2d"); cv.font = c.font; return { name: s.selectedOptions[0].text.slice(0, 40), text: cv.measureText(s.selectedOptions[0].text).width, inner: s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), cut: (() => { const b = s.querySelector(":scope > button"); const sc = b?.querySelector("selectedcontent"); return b && sc ? sc.scrollWidth > sc.clientWidth + 1 && getComputedStyle(sc).textOverflow === "ellipsis" && b.getBoundingClientRect().right <= s.getBoundingClientRect().right - parseFloat(c.paddingRight) + 1 : null; })() }; })`);
+        for (const x of s) if (x.text > 120) check(`(g) ${label} at ${width}: select shows "${x.name}..." inside its box`, x.text <= x.inner || x.cut === true, `text ${x.text.toFixed(0)} px, room ${x.inner.toFixed(0)} px`);
+      }
+    });
+  return bad;
+}
+
+if (import.meta.main) await main();

@@ -32,7 +32,7 @@
     <input use:focus class="input name" aria-label={`${label} name`} maxlength="100" value={active?.name ?? ""} onblur={(e) => rename(e.currentTarget.value)}
       onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") { e.preventDefault(); renaming = false; } }} />
   {:else}
-    <select class="input name" aria-label={label} value={activeId} onchange={(e) => onpick(e.currentTarget.value)}>
+    <select class="input name" aria-label={label} value={activeId} onchange={(e) => onpick(e.currentTarget.value)}><button><selectedcontent></selectedcontent></button>
       {#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
     </select>
   {/if}

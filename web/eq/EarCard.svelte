@@ -38,7 +38,7 @@
     <span class="song">{r.name ? `${new Date(r.at).toLocaleDateString([], { dateStyle: "medium" })} · ` : ""}{r.song}</span>
     <span class="grow"></span>
     {#if sent}<span class="muted" role="status">Sent</span>{/if}
-    <select class="input fit" aria-label="Curve type to fit" value={preview.fitKind} onchange={(e) => pick(e.currentTarget.value as CurveKind)} use:tip={"The curve type fitted to this result, also drawn dashed on the volume change preview"}>
+    <select class="input fit" aria-label="Curve type to fit" value={preview.fitKind} onchange={(e) => pick(e.currentTarget.value as CurveKind)} use:tip={"The curve type fitted to this result, also drawn dashed on the volume change preview"}><button><selectedcontent></selectedcontent></button>
       {#each BOOST_CURVES as c (c.kind)}<option value={c.kind}>{c.label}</option>{/each}
     </select>
     <button class="btn" disabled={!can} onclick={send} use:tip={"Put the suggested curve, max gain and full at in this profile's groups"}>Calculate {info.kind === "power" ? "power function" : info.label.toLowerCase()}</button>

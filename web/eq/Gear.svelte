@@ -69,12 +69,12 @@
   <div class="lab set-row"><div class="t">Listening on</div>
     <Seg label="Listening on" value={g.kind} options={kinds} onpick={(v) => (g.kind = v)} /></div>
   <div class="lab set-row"><div class="t">{name}</div>
-    <select class="input" aria-label={name} value={g.iemCurveId} onchange={(e) => (g.iemCurveId = e.currentTarget.value)}>
+    <select class="input" aria-label={name} value={g.iemCurveId} onchange={(e) => (g.iemCurveId = e.currentTarget.value)}><button><selectedcontent></selectedcontent></button>
       {#each iems as c}<option value={c.id}>{c.name}</option>{/each}
       {#if !iems.some((c) => c.id === g.iemCurveId)}<option value={g.iemCurveId}>{g.iemCurveId}</option>{/if}
     </select></div>
   <div class="lab set-row"><div class="t">Target</div>
-    <select class="input" aria-label="Target" value={g.targetCurveId} onchange={(e) => (g.targetCurveId = e.currentTarget.value)}>
+    <select class="input" aria-label="Target" value={g.targetCurveId} onchange={(e) => (g.targetCurveId = e.currentTarget.value)}><button><selectedcontent></selectedcontent></button>
       {#each targets as c}<option value={c.id}>{c.name}</option>{/each}
       {#if !targets.some((c) => c.id === g.targetCurveId)}<option value={g.targetCurveId}>{g.targetCurveId}</option>{/if}
     </select></div>

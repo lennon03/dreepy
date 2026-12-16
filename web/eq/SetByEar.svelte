@@ -222,7 +222,7 @@
   {#if !cur}<p class="warn">Load a song in the player first (queue it, then pause).</p>{/if}
   {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
   {#if !ear.draft && activeResult}
-    <button class="btn primary" onclick={() => loadResult($state.snapshot(activeResult) as EarResult)} disabled={!cur || !eqOn}>Open {earLabel(activeResult)}</button>
+    <button class="btn primary open" onclick={() => loadResult($state.snapshot(activeResult) as EarResult)} disabled={!cur || !eqOn} title={`Open ${earLabel(activeResult)}`}><span class="ellipsis">Open {earLabel(activeResult)}</span></button>
   {:else if ear.draft}
     <div class="set-card pad">
       <p>You have an unfinished Set by ear{ear.draft.song ? ` (${ear.draft.song})` : ""}{ear.draft.steps.length ? `, ${ear.draft.steps.length} steps` : ""}.</p>
@@ -370,6 +370,7 @@
 {/snippet}
 
 <style>
+  .open { max-width: 100%; min-width: 0; }
   .dots { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
   .dots th { text-align: left; font-weight: 600; color: var(--text2); padding: 4px 8px; }
   .dots td { padding: 4px 8px; border-top: 1px solid var(--eq-grid); }
