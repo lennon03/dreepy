@@ -1,6 +1,8 @@
 // Shared contract between server, audio core, player UI and EQ page. See ARCHITECTURE.md.
 // Every level and gain is in dB unless the name says otherwise.
 
+import type { GlobalStatus } from "./global";
+
 // ---------- Library ----------
 export interface Track {
   id: number;
@@ -206,7 +208,8 @@ export type ServerMessage =
   | { type: "windowsVolume"; volume: WindowsVolume } // on connect, then only on change
   | { type: "scan"; status: ScanStatus } // library changed when running goes false
   | { type: "curves" }
-  | { type: "update"; status: UpdateStatus }; // on connect, then on change (progress is throttled)
+  | { type: "update"; status: UpdateStatus } // on connect, then on change (progress is throttled)
+  | { type: "global"; status: GlobalStatus }; // the helper only: on connect, then on change (at most twice a second)
 
 // ---------- Updates (GET /api/update, and the "update" message) ----------
 export interface BuildInfo { version: string; commit: string; time: number }

@@ -1,0 +1,227 @@
+// `DreepyHelper.exe --self-test helper/global-vectors.json` (hidden): runs the shared test vectors through the C# tracker, meter, table
+// and applied-gain code, and the edit of config.txt in a temp folder. Prints the failures and exits with 1 if there are any.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace Dreepy
+{
+    static class SelfTest
+    {
+        static int checks, failures;
+
+        static void Check(bool ok, string what)
+        {
+            checks++;
+            if (ok) return;
+            failures++;
+            if (failures <= 40) Console.WriteLine("FAIL " + what);
+        }
+
+        static bool Near(double a, double b, double tolerance) { return Math.Abs(a - b) <= tolerance; }
+        static double D(object o) { double v; Json.Num(o, out v); return v; }
+        static IList<object> A(object o) { return Json.Arr(o); }
+        static object G(object o, string key) { return Json.Get(Json.Obj(o), key); }
+
+        public static int Run(string vectorsFile)
+        {
+            var vectors = Json.Parse(File.ReadAllText(vectorsFile, Encoding.UTF8));
+            Tracker(G(vectors, "tracker"));
+            Meter(G(vectors, "meter"));
+            var table = Table(G(vectors, "table"), G(vectors, "lookups"), G(vectors, "applied"));
+            Validation(G(vectors, "table"));
+            ConfigEdits();
+            ApoFolder(table);
+            Console.WriteLine(failures == 0 ? "self-test ok: " + checks + " checks" : "self-test FAILED: " + failures + " of " + checks + " checks");
+            return failures == 0 ? 0 : 1;
+        }
+
+        static void Tracker(object scenarios)
+        {
+            foreach (var s in A(scenarios))
+            {
+                var name = (string)G(s, "name");
+                var t = new LiveTracker(D(G(s, "reference")));
+                var checkList = A(G(s, "checks"));
+                var next = 0;
+                var at = 0;
+                foreach (var seg in A(G(s, "segments")))
+                {
+                    var lufs = G(seg, "lufs");
+                    var energy = lufs == null ? 0 : Loudness.LufsToEnergy(D(lufs));
+                    for (var b = 0; b < (int)D(G(seg, "blocks")); b++)
+                    {
+                        t.Push(energy);
+                        at++;
+                        if (next < checkList.Count && (int)D(G(checkList[next], "at")) == at)
+                        {
+                            var c = checkList[next++];
+                            Check(Near(t.Lufs, D(G(c, "lufs")), 1e-6), name + " lufs at " + at + ": " + t.Lufs + " vs " + D(G(c, "lufs")));
+                            Check(Near(t.CorrectionDb, D(G(c, "correctionDb")), 1e-6), name + " correction at " + at + ": " + t.CorrectionDb + " vs " + D(G(c, "correctionDb")));
+                            Check(t.Held == (bool)G(c, "held"), name + " held at " + at);
+                        }
+                    }
+                }
+                Check(next == checkList.Count, name + ": all checks reached");
+            }
+        }
+
+        static void Meter(object meters)
+        {
+            foreach (var s in A(meters))
+            {
+                var sr = (int)D(G(s, "sr"));
+                var want = A(G(s, "energies"));
+                var got = new List<double>();
+                var m = new LiveMeter(sr, e => got.Add(e), 2);
+                var n = Loudness.Round(sr * D(G(s, "seconds")));
+                double fl = D(G(s, "freqL")), al = D(G(s, "ampL")), fr = D(G(s, "freqR")), ar = D(G(s, "ampR"));
+                for (int from = 0, chunk = 128; from < n; from += chunk, chunk = chunk == 128 ? 480 : 128)
+                {
+                    var len = Math.Min(chunk, n - from);
+                    var buf = new float[len * 2];
+                    for (var i = 0; i < len; i++)
+                    {
+                        buf[i * 2] = (float)(al * Math.Sin((2 * Math.PI * fl * (from + i)) / sr));
+                        buf[i * 2 + 1] = (float)(ar * Math.Sin((2 * Math.PI * fr * (from + i)) / sr));
+                    }
+                    m.Process(buf, len);
+                }
+                Check(got.Count == want.Count, "meter " + sr + ": " + got.Count + " blocks, wanted " + want.Count);
+                for (var i = 0; i < Math.Min(got.Count, want.Count); i++)
+                    Check(Math.Abs(got[i] - D(want[i])) / D(want[i]) < 1e-6, "meter " + sr + " block " + i + ": " + got[i] + " vs " + D(want[i]));
+            }
+        }
+
+        static GlobalTable Table(object raw, object lookups, object applied)
+        {
+            string error;
+            var table = GlobalTable.Parse(raw, out error);
+            Check(table != null, "the vectors' table is valid: " + error);
+            if (table == null) return null;
+            foreach (var l in A(lookups))
+            {
+                var row = table.Lookup(D(G(l, "x")));
+                var want = A(G(l, "row"));
+                Check(Near(row.Gain, D(want[0]), 1e-6) && Near(row.Peak, D(want[1]), 1e-6), "lookup " + D(G(l, "x")) + " gain and peak");
+                for (var k = 0; k < row.FilterGains.Length; k++) Check(Near(row.FilterGains[k], D(want[k + 2]), 1e-6), "lookup " + D(G(l, "x")) + " filter " + k);
+            }
+            foreach (var a in A(applied))
+            {
+                var row = A(G(a, "row"));
+                var peak = G(a, "peakDb");
+                var gain = Math.Min(D(G(a, "correction")) + D(row[0]), -(peak == null ? 0 : D(peak)) - D(row[1]));
+                Check(Near(gain, D(G(a, "expected")), 1e-6), "applied gain " + gain + " vs " + D(G(a, "expected")));
+            }
+            return table;
+        }
+
+        static void Validation(object raw)
+        {
+            string error;
+            foreach (var bad in new[] {
+                "{\"v\":2}", "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":0,\"filters\":[],\"rows\":[[0,0],[0,0]]}",
+                "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[{\"type\":\"pk\",\"freq\":10,\"q\":1}],\"rows\":[[0,0,0],[0,0,0]]}",
+                "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[{\"type\":\"pk\",\"freq\":100,\"q\":50}],\"rows\":[[0,0,0],[0,0,0]]}",
+                "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[0,0]]}",
+                "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[0,99],[0,0]]}",
+                "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[0,\"x\"],[0,0]]}",
+                "{\"v\":1,\"referenceLufs\":-18,\"minDb\":-60,\"stepDb\":10,\"filters\":[],\"rows\":[[0,0,0],[0,0]]}" })
+                Check(GlobalTable.Parse(Json.Parse(bad), out error) == null, "a bad table is refused: " + bad);
+        }
+
+        // ---------- config.txt ----------
+        static byte[] Enc(string text, string how)
+        {
+            var body = how == "utf16le" ? new UnicodeEncoding(false, false).GetBytes(text) : how == "utf16be" ? new UnicodeEncoding(true, false).GetBytes(text) : new UTF8Encoding(false).GetBytes(text);
+            byte[] bom = how == "utf8bom" ? new byte[] { 0xEF, 0xBB, 0xBF } : how == "utf16le" ? new byte[] { 0xFF, 0xFE } : how == "utf16be" ? new byte[] { 0xFE, 0xFF } : new byte[0];
+            var all = new byte[bom.Length + body.Length];
+            Array.Copy(bom, all, bom.Length);
+            Array.Copy(body, 0, all, bom.Length, body.Length);
+            return all;
+        }
+
+        static bool Same(byte[] a, byte[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (var i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        static void ConfigEdits()
+        {
+            var bodies = new[]
+            {
+                "Device: all\r\nPreamp: -3 dB\r\nInclude: peace.txt",   // no trailing newline
+                "Device: all\r\nPreamp: -3 dB\r\nInclude: peace.txt\r\n",
+                "Device: all\nPreamp: -3 dB\nInclude: peace.txt\n",
+                "", "Preamp: -1 dB", "# a comment\r\n\r\nDevice: headphones\r\n",
+            };
+            foreach (var how in new[] { "utf8", "utf8bom", "utf16le", "utf16be" })
+                foreach (var body in bodies)
+                {
+                    var original = Enc(body, how);
+                    var what = how + " " + Json.Write(body);
+                    Check(!ConfigText.HasInclude(original), what + ": no line yet");
+                    var added = ConfigText.AddInclude(original);
+                    Check(ConfigText.HasInclude(added), what + ": line added");
+                    Check(added.Length > original.Length, what + ": longer");
+                    Check(Same(ConfigText.AddInclude(added), added), what + ": adding twice changes nothing");
+                    Check(Same(ConfigText.RemoveInclude(added), original), what + ": uninstall gives back the original bytes");
+                    // the line really is the first one, in the same encoding and with the same line ends
+                    var firstLine = Enc(ConfigText.IncludeLine + (body.Contains("\r\n") || body.Length == 0 ? "\r\n" : body.Contains("\n") ? "\n" : "\r\n"), how);
+                    var head = new byte[firstLine.Length];
+                    Array.Copy(added, head, Math.Min(head.Length, added.Length));
+                    Check(Same(head, firstLine), what + ": the line is first");
+                }
+            // a line that is already there is left alone, and uninstall takes it out
+            var there = Enc("Include: dreepy.txt\r\nDevice: all\r\n", "utf8");
+            Check(Same(ConfigText.AddInclude(there), there), "a line already there is kept");
+            Check(Same(ConfigText.RemoveInclude(there), Enc("Device: all\r\n", "utf8")), "a line already there is removed by uninstall");
+            // commented out: it does not count, and the comment stays
+            var commented = Enc("# Include: dreepy.txt\r\nDevice: all\r\n", "utf8");
+            Check(!ConfigText.HasInclude(commented), "a commented out line is not the line");
+            var fixedUp = ConfigText.AddInclude(commented);
+            Check(Same(fixedUp, Enc("Include: dreepy.txt\r\n# Include: dreepy.txt\r\nDevice: all\r\n", "utf8")), "a commented out line stays and the real one goes on top");
+            Check(Same(ConfigText.RemoveInclude(fixedUp), commented), "uninstall leaves the comment");
+            // below a Device: line it would be limited to that device: it moves to the top
+            var low = Enc("Device: all\r\nInclude: dreepy.txt\r\n", "utf8");
+            Check(!ConfigText.HasInclude(low), "below a Device line is not enough");
+            Check(Same(ConfigText.AddInclude(low), Enc("Include: dreepy.txt\r\nDevice: all\r\n", "utf8")), "it moves to the top");
+        }
+
+        static void ApoFolder(GlobalTable table)
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "dreepy-selftest-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var apo = new EqualizerApo(dir);
+                var original = Enc("Device: all\r\nPreamp: -3 dB", "utf8bom");
+                File.WriteAllBytes(apo.ConfigPath, original);
+                Check(apo.Exists, "the temp folder counts as a config folder");
+                Check(apo.Install() == null, "install");
+                Check(ConfigText.HasInclude(File.ReadAllBytes(apo.ConfigPath)), "include line in config.txt");
+                Check(Same(File.ReadAllBytes(apo.BackupPath), original), "the backup is the original");
+                File.WriteAllBytes(apo.ConfigPath, Enc("Preamp: -9 dB", "utf8")); // someone changed it: the backup stays the first one
+                Check(apo.Install() == null && Same(File.ReadAllBytes(apo.BackupPath), original), "the backup is never overwritten");
+                File.WriteAllBytes(apo.ConfigPath, original);
+
+                Check(apo.WriteFlat() == null, "flat write");
+                Check(File.ReadAllText(apo.DreepyPath) == "Stage: post-mix\r\nPreamp: 0 dB\r\nStage: post-mix capture\r\n", "flat dreepy.txt");
+                var row = table.Lookup(-55);
+                Check(apo.Write(-3.456, table.Filters, row.FilterGains) == null, "write");
+                var expected = "Stage: post-mix\r\nPreamp: -3.46 dB\r\nFilter 1: ON LSQ Fc 100 Hz Gain 5 dB Q 0.7\r\nFilter 2: ON PK Fc 1000 Hz Gain 1.5 dB Q 1.2\r\n" +
+                               "Filter 3: ON HSQ Fc 8000 Hz Gain 0.75 dB Q 0.7\r\nStage: post-mix capture\r\n";
+                Check(File.ReadAllText(apo.DreepyPath) == expected, "dreepy.txt text: " + File.ReadAllText(apo.DreepyPath).Replace("\r\n", "|"));
+                Check(apo.WriteFlat() == null && File.ReadAllText(apo.DreepyPath).StartsWith("Stage: post-mix\r\nPreamp: 0 dB"), "flat again (a shorter file)");
+                Check(File.ReadAllText(apo.DreepyPath).Length == "Stage: post-mix\r\nPreamp: 0 dB\r\nStage: post-mix capture\r\n".Length, "nothing of the longer file is left");
+                Check(apo.Uninstall() == null, "uninstall");
+                Check(Same(File.ReadAllBytes(apo.ConfigPath), original), "config.txt is as it was");
+                Check(!File.Exists(apo.DreepyPath), "dreepy.txt is gone");
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+        }
+    }
+}

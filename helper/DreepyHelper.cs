@@ -3,6 +3,8 @@
 //   DreepyHelper.exe               installs itself to %LOCALAPPDATA%\Dreepy (asks first), then runs there
 //   DreepyHelper.exe --portable    runs from where it is and writes nothing to the registry
 //   dreepy-helper:start            the address the extension and the web version open to start it
+//   --capture-test, --feedback-test, --self-test: see Diagnostics.cs and SelfTest.cs
+// Global mode (Dreepy's gain and EQ on all system sound, through Equalizer APO) lives in Global.cs, Capture.cs, LiveTracker.cs and EqualizerApo.cs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -22,13 +24,13 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Dreepy Helper")]
 [assembly: AssemblyProduct("Dreepy Helper")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace Dreepy
 {
     static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         const string Pwa = "https://dreepy-inky.vercel.app";                 // shared/helper.ts HELPER_PWA_ORIGINS
         const string Extension = "chrome-extension://depnoddbcanhpfncccgaineijccpedlg"; // shared/extension.ts EXTENSION_ID
         const string Protocol = "dreepy-helper";
@@ -51,9 +53,19 @@ namespace Dreepy
         {
             // Started from a link: whatever else the address carries is ignored.
             foreach (var a in args) if (a.StartsWith(Protocol + ":", StringComparison.OrdinalIgnoreCase)) { args = new string[0]; break; }
-            foreach (var a in args)
+            for (var i = 0; i < args.Length; i++)
             {
+                var a = args[i];
                 if (a == "--portable") portable = true;
+                if (a == "--self-test" || a == "--capture-test" || a == "--feedback-test")
+                {
+                    Cli.Attach();
+                    int code;
+                    if (a == "--self-test") code = i + 1 < args.Length ? SelfTest.Run(args[i + 1]) : Usage();
+                    else if (a == "--capture-test") { int sec; code = Diagnostics.CaptureTest(i + 1 < args.Length && int.TryParse(args[i + 1], out sec) && sec > 0 ? sec : 10); }
+                    else code = Diagnostics.FeedbackTest(EqualizerApo.Find(), Global.DataDir(portable || args.Length > 1 && Array.IndexOf(args, "--portable") >= 0));
+                    Environment.Exit(code);
+                }
                 if (a.StartsWith("--allow-origin=")) Origins.Add(a.Substring("--allow-origin=".Length));
             }
             foreach (var o in (Environment.GetEnvironmentVariable("DREEPY_HELPER_ORIGINS") ?? "").Split(','))
@@ -71,6 +83,8 @@ namespace Dreepy
                 Run();
             }
         }
+
+        static int Usage() { Console.WriteLine("usage: DreepyHelper.exe --self-test <vectors.json>"); return 2; }
 
         static void Install()
         {
@@ -122,6 +136,7 @@ namespace Dreepy
         static void Uninstall()
         {
             if (MessageBox.Show("Remove Dreepy Helper from this computer?", "Dreepy Helper", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            Global.I.Uninstall(); // flat, and Dreepy's line and file out of Equalizer APO
             SetAutostart(false, null);
             Registry.CurrentUser.DeleteSubKeyTree(ClassKey, false);
             // a running program cannot delete itself: a short-lived command does it once this one has closed
@@ -138,6 +153,8 @@ namespace Dreepy
                 MessageBox.Show("Port " + port + " is in use, probably by another volume helper. Close it and start this one again.", "Dreepy Helper");
                 return;
             }
+            Global.I = new Global(Global.DataDir(portable), EqualizerApo.Find());
+            Global.I.Start();
             new Thread(() => { while (true) { var c = listener.AcceptTcpClient(); new Thread(() => Serve(c)) { IsBackground = true }.Start(); } }) { IsBackground = true }.Start();
             new Thread(Watch) { IsBackground = true }.Start();
 
@@ -145,13 +162,33 @@ namespace Dreepy
             var state = new ToolStripMenuItem("Volume helper") { Enabled = false };
             var auto = new ToolStripMenuItem("Start with Windows") { Enabled = !portable };
             auto.Click += (s, e) => SetAutostart(!Autostart(), Application.ExecutablePath);
+            var globalState = new ToolStripMenuItem("") { Enabled = false, Visible = false };
+            var global = new ToolStripMenuItem("All system sound");
+            global.Click += (s, e) =>
+            {
+                if (!Global.I.Supported) { MessageBox.Show(Global.I.Problem(), "Dreepy Helper"); return; }
+                Global.I.Set(!Global.I.Enabled, null, null);
+                var problem = Global.I.Problem();
+                if (problem != null && !Global.I.Enabled) MessageBox.Show(problem, "Dreepy Helper");
+            };
             menu.Items.Add(state);
+            menu.Items.Add(globalState);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(global);
             menu.Items.Add(auto);
             menu.Items.Add("Open Dreepy", null, (s, e) => Process.Start(Pwa + "/#extension"));
             if (!portable) menu.Items.Add("Uninstall", null, (s, e) => Uninstall());
             menu.Items.Add("Quit", null, (s, e) => Application.Exit());
-            menu.Opening += (s, e) => { state.Text = volume.Describe(); auto.Checked = Autostart(); };
+            menu.Opening += (s, e) =>
+            {
+                state.Text = volume.Describe();
+                auto.Checked = Autostart();
+                var line = Global.I.Describe();
+                globalState.Text = line ?? "";
+                globalState.Visible = line != null;
+                global.Checked = Global.I.Enabled;
+                global.Text = Global.I.Supported ? "All system sound" : "All system sound (Equalizer APO not found)";
+            };
 
             using (var tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "Dreepy Helper", ContextMenuStrip = menu, Visible = true })
             using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEvent))
@@ -159,19 +196,38 @@ namespace Dreepy
                 var timer = new System.Windows.Forms.Timer { Interval = 300 };
                 timer.Tick += (s, e) => { if (quit.WaitOne(0)) Application.Exit(); };
                 timer.Start();
+                // flat at the end of the session, on an error and on the way out (Dreepy's EQ file never keeps a gain behind)
+                SystemEvents.SessionEnding += (s, e) => Global.I.Shutdown();
+                AppDomain.CurrentDomain.UnhandledException += (s, e) => Global.I.Shutdown();
+                Application.ThreadException += (s, e) => { Global.I.FlatNow(); MessageBox.Show(e.Exception.Message, "Dreepy Helper"); };
+                AppDomain.CurrentDomain.ProcessExit += (s, e) => Global.I.Shutdown();
                 Application.Run();
                 tray.Visible = false;
+                Global.I.Shutdown();
             }
         }
 
         // ---------- The volume, and who listens to it ----------
         static volatile Volume volume = Volume.None;
+        /// <summary>The system volume in dB (0 when it cannot be read), for the level of global mode.</summary>
+        internal static double VolumeDb { get { var v = volume; return v.Available ? v.Db : 0; } }
         static readonly List<NetworkStream> Sockets = new List<NetworkStream>();
 
         static void Watch()
         {
+            var lastGlobal = "";
+            var lastGlobalAt = DateTime.MinValue;
             while (true)
             {
+                var gm = Global.I.Message(); // the status of global mode, at most twice a second and only when it changed
+                if (gm != lastGlobal && DateTime.UtcNow - lastGlobalAt >= TimeSpan.FromMilliseconds(500))
+                {
+                    lastGlobal = gm;
+                    lastGlobalAt = DateTime.UtcNow;
+                    lock (Sockets)
+                        for (var i = Sockets.Count - 1; i >= 0; i--)
+                            if (!Send(Sockets[i], 1, Encoding.UTF8.GetBytes(gm))) { Sockets[i].Close(); Sockets.RemoveAt(i); }
+                }
                 var v = Audio.Read();
                 if (!v.Equals(volume))
                 {
@@ -233,12 +289,13 @@ namespace Dreepy
 
                     if (method == "OPTIONS") { Reply(s, 204, origin, ""); return; }
                     if (method == "GET" && path == "/ws") { Socket(s, headers, origin); return; }
+                    if (method == "GET" && path == "/api/global") { Reply(s, 200, origin, Global.I.StatusJson()); return; }
                     if (method == "GET" && path == "/api/status") { Reply(s, 200, origin, "{\"version\":\"" + Version + "\",\"autostart\":" + (Autostart() ? "true" : "false") + "}"); return; }
                     if (method != "PUT") { Reply(s, 404, origin, "{\"error\":\"not found\"}"); return; }
 
                     string length;
                     int n;
-                    if (!headers.TryGetValue("content-length", out length) || !int.TryParse(length, out n) || n < 1 || n > 1024) { Reply(s, 400, origin, "{\"error\":\"bad body\"}"); return; }
+                    if (!headers.TryGetValue("content-length", out length) || !int.TryParse(length, out n) || n < 1 || n > (path == "/api/global/table" ? 64 * 1024 : 1024)) { Reply(s, 400, origin, "{\"error\":\"bad body\"}"); return; }
                     var bytes = new byte[n];
                     for (var got = 0; got < n;)
                     {
@@ -254,6 +311,31 @@ namespace Dreepy
                         if (!m.Success || portable) { Reply(s, portable ? 409 : 400, origin, "{\"error\":\"cannot set\"}"); return; }
                         SetAutostart(m.Groups[1].Value == "true", Application.ExecutablePath);
                         Reply(s, 200, origin, "{}");
+                    }
+                    else if (path == "/api/global")
+                    {
+                        object parsed = null;
+                        try { parsed = Json.Parse(body); } catch (Exception) { }
+                        var d = Json.Obj(parsed);
+                        bool?[] flags = new bool?[3];
+                        var bad = d == null;
+                        var keys = new[] { "enabled", "loudness", "eq" };
+                        for (var i = 0; i < 3 && !bad; i++)
+                        {
+                            var v = Json.Get(d, keys[i]);
+                            if (v is bool) flags[i] = (bool)v; else if (v != null) bad = true;
+                        }
+                        if (bad) { Reply(s, 400, origin, "{\"error\":\"enabled, loudness and eq must be true or false\"}"); return; }
+                        Global.I.Set(flags[0], flags[1], flags[2]);
+                        Reply(s, 200, origin, Global.I.StatusJson());
+                    }
+                    else if (path == "/api/global/table")
+                    {
+                        object parsed = null;
+                        try { parsed = Json.Parse(body); } catch (Exception) { }
+                        var error = parsed == null ? "not JSON" : Global.I.SetTable(parsed);
+                        if (error != null) Reply(s, 400, origin, "{\"error\":" + Json.Q(error) + "}");
+                        else Reply(s, 200, origin, Global.I.StatusJson());
                     }
                     else if (path == "/api/system-volume")
                     {
@@ -299,7 +381,7 @@ namespace Dreepy
             var h = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
             s.Write(h, 0, h.Length);
             s.ReadTimeout = Timeout.Infinite;
-            lock (Sockets) { Send(s, 1, Encoding.UTF8.GetBytes(volume.Message())); Sockets.Add(s); }
+            lock (Sockets) { Send(s, 1, Encoding.UTF8.GetBytes(volume.Message())); Send(s, 1, Encoding.UTF8.GetBytes(Global.I.Message())); Sockets.Add(s); }
             try
             {
                 while (true) // nothing is expected from the page: answer pings, leave on close
@@ -364,6 +446,8 @@ namespace Dreepy
     interface IMMDevice
     {
         [PreserveSig] int Activate(ref Guid iid, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object result);
+        [PreserveSig] int OpenPropertyStore(int access, out IntPtr store);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
     }
 
     // the methods in their vtable order; the unused ones only hold their places
@@ -409,6 +493,26 @@ namespace Dreepy
             finally
             {
                 if (endpoint != null) Marshal.ReleaseComObject(endpoint);
+                if (device != null) Marshal.ReleaseComObject(device);
+                if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+            }
+        }
+
+        /// <summary>The id of the default output device, null when there is none.</summary>
+        public static string DefaultId()
+        {
+            object enumerator = null;
+            IMMDevice device = null;
+            try
+            {
+                enumerator = new DeviceEnumerator();
+                string id;
+                if (((IMMDeviceEnumerator)enumerator).GetDefaultAudioEndpoint(0, 1, out device) != 0) return null;
+                return device.GetId(out id) == 0 ? id : null;
+            }
+            catch (Exception) { return null; }
+            finally
+            {
                 if (device != null) Marshal.ReleaseComObject(device);
                 if (enumerator != null) Marshal.ReleaseComObject(enumerator);
             }
