@@ -2,10 +2,11 @@
 // Decoding runs in a short child process (`--measure`, see decode-measure.ts): a whole song takes hundreds of MB,
 // and a decoder can hang on a bad file, so the child is killed after a time limit.
 import { extname } from "node:path";
-import type { ReplayGainStatus } from "../shared/types";
+import { PROFILE_VERSION } from "../shared/loudness";
+import type { LoudnessProfile, ReplayGainStatus } from "../shared/types";
 import { db } from "./db";
 import { embedded } from "./embedded.gen";
-import { gainOf, getScanStatus, resolveTrackFile, storeMeasured, unmeasuredTrackIds } from "./library";
+import { gainOf, getScanStatus, profileOf, resolveTrackFile, storeMeasured, storeProfile, unmeasuredTrackIds } from "./library";
 
 export interface Measured { trackGainDb: number | null; loudnessLufs: number | null }
 
@@ -15,9 +16,9 @@ process.on("exit", () => { for (const c of children) try { c.kill(); } catch {} 
 /** Time allowed for one file. A long Opus-in-WebM file makes its decoder hang for ever, so .webm gets less. */
 const limitMs = (path: string, durationSec: number) => (extname(path).toLowerCase() === ".webm" ? 20_000 : 60_000 + durationSec * 100);
 
-async function measureFile(path: string, limit: number): Promise<{ gain: number; lufs: number }> {
+async function measureFile(path: string, limit: number, withProfile = false): Promise<{ gain: number; lufs: number; profile?: LoudnessProfile }> {
   const self = embedded ? [process.execPath] : [process.execPath, Bun.main];
-  const proc = Bun.spawn([...self, "--measure", path], { stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true });
+  const proc = Bun.spawn([...self, "--measure", path, ...(withProfile ? ["--profile"] : [])], { stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true });
   children.add(proc);
   let late = false;
   const timer = setTimeout(() => { late = true; proc.kill(); }, limit);
@@ -26,9 +27,10 @@ async function measureFile(path: string, limit: number): Promise<{ gain: number;
     const code = await proc.exited;
     if (late) throw new Error("took too long to measure");
     if (code !== 0) throw new Error(err.trim().split("\n").pop() || "could not be measured");
-    const r = JSON.parse(out.trim().split("\n").pop() ?? "") as { gain?: unknown; lufs?: unknown };
+    const r = JSON.parse(out.trim().split("\n").pop() ?? "") as { gain?: unknown; lufs?: unknown; profile?: LoudnessProfile };
     if (typeof r.gain !== "number" || typeof r.lufs !== "number" || !Number.isFinite(r.gain) || !Number.isFinite(r.lufs)) throw new Error("could not be measured");
-    return { gain: r.gain, lufs: r.lufs };
+    if (withProfile && r.profile?.v !== PROFILE_VERSION) throw new Error("could not be analysed");
+    return { gain: r.gain, lufs: r.lufs, profile: r.profile };
   } finally {
     clearTimeout(timer);
     children.delete(proc);
@@ -55,6 +57,34 @@ export function measureTrack(id: number): Promise<Measured> {
   if (!p) {
     p = measureNow(id).finally(() => inflight.delete(id));
     inflight.set(id, p);
+  }
+  return p;
+}
+
+// ---------- the loudness lab's profile ----------
+const profiling = new Map<number, Promise<LoudnessProfile>>();
+
+/**
+ * The scan-ahead profile of a song (shared/loudness), cached in the library next to its gain and loudness. Asked for only
+ * while the loudness lab is on (the analysis adds a few seconds per song), so a library never used with it costs nothing.
+ * A cache entry of an older PROFILE_VERSION is analysed again. The same pass also keeps the gain if the song has none.
+ */
+export function trackProfile(id: number): Promise<LoudnessProfile> {
+  const known = profileOf(id);
+  if (known) return Promise.resolve(known);
+  let p = profiling.get(id);
+  if (!p) {
+    p = (async () => {
+      const track = resolveTrackFile(id);
+      if (!track) throw new Error("song not found");
+      const dur = db.query("SELECT duration FROM tracks WHERE id = ?").get(id) as { duration: number } | null;
+      const r = await measureFile(track.path, limitMs(track.path, dur?.duration ?? 0) * 2, true);
+      const r2 = (x: number) => Math.round(x * 100) / 100;
+      storeMeasured(id, r2(r.gain), r2(r.lufs)); // does nothing if the song has a gain
+      storeProfile(id, r.profile!);
+      return r.profile!;
+    })().finally(() => profiling.delete(id));
+    profiling.set(id, p);
   }
   return p;
 }

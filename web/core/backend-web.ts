@@ -2,9 +2,10 @@
 // files the user picked, loudness measured in the page. Same behaviour as the server routes, kept simple.
 import { BUILTIN_CURVES, curveId, parseCurve } from "../../shared/curves";
 import { DEFAULT_SETTINGS, START_MAX_PLAYER_DB } from "../../shared/defaults";
+import { LoudnessAnalyzer, PROFILE_VERSION } from "../../shared/loudness";
 import { isGainCapped } from "../../shared/math";
 import { tagsOf } from "../../shared/tags";
-import type { CurveData, CurveInfo, Folder, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
+import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
@@ -14,6 +15,7 @@ interface WebTrack extends Track {
   folderId: number; path: string; size: number; mtime: number;
   art: string | null; // key in the art store
   handle?: FileHandle; trackPeak: number | null; measured: boolean;
+  profile?: LoudnessProfile; // the loudness lab's analysis, kept with the song; a changed file is a new record without it
 }
 interface WebCurve { id: string; name: string; kind: "iem" | "target"; text: string }
 
@@ -176,6 +178,33 @@ function measureTrack(id: number): Promise<GainResult> {
   return p;
 }
 
+const profiling = new Map<number, Promise<LoudnessProfile>>();
+/** The loudness lab's profile of a song (shared/loudness), analysed in the page when it has none; kept with the song. */
+function trackProfile(id: number): Promise<LoudnessProfile> {
+  const t = tracks.get(id);
+  if (!t) return Promise.reject(new Error("song not found"));
+  if (t.profile?.v === PROFILE_VERSION) return Promise.resolve(t.profile);
+  let p = profiling.get(id);
+  if (!p) {
+    p = (async () => {
+      const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await (await fileOf(id, false)).arrayBuffer());
+      const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+      const a = new LoudnessAnalyzer(audio.sampleRate, channels.length);
+      const slice = audio.sampleRate * 2;
+      for (let at = 0; at < audio.length; at += slice) {
+        a.pushPlanar(channels.map((c) => c.subarray(at, at + slice)));
+        await new Promise((r) => setTimeout(r)); // the page stays usable
+      }
+      const profile = a.finish();
+      const now = tracks.get(id);
+      if (now) { now.profile = profile; await idb.put("tracks", now); }
+      return profile;
+    })().finally(() => profiling.delete(id));
+    profiling.set(id, p);
+  }
+  return p;
+}
+
 let measuring = { running: false, done: 0, total: 0, failed: [] as string[] };
 let cancel = false;
 const rgStatus = (): ReplayGainStatus => ({ ...measuring, failed: [...measuring.failed], missing: [...tracks.values()].filter((t) => t.trackGainDb === null).length });
@@ -288,6 +317,7 @@ export const webBackend: Backend = {
 
   getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
   trackGain: async (id) => { await load(); return measureTrack(id); },
+  loudnessProfile: async (id) => { await load(); return trackProfile(id); },
   async audioSrc(id) {
     await load();
     const file = await fileOf(id, true);

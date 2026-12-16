@@ -10,3 +10,4 @@ export * from "./fit";
 export * from "./isoweight";
 export * from "./smooth";
 export * from "./analyze";
+export * from "./plan";

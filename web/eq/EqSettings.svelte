@@ -29,6 +29,7 @@
   import AbStrip from "./AbStrip.svelte";
   import Updates from "./Updates.svelte";
   import Brir from "./Brir.svelte";
+  import LoudnessLab from "./LoudnessLab.svelte";
   import PageTitle from "./PageTitle.svelte";
   import { variants } from "../dev/variants.svelte";
   import { reveal } from "../motion";
@@ -108,6 +109,7 @@
         {#if has("about") && features.updates}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
         {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}
         {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
+        {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Experimental: loudness lab</h3></div><LoudnessLab /></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><ExportReset /></section>{/if}
       {:else if nav.eq.tab === "preview"}
         <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>

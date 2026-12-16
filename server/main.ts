@@ -20,7 +20,7 @@ if (process.argv.includes("--pick-folder")) {
 }
 if (process.argv.includes("--measure")) {
   const { runMeasure } = await import("./decode-measure");
-  process.exit(await runMeasure(process.argv[process.argv.indexOf("--measure") + 1] ?? ""));
+  process.exit(await runMeasure(process.argv[process.argv.indexOf("--measure") + 1] ?? "", process.argv.includes("--profile")));
 }
 
 // ---------- an instance is already running: just open a window to it ----------
@@ -45,7 +45,7 @@ const { thumb } = await import("./thumbs");
 const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt, MIME } = await import("./library");
 const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
 const { listCurves, getCurve, addCurve } = await import("./curves");
-const { replayGainStatus, startMeasuring, cancelMeasuring, measureTrack } = await import("./measure");
+const { replayGainStatus, startMeasuring, cancelMeasuring, measureTrack, trackProfile } = await import("./measure");
 const { startSystemVolume, getSystemVolume, setSystemVolume, setSystemVolumeScalar } = await import("./system-volume");
 const { buildWeb } = await import("../build-web");
 const update = await import("./update");
@@ -169,6 +169,12 @@ async function route(req: Request, url: URL): Promise<Response> {
         if (id === null) return fail(400, "bad id");
         if (!resolveTrackFile(id)) return fail(404, "not found");
         try { return json(await measureTrack(id)); } catch (e) { return fail(500, errorMessage(e)); }
+      }
+      if (p1 && p2 === "profile" && m === "POST") { // the loudness lab's scan-ahead profile of a song, analysed first if it has none (cached)
+        const id = idParam(p1);
+        if (id === null) return fail(400, "bad id");
+        if (!resolveTrackFile(id)) return fail(404, "not found");
+        try { return json(await trackProfile(id)); } catch (e) { return fail(500, errorMessage(e)); }
       }
       if (p1 && (m === "GET" || m === "HEAD")) {
         const id = idParam(p1);

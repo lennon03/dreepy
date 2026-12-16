@@ -248,3 +248,15 @@ test("Magic value finder: its level is kept, checked, and optional; a fitted for
   expect(r.groups).toEqual(s.groups);
   expect(r.profiles.find((p) => p.id === r.profileId)!.name).toBe(NEW_NAME);
 });
+
+test("loudnessLab: absent or invalid is off, a valid one is kept with its numbers clamped", () => {
+  const s: any = structuredClone(DEFAULT_SETTINGS);
+  expect(validateSettings(s).loudnessLab).toBeUndefined();
+  s.loudnessLab = { mode: "sideways" };
+  expect(validateSettings(s).loudnessLab).toBeUndefined();
+  s.loudnessLab = { mode: "hybrid", maxSwingDb: 99, strength: "x" };
+  const lab = twice(s).loudnessLab!;
+  expect(lab.mode).toBe("hybrid");
+  expect(lab.maxSwingDb).toBe(12);
+  expect(lab.strength).toBe(0.85);
+});

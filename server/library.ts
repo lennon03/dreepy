@@ -4,7 +4,8 @@ import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { parseFile } from "music-metadata";
 import { isGainCapped } from "../shared/math";
 import { AUDIO_EXTENSIONS, COVER_EXTS, COVER_NAMES, tagsOf } from "../shared/tags";
-import type { Folder, ScanStatus, Track } from "../shared/types";
+import { PROFILE_VERSION } from "../shared/loudness";
+import type { Folder, LoudnessProfile, ScanStatus, Track } from "../shared/types";
 import { db } from "./db";
 
 export const MIME: Record<string, string> = {
@@ -119,7 +120,7 @@ const UPSERT = `INSERT INTO tracks (folder_id, path, mtime, size, title, artist,
 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(path) DO UPDATE SET folder_id=excluded.folder_id, mtime=excluded.mtime, size=excluded.size, title=excluded.title, artist=excluded.artist,
  album_artist=excluded.album_artist, album=excluded.album, track_no=excluded.track_no, disc_no=excluded.disc_no, year=excluded.year, genre=excluded.genre,
- duration=excluded.duration, track_gain=excluded.track_gain, album_gain=excluded.album_gain, has_art=excluded.has_art, format=excluded.format, track_peak=excluded.track_peak, loudness=NULL, measured=0`;
+ duration=excluded.duration, track_gain=excluded.track_gain, album_gain=excluded.album_gain, has_art=excluded.has_art, format=excluded.format, track_peak=excluded.track_peak, loudness=NULL, measured=0, profile=NULL`;
 
 async function indexFile(folderId: number, f: Found, coverDirs: Map<string, boolean>): Promise<void> {
   const md = await parseFile(f.path, { duration: true });
@@ -150,6 +151,14 @@ export function gainOf(id: number): { trackGainDb: number | null; loudnessLufs: 
 export const storeMeasured = (id: number, gain: number, loudness: number): void => {
   db.query("UPDATE tracks SET track_gain = ?, loudness = ?, measured = 1 WHERE id = ? AND track_gain IS NULL").run(gain, loudness, id);
 };
+
+/** The cached loudness profile of a song, only if it is of the current analysis version. */
+export function profileOf(id: number): LoudnessProfile | null {
+  const r = db.query("SELECT profile FROM tracks WHERE id = ?").get(id) as { profile: string | null } | null;
+  if (!r?.profile) return null;
+  try { const p = JSON.parse(r.profile) as LoudnessProfile; return p.v === PROFILE_VERSION ? p : null; } catch { return null; }
+}
+export const storeProfile = (id: number, p: LoudnessProfile): void => { db.query("UPDATE tracks SET profile = ? WHERE id = ?").run(JSON.stringify(p), id); };
 
 let scanning: Promise<void> | null = null;
 let rescanRequested = false;

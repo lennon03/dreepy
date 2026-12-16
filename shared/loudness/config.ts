@@ -118,6 +118,25 @@ export const DEFAULT_LOUDNESS_LAB: LoudnessLab = {
   minBassScale: FILE_DEFAULTS.minBassScale,
 };
 
+/** A saved loudnessLab made safe: anything that is not an object, or has no valid mode, is off (undefined); bad or missing values take the defaults, numbers are clamped. */
+export function cleanLab(x: unknown): LoudnessLab | undefined {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return undefined;
+  const o = x as Record<string, unknown>, d = DEFAULT_LOUDNESS_LAB;
+  if (!(LAB_MODES as readonly unknown[]).includes(o.mode)) return undefined;
+  const num = (v: unknown, fallback: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+  const pick = <T extends string>(v: unknown, all: readonly T[], fallback: T): T => ((all as readonly unknown[]).includes(v) ? (v as T) : fallback);
+  return {
+    mode: o.mode as LoudnessLab["mode"],
+    strength: num(o.strength, d.strength, 0, 1.25),
+    maxSwingDb: num(o.maxSwingDb, d.maxSwingDb, 0, 12),
+    smoothing: pick(o.smoothing, LAB_SMOOTHING, d.smoothing),
+    lookaheadSec: num(o.lookaheadSec, d.lookaheadSec, 0.2, 5),
+    eqTopology: pick(o.eqTopology, LAB_TOPOLOGIES, d.eqTopology),
+    spectralTilt: typeof o.spectralTilt === "boolean" ? o.spectralTilt : d.spectralTilt,
+    minBassScale: num(o.minBassScale, d.minBassScale, 0, 1),
+  };
+}
+
 /** The app's few settings as a full core config. */
 export function labConfig(lab: LoudnessLab | undefined): LoudnessConfig {
   const l = { ...DEFAULT_LOUDNESS_LAB, ...(lab ?? {}) };

@@ -35,6 +35,7 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 | `POST /api/folders/pick` → `Folder \| null` | Native folder dialog; null if cancelled |
 | `DELETE /api/folders/:id` | Drops its tracks from the database, never files |
 | `POST /api/tracks/:id/gain` → `{ trackGainDb, loudnessLufs }` | Measure a song that has no gain (the file is not changed) |
+| `POST /api/tracks/:id/profile` → `LoudnessProfile` | Loudness lab only: the scan-ahead analysis of a song (cached in `tracks.profile`, analysed again when `PROFILE_VERSION` changes) |
 | `GET /api/replaygain` → `ReplayGainStatus` | Songs without a gain, "Measure all songs" progress |
 | `POST /api/replaygain` / `DELETE` | Measure every song without a gain, one at a time / stop |
 | `POST /api/scan` | Rescan; progress over `/ws` |
@@ -93,6 +94,8 @@ export const api;                // typed wrappers for every route above; folder
 - **The built-in profile** (`BUILTIN_ID`, `app3`) is never edited: `forkBuiltin()` (`shared/profiles.ts`) moves an edit of it into a new profile. The client does it in an effect (`init()` in the store, before the save), the server in `validateSettings`, which also puts a pristine built-in first, migrates the old `custom` profile and is idempotent.
 - **Updates:** the exe's version and commit are in `embedded.gen.ts` (`build`); `Dreepy --version` prints it as JSON. `--updated` marks a restart after an update: no second-instance check, no new window, and the port is retried for a few seconds. A new file is downloaded beside the app, checked (SHA-256 from GitHub, size, and its own `--version`), then swapped in; the old file is kept as `.old` until the next start. Release tags are `v<version>`; commit builds are pre-releases tagged `commit-<unix time>-<sha7>`.
 - **Launch volume** is capped at -40 dB. Playback never starts by itself.
+
+- **Loudness lab (experimental, off by default; `Settings.loudnessLab`).** The DSP core is `shared/loudness/` (specs in `docs/specs/`; `plan.ts` is the gain planner, tilt rule and adaptive EQ). The analysis runs only when the lab is on: the same `--measure` child (`--profile`, `server/decode-measure.ts`) or the page (`backend-web.ts`) runs `LoudnessAnalyzer` on the decoded PCM, and the `LoudnessProfile` is cached with the song (`tracks.profile` / the IndexedDB track). Playback: `web/core/store.svelte.ts` swaps the song's gain for the ISO-weighted one (iso-static and up; in hybrid the volume groups are off), and `web/core/lab.ts` follows the playback position about ten times a second and drives the engine's lab stage (`Engine.setLab`: a gain and adaptive filters after the ReplayGain). Settings page: Advanced, "Experimental: loudness lab" (`web/eq/LoudnessLab.svelte`); `cleanLab` (shared/loudness/config.ts) makes a saved value safe, so absent or invalid means off.
 
 ## Safety
 

@@ -1,18 +1,21 @@
 // Reactive client state: `app` (settings, library, Windows volume, live math) and `player` (queue + audio).
 import { untrack } from "svelte";
-import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "../../shared/defaults";
-import { computeLevel } from "../../shared/math";
+import { DEFAULT_SETTINGS, PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
+import { cleanLab } from "../../shared/loudness/config";
+import { computeLevel, flatAt } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { setEstimated } from "../../shared/gear";
 import { isWeb } from "./platform";
 import type {
-  CurveInfo, Folder, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
+  CurveInfo, Folder, LoudnessProfile, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
 } from "../../shared/types";
 import { Engine } from "./engine";
 import { backend, type GainResult } from "./backend";
+import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 
 export const engine = new Engine();
+const lab = new LabPlayback(engine);
 /** The test song is made at the reference loudness, so it counts as a song with no gain to apply. */
 const TEST_TRACK = { trackGainDb: 0 };
 let sampleRate = $state(48000);
@@ -32,6 +35,16 @@ function normaliseSettings(s: Partial<Settings> | null | undefined): Settings {
   if (!Number.isFinite(out.playerVolumeDb)) out.playerVolumeDb = DEFAULT_SETTINGS.playerVolumeDb;
   out.playerVolumeDb = Math.min(0, Math.max(PLAYER_MIN_DB, out.playerVolumeDb));
   return out;
+}
+
+/**
+ * Loudness lab (experimental, off unless the setting is on): while the song's profile is known, iso-static and up use its
+ * ISO 226-weighted loudness for the static gain instead of the measured one. The profile belongs to one song (by id).
+ */
+function labTrack(t: Track | null): Track | null {
+  const mode = cleanLab(app.settings.loudnessLab)?.mode ?? "off", p = player.labProfile;
+  if (!t || mode === "off" || !p || p.id !== t.id || !(p.profile.isoLufs > -70)) return t;
+  return { ...t, trackGainDb: Math.round((REFERENCE_LUFS - p.profile.isoLufs) * 100) / 100, loudnessLufs: p.profile.isoLufs };
 }
 
 class App {
@@ -62,12 +75,13 @@ class App {
     computeLevel(
       {
         // no cap while the range is measured, or it could never be raised
-        settings: this.settings,
+        // hybrid: the lab's adaptive EQ stands in for the volume groups while the song's profile is known
+        settings: cleanLab(this.settings.loudnessLab)?.mode === "hybrid" && !!player.labProfile && player.labProfile.id === player.current?.id ? { ...this.settings, volumeEqEnabled: false } : this.settings,
         noCap: player.measuring,
         silent: this.overWarning !== null,
         // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
-        track: player.testing ? TEST_TRACK : player.current,
+        track: player.testing ? TEST_TRACK : labTrack(player.current),
         sampleRate,
       },
       player.boostOverride,
@@ -157,6 +171,7 @@ class Player {
   testing = $state(false); // the test song is playing instead of the queue
   measuring = $state(false); // "My range" is being measured
   gaining = $state(false); // the song has no gain: its loudness is measured before it plays
+  labProfile = $state<{ id: number; profile: LoudnessProfile } | null>(null); // the loudness lab's profile of the song that plays; only fetched while the lab is on
 
   private heard: boolean[] = []; // aligned with queue, for shuffle
   private history: number[] = []; // positions played, for prev in shuffle
@@ -167,6 +182,7 @@ class Player {
   private ownError = false;
   private measureBusy = false; // the background loop is running
   private gainFailed = new Set<number>(); // could not be measured this session: not tried again
+  private profileFailed = new Set<number>(); // the lab could not analyse these this session: not tried again
   private resumeAt = 0; // a restored position (after a reload): the next load of that song starts there
 
   /** After a reload: the saved queue, song and position, paused. Nothing loads until play is pressed. */
@@ -387,6 +403,20 @@ class Player {
     } finally { this.measureBusy = false; }
   }
 
+  /** Loudness lab: fetches the profile of a song (the backend caches it), and starts on the next one. Only while the lab is on. */
+  async wantProfile(t: Track | null = this.current) {
+    const mode = cleanLab(app.settings.loudnessLab)?.mode ?? "off";
+    if (!t || mode === "off" || this.profileFailed.has(t.id)) return;
+    if (this.labProfile?.id !== t.id) {
+      try {
+        const profile = await backend.loudnessProfile(t.id);
+        if (this.current?.id === t.id) this.labProfile = { id: t.id, profile };
+      } catch { this.profileFailed.add(t.id); }
+    }
+    const next = this.queue[this.index + 1];
+    if (next && t.id === this.current?.id && !this.profileFailed.has(next.id)) void backend.loudnessProfile(next.id).catch(() => this.profileFailed.add(next.id));
+  }
+
   private async load(i: number, autoplay: boolean) {
     const t = this.queue[i];
     if (!t) return;
@@ -419,12 +449,19 @@ class Player {
     try { src = await backend.audioSrc(t.id); }
     catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
     if (token !== this.token) return;
+    lab.off(); // silent here
+    if (cleanLab(app.settings.loudnessLab)) { // loudness lab on: the song's profile before it plays (cached after the first time)
+      this.gaining = true;
+      await this.wantProfile(t);
+      if (token !== this.token) return;
+      this.gaining = false;
+    }
     this.loadedId = t.id;
     engine.el.src = src;
     engine.el.load();
     if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(at); }, { once: true });
     // the new song's ReplayGain and clip cut are set while the output is still silent
-    if (engine.ready) engine.applyDirect(app.live);
+    if (engine.ready) { engine.applyDirect(app.live); labTick(true); }
     this.syncMediaSession();
     if (!autoplay) return;
     await this.resume();
@@ -527,6 +564,12 @@ export async function init(): Promise<void> {
       player.index;
       untrack(() => void player.measureQueue());
     });
+    // loudness lab: the profile of the song at hand, when the lab is switched on
+    $effect(() => {
+      cleanLab(app.settings.loudnessLab)?.mode;
+      player.current?.id;
+      untrack(() => void player.wantProfile());
+    });
     // the built-in profile is never edited: an edit of it moves to a new profile (before the save below, so the file never holds the edit in it)
     $effect(() => {
       const s = app.settings;
@@ -550,6 +593,7 @@ export async function init(): Promise<void> {
     });
   });
 
+  setInterval(() => labTick(), 100);
   addEventListener("pagehide", flushSettings);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSettings(); });
 
@@ -577,6 +621,18 @@ function restorePlayback() {
   setInterval(save, 2000);
   addEventListener("pagehide", save);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
+}
+
+/** Loudness lab: the plan at the playback position, about ten times a second. Does nothing while the lab is off. */
+function labTick(direct = false) {
+  const p = player.labProfile, cur = player.current;
+  lab.tick({
+    lab: cleanLab(app.settings.loudnessLab),
+    profile: p && cur && p.id === cur.id && !player.testing ? p.profile : null,
+    timeSec: engine.el.currentTime,
+    levelDb: app.live.levelDb,
+    flatDb: flatAt(app.settings),
+  }, direct);
 }
 
 function untrackedUpdate(live: MathResult) {

@@ -1,5 +1,5 @@
 // Desktop backend: the Bun server on this PC (routes in ARCHITECTURE.md).
-import type { CurveData, CurveInfo, Folder, Playlist, ReplayGainStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
+import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
 import { request } from "./http";
 
@@ -20,6 +20,7 @@ export const serverBackend: Backend = {
 
   getTracks: () => request<Track[]>("GET", "/api/tracks"),
   trackGain: (id) => request<GainResult>("POST", `/api/tracks/${id}/gain`),
+  loudnessProfile: (id) => request<LoudnessProfile>("POST", `/api/tracks/${id}/profile`),
   audioSrc: async (id) => `/api/tracks/${id}/audio`,
   artUrl: (id, size, retry = false) => `/api/tracks/${id}/art?size=${size}${retry ? "&retry=1" : ""}`,
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyze, zeroPhaseSmooth } from "./index";
+import { analyze, bassScaleOf, FILE_DEFAULTS, planGain, zeroPhaseSmooth } from "./index";
 
 /** A sine at peak level dBFS, `sec` long. */
 function sine(freq: number, db: number, sec: number, sampleRate: number): Float32Array {
@@ -34,5 +34,27 @@ describe("loudness core", () => {
     expect(s[step - 5]).toBeGreaterThan(-26 + 0.5);
     expect(Math.min(...s)).toBeGreaterThanOrEqual(-26); // no overshoot
     expect(Math.max(...s)).toBeLessThanOrEqual(-8);
+  });
+});
+
+describe("playback plan", () => {
+  const profile = (sliding: number[], peak: number[]) => ({
+    v: 1, hopSec: 0.1, sampleRate: 48000, durationSec: sliding.length / 10, integratedLufs: -14, isoLufs: -14, isoPhon: 68, maxTruePeakDb: Math.max(...peak), meanBassToMidDb: 0,
+    frames: { momentary: sliding, sliding, bassToMid: sliding.map(() => 0), sibToMid: sliding.map(() => 0), peak, held: sliding.map(() => 0) },
+  });
+  const cfg = { ...FILE_DEFAULTS, lookaheadSeconds: 0.5 };
+
+  test("the gain levels towards the average, at most maxDynamicSwingDb, and not past the peak headroom", () => {
+    const n = 300, sliding = Array.from({ length: n }, (_, i) => (i < 150 ? -24 : -14)), peak = Array.from({ length: n }, () => -12);
+    const quiet = planGain(profile(sliding, peak), cfg);
+    expect(Math.max(...quiet.gainDb)).toBeLessThanOrEqual(cfg.maxDynamicSwingDb + 1e-9);
+    expect(quiet.gainDb[10]).toBeCloseTo(cfg.maxDynamicSwingDb, 3);
+    const hot = planGain(profile(sliding, peak.map(() => -2)), cfg); // ceiling -1 dBTP, peaks at -2: 1 dB of room
+    expect(Math.max(...hot.gainDb)).toBeLessThanOrEqual(1 + 1e-9);
+  });
+
+  test("bass scale falls from 1 to minBassScale as the bass-to-mid ratio rises", () => {
+    expect(bassScaleOf(-6, cfg)).toBe(1);
+    expect(bassScaleOf(12, cfg)).toBeCloseTo(cfg.minBassScale, 6);
   });
 });

@@ -36,5 +36,7 @@ const columns = () => (db.query("PRAGMA table_info(tracks)").all() as { name: st
 if (!columns().includes("track_peak")) {
   db.exec("ALTER TABLE tracks ADD COLUMN track_peak REAL; ALTER TABLE tracks ADD COLUMN loudness REAL; UPDATE tracks SET mtime = 0;"); // re-read every file once
 }
+// Added later: the loudness lab's scan-ahead profile of a song (JSON of shared/types LoudnessProfile; NULL = none yet). A re-read file clears it.
+if (!columns().includes("profile")) db.exec("ALTER TABLE tracks ADD COLUMN profile TEXT");
 // Added later: 1 = the gain was measured by the app (not read from a tag). A re-read file starts at 0 again.
 if (!columns().includes("measured")) db.exec("ALTER TABLE tracks ADD COLUMN measured INTEGER NOT NULL DEFAULT 0");

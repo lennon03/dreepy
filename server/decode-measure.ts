@@ -1,7 +1,9 @@
 // Runs inside the child process (`--measure <file>`): decodes the whole file and prints one JSON line {gain, lufs, peak}.
+// With `--profile` it also runs the loudness lab's analysis on the same PCM and adds it as `profile` (shared/loudness).
 // The decoders are the @audio/decode-* ones the `@audio/decode` package would pick, each loaded only when its format shows up.
 import replaygain from "@audio/loudness-replaygain";
 import getType from "audio-type";
+import { analyze } from "../shared/loudness";
 
 interface Codec { decode(chunk: Uint8Array): unknown; flush?(): unknown; free?(): void; ready?: Promise<unknown> }
 interface Mod { decoder?: () => Promise<Codec>; default?: unknown }
@@ -53,7 +55,7 @@ function join(parts: Float32Array[][]): Float32Array[] {
   });
 }
 
-export async function runMeasure(path: string): Promise<number> {
+export async function runMeasure(path: string, withProfile = false): Promise<number> {
   try {
     const bytes = new Uint8Array(await Bun.file(path).arrayBuffer());
     const type = getType(bytes);
@@ -75,7 +77,7 @@ export async function runMeasure(path: string): Promise<number> {
     if (format.dedupe) channels = collapse(channels);
     const r = replaygain(channels, { fs: sampleRate });
     if (!r) throw new Error("the song is silent");
-    console.log(JSON.stringify(r));
+    console.log(JSON.stringify(withProfile ? { ...r, profile: analyze(channels, sampleRate) } : r));
     return 0;
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));

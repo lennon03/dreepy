@@ -1,6 +1,6 @@
 // The one place the UI talks to its storage and library. Desktop: the Bun server (backend-server.ts, HTTP + WebSocket).
 // Web: the browser itself (backend-web.ts: IndexedDB, picked files, localStorage). Both keep the routes of ARCHITECTURE.md.
-import type { CurveData, CurveInfo, Folder, Playlist, ReplayGainStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
+import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
 import { isWeb } from "./platform";
 import { serverBackend } from "./backend-server";
 import { webBackend } from "./backend-web";
@@ -28,6 +28,8 @@ export interface Backend {
   getTracks(): Promise<Track[]>;
   /** The gain of a song, measured first if it has none. */
   trackGain(id: number): Promise<GainResult>;
+  /** Experimental loudness lab: the scan-ahead profile of a song (cached, analysed first if needed). Asked for only while the lab is on. */
+  loudnessProfile(id: number): Promise<LoudnessProfile>;
   /** What the audio element plays. */
   audioSrc(id: number): Promise<string>;
   /** The cover; "" when there is none. */

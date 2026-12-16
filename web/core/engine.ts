@@ -1,4 +1,4 @@
-// Web Audio chain: element -> ReplayGain -> fixed filters -> volume filters -> clip cut and volume cap -> BRIR (optional) -> player volume -> destination.
+// Web Audio chain: element -> ReplayGain -> loudness lab (gain + adaptive filters, unity when off) -> fixed filters -> volume filters -> clip cut and volume cap -> BRIR (optional) -> player volume -> destination.
 // Plain class, no reactivity. It only ever receives a MathResult computed by shared/math.ts.
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { shelfParts } from "../../shared/math";
@@ -28,6 +28,8 @@ export class Engine {
   ctx: AudioContext | null = null;
   readonly el: HTMLAudioElement;
   private rg!: GainNode;
+  private lab!: GainNode; // the loudness lab's gain; 1 when the lab is off
+  private labFilters: BiquadFilterNode[] = []; // its adaptive EQ (native shelves have the fixed Q the lab's shelves use)
   private cut!: GainNode;
   private volume!: GainNode;
   private brirIn!: GainNode; // stereo in (mono is widened)
@@ -63,6 +65,7 @@ export class Engine {
       this.ctx = ctx;
       const src = ctx.createMediaElementSource(this.el);
       this.rg = ctx.createGain();
+      this.lab = ctx.createGain();
       this.cut = ctx.createGain();
       this.volume = ctx.createGain();
       this.brirIn = ctx.createGain();
@@ -117,7 +120,7 @@ export class Engine {
   private chain(): [AudioNode, AudioNode][] {
     const one = (n: AudioNode): [AudioNode, AudioNode] => [n, n];
     return [
-      one(this.rg), ...this.fixedSlots.map((s) => one(s.node)), ...this.volSlots.map((s) => one(s.node)),
+      one(this.rg), one(this.lab), ...this.labFilters.map(one), ...this.fixedSlots.map((s) => one(s.node)), ...this.volSlots.map((s) => one(s.node)),
       ...this.shelfSlots.map((s): [AudioNode, AudioNode] => [s.in, s.out]), one(this.cut), [this.brirIn, this.brirOut], one(this.volume),
     ];
   }
@@ -195,14 +198,14 @@ export class Engine {
     p.setValueAtTime(v, t);
   }
 
-  private rampTo(p: AudioParam, v: number, delay: number) {
+  private rampTo(p: AudioParam, v: number, delay: number, dur = RAMP) {
     const t = this.ctx!.currentTime;
     if (typeof p.cancelAndHoldAtTime === "function") p.cancelAndHoldAtTime(t);
     else p.cancelScheduledValues(t);
     const cur = fin(p.value, v);
     p.setValueAtTime(cur, t);
     if (delay > 0) p.setValueAtTime(cur, t + delay);
-    p.linearRampToValueAtTime(v, t + delay + RAMP);
+    p.linearRampToValueAtTime(v, t + delay + dur);
   }
 
   /** Set every node immediately (only while the output is silent). */
@@ -256,6 +259,34 @@ export class Engine {
       });
       s.gains.forEach((g, k) => set(g.gain, t.gains[k]));
     });
+  }
+
+  /**
+   * The loudness lab's stage: a gain and adaptive filters, followed over `rampSec` (0 = at once, only while silent). null = off.
+   * Filters are created when first needed (call it while silent then: the chain is rewired).
+   */
+  setLab(t: { gainDb: number; filters: Filter[] } | null, rampSec: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const want = t?.filters ?? [];
+    let grew = false;
+    while (this.labFilters.length < want.length && this.labFilters.length < MAX_SLOTS) {
+      const n = ctx.createBiquadFilter();
+      n.gain.value = 0;
+      this.labFilters.push(n);
+      grew = true;
+    }
+    if (grew) this.rewire();
+    const set = (p: AudioParam, v: number) => (rampSec > 0 ? this.rampTo(p, v, 0, rampSec) : this.setNow(p, v));
+    this.labFilters.forEach((n, i) => {
+      const w = want[i];
+      if (!w) { if (n.gain.value !== 0) set(n.gain, 0); return; }
+      n.type = w.type === "lsq" ? "lowshelf" : w.type === "hsq" ? "highshelf" : "peaking";
+      this.setNow(n.frequency, Math.min(Math.max(fin(w.freq, 1000), 10), this.sampleRate / 2 * 0.99));
+      this.setNow(n.Q, Math.min(Math.max(fin(w.q, 1), 0.01), 1000));
+      set(n.gain, Math.min(Math.max(fin(w.gainDb, 0), -30), 30));
+    });
+    set(this.lab.gain, lin(Math.min(Math.max(fin(t?.gainDb ?? 0, 0), -60), 24)));
   }
 
   /** Follow a new result smoothly. Cut decreases first; boosts rise only after. */
