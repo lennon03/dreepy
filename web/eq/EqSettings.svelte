@@ -100,7 +100,7 @@
     <Scroll memo={"eq:" + (page === "tweak" ? nav.eq.tab : page + ":" + part)}><div class="set-col" class:wide={page === "tweak"}>
       {#if page === "main"}
         {#if has("gear")}
-          {#if install.offer}<section use:reveal class="set-sec"><div class="set-card"><div class="lab set-row"><div class="t">Install Dreepy<small>Get it as an app: its own window and taskbar icon, and it opens offline.</small></div><button class="btn primary" onclick={installApp}>Install</button></div></div></section>{/if}
+          {#if install.show}<section use:reveal class="set-sec"><div class="set-card"><div class="lab set-row"><div class="t">Install Dreepy<small>Get it as an app: its own window and taskbar icon, and it opens offline.</small></div><button class="btn primary" onclick={installApp}>Install</button></div></div></section>{/if}
           {#if features.gainModes}<section use:reveal class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Gain</h3></div><GainCard /></section>{/if}
           <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
           <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>

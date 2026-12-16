@@ -16,6 +16,7 @@ import i_chevron_up from "../../assets/icons/chevron-up.svg" with { type: "text"
 import i_circle_plus from "../../assets/icons/circle-plus.svg" with { type: "text" };
 import i_disc from "../../assets/icons/disc.svg" with { type: "text" };
 import i_dots_vertical from "../../assets/icons/dots-vertical.svg" with { type: "text" };
+import i_download from "../../assets/icons/download.svg" with { type: "text" };
 import i_folder_search from "../../assets/icons/folder-search.svg" with { type: "text" };
 import i_layout_grid_inactive from "../../assets/icons/layout-grid-inactive.svg" with { type: "text" };
 import i_layout_grid from "../../assets/icons/layout-grid.svg" with { type: "text" };
@@ -73,6 +74,7 @@ export const icons = {
   "circle-plus": clean(i_circle_plus),
   "disc": clean(i_disc),
   "dots-vertical": clean(i_dots_vertical),
+  "download": clean(i_download),
   "folder-search": clean(i_folder_search),
   "layout-grid-inactive": clean(i_layout_grid_inactive),
   "layout-grid": clean(i_layout_grid),

@@ -19,7 +19,7 @@
 | `extension/`, `shared/extension.ts`, `web/core/extension-link.ts` | The Chrome extension (Dreepy's chain on a tab, `extension/README.md`; `extension/zip.ts` makes the Web Store zip), its pinned id (`EXTENSION_ID`, which the helper also allows) and the PWA's push of the settings to it. |
 | `helper/DreepyHelper.cs`, `scripts/build-helper.ts` | The volume helper as a tiny Windows tray program (C#, built by the compiler in Windows): the same protocol as `server/volume-helper.ts` plus `GET /api/status` and `PUT /api/autostart`; installs itself and `dreepy-helper:`. Keep its two allowed origins in step with `shared/helper.ts`. |
 | `web/eq/Extension.svelte` | Settings, Browser extension (web version only): the extension's state and live correction, the helper's state and start with Windows. Without the extension the web version reaches localhost only after Start or Connect here, or once the helper has worked (no local-network prompt for a plain music player). |
-| `build-pwa.ts`, `web/pwa/`, `vercel.json` | The web version (PWA): `dist/pwa` with manifest, icons and service worker. |
+| `build-pwa.ts`, `web/pwa/`, `vercel.json` | The web version (PWA): `dist/pwa` with manifest, icons and service worker. `web/core/install.svelte.ts` drives the Install app button (sidebar, Settings): the browser's offer, or a toast on installing by hand. |
 | `shared/gain.ts` + test | Gain modes (High / Mid / Low / custom) on the preamp, and "Make it loud". |
 | `web/tour/` | First-launch tour; steps point at elements with `data-tour`. |
 | `web/App.svelte`, `web/player/`, `web/theme.css` | Player UI and app shell. |

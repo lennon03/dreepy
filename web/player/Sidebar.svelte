@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from "../core";
+  import { install, installApp } from "../core/install.svelte";
   import type { Playlist } from "../../shared/types";
   import { playlistMenu } from "./actions";
   import { lib, LIKED } from "./library.svelte";
@@ -42,6 +43,7 @@
     </div>
   </Scroll>
   {#if !collapsed}{#if nav.ui.sidebarVis === "gain"}<GainBars />{:else}<Visualizer mode={nav.ui.sidebarVis} />{/if}{/if}
+  {#if install.show}<SidebarItem icon="download" label="Install app" {collapsed} onclick={installApp} />{/if}
   <div class="foot">
     <button class="nav-btn" style="width:36px;height:34px" onclick={() => (nav.ui.collapsed = !collapsed)} use:tip={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
       <Icon name={collapsed ? "layout-sidebar-inactive" : "layout-sidebar"} />
