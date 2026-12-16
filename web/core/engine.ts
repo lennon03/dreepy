@@ -1,6 +1,9 @@
-// Web Audio chain: element -> ReplayGain -> loudness lab (gain + adaptive filters, unity when off) -> fixed filters -> volume filters -> clip cut and volume cap -> BRIR (optional) -> player volume -> destination.
-// Plain class, no reactivity. It only ever receives a MathResult computed by shared/math.ts.
-import { PLAYER_MIN_DB } from "../../shared/defaults";
+// Plain class, no reactivity, no store: it only imports shared/ code, so the extension's offscreen page can run it too.
+// It only ever receives a MathResult computed by shared/math.ts.
+// With a MediaStream (tab capture) instead of the element, the song gain is replaced by an optional slow live correction + limiter:
+// element or stream -> ReplayGain -> [live correction -> limiter, streams only] -> ... (the rest is the same).
+import { PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
+import { liveCorrectionStep } from "../../shared/liveCorrection";
 import { shelfParts } from "../../shared/math";
 import type { Filter, MathResult } from "../../shared/types";
 
@@ -9,6 +12,9 @@ const MAX_SLOTS = 64;
 
 const fin = (x: number, fallback: number) => (Number.isFinite(x) ? x : fallback);
 const lin = (db: number) => Math.pow(10, fin(db, 0) / 20);
+
+/** What the popup shows for a live source. lufs is -99 until the first valid reading. */
+export interface LiveReadings { lufs: number; correctionDb: number; limiterDb: number; held: boolean; on: boolean }
 
 interface Slot { node: BiquadFilterNode; used: boolean }
 /** A shelf with Q: high, band and low pass side by side (see shelfParts). All gains at 1 is transparent. */
@@ -31,6 +37,18 @@ export class Engine {
   private lab!: GainNode; // the loudness lab's gain; 1 when the lab is off
   private labFilters: BiquadFilterNode[] = []; // its adaptive EQ (native shelves have the fixed Q the lab's shelves use)
   private cut!: GainNode;
+  // live source only (null for the element, so its graph is unchanged)
+  private stream: MediaStream | null = null;
+  private src: AudioNode | null = null;
+  private liveGain: GainNode | null = null;
+  private limiter: DynamicsCompressorNode | null = null;
+  private meter: AudioWorkletNode | null = null;
+  private liveOn = false;
+  private liveRef = REFERENCE_LUFS;
+  private liveDb = 0; // the correction applied now
+  private liveLufs = -99;
+  private liveHeld = false;
+  private liveAt = 0; // currentTime of the last reading
   private volume!: GainNode;
   private brirIn!: GainNode; // stereo in (mono is widened)
   private brirOut!: GainNode;
@@ -58,12 +76,27 @@ export class Engine {
   get ready() { return this.ctx !== null; }
   get sampleRate() { return this.ctx?.sampleRate ?? 48000; }
 
-  /** Call from a user gesture. Builds the graph with every gain at its final value and the output silent. */
-  start(live: MathResult): void {
+  /**
+   * Call from a user gesture (the extension: after capture starts). Builds the graph with every gain at its final value and the output silent.
+   * With `stream` the source is that MediaStream instead of the element (then call startLive() to measure it).
+   */
+  start(live: MathResult, stream?: MediaStream): void {
     if (!this.ctx) {
       const ctx = new AudioContext({ latencyHint: "playback" });
       this.ctx = ctx;
-      const src = ctx.createMediaElementSource(this.el);
+      let src: AudioNode;
+      if (stream) {
+        this.stream = stream;
+        src = ctx.createMediaStreamSource(stream);
+        this.liveGain = ctx.createGain();
+        this.limiter = ctx.createDynamicsCompressor();
+        this.limiter.threshold.value = -1;
+        this.limiter.knee.value = 0;
+        this.limiter.attack.value = 0.003;
+        this.limiter.release.value = 0.1;
+        this.limiter.ratio.value = 1; // no reduction until the correction is on
+      } else src = ctx.createMediaElementSource(this.el);
+      this.src = src;
       this.rg = ctx.createGain();
       this.lab = ctx.createGain();
       this.cut = ctx.createGain();
@@ -120,7 +153,7 @@ export class Engine {
   private chain(): [AudioNode, AudioNode][] {
     const one = (n: AudioNode): [AudioNode, AudioNode] => [n, n];
     return [
-      one(this.rg), one(this.lab), ...this.labFilters.map(one), ...this.fixedSlots.map((s) => one(s.node)), ...this.volSlots.map((s) => one(s.node)),
+      one(this.rg), ...(this.liveGain && this.limiter ? [one(this.liveGain), one(this.limiter)] : []), one(this.lab), ...this.labFilters.map(one), ...this.fixedSlots.map((s) => one(s.node)), ...this.volSlots.map((s) => one(s.node)),
       ...this.shelfSlots.map((s): [AudioNode, AudioNode] => [s.in, s.out]), one(this.cut), [this.brirIn, this.brirOut], one(this.volume),
     ];
   }
@@ -368,6 +401,63 @@ export class Engine {
       try { this.brirIn.disconnect(this.brirOut); } catch {}
       this.brirIn.connect(this.brirOut);
     }
+  }
+
+  /**
+   * Live source only: load the loudness tap (`workletUrl` = the built extension/live-worklet.js) and start following it.
+   * Readings come about 10 times a second; the correction only moves while it is on (setLiveCorrection).
+   */
+  async startLive(workletUrl: string): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx || !this.src || this.meter) return;
+    await ctx.audioWorklet.addModule(workletUrl);
+    if (this.ctx !== ctx || this.meter) return; // closed or called twice meanwhile
+    // measured on the source, before the preamp; no outputs, nothing passes through it
+    const node = new AudioWorkletNode(ctx, "live-meter", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: "explicit" });
+    node.port.onmessage = (e: MessageEvent<{ lufs: number; held: boolean }>) => this.onLive(e.data.lufs, e.data.held);
+    this.src.connect(node);
+    this.meter = node;
+  }
+
+  private onLive(lufs: number, held: boolean) {
+    const ctx = this.ctx;
+    if (!ctx || !this.liveGain) return;
+    const dt = Math.min(1, Math.max(0, ctx.currentTime - this.liveAt));
+    this.liveAt = ctx.currentTime;
+    this.liveLufs = fin(lufs, -99);
+    this.liveHeld = held;
+    if (!this.liveOn) return;
+    this.liveDb = liveCorrectionStep(this.liveDb, this.liveLufs, this.liveRef, dt);
+    this.rampTo(this.liveGain.gain, lin(this.liveDb), 0, 0.15);
+  }
+
+  /** Live source only: the slow correction toward the reference level, and the limiter after it. Off (the default): unity and no limiting. */
+  setLiveCorrection(on: boolean): void {
+    this.liveOn = on;
+    if (!this.ctx || !this.liveGain || !this.limiter) return;
+    if (!on) this.liveDb = 0;
+    this.limiter.ratio.value = on ? 20 : 1;
+    this.rampTo(this.liveGain.gain, lin(this.liveDb), 0, 0.5);
+  }
+
+  /** Live source only: the loudness the correction aims for (default REFERENCE_LUFS, the level songs are brought to). */
+  setLiveReference(lufs: number): void { this.liveRef = fin(lufs, REFERENCE_LUFS); }
+
+  /** Live source only: current loudness (LUFS, -99 = none yet), applied correction (dB), limiter gain reduction (dB, 0 or negative). */
+  liveReadings(): LiveReadings {
+    return { lufs: this.liveLufs, correctionDb: this.liveDb, limiterDb: this.liveOn ? Math.min(0, fin(this.limiter?.reduction ?? 0, 0)) : 0, held: this.liveHeld, on: this.liveOn };
+  }
+
+  /** Stop everything and close the context (the extension, when a tab stops). The engine is not reusable afterwards. */
+  close(): void {
+    this.stopTest();
+    this.meter?.port.close();
+    this.meter?.disconnect();
+    this.meter = null;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    void this.ctx?.close().catch(() => {});
+    this.ctx = null;
   }
 
   /** Fade the output to silence; resolves once it is silent. */

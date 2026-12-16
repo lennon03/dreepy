@@ -7,7 +7,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 // Pages and the service worker are ES modules; the worklet is one self-contained script (shared/loudness is bundled in).
-for (const [entry, format] of [["background.ts", "esm"], ["offscreen.ts", "esm"], ["popup.ts", "esm"], ["worklet.ts", "iife"]] as const) {
+for (const [entry, format] of [["background.ts", "esm"], ["offscreen.ts", "esm"], ["popup.ts", "esm"], ["worklet.ts", "iife"], ["live-worklet.ts", "iife"]] as const) {
   const r = await Bun.build({ entrypoints: [join(dir, entry)], outdir: out, target: "browser", format, minify: false });
   if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
 }
