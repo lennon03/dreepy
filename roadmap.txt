@@ -29,6 +29,7 @@ Svelte front end, Bun back end, shipped as one file per platform. Status: **vers
 - [x] PWA (installable web version): the same app, plus a warning not to change the system volume, and gain modes (see Platforms)
 - [ ] Gain modes on the desktop too (High / Mid / Low / custom, `shared/gain.ts`), and drop its volume slider
 - [x] First-launch tour (both versions; Settings, About starts it again)
+- [x] Chrome extension merged into the player (extension/, docs/next/EXTENSION.md): Dreepy's chain on a tab, the system volume from the volume helper (`Dreepy --volume-helper`, opt-in start at login on Windows). Not yet tried in a real Chrome; Web Store upload still to do
 - [ ] **Restudy how AirPods Pro 3 (APP3) handle volume-dependent EQ**, and compare with what the app does
 - [ ] **Look again at the EQ preamp and Pre Gain logic.** It isn't clear to the user when the sound clips, or when the app turns it down to prevent that. Two similar names (Preamp is set by the user, Pre Gain is automatic), and the cut assumes every song peaks at full scale, so it can cut more than needed. See step 4 of the math.
 - [ ] **Two experimental ways to measure a song's loudness**, next to LUFS, which stays the default. Each still gives one gain for the whole song. Compare them by ear, starting with the songs where they disagree most:

@@ -60,11 +60,14 @@ function stop(tabId: number, reason?: "ended") {
   sessions.delete(tabId);
   s.engine.close(); // also stops the stream's tracks
   if (reason) notify({ target: "popup", type: "ended", tabId });
-  if (!sessions.size) {
-    sock?.close();
-    const m: ToBackground = { type: "offscreen-idle" };
-    chrome.runtime.sendMessage(m).catch(() => {});
-  }
+  if (!sessions.size) idle();
+}
+
+/** Nothing captured any more: close the helper link and let the background close this page. */
+function idle() {
+  sock?.close();
+  const m: ToBackground = { type: "offscreen-idle" };
+  chrome.runtime.sendMessage(m).catch(() => {});
 }
 
 async function capture(tabId: number, streamId: string) {
@@ -96,7 +99,7 @@ chrome.runtime.onMessage.addListener((msg: ToOffscreen | { target?: string }, _s
   if (m.type === "capture") {
     settings = m.config.settings;
     liveOn = m.config.liveCorrection;
-    capture(m.tabId, m.streamId).catch((e) => { notify({ target: "popup", type: "error", tabId: m.tabId, message: String(e?.message ?? e) }); if (!sessions.size) stop(m.tabId); });
+    capture(m.tabId, m.streamId).catch((e) => { notify({ target: "popup", type: "error", tabId: m.tabId, message: String(e?.message ?? e) }); if (!sessions.size) idle(); });
   } else if (m.type === "stop") stop(m.tabId);
   else if (m.type === "settings") { settings = m.settings; updateAll(); }
   else if (m.type === "live") { liveOn = m.on; for (const s of sessions.values()) s.engine.setLiveCorrection(m.on); }

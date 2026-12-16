@@ -15,7 +15,8 @@
 | `web/index.html`, `web/main.ts` | Mounts `web/App.svelte`. |
 | `web/core/` | Client core: API calls, settings store, queue, audio chain. No UI. |
 | `web/core/platform.ts`, `web/core/backend*.ts`, `web/core/web/` | Desktop or web: one flag (`isWeb`, `features`, set by the web build's define). `backend.ts` is the interface for every route below; `backend-server.ts` calls the server, `backend-web.ts` uses the browser (IndexedDB, picked files, localStorage). The bundle holds only the one it needs. |
-| `server/volume-helper.ts`, `shared/helper.ts` + test, `web/core/helper.svelte.ts` | The volume helper (`--volume-helper`, see below) and the web version's link to it (`helper.connected`, which `features.systemVolume` follows on the web). |
+| `server/volume-helper.ts`, `server/helper-startup.ts`, `shared/helper.ts` + test, `web/core/helper.svelte.ts` | The volume helper (`--volume-helper`, see below), its opt-in start at login (Windows) and the web version's link to it (`helper.connected`, which `features.systemVolume` follows on the web). |
+| `extension/`, `shared/extension.ts`, `web/core/extension-link.ts` | The Chrome extension (Dreepy's chain on a tab, `extension/README.md`; `extension/zip.ts` makes the Web Store zip), its pinned id (`EXTENSION_ID`, which the helper also allows) and the PWA's push of the settings to it. |
 | `build-pwa.ts`, `web/pwa/`, `vercel.json` | The web version (PWA): `dist/pwa` with manifest, icons and service worker. |
 | `shared/gain.ts` + test | Gain modes (High / Mid / Low / custom) on the preamp, and "Make it loud". |
 | `web/tour/` | First-launch tour; steps point at elements with `data-tour`. |
@@ -63,7 +64,9 @@ Svelte 5 with runes. Stores are `.svelte.ts` files.
 
 ## Volume helper (`Dreepy --volume-helper`)
 
-A mode of the exe for the web version (PWA) and the extension, which cannot read the system volume. It opens no window, library or main server: only `server/system-volume.ts` (the same readers as `/ws`) on `127.0.0.1:4478` (`HELPER_PORT` in `shared/helper.ts`; env `SEV_HELPER_PORT` overrides it for tests). A second helper on the port exits quietly. Every request needs a `Host` of ours and an `Origin` that is allowed, else 403: the PWA domains in `HELPER_PWA_ORIGINS` (`https://dreepy-inky.vercel.app`), any `chrome-extension://<id>` (to be pinned to one id later), and extras from `--allow-origin=<origin>` or the env var `DREEPY_HELPER_ORIGINS` (comma separated). Allowed origins get CORS and `Access-Control-Allow-Private-Network: true` (Private Network Access, so an https page may reach localhost); `OPTIONS` answers the preflight.
+A mode of the exe for the web version (PWA) and the extension, which cannot read the system volume. It opens no window, library or main server: only `server/system-volume.ts` (the same readers as `/ws`) on `127.0.0.1:4478` (`HELPER_PORT` in `shared/helper.ts`; env `SEV_HELPER_PORT` overrides it for tests). A second helper on the port exits quietly. Every request needs a `Host` of ours and an `Origin` that is allowed, else 403: the PWA domains in `HELPER_PWA_ORIGINS` (`https://dreepy-inky.vercel.app`), `chrome-extension://<EXTENSION_ID>` (the pinned id of `shared/extension.ts`), and extras from `--allow-origin=<origin>` or the env var `DREEPY_HELPER_ORIGINS` (comma separated). Allowed origins get CORS and `Access-Control-Allow-Private-Network: true` (Private Network Access, so an https page may reach localhost); `OPTIONS` answers the preflight.
+
+Start with the system (opt-in, Windows): `Dreepy.exe --volume-helper --install-startup` writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DreepyVolumeHelper` (no admin) with `"<exe path>" --volume-helper`; `--uninstall-startup` removes it (`server/helper-startup.ts`). The Windows exe is built with `--windows-hide-console`, so the helper shows no console. macOS and Linux: see `extension/README.md` (LaunchAgent, autostart `.desktop`).
 
 | Route | Meaning |
 |---|---|

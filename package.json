@@ -8,6 +8,7 @@
     "build": "bun build.ts",
     "build:pwa": "bun build-pwa.ts",
     "build:extension": "bun extension/build.ts",
+    "zip:extension": "bun extension/zip.ts",
     "check": "tsc --noEmit && tsc --noEmit -p extension && svelte-check --tsconfig ./tsconfig.json",
     "test": "bun test"
   },

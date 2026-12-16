@@ -24,6 +24,8 @@ if (process.argv.includes("--measure")) {
 }
 
 if (process.argv.includes("--volume-helper")) {
+  const startup = process.argv.includes("--install-startup") ? true : process.argv.includes("--uninstall-startup") ? false : null;
+  if (startup !== null) process.exit((await import("./helper-startup")).runHelperStartup(startup)); // opt-in start at login, then exit
   // Only the system volume on localhost for the web version and the extension; no window, database or main server.
   await (await import("./volume-helper")).runVolumeHelper(process.argv, process.env);
   await new Promise(() => {}); // runs until it is closed

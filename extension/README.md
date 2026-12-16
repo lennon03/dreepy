@@ -13,16 +13,19 @@ bun run build:extension      # bundles into extension/dist
 Chrome: `chrome://extensions` -> Developer mode -> Load unpacked -> choose `extension/dist`. Open a tab that plays
 audio, click the extension's icon, switch **On**. Switch it off in the popup (or close the tab) to stop.
 
-## Setting the extension id (so the PWA can send its settings)
+## The extension id
 
-The PWA pushes the user's settings to the extension, which only knows the PWA's origin from the manifest (`externally_connectable`:
-`https://dreepy-inky.vercel.app/*`, plus `http://localhost/*` and `http://127.0.0.1/*` for development). The PWA must know the extension's id:
+`manifest.json` has a `key`, so every unpacked load gets the same id (`EXTENSION_ID` in `shared/extension.ts`). The PWA pushes its settings to that id (it knows the PWA's origin from `externally_connectable`: `https://dreepy-inky.vercel.app/*`, plus `http://localhost/*` and `http://127.0.0.1/*` for development), and the volume helper allows exactly `chrome-extension://<EXTENSION_ID>`. Open the PWA in Chrome and change a setting (or just load it): the popup's **Profile** line then shows the active profile. Until then the extension uses Dreepy's default settings. Only the web build sends (the desktop app has no Chrome runtime); failures are ignored silently.
 
-1. After loading unpacked, copy the **ID** shown on `chrome://extensions` (32 letters).
-2. Put it in `EXTENSION_ID` in `shared/extension.ts` (empty = the PWA sends nothing), rebuild and run the PWA. An unpacked id is stable only while the folder path stays the same; the Chrome Web Store id will be fixed.
-3. Open the PWA in Chrome and change a setting (or just load it): the popup's **Profile** line then shows the active profile. Until then the extension uses Dreepy's default settings.
+The private key is not kept (not needed). The Chrome Web Store assigns its own id: after the first upload, put it in `EXTENSION_ID` and rebuild the PWA and the exe (the helper's allowed origin follows).
 
-Only the web build sends (the desktop app has no Chrome runtime). Failures are ignored silently.
+## Zip for the Chrome Web Store
+
+```
+bun run zip:extension        # builds, then writes dist/dreepy-extension-<version>.zip
+```
+
+The zipped manifest has no `key` (the store refuses it). Needs `zip` (or `tar` on Windows). Nothing is uploaded by the script. Bump `version` in `manifest.json` for each upload.
 
 ## How it works
 
@@ -36,10 +39,17 @@ Only the web build sends (the desktop app has no Chrome runtime). Failures are i
 `Dreepy --volume-helper` (see ARCHITECTURE.md, "Volume helper") serves the system volume on `127.0.0.1:4478`. Without it the volume
 counts as unavailable (0 dB, the loudest case, so no volume boost) and the popup says "not running". The extension retries every 10 s while a tab is captured.
 
+
+### Start the helper with the system
+
+- Windows: `Dreepy.exe --volume-helper --install-startup` (once; `--uninstall-startup` removes it). It writes the value `DreepyVolumeHelper` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (no admin). The exe is built without a console window, so the helper runs invisibly (stop it in Task Manager).
+- macOS: `~/Library/LaunchAgents/dreepy.volume-helper.plist` with `Label` = `dreepy.volume-helper`, `ProgramArguments` = [`/path/to/Dreepy-macos-arm64`, `--volume-helper`], `RunAtLoad` = true; then `launchctl load` it. (The helper only reads the volume there.)
+- Linux: `~/.config/autostart/dreepy-volume-helper.desktop` with `[Desktop Entry]`, `Type=Application`, `Name=Dreepy volume helper`, `Exec=/path/to/Dreepy-linux-x64 --volume-helper`.
+
 ## Known limits
 
 - Not tested in a real Chrome yet (nothing here runs a browser): the capture and offscreen flow, the PWA -> extension messaging, the helper link from the offscreen page and the `numberOfOutputs: 0` loudness tap are untested.
 - The BRIR convolution is off (the extension has no BRIR file); the loudness lab is off.
-- No settings page of its own; no icons yet. Stereo only.
+- No settings page of its own. Stereo only.
 - Chrome may close an offscreen document that has played no audio for 30 s (reason AUDIO_PLAYBACK): a paused tab for a long time can end the capture; switch it on again.
 - Output-device changes rely on Chrome following the default device; the context is only resumed on `devicechange`.

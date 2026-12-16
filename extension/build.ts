@@ -12,4 +12,5 @@ for (const [entry, format] of [["background.ts", "esm"], ["offscreen.ts", "esm"]
   if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
 }
 for (const f of ["manifest.json", "offscreen.html", "popup.html", "popup.css"]) cpSync(join(dir, f), join(out, f));
+cpSync(join(dir, "icons"), join(out, "icons"), { recursive: true });
 console.log(`extension built: ${out}`);
