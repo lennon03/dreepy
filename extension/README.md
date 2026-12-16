@@ -1,7 +1,8 @@
-# Adaptive loudness: Chrome extension (experimental)
+# Dreepy: Chrome extension (experimental)
 
-Adaptive ISO 226 equal-loudness EQ for the audio of the current tab, using the pure core in `shared/loudness/`.
-Spec: `docs/specs/adaptive_iso_226_chrome_extension_handoff_spec.txt` (simplified, see Known limits).
+Dreepy's equalizer on the audio of the current tab: the same audio chain as the player (`web/core/engine.ts`: preamp, fixed filters,
+volume groups, shelves, clip cut) with the same level function (`computeLevel` in `shared/math.ts`). The settings come from the web
+version (PWA); the system volume comes from the volume helper. Plan: `docs/next/EXTENSION.md`.
 
 ## Build and load
 
@@ -12,21 +13,33 @@ bun run build:extension      # bundles into extension/dist
 Chrome: `chrome://extensions` -> Developer mode -> Load unpacked -> choose `extension/dist`. Open a tab that plays
 audio, click the extension's icon, switch **On**. Switch it off in the popup (or close the tab) to stop.
 
+## Setting the extension id (so the PWA can send its settings)
+
+The PWA pushes the user's settings to the extension, which only knows the PWA's origin from the manifest (`externally_connectable`:
+`https://dreepy-inky.vercel.app/*`, plus `http://localhost/*` and `http://127.0.0.1/*` for development). The PWA must know the extension's id:
+
+1. After loading unpacked, copy the **ID** shown on `chrome://extensions` (32 letters).
+2. Put it in `EXTENSION_ID` in `shared/extension.ts` (empty = the PWA sends nothing), rebuild and run the PWA. An unpacked id is stable only while the folder path stays the same; the Chrome Web Store id will be fixed.
+3. Open the PWA in Chrome and change a setting (or just load it): the popup's **Profile** line then shows the active profile. Until then the extension uses Dreepy's default settings.
+
+Only the web build sends (the desktop app has no Chrome runtime). Failures are ignored silently.
+
 ## How it works
 
-- `background.ts` (service worker): on "start" gets the tab's one-time stream id (`tabCapture`), creates the offscreen document.
-- `offscreen.ts`: `getUserMedia` on the stream id, one `AudioContext` per tab: stream -> worklet -> speakers (capture mutes the tab, so the processed audio is played back). Builds the fitted EQ table, forwards settings and telemetry.
-- `worklet.ts` + `dsp.ts` (`LiveEq`): K-weighted 400 ms blocks every 100 ms -> `SlidingGate` (gates, Silence Hold) -> level to phon -> `Ballistics` (attack 500 ms, release 2.5 s). A bass/mid tilt reading (30-120 Hz vs 300 Hz-3 kHz, 2 s smoothing) scales the bass boost. The core's `isoEqFor` plans the EQ (low shelf, mud dip/peak, high shelf, boost clamps); applied gains glide (50 ms) and biquad coefficients are updated per render block with state kept, so there is no zipper noise. Then sub-sonic high pass (28 Hz) and a 3 ms lookahead peak limiter (ceiling -1 dB).
-- `popup.ts`: power, live numbers (LUFS, phon, bass/mid ratio, EQ gains per band, limiter reduction), preset, strength, listening level offset, max bass boost, spectral tilt. Settings are saved in `chrome.storage.local` (overrides of `LIVE_DEFAULTS`).
+- `background.ts` (service worker): on "start" gets the tab's one-time stream id (`tabCapture`) and creates the offscreen document. Receives the PWA's settings (`onMessageExternal`), checks their shape (`cleanSettings` in `settings.ts`: the defaults laid over them, garbage dropped), keeps a copy in `chrome.storage.local` for when the PWA is closed and forwards them to the offscreen document.
+- `offscreen.ts`: one `Engine` per captured tab (stream -> preamp -> live correction -> limiter -> EQ -> speakers; capture mutes the tab, so the processed audio is played back). Opens `ws://127.0.0.1:4478/ws` (the volume helper), turns settings + system volume into the level with `computeLevel`, and updates the engines on every change. The tab keeps its own volume (`playerVolumeDb` is forced to 0) and the loudness lab stays off.
+- `live-worklet.ts`: the loudness tap of the live correction (K-weighted, gated, `shared/liveCorrection.ts`).
+- `popup.ts`: power for the tab, the active profile (read-only: change it in Dreepy), whether the volume helper is running, live readings (loudness, applied correction, limiter reduction; polled while the popup is open), the **live correction** switch (off by default, kept in `chrome.storage.local`), and a button that opens `https://dreepy-inky.vercel.app/` (the page has no address for its settings).
 
-Defaults live in `shared/loudness/config.ts`. Level mapping is the spec's digital-calibrated mode: phon = reference phon (80) + (LUFS - reference LUFS (-14)) + listening offset. Set the offset to how far down your headphones/speakers are.
+## What needs the volume helper
+
+`Dreepy --volume-helper` (see ARCHITECTURE.md, "Volume helper") serves the system volume on `127.0.0.1:4478`. Without it the volume
+counts as unavailable (0 dB, the loudest case, so no volume boost) and the popup says "not running". The extension retries every 10 s while a tab is captured.
 
 ## Known limits
 
-- Not tested in a real Chrome yet; developed against the DSP in Node/Bun only (a sine through `LiveEq`).
-- Chrome cannot read the OS volume, so the level is a guess from the offset slider.
-- Only the 3-band topology is well exercised; the 6-band table works in the worklet but is not exposed in the popup. No FIR topology, sibilance-aware treble guard, bass ceiling compressor, dual-window metering, DOM volume sync or side panel.
-- The limiter is a sample-peak limiter with a hard safety clip, not true-peak.
-- The worklet allocates small objects ten times a second (EQ planning, coefficients per block); fine for a prototype, not the spec's zero-allocation target.
-- Stereo only (mono is upmixed); no icons; no bypass crossfade. Changing the reference phon or topology rebuilds the EQ table (tens of ms) on the main thread.
-- The popup shows numbers only while it is open. Output-device changes rely on Chrome following the default device; the context is only resumed on `devicechange`.
+- Not tested in a real Chrome yet (nothing here runs a browser): the capture and offscreen flow, the PWA -> extension messaging, the helper link from the offscreen page and the `numberOfOutputs: 0` loudness tap are untested.
+- The BRIR convolution is off (the extension has no BRIR file); the loudness lab is off.
+- No settings page of its own; no icons yet. Stereo only.
+- Chrome may close an offscreen document that has played no audio for 30 s (reason AUDIO_PLAYBACK): a paused tab for a long time can end the capture; switch it on again.
+- Output-device changes rely on Chrome following the default device; the context is only resumed on `devicechange`.

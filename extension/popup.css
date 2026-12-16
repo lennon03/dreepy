@@ -11,8 +11,5 @@ header { display: flex; justify-content: space-between; align-items: center; mar
 .k { color: var(--mute); }
 .v { font-variant-numeric: tabular-nums; }
 #controls { display: grid; gap: 10px; }
-label { display: grid; gap: 3px; }
 label.row { display: flex; gap: 6px; align-items: center; }
-label output { float: right; color: var(--mute); font-variant-numeric: tabular-nums; }
-input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
-select { font: inherit; padding: 3px; }
+button { font: inherit; padding: 5px 8px; cursor: pointer; }

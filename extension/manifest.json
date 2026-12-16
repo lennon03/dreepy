@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Dreepy Adaptive Loudness (experimental)",
-  "version": "0.1.0",
-  "description": "Adaptive ISO 226 equal-loudness EQ for the audio of the current tab.",
+  "name": "Dreepy",
+  "version": "0.2.0",
+  "description": "Dreepy's equalizer for the audio of the current tab.",
   "minimum_chrome_version": "116",
   "permissions": ["tabCapture", "offscreen", "storage", "activeTab"],
   "background": { "service_worker": "background.js", "type": "module" },
-  "action": { "default_title": "Adaptive loudness", "default_popup": "popup.html" }
+  "action": { "default_title": "Dreepy", "default_popup": "popup.html" },
+  "externally_connectable": { "matches": ["https://dreepy-inky.vercel.app/*", "http://localhost/*", "http://127.0.0.1/*"] }
 }

@@ -6,6 +6,7 @@ import { computeLevel, flatAt } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { setEstimated } from "../../shared/gear";
 import { isWeb } from "./platform";
+import { pushSettingsToExtension } from "./extension-link";
 import type {
   CurveInfo, Folder, LoudnessProfile, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
 } from "../../shared/types";
@@ -583,6 +584,12 @@ export async function init(): Promise<void> {
       s.gearProfileId; s.gear.estimated; // watched
       if (!isWeb || !settingsLoaded || s.gear.estimated) return;
       untrack(() => setEstimated(s, true));
+    });
+    // web: the Chrome extension gets the settings too (it does nothing without an extension id, shared/extension.ts)
+    $effect(() => {
+      const json = JSON.stringify(app.settings);
+      if (!settingsLoaded) return;
+      untrack(() => pushSettingsToExtension(JSON.parse(json)));
     });
     // debounced settings save
     $effect(() => {

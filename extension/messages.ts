@@ -1,28 +1,19 @@
-// The messages between popup, service worker and offscreen document (chrome.runtime.sendMessage), and the worklet's port.
-import type { LoudnessConfig } from "../shared/loudness";
-import type { IsoEqTable } from "../shared/loudness";
+// The messages between popup, service worker and offscreen document (chrome.runtime.sendMessage).
+// The PWA's push (externally_connectable) is `PushSettings` in shared/extension.ts.
+import type { Settings } from "../shared/types";
+import type { LiveReadings } from "../web/core/engine";
 
-/** The settings the popup changes; everything else comes from LIVE_DEFAULTS. */
-export type Settings = Partial<LoudnessConfig>;
+/** What the offscreen document uses for every tab: the user's settings (from the PWA, or the saved copy) and the live-correction switch. */
+export interface Config { settings: Settings; liveCorrection: boolean }
 
 export type ToBackground = { type: "start"; tabId: number } | { type: "offscreen-idle" };
 export type ToOffscreen =
-  | { target: "offscreen"; type: "capture"; tabId: number; streamId: string; config: LoudnessConfig }
+  | { target: "offscreen"; type: "capture"; tabId: number; streamId: string; config: Config }
   | { target: "offscreen"; type: "stop"; tabId: number }
-  | { target: "offscreen"; type: "config"; config: LoudnessConfig };
-export type ToPopup = { target: "popup"; type: "telemetry"; tabId: number; t: Telemetry } | { target: "popup"; type: "ended"; tabId: number } | { target: "popup"; type: "error"; tabId: number; message: string };
+  | { target: "offscreen"; type: "settings"; settings: Settings }
+  | { target: "offscreen"; type: "live"; on: boolean }
+  | { target: "offscreen"; type: "status"; tabId: number };
+export type ToPopup = { target: "popup"; type: "ended"; tabId: number } | { target: "popup"; type: "error"; tabId: number; message: string };
 
-/** Sent from the worklet about 20 times a second. */
-export interface Telemetry {
-  lufs: number; // NO_READING (-99) before the first valid reading
-  phon: number;
-  /** Applied gain of each EQ band, in dB (low shelf, mid peak, high shelf, mud dip for the 3-band EQ). */
-  gainsDb: number[];
-  bassToMidDb: number;
-  bassScale: number;
-  limiterDb: number; // gain reduction, 0 or negative
-  held: boolean; // Silence Hold is freezing the reading
-}
-
-/** Main thread to worklet. */
-export type ToWorklet = { type: "config"; config: LoudnessConfig; table: IsoEqTable };
+/** The offscreen document's answer to "status", polled by the open popup. */
+export interface Status { readings: LiveReadings | null; helper: boolean }

@@ -1,43 +1,70 @@
-// Offscreen document: one AudioContext per captured tab. tab stream -> worklet (adaptive EQ + limiter) -> speakers,
-// so the tab stays audible. Settings arrive from the popup / service worker; telemetry goes to the popup.
-import { isoEqTable, type IsoEqTable, type LoudnessConfig } from "../shared/loudness";
-import type { Telemetry, ToBackground, ToOffscreen, ToPopup, ToWorklet } from "./messages";
+// Offscreen document: Dreepy's audio chain (web/core/engine.ts) on each captured tab, one Engine per tab. The tab stream is the
+// engine's source and it plays to the speakers (capture mutes the tab). The EQ level is computeLevel (shared/math.ts) from the
+// user's settings and the system volume, which the volume helper (`Dreepy --volume-helper`) sends over a localhost WebSocket.
+import { HELPER_PORT } from "../shared/helper";
+import { computeLevel } from "../shared/math";
+import type { MathResult, ServerMessage, Settings, WindowsVolume } from "../shared/types";
+import { Engine } from "../web/core/engine";
+import type { Config, Status, ToBackground, ToOffscreen, ToPopup } from "./messages";
 
-interface Session { ctx: AudioContext; stream: MediaStream; node: AudioWorkletNode }
-const sessions = new Map<number, Session>();
-let config: LoudnessConfig | null = null;
+const NO_VOLUME: WindowsVolume = { available: false, db: 0, scalar: 0, muted: false, minDb: -60, maxDb: 0 };
 
-// The fitted EQ table (71 fits) is built once per reference level / topology / treble guard.
-const tables = new Map<string, IsoEqTable>();
-function tableFor(c: LoudnessConfig): IsoEqTable {
-  const key = `${c.referencePhon}|${c.eqTopology}|${c.trebleGuardMode}`;
-  let t = tables.get(key);
-  if (!t) {
-    const topology = c.eqTopology === "parametric-iso-fitted-6band" ? "iso-fitted-6band" : "musical-3band";
-    t = isoEqTable(c.referencePhon, topology, c.trebleGuardMode);
-    tables.clear(); // keep only the latest
-    tables.set(key, t);
-  }
-  return t;
-}
+const sessions = new Map<number, { engine: Engine; stream: MediaStream }>();
+let settings: Settings;
+let liveOn = false;
+let volume = NO_VOLUME;
+let helperUp = false;
 
 const notify = (m: ToPopup) => { chrome.runtime.sendMessage(m).catch(() => {}); }; // the popup may be closed
 
-function sendConfig(node: AudioWorkletNode) {
-  if (!config) return;
-  const m: ToWorklet = { type: "config", config, table: tableFor(config) };
-  node.port.postMessage(m);
+/** What the engine uses now: the same as the app's `app.live` (store.svelte.ts), with a song that has no gain (the live correction replaces it). */
+function levelFor(engine: Engine): MathResult {
+  const pct = Math.round(volume.scalar * 100);
+  return computeLevel({
+    settings,
+    windowsVolumeDb: volume.available ? volume.db : 0, // no helper: counts as 0 dB, the loudest case, so no boost
+    track: { trackGainDb: 0 },
+    sampleRate: engine.sampleRate,
+    silent: volume.available && !volume.muted && pct > settings.volumeWarnPercent, // over the system volume warning: the sound is cut
+  });
+}
+const updateAll = () => { for (const s of sessions.values()) s.engine.update(levelFor(s.engine)); };
+
+// ---------- The volume helper: retried slowly, only while a tab is captured ----------
+let sock: WebSocket | null = null;
+function connectHelper() {
+  if (sock || !sessions.size) return;
+  let s: WebSocket;
+  try { s = new WebSocket(`ws://127.0.0.1:${HELPER_PORT}/ws`); } catch { return void setTimeout(connectHelper, 10_000); }
+  sock = s;
+  s.onmessage = (ev) => {
+    let m: ServerMessage;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type !== "windowsVolume") return;
+    helperUp = true;
+    volume = m.volume;
+    updateAll();
+  };
+  s.onclose = () => {
+    sock = null;
+    const seen = helperUp; // retry faster when it was running a moment ago
+    if (seen) { helperUp = false; volume = NO_VOLUME; updateAll(); }
+    setTimeout(connectHelper, seen ? 5_000 : 10_000);
+  };
+  s.onerror = () => { try { s.close(); } catch {} };
 }
 
 function stop(tabId: number, reason?: "ended") {
   const s = sessions.get(tabId);
   if (!s) return;
   sessions.delete(tabId);
-  s.stream.getTracks().forEach((t) => t.stop());
-  s.node.disconnect();
-  s.ctx.close().catch(() => {});
+  s.engine.close(); // also stops the stream's tracks
   if (reason) notify({ target: "popup", type: "ended", tabId });
-  if (!sessions.size) { const m: ToBackground = { type: "offscreen-idle" }; chrome.runtime.sendMessage(m).catch(() => {}); }
+  if (!sessions.size) {
+    sock?.close();
+    const m: ToBackground = { type: "offscreen-idle" };
+    chrome.runtime.sendMessage(m).catch(() => {});
+  }
 }
 
 async function capture(tabId: number, streamId: string) {
@@ -46,36 +73,39 @@ async function capture(tabId: number, streamId: string) {
     audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } },
     video: false,
   } as unknown as MediaStreamConstraints);
-  const ctx = new AudioContext({ latencyHint: "playback" });
+  const engine = new Engine();
   try {
-    await ctx.audioWorklet.addModule(chrome.runtime.getURL("worklet.js"));
-    const node = new AudioWorkletNode(ctx, "adaptive-eq", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit" });
-    node.port.onmessage = (e: MessageEvent<Telemetry>) => notify({ target: "popup", type: "telemetry", tabId, t: e.data });
-    sendConfig(node);
-    ctx.createMediaStreamSource(stream).connect(node);
-    node.connect(ctx.destination); // pass-through: capture mutes the tab, this plays it back
+    engine.start(levelFor(engine), stream); // silent until release()
+    engine.applyDirect(levelFor(engine)); // the real sample rate is known now
+    await engine.startLive(chrome.runtime.getURL("live-worklet.js"));
+    engine.setLiveCorrection(liveOn);
     stream.getAudioTracks()[0]?.addEventListener("ended", () => stop(tabId, "ended")); // tab closed or capture revoked
-    sessions.set(tabId, { ctx, stream, node });
-    await ctx.resume();
+    sessions.set(tabId, { engine, stream });
+    engine.release(levelFor(engine));
+    connectHelper();
   } catch (e) {
+    engine.close();
     stream.getTracks().forEach((t) => t.stop());
-    ctx.close().catch(() => {});
     throw e;
   }
 }
 
-chrome.runtime.onMessage.addListener((msg: ToOffscreen | { target?: string }) => {
+chrome.runtime.onMessage.addListener((msg: ToOffscreen | { target?: string }, _sender, reply) => {
   if (msg.target !== "offscreen") return;
   const m = msg as ToOffscreen;
   if (m.type === "capture") {
-    config = m.config;
+    settings = m.config.settings;
+    liveOn = m.config.liveCorrection;
     capture(m.tabId, m.streamId).catch((e) => { notify({ target: "popup", type: "error", tabId: m.tabId, message: String(e?.message ?? e) }); if (!sessions.size) stop(m.tabId); });
   } else if (m.type === "stop") stop(m.tabId);
-  else if (m.type === "config") {
-    config = m.config;
-    for (const s of sessions.values()) sendConfig(s.node);
+  else if (m.type === "settings") { settings = m.settings; updateAll(); }
+  else if (m.type === "live") { liveOn = m.on; for (const s of sessions.values()) s.engine.setLiveCorrection(m.on); }
+  else if (m.type === "status") {
+    const s = sessions.get(m.tabId);
+    const r: Status = { readings: s?.engine.liveReadings() ?? null, helper: helperUp };
+    reply(r);
   }
 });
 
 // The output device changed (headphones, DAC): make sure nothing is left suspended. Chrome moves a default-device context by itself.
-navigator.mediaDevices.addEventListener("devicechange", () => { for (const s of sessions.values()) if (s.ctx.state !== "running") s.ctx.resume().catch(() => {}); });
+navigator.mediaDevices.addEventListener("devicechange", () => { for (const s of sessions.values()) if (s.engine.ctx && s.engine.ctx.state !== "running") s.engine.ctx.resume().catch(() => {}); });

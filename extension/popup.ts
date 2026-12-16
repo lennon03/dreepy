@@ -1,22 +1,17 @@
-// Popup: power for the current tab, live numbers, the main sliders. Settings are saved in chrome.storage.local and
-// sent to the running capture as they change.
-import { LIVE_PRESETS, type LoudnessConfig } from "../shared/loudness";
-import type { Settings, Telemetry, ToBackground, ToOffscreen, ToPopup } from "./messages";
-import { loadSettings, saveSettings, withDefaults } from "./settings";
+// Popup: power for the current tab, the active profile (read-only: it is changed in Dreepy), live numbers, the live-correction switch.
+import { DEFAULT_PROFILE_NAME } from "../shared/defaults";
+import type { Status, ToBackground, ToOffscreen, ToPopup } from "./messages";
+import { loadLive, loadSettings, saveLive } from "./settings";
 
+const PWA = "https://dreepy-inky.vercel.app/";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SLIDERS = ["compensationStrength", "listeningOffsetDb", "maxBassBoostDb"] as const;
-const FORMAT: Record<(typeof SLIDERS)[number], (v: number) => string> = {
-  compensationStrength: (v) => `${Math.round(v * 100)} %`,
-  listeningOffsetDb: (v) => `${v > 0 ? "+" : ""}${v} dB`,
-  maxBassBoostDb: (v) => `+${v} dB`,
-};
+const READINGS = ["lufs", "corr", "lim"];
 
 let tabId = -1;
-let settings: Settings = {};
 let on = false;
+let timer: ReturnType<typeof setInterval> | null = null;
 
-const db = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+const db = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} dB`;
 
 function showMessage(text: string) {
   $("msg").hidden = !text;
@@ -27,31 +22,22 @@ function setOn(v: boolean) {
   on = v;
   $<HTMLInputElement>("power").checked = v;
   $("powerLabel").textContent = v ? "On" : "Off";
-  if (!v) for (const id of ["lufs", "phon", "tilt", "lim", "gains"]) $(id).textContent = "-";
+  if (timer) { clearInterval(timer); timer = null; }
+  if (v) { timer = setInterval(poll, 250); poll(); }
+  else { for (const id of [...READINGS, "helper"]) $(id).textContent = "-"; $("held").hidden = true; }
 }
 
-function showTelemetry(t: Telemetry) {
-  $("lufs").textContent = t.lufs > -99 ? `${t.lufs.toFixed(1)} LUFS` : "-";
-  $("phon").textContent = t.phon ? `${t.phon.toFixed(1)} phon` : "-";
-  $("tilt").textContent = `${db(t.bassToMidDb)} dB, bass x${t.bassScale.toFixed(2)}`;
-  $("lim").textContent = `${t.limiterDb.toFixed(1)} dB`;
-  $("gains").textContent = t.gainsDb.map(db).join("  ");
-  $("held").hidden = !t.held;
-}
-
-function showControls() {
-  const c = withDefaults(settings);
-  for (const k of SLIDERS) {
-    $<HTMLInputElement>(k).value = String(c[k]);
-    $(`o-${k}`).textContent = FORMAT[k](c[k]);
-  }
-  $<HTMLInputElement>("spectralTiltEnabled").checked = c.spectralTiltEnabled;
-}
-
-async function changed() {
-  showControls();
-  await saveSettings(settings);
-  if (on) { const m: ToOffscreen = { target: "offscreen", type: "config", config: withDefaults(settings) as LoudnessConfig }; chrome.runtime.sendMessage(m).catch(() => {}); }
+async function poll() {
+  const m: ToOffscreen = { target: "offscreen", type: "status", tabId };
+  const st = (await chrome.runtime.sendMessage(m).catch(() => undefined)) as Status | undefined;
+  if (!st) return;
+  $("helper").textContent = st.helper ? "running" : "not running";
+  const r = st.readings;
+  if (!r) return;
+  $("lufs").textContent = r.lufs > -99 ? `${r.lufs.toFixed(1)} LUFS` : "-";
+  $("corr").textContent = r.on ? db(r.correctionDb) : "off";
+  $("lim").textContent = r.on ? db(r.limiterDb) : "-";
+  $("held").hidden = !r.held;
 }
 
 async function toggle() {
@@ -70,14 +56,16 @@ async function toggle() {
 async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? -1;
-  settings = await loadSettings();
-  showControls();
-  const preset = $<HTMLSelectElement>("preset");
-  preset.append(new Option("Custom / defaults", ""));
-  for (const [id, p] of Object.entries(LIVE_PRESETS)) preset.append(new Option(p.name, id));
-  preset.onchange = () => { settings = preset.value ? { ...LIVE_PRESETS[preset.value].patch } : {}; changed(); };
-  for (const k of SLIDERS) $<HTMLInputElement>(k).oninput = (e) => { settings = { ...settings, [k]: Number((e.target as HTMLInputElement).value) }; changed(); };
-  $<HTMLInputElement>("spectralTiltEnabled").onchange = (e) => { settings = { ...settings, spectralTiltEnabled: (e.target as HTMLInputElement).checked }; changed(); };
+  const s = await loadSettings();
+  $("profile").textContent = s ? (s.profiles.find((p) => p.id === s.profileId)?.name ?? DEFAULT_PROFILE_NAME) : `${DEFAULT_PROFILE_NAME} (not synced: open Dreepy)`;
+  const live = $<HTMLInputElement>("liveCorrection");
+  live.checked = await loadLive();
+  live.onchange = () => {
+    saveLive(live.checked);
+    const m: ToOffscreen = { target: "offscreen", type: "live", on: live.checked };
+    chrome.runtime.sendMessage(m).catch(() => {});
+  };
+  $("open").onclick = () => { chrome.tabs.create({ url: PWA }); }; // the page has no address for its settings
   $<HTMLInputElement>("power").onchange = toggle;
 
   const captured = await chrome.tabCapture.getCapturedTabs().catch(() => []);
@@ -89,8 +77,7 @@ chrome.runtime.onMessage.addListener((msg: ToPopup | { target?: string }) => {
   if (msg.target !== "popup") return;
   const m = msg as ToPopup;
   if (m.tabId !== tabId) return;
-  if (m.type === "telemetry") showTelemetry(m.t);
-  else if (m.type === "ended") setOn(false);
+  if (m.type === "ended") setOn(false);
   else if (m.type === "error") { setOn(false); showMessage(m.message); }
 });
 
