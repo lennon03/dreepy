@@ -289,6 +289,7 @@ namespace Dreepy
             if (writeProblem != null) return writeProblem;
             if (settings.Loudness && DateTime.UtcNow - enabledAt > TimeSpan.FromSeconds(8) && !Listening())
                 return "Dreepy cannot listen to the system sound" + (ListenError() != null ? " (" + ListenError() + ")" : "") + ". It tries again every few seconds.";
+            if (EqOn && table == null) return "Your EQ is not applied yet. Open Dreepy once so it can send it.";
             if (covered == null && !EqualizerApo.Overridden) return "Dreepy could not check that Equalizer APO is on your output device. If you hear no change, turn it on in its Device Selector.";
             return null;
         }
@@ -366,6 +367,7 @@ namespace Dreepy
             if (now - lastCheck > TimeSpan.FromSeconds(5))
             {
                 lastCheck = now;
+                if (lastWritten != null && apo.ChangedByOther()) force = true; // write ours again
                 var present = apo.IncludePresent(); // null: the file is locked just now, which says nothing
                 if (present == true && (restores >= MaxRestores || now - lastRestore > RestoreWindow)) restores = 0;
                 else if (present == false && restores < MaxRestores)
@@ -551,6 +553,14 @@ namespace Dreepy
                 File.Move(tmp, SettingsFile);
             }
             catch (Exception) { /* settings are kept in memory anyway */ }
+        }
+
+        /// <summary>Global mode is on in the saved settings.</summary>
+        public static bool SavedEnabled(string dataDir)
+        {
+            var g = new Global(dataDir, null);
+            g.Load();
+            return g.settings.Enabled;
         }
 
         /// <summary>Saves what --feedback-test found.</summary>

@@ -207,10 +207,28 @@ namespace Dreepy
                     }
                     return 0;
                 });
+                written = bytes;
                 return null;
             }
             catch (UnauthorizedAccessException) { return "Dreepy cannot write to the Equalizer APO config folder. Give your Windows user write access to it."; }
             catch (Exception e) { return "Dreepy could not write dreepy.txt: " + e.Message; }
+        }
+
+        byte[] written; // what dreepy.txt should hold
+
+        /// <summary>Another program changed or removed dreepy.txt since the last write. False when it cannot be read just now.</summary>
+        public bool ChangedByOther()
+        {
+            if (written == null) return false;
+            try
+            {
+                if (!File.Exists(DreepyPath)) return true;
+                var now = File.ReadAllBytes(DreepyPath);
+                if (now.Length != written.Length) return true;
+                for (var i = 0; i < now.Length; i++) if (now[i] != written[i]) return true;
+                return false;
+            }
+            catch (Exception) { return false; }
         }
 
         public string WriteFlat() { return Write(0, null, null); }

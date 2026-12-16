@@ -8,7 +8,7 @@ if (!existsSync(csc)) { console.error("the helper is Windows only and needs " + 
 mkdirSync(join(root, "dist"), { recursive: true });
 const out = join(root, "dist", "DreepyHelper.exe");
 const sources = readdirSync(join(root, "helper")).filter((f) => f.endsWith(".cs")).map((f) => join(root, "helper", f));
-const r = Bun.spawnSync([csc, "/nologo", "/target:winexe", "/optimize+", `/out:${out}`, `/win32icon:${join(root, "web", "icon.ico")}`,
+const r = Bun.spawnSync([csc, "/nologo", "/target:winexe", "/optimize+", `/out:${out}`, `/win32icon:${join(root, "web", "icon.ico")}`, `/win32manifest:${join(root, "helper", "app.manifest")}`,
   "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Web.Extensions.dll",
   ...sources], { stdout: "inherit", stderr: "inherit" });
 if (r.exitCode !== 0) process.exit(1);

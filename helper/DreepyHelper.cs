@@ -42,6 +42,7 @@ namespace Dreepy
         static readonly List<string> Origins = new List<string> { Pwa, Extension };
         static bool portable;
         static int port = 4478;
+        public static int Port { get { return port; } }
 
         static string InstalledPath
         {

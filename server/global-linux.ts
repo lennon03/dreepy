@@ -166,6 +166,7 @@ export class GlobalController {
     if (this.s.loudness && this.now() - this.enabledAt > LISTEN_GRACE_MS && !this.capture?.running) {
       return "Dreepy cannot listen to the sound of EasyEffects" + (this.capture?.error ? ` (${this.capture.error})` : "") + ". It needs parec or pw-record, and tries again every few seconds.";
     }
+    if (this.eqOn && this.table === null) return "Your EQ is not applied yet. Open Dreepy once so it can send it.";
     return null;
   }
 

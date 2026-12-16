@@ -109,6 +109,13 @@ namespace Dreepy
             Console.WriteLine("Dreepy feedback test");
             Console.WriteLine("It finds out whether the sound Dreepy listens to is heard before or after Equalizer APO changes it.");
             if (apo == null || !apo.Exists) { Console.WriteLine("Equalizer APO was not found."); return 1; }
+            Mutex running;
+            if (Global.SavedEnabled(dataDir) && Mutex.TryOpenExisting(@"Local\DreepyHelper" + Program.Port, out running))
+            {
+                running.Dispose();
+                Console.WriteLine("All system sound is on, and it would change the gain during the test. Turn it off (right-click Dreepy in the tray), then run this again.");
+                return 1;
+            }
             Console.WriteLine("Start some music now and keep it playing (a few steady minutes of a song is best). For about 40 seconds this switches the");
             Console.WriteLine("volume of everything between normal and 12 dB lower, in " + apo.Folder + ", and puts everything back after.");
             Console.Write("Press Enter to start, or close this window to cancel: ");
@@ -181,9 +188,11 @@ namespace Dreepy
             }
             if (!ok) return 1;
 
-            // heard: at least half of the 12 dB came through, which means that tap is after Equalizer APO
+            // heard: at least half of the 12 dB came through, which means that tap is after Equalizer APO. The music itself gets louder and
+            // quieter for both taps alike, so when only one of them hears the cut, the difference between them is the sure sign.
             var heardP = dp > 6;
             var heardE = de > 6;
+            if (Math.Abs(de - dp) > 6) { heardE = de > dp; heardP = !heardE; }
             Console.WriteLine("process tap: " + (heardP ? "hears Dreepy's own change (after Equalizer APO), so Dreepy takes its gain off the reading" : "does not hear Dreepy's change (before Equalizer APO): good"));
             Console.WriteLine("endpoint tap: " + (heardE ? "hears Dreepy's own change (after Equalizer APO), so Dreepy takes its gain off the reading" : "does not hear Dreepy's change"));
             var tap = !heardP ? "process" : !heardE ? "endpoint" : "process";
