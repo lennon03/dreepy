@@ -1,10 +1,9 @@
 name: Release
 
+# Only a v tag or a manual run builds and publishes; a push to main does not.
 on:
   push:
-    branches: [main]
-    tags: ['v*'] # GitHub does not apply the paths filter to tag pushes
-    paths-ignore: ['**.md', 'docs/**', 'gate.txt', 'roadmap.txt', 'ui_findings.txt']
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:

@@ -98,7 +98,7 @@ The app updates itself from this repository's GitHub releases. It checks a few s
 - **Update automatically** can be turned off: "Check now" then only checks, and "Install" installs.
 - Only a built copy updates. On Linux that is the AppImage; the folder it lives in must be writable. The checks use GitHub without signing in, which allows 60 per hour per address.
 
-To publish a release: raise `version` in `package.json` (for example to `0.8.0`), commit, tag it `v0.8.0` and push the tag. The `Release` workflow checks the tag matches `package.json`, builds every platform, tests them and publishes the release once everything is in. Every push to `main` publishes a commit build the same way.
+To publish a release: raise `version` in `package.json` (for example to `0.8.0`), commit, tag it `v0.8.0` and push the tag. The `Release` workflow checks the tag matches `package.json`, builds every platform, tests them and publishes the release once everything is in. Pushes to `main` build nothing; run the workflow by hand on GitHub to publish a commit build (a pre-release).
 
 ### Web version (PWA)
 The same app, installable from the browser: a static site with no server. It could not be the current server put online: that one has no login, reads local files and only answers this PC.
