@@ -1,6 +1,7 @@
 // The web version's link to the volume helper (helper/, or `Dreepy --volume-helper`): the system volume and the helper's switches.
 // With the Chrome extension it goes through the extension (no local-network question from the browser); else straight to the
-// helper on localhost. The helper may come and go: the link is retried quietly and slowly, and on focus. Without it nothing changes.
+// helper on localhost, but only for someone who asked for it or has used it: reaching localhost can make the browser ask a question,
+// which a music player alone must not do. The helper may come and go: the link is retried quietly and slowly, and on focus.
 import { EXTENSION_ID, VOLUME_PORT, type BridgeMessage, type BridgeRequest, type HelperStatus } from "../../shared/extension";
 import { HELPER_PORT } from "../../shared/helper";
 import type { ServerMessage, WindowsVolume } from "../../shared/types";
@@ -15,6 +16,16 @@ const GONE: WindowsVolume = { available: false, db: 0, scalar: 0, muted: false, 
 
 /** The helper has worked in this browser before: the gear specs the user set are kept while it is briefly away. */
 export const helperSeen = (): boolean => { try { return localStorage.getItem("dreepy.helperSeen") === "1"; } catch { return false; } };
+
+const WANTED = "dreepy.helperWanted";
+const directAllowed = (): boolean => { try { return helperSeen() || localStorage.getItem(WANTED) === "1"; } catch { return false; } };
+
+/** The user asked for the helper (Settings, Browser extension): connect now, and on later visits. */
+export function useHelper(): void {
+  try { localStorage.setItem(WANTED, "1"); } catch {}
+  delay = FAST;
+  if (started) later(500);
+}
 
 let started = false;
 let emit: (m: ServerMessage) => void = () => {};
@@ -70,7 +81,7 @@ function bridge(): boolean {
 }
 
 function direct() {
-  if (sock || port) return;
+  if (sock || port || !directAllowed()) return;
   let s: WebSocket;
   try { s = new WebSocket(`ws://${BASE}/ws`); } catch { return later(delay); }
   sock = s;

@@ -3,7 +3,7 @@
   import { HELPER_LAUNCH_URL, type ExtensionStatus, type HelperStatus } from "../../shared/extension";
   import { app } from "../core";
   import { extensionRequest } from "../core/extension-link";
-  import { helper, helperAutostart, helperInfo } from "../core/helper.svelte";
+  import { helper, helperAutostart, helperInfo, useHelper } from "../core/helper.svelte";
   import Switch from "../player/ui/Switch.svelte";
 
   const RELEASES = "https://github.com/lennon03/dreepy/releases";
@@ -62,9 +62,10 @@
       {/if}
     {:else}
       <div class="lab set-row">
-        <div class="t">Not running<small>Start it if it is installed. If not, download DreepyHelper.exe and open it once.</small></div>
+        <div class="t">Not connected<small>Only needed for the boost to follow your Windows volume. Download DreepyHelper.exe and open it once, then connect. Your browser may ask to allow local network access.</small></div>
         <a class="btn" href={RELEASES} target="_blank" rel="noreferrer">Download</a>
-        <a class="btn primary" href={HELPER_LAUNCH_URL}>Start</a>
+        <a class="btn" href={HELPER_LAUNCH_URL} onclick={useHelper}>Start</a>
+        <button class="btn primary" onclick={useHelper}>Connect</button>
       </div>
     {/if}
   </div>
