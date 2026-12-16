@@ -141,7 +141,10 @@ export interface LoudnessLab {
   minBassScale: number; // 0..1
 }
 
-/** Scan-ahead analysis of one song (shared/loudness/analyze.ts): one frame every hopSec, rounded to 0.1 dB. */
+/**
+ * Scan-ahead analysis of one song (shared/loudness/analyze.ts): one frame every hopSec, rounded to 0.1 dB.
+ * Frame i is the 400 ms block ending at (i + 1) * hopSec (the first three are shorter); peak is the true peak of its last hop.
+ */
 export interface LoudnessProfile {
   v: number; // analysis version
   hopSec: number;
@@ -152,7 +155,10 @@ export interface LoudnessProfile {
   isoPhon: number;
   maxTruePeakDb: number;
   meanBassToMidDb: number;
-  /** Per frame; -99 stands for no reading (silence). held: 1 while the sliding reading is frozen by Silence Hold. */
+  /**
+   * Per frame; -99 stands for no reading (silence). sliding: gated LUFS over the last windowSeconds. held: 1 while the
+   * sliding reading is frozen by Silence Hold (also a silent intro, which takes the first reading).
+   */
   frames: { momentary: number[]; sliding: number[]; bassToMid: number[]; sibToMid: number[]; peak: number[]; held: number[] };
 }
 
