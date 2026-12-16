@@ -285,6 +285,7 @@ namespace Dreepy
             if (setupProblem != null) return setupProblem;
             if (!settings.Enabled) return null;
             if (restores >= MaxRestores) return "Another program keeps removing Dreepy's line from the Equalizer APO config.txt. Close it or add the line \"Include: dreepy.txt\" yourself.";
+            if (covered == false && deviceId == null) return "No output device is connected. This goes on when there is one.";
             if (covered == false) return "Equalizer APO is not turned on for your current output device. Open its Device Selector and tick this device.";
             if (writeProblem != null) return writeProblem;
             if (settings.Loudness && DateTime.UtcNow - enabledAt > TimeSpan.FromSeconds(8) && !Listening())
@@ -356,12 +357,16 @@ namespace Dreepy
             {
                 lastDeviceCheck = now;
                 var id = Audio.DefaultId();
-                if (id != deviceId)
+                if (id != deviceId || covered == null)
                 {
+                    var was = covered;
+                    covered = id == null && !EqualizerApo.Overridden ? false : EqualizerApo.Covers(id); // no output device: nothing to change or to hear
+                    if (id != deviceId || covered != was)
+                    {
+                        StopListening(); // the taps follow the new device from a fresh start
+                        force = true;
+                    }
                     deviceId = id;
-                    covered = EqualizerApo.Covers(id);
-                    StopListening(); // the taps follow the new device from a fresh start
-                    force = true;
                 }
             }
             if (now - lastCheck > TimeSpan.FromSeconds(5))

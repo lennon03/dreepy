@@ -44,6 +44,8 @@ export function coefsDb(c: Coefs, freq: number, sampleRate: number): number {
 /** Magnitude of a cascade at freq, in dB. */
 export const cascadeDb = (cs: Coefs[], freq: number, sampleRate: number) => cs.reduce((s, c) => s + coefsDb(c, freq, sampleRate), 0);
 
+const TINY = 1e-30;
+
 /** Runs one biquad sample by sample (transposed direct form II, double precision state). */
 export class Biquad {
   private z1 = 0;
@@ -53,6 +55,9 @@ export class Biquad {
     const c = this.c, y = c.b0 * x + this.z1;
     this.z1 = c.b1 * x - c.a1 * y + this.z2;
     this.z2 = c.b2 * x - c.a2 * y;
+    // in silence the state decays into denormal numbers, which the CPU handles many times slower: end it at -600 dB
+    if (this.z1 < TINY && this.z1 > -TINY) this.z1 = 0;
+    if (this.z2 < TINY && this.z2 > -TINY) this.z2 = 0;
     return y;
   }
   /** New coefficients keep the state (for slow parameter changes). */

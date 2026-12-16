@@ -43,6 +43,9 @@ namespace Dreepy
             var y = c.B0 * x + z1;
             z1 = c.B1 * x - c.A1 * y + z2;
             z2 = c.B2 * x - c.A2 * y;
+            // in silence the state decays into denormal numbers, which the CPU handles many times slower: end it at -600 dB
+            if (z1 < 1e-30 && z1 > -1e-30) z1 = 0;
+            if (z2 < 1e-30 && z2 > -1e-30) z2 = 0;
             return y;
         }
     }
