@@ -218,7 +218,7 @@
 </div>
 {#if !active || !ear.draft}
   <p class="muted">Tune the bass and treble by ear at the volumes of your markers. Only the differences between the levels matter, so errors in the gear specs cancel out.
-    The volume only changes when you press a button that says so. The result is saved under Preview, Profile, where you can send it to your groups.</p>
+    The volume only changes when you press a button that says so. The result is saved under Volume boost, Profile, where you can send it to your groups.</p>
   {#if !cur}<p class="warn">Load a song in the player first (queue it, then pause).</p>{/if}
   {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
   {#if !ear.draft && activeResult}
@@ -273,16 +273,16 @@
   {:else if d.cur === "result"}
     <div class="set-card pad">
       {#if changed}
-        <p class="warn">Changes not saved. The result under Preview, Profile still has the gains you saved before.</p>
+        <p class="warn">Changes not saved. The result under Volume boost, Profile still has the gains you saved before.</p>
       {:else if saved}
-        <p>Saved under Preview, Profile. Send it from there at any time, or now. Go back to Map to change the gains and save again: this result is updated.</p>
+        <p>Saved under Volume boost, Profile. Send it from there at any time, or now. Go back to Map to change the gains and save again: this result is updated.</p>
         <EarCard r={saved} onedit={() => (d.cur = "map")} />
       {:else}
         <p>Not saved yet.</p>
       {/if}
       <div class="row">
         <button class="btn" class:primary={!saved || changed} onclick={save}>{changed ? "Save changes" : saved ? "Save again" : "Save result"}</button>
-        <button class="btn" onclick={() => (nav.eq.tab = "preview")}>Go to Preview, Profile</button>
+        <button class="btn" onclick={() => (nav.eq.tab = "preview")}>Go to Volume boost, Profile</button>
         {#if saved && !changed}
           <button class="btn" onclick={finish}>Done</button>
         {:else}

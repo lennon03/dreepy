@@ -1,8 +1,10 @@
 # Dreepy: Chrome extension (experimental)
 
+User guide: `docs/guide/extension.md`.
+
 Dreepy's equalizer on the audio of the current tab: the same audio chain as the player (`web/core/engine.ts`: preamp, fixed filters,
 volume groups, shelves, clip cut) with the same level function (`computeLevel` in `shared/math.ts`). The settings come from the web
-version (PWA); the system volume comes from the volume helper. Plan: `docs/next/EXTENSION.md`.
+version (PWA). A tab follows the system volume (from the volume helper) or, in Web volume mode, a web volume kept here. The PWA also pushes its mode (`shared/mode.ts`). Plan: `docs/next/EXTENSION.md`.
 
 ## Build and load
 
@@ -15,7 +17,7 @@ audio, click the extension's icon, switch **On**. Switch it off in the popup (or
 
 ## The extension id
 
-`manifest.json` has a `key`, so every unpacked load gets the same id (`EXTENSION_ID` in `shared/extension.ts`). The PWA pushes its settings to that id (it knows the PWA's origin from `externally_connectable`: `https://dreepy-inky.vercel.app/*`, plus `http://localhost/*` and `http://127.0.0.1/*` for development), and the volume helper allows exactly `chrome-extension://<EXTENSION_ID>`. Open the PWA in Chrome and change a setting (or just load it): the popup's **Profile** line then shows the active profile. Until then the extension uses Dreepy's default settings. Only the web build sends (the desktop app has no Chrome runtime); failures are ignored silently.
+`manifest.json` has a `key`, so every unpacked load gets the same id (`EXTENSION_ID` in `shared/extension.ts`). The PWA pushes its settings to that id (it knows the PWA's origin from `externally_connectable`: `https://dreepy-inky.vercel.app/*`, plus `http://localhost/*` and `http://127.0.0.1/*` for development), and the volume helper allows exactly `chrome-extension://<EXTENSION_ID>`. Open the PWA in Chrome and change a setting (or just load it): the popup's **Profile** and **Mode** lines then show the active profile and mode. Until then the extension uses Dreepy's default settings. Only the web build sends (the desktop app has no Chrome runtime); failures are ignored silently.
 
 The private key is not kept (not needed). The Chrome Web Store assigns its own id: after the first upload, put it in `EXTENSION_ID` and rebuild the PWA and the exe (the helper's allowed origin follows).
 
@@ -29,19 +31,19 @@ The zipped manifest has no `key` (the store refuses it). Needs `zip` (or `tar` o
 
 ## How it works
 
-- `background.ts` (service worker): on "start" gets the tab's one-time stream id (`tabCapture`) and creates the offscreen document. Receives the PWA's settings (`onMessageExternal`), checks their shape (`cleanSettings` in `settings.ts`), keeps a copy in `chrome.storage.local` and forwards them; answers the PWA's status and live-correction requests. It is also the PWA's way to the volume helper (a port named `volume`, the PWA's production origin only: read and set the system volume, start-with-Windows), so the browser asks no local-network question for the page.
+- `background.ts` (service worker): on "start" gets the tab's one-time stream id (`tabCapture`) and creates the offscreen document. Receives the PWA's settings (`onMessageExternal`), checks their shape (`cleanSettings` in `settings.ts`), keeps a copy in `chrome.storage.local` (also the mode and the web volume) and forwards them; answers the PWA's `status`, `live` (live correction) and `webVolume` requests. It is also the PWA's way to the volume helper (a port named `volume`, the PWA's production origin only: read and set the system volume, start-with-Windows), so the browser asks no local-network question for the page.
 - `helper-link.ts`: the WebSocket and HTTP routes of the helper.
-- `offscreen.ts`: one `Engine` per captured tab (stream -> preamp -> live correction -> limiter -> EQ -> speakers; capture mutes the tab, so the processed audio is played back). Opens `ws://127.0.0.1:4478/ws` (the volume helper), turns settings + system volume into the level with `computeLevel`, and updates the engines on every change. The tab keeps its own volume (`playerVolumeDb` is forced to 0) and the loudness lab stays off.
+- `offscreen.ts`: one `Engine` per captured tab (stream -> preamp -> live correction -> limiter -> EQ -> speakers; capture mutes the tab, so the processed audio is played back). Opens `ws://127.0.0.1:4478/ws` (the volume helper), turns settings + volume into the level with `computeLevel`, and updates the engines on every change. A tab follows the web volume (as `playerVolumeDb`, with the gear counted as estimated) in Web volume mode or when no system volume is read; otherwise the system volume, and the tab keeps its own volume (`playerVolumeDb` is 0). Over the system volume warning the sound is cut. The loudness lab stays off.
 - `live-worklet.ts`: the loudness tap of the live correction (K-weighted, gated, `shared/liveCorrection.ts`).
-- `popup.ts` / `popup.css` (the app's look): power for the tab, the active profile, track loudness, correction, the live-correction switch (also on the website), the helper's system volume with a **Start** button, details (value the capture uses, last 10 s, limiter, helper link), and **Settings**, which opens the web version's Settings, Mode (`#extension`).
+- `popup.ts` / `popup.css` (the app's look): power for the tab, the active profile, the mode, the **Web volume** slider (in %, shown in Web volume mode and when no system volume is read), track loudness, correction, the live-correction switch (also on the website), the helper's system volume with a **Start** button (hidden while the tab follows the web volume), details (value the capture uses, last 10 s, limiter, helper link), and **Settings**, which opens the web version's Settings, Mode (`#extension`).
 
-## All system sound (global mode)
+## Whole computer (global mode)
 
 The extension also carries the web version's global mode requests to the tray helper (same port and origin check as the volume): `GET /api/global`, `PUT /api/global` and `PUT /api/global/table` (the table is about 40 KB, the one large message), and passes the helper's `global` status pushes on. While the helper reports `active`, the offscreen document makes every captured tab neutral (no EQ, preamp or live correction; the tab's own volume stays) through `neutralLevel` in `shared/global.ts`, and goes back at once when it stops or the helper is gone.
 
 ## The volume helper
 
-It serves the system volume on `127.0.0.1:4478`. Without it the volume counts as unavailable (0 dB, the loudest case, so no volume boost).
+It serves the system volume on `127.0.0.1:4478`. Without it no system volume can be read, so the tabs follow the web volume instead.
 
 On Windows use the tray program, `bun run build:helper` -> `dist/DreepyHelper.exe` (`helper/DreepyHelper.cs`, built with the C# compiler that ships with Windows). Opening it once installs it to `%LOCALAPPDATA%\Dreepy` (it asks first), registers `dreepy-helper:` so the extension and the website can start it (the browser asks before it does), and optionally starts it with Windows. The tray menu has Start with Windows, Uninstall and Quit. It is not signed, so SmartScreen may warn. `--portable` runs it without installing.
 

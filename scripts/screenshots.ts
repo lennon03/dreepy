@@ -1,4 +1,4 @@
-// `bun scripts/screenshots.ts [outDir] [scene...]` (default docs/screenshots, all scenes) writes screenshots of the web version
+// `bun scripts/screenshots.ts [outDir] [scene...]` (default docs/screenshots, the scenes the docs use; webp files) writes screenshots of the web version
 // (dist/pwa: `bun run build:pwa`; the popups need `bun run build:extension`). `--check` runs behaviour checks instead (prints pass/fail).
 // No dependencies: an in-process server for dist/pwa, an installed Edge or Chrome (headless, own temp profile, killed at the end,
 // BROWSER=<path> picks another) driven over the DevTools protocol. The page gets a fake helper and a fake extension (nothing reaches
@@ -17,7 +17,7 @@ interface Sc {
   ext: boolean; helper: boolean; vol: number; muted: boolean; volOk: boolean; // system volume 0..1
   global: Record<string, unknown>; webDb: number; live: boolean; tabs: number; oldExt: boolean;
 }
-const SC: Sc = { ext: false, helper: false, vol: 0.6, muted: false, volOk: true, global: {}, webDb: -8, live: true, tabs: 1, oldExt: false };
+const SC: Sc = { ext: false, helper: false, vol: 0.25, muted: false, volOk: true, global: {}, webDb: -8, live: true, tabs: 1, oldExt: false };
 const READY: Partial<Sc> = { ext: true, helper: true, global: { supported: true } };
 
 /** Runs in the page before any page script (written as a function, sent as text: it uses nothing from this file). */
@@ -29,7 +29,7 @@ function fakes(sc: Sc) {
   const dbOf = (s: number) => (s <= 0.001 ? -60 : Math.max(-60, 40 * Math.log10(s)));
   const vol = { available: sc.volOk, db: dbOf(sc.vol), scalar: sc.vol, muted: sc.muted, minDb: -60, maxDb: 0 };
   const g: any = { supported: true, backend: "equalizerapo", enabled: false, loudness: true, eq: true, active: false, problem: null, lufs: null, correctionDb: 0, gainDb: 0, peakDb: null, ...sc.global };
-  const ext: any = { ok: true, version: "0.4.0", liveCorrection: sc.live, tabs: sc.tabs };
+  const ext: any = { ok: true, version: "0.5.0", liveCorrection: sc.live, tabs: sc.tabs };
   if (!sc.oldExt) ext.webVolumeDb = sc.webDb;
   const listeners = new Set<(m: unknown) => void>();
   const tell = (m: unknown) => listeners.forEach((f) => f(copy(m)));
@@ -53,7 +53,7 @@ function fakes(sc: Sc) {
       tell({ type: "windowsVolume", volume: vol });
       return { http: 200, data: { ok: true } };
     }
-    if (path === "/api/status") return { http: 200, data: { version: "1.2.0", autostart: true } };
+    if (path === "/api/status") return { http: 200, data: { version: "1.1.0", autostart: true } };
     if (path === "/api/autostart") return { http: 200, data: { ok: true } };
     return { http: 404 };
   };
@@ -168,6 +168,8 @@ function library() {
   return { tracks, covers: ALBUMS.map((a, i) => ({ key: `album:${a.artist}\u0000${a.album}`, hue: a.hue, style: i })) };
 }
 
+// The player always starts at full volume (backend-web.ts), so the demo volume is set by clicking the slider: the header then shows about 50 to 60%.
+const DEMO_VOLUME_FRAC = 0.06;
 const NAMES = { bass: "Bass", treble: "Treble" };
 const EARS: EarResult[] = [
   { id: "ear-a", at: Date.UTC(2026, 4, 2, 19, 30), song: "Velvet Harbour - Salt and Lantern", names: NAMES, points: [
@@ -339,7 +341,7 @@ class Page {
   async rect(sel: string, text?: string) {
     return this.eval<{ x: number; y: number; width: number; height: number }>(`(() => { const e = __f(${JSON.stringify(sel)}, ${JSON.stringify(text ?? "")}); const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
   }
-  /** A png of the window, or of the union of these elements (plus `pad` px). */
+  /** A webp (CDP's own, so even the album grid stays small) of the window, or of the union of these elements (plus `pad` px). */
   async shot(clip?: string[], pad = 12, file = this.file) {
     let c: { x: number; y: number; width: number; height: number; scale: number } | undefined;
     if (clip) {
@@ -348,7 +350,7 @@ class Page {
       const x1 = Math.min(W, Math.max(...rs.map((r) => r.x + r.width)) + pad), y1 = Math.min(H, Math.max(...rs.map((r) => r.y + r.height)) + pad);
       c = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, scale: 1 };
     }
-    const { data } = await this.cmd("Page.captureScreenshot", { format: "png", ...(c ? { clip: c } : {}) });
+    const { data } = await this.cmd("Page.captureScreenshot", { format: "webp", quality: 90, ...(c ? { clip: c } : {}) });
     writeFileSync(file, Buffer.from(data, "base64"));
   }
   async close() {
@@ -370,11 +372,34 @@ const LEVEL = `input[aria-label="Preview level"]`;
 const text = (t: string) => `document.body.innerText.includes(${JSON.stringify(t)})`;
 
 const openMenu = async (p: Page) => { await p.until(`__f(".mode")`); await sleep(1000); await p.click(".mode"); await p.until(`__f("[role=menu]")`); await p.settle(600); };
-const ready = (p: Page, t?: string) => p.until(`__f("footer") && (document.body.innerText.includes("45 tracks") || __f("nav[aria-label=Settings]") || __f("nav.collapsed"))${t ? ` && ${text(t)}` : ""}`, "the app");
+const waitApp = (p: Page, t?: string) => p.until(`__f("footer") && (document.body.innerText.includes("45 tracks") || __f("nav[aria-label=Settings]") || __f("nav.collapsed"))${t ? ` && ${text(t)}` : ""}`, "the app");
+/** The app is up; the player volume is set to a normal listening level (not for --check, which starts from the app's own default). */
+const ready = async (p: Page, t?: string, quiet = true) => {
+  await waitApp(p, t);
+  if (!quiet) return;
+  const r = await p.rect("[aria-label='Player volume']");
+  const x = r.x + r.width * DEMO_VOLUME_FRAC, y = r.y + r.height / 2;
+  await p.mouse("mouseMoved", x, y); await p.mouse("mousePressed", x, y); await p.mouse("mouseReleased", x, y);
+  await p.mouse("mouseMoved", 3, 3); // off the slider, so its tooltip goes
+  await sleep(300);
+};
 const full: Scene["run"] = async (p) => { await p.settle(1000); await p.shot(); };
 const whole = (name: string, opts: Partial<Opts>, waitFor?: string): Scene => ({ name, opts, run: async (p) => { await ready(p, waitFor); await full(p); } });
 const range = (p: Page, frac: number) => p.eval(`(() => { const e = __f(${JSON.stringify(LEVEL)}); return { v: +e.min + (e.max - e.min) * ${frac} }; })()`).then((r: any) => p.setValue(LEVEL, r.v));
 const sec = (title: string) => `[...document.querySelectorAll(".set-sec")].find((s) => s.querySelector("h3")?.textContent.trim() === ${JSON.stringify(title)})`;
+
+
+// Set by ear steps: Start, the 10 s loop, Next (map), Plot values at two volumes, Save.
+const earStart = async (p: Page) => { await p.click("button", "Start Set by ear"); await sleep(400); await p.click("button", "Loop 10 s from here"); await sleep(300); };
+const earNext = async (p: Page) => { await p.click("button", "Next: map the sound"); await sleep(500); };
+const toastOff = (p: Page) => p.eval(`document.querySelectorAll("[role=alert] button, .toast button").forEach((b) => b.click())`);
+const earDot = async (p: Page, vol: number, bass: number, treble: number) => {
+  await p.setValue(".ear input[aria-label='Player volume']", vol);
+  await p.setValue("input[aria-label='Bass boost, dB']", bass); await p.setValue("input[aria-label='Treble boost, dB']", treble);
+  await p.click("button", "Plot values"); await sleep(200);
+};
+const earPlot = async (p: Page) => { await earDot(p, -26, 2.6, 1.4); await earDot(p, -37, 6, 3.6); await earDot(p, -46, 9, 5.5); };
+const earSave = async (p: Page) => { await p.click("button", "Save result"); await sleep(500); };
 
 const SCENES: Scene[] = [
   whole("albums", { ...MUSIC, ls: { ...MUSIC.ls, ...play } }),
@@ -394,9 +419,21 @@ const SCENES: Scene[] = [
   { name: "long-names", opts: eqPage("preview", { view: "volume", earId: "ear-long" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.eval(`__f(".ear select").scrollIntoView({ block: "end" })`); await full(p); } },
   whole("gain-bars-other", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { sidebarVis: "wave" } } }),
   whole("gain-bars-collapsed", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { collapsed: true } } }),
+  { name: "mode-menu-web", opts: modePage("web", { ...READY, webDb: -8 }), run: async (p) => { await ready(p); await p.click("nav[aria-label=Settings] .item", "Back to library"); await sleep(400); await openMenu(p); await p.shot([".mode", "[role=menu]"], 16); } },
+  whole("library", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("library") } }),
+  { name: "gain-menu", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play } }, run: async (p) => { await ready(p); await p.click("button[data-tour=gain]"); await p.settle(500); await p.shot(); } },
+  { name: "ear-start", opts: { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"\"" } }, run: async (p) => { await ready(p); await full(p); } },
+  { name: "ear-markers", opts: eqPage("ear"), run: async (p) => { await ready(p); await earStart(p); await toastOff(p); await full(p); } },
+  { name: "ear-map", opts: eqPage("ear"), run: async (p) => { await ready(p); await earStart(p); await earNext(p); await toastOff(p); await full(p); } },
+  { name: "ear-result", opts: eqPage("ear"), run: async (p) => { await ready(p); await earStart(p); await earNext(p); await earPlot(p); await toastOff(p); await p.eval(`__f("table.dots").scrollIntoView({ block: "end" })`); await full(p); } },
+  { name: "ear-saved", opts: eqPage("ear"), run: async (p) => { await ready(p); await earStart(p); await earNext(p); await earPlot(p); await earSave(p); await p.click("button", "Result"); await toastOff(p); await p.top(); await full(p); } },
   { name: "popup-web", opts: { sc: { helper: false } }, popup: { mode: "web", webDb: -12, on: true }, run: async (p) => { await p.settle(); await p.shot(["body"], 0); } },
   { name: "popup-system", opts: { sc: { helper: true, vol: 0.62 } }, popup: { mode: "tabs", webDb: 0, on: true }, run: async (p) => { await p.until(text("Read by the volume helper")); await p.settle(); await p.shot(["body"], 0); } },
 ];
+
+/** What docs/screenshots holds: the scenes the guide and the README use. The others run by name. */
+const DOC_SCENES = ["albums", "library", "gain-menu", "mode-menu", "mode-menu-ready", "mode-menu-web", "mode-setup", "mode-tabs", "mode-web", "mode-computer", "mode-computer-even",
+  "boost", "boost-out", "response", "markers", "ear-start", "ear-markers", "ear-map", "ear-result", "ear-saved", "popup-web", "popup-system"];
 
 // ---------- running ----------
 const MIME: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", ttf: "font/ttf", otf: "font/otf", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
@@ -457,7 +494,7 @@ async function main() {
   const checking = args.includes("--check"), rest = args.filter((a) => !a.startsWith("--"));
   const names = SCENES.map((s) => s.name);
   const dir = rest.length && !names.includes(rest[0]!) ? rest.shift()! : "docs/screenshots";
-  const want = rest.length ? rest : names;
+  const want = rest.length ? rest : names.filter((n) => DOC_SCENES.includes(n));
   for (const n of want) if (!names.includes(n)) throw new Error(`unknown scene "${n}". Scenes: ${names.join(", ")}`);
   if (!existsSync(join(ROOT, "dist", "pwa", "index.html"))) throw new Error("dist/pwa is missing: bun run build:pwa");
   if (!checking) mkdirSync(dir, { recursive: true });
@@ -472,7 +509,7 @@ async function main() {
       let p: Page | null = null;
       try {
         p = await open(cdp, base, sc.opts, sc.popup);
-        p.file = join(dir, name + ".png");
+        p.file = join(dir, name + ".webp");
         await sc.run(p);
         if (evalJs) console.log(JSON.stringify(await p.eval(evalJs)));
         const errs = [...new Set(p.errors)];
@@ -497,7 +534,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   const calls = (p: Page) => p.eval<{ method: string; path: string; body?: any }[]>(`window.__calls`);
   const use = async (name: string, o: Partial<Opts>, fn: (p: Page) => Promise<void>) => {
     let p: Page | null = null;
-    try { p = await open(cdp, base, o); await ready(p); await sleep(800); await fn(p); }
+    try { p = await open(cdp, base, o); await ready(p, undefined, false); await sleep(800); await fn(p); }
     catch (e) { check(name, false, `error: ${e instanceof Error ? e.message : e}`); }
     finally { if (p) { for (const e of new Set(p.errors)) check(`${name}: no app errors`, false, e.slice(0, 160)); await p.close(); } }
   };

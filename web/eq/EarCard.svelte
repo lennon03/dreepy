@@ -45,7 +45,7 @@
     {#if onedit}<button class="btn" disabled={!player.current} onclick={onedit} use:tip={player.current ? "Change the gains of this result again" : "Load a song in the player first"}>Edit</button>{/if}
     {#if ondelete}<button class="btn minimal" aria-label="Delete result" onclick={ondelete}><Icon name="trash" size={14} /></button>{/if}
   </div>
-  <div class="lv">{#each r.points as p, i}{#if i}<span class="muted"> &rarr; </span>{/if}{p.name} {fmtLevel(p.levelDb)}{/each}</div>
+  <div class="lv">{#each r.points as p, i}{#if i}<span class="muted"> &rarr; </span>{/if}{p.name === fmtLevel(p.levelDb) ? "" : `${p.name} `}{fmtLevel(p.levelDb)}{/each}</div>
   {#each rows as x (x.id)}
     <div class="row">
       <span class="nm">{x.name}{#if !x.group} <span class="muted">(not in this profile)</span>{/if}</span>

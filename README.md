@@ -4,46 +4,60 @@
 
 # Dreepy
 
-**A local music player that still sounds full when you turn it down.**
+**A music player that still sounds full when you turn it down.**
 
-[Open the web version](https://dreepy-inky.vercel.app) · [Downloads](https://github.com/lennon03/dreepy/releases/latest)
+[Open the web version](https://dreepy-inky.vercel.app) · [Guide](docs/guide/README.md) · [Downloads](https://github.com/lennon03/dreepy/releases/latest)
 
 </div>
 
 ![The album grid](docs/screenshots/albums.webp)
 
-Quiet music sounds thin, because ears hear less bass and treble at low volume. Dreepy follows your volume and gently raises both as you turn down, much like AirPods do. At full listening volume it adds nothing.
-
-![The equalizer, with the curve at a low volume in blue](docs/screenshots/equalizer.png)
+Quiet music sounds thin, because ears hear less bass and treble at low volume. Dreepy follows your volume and gently raises both as you turn down, much like AirPods do. At full volume it adds nothing.
 
 ## What it does
 
-- **Your own music files.** Point it at your folders and browse by album, artist or track, with search, playlists, liked songs and a queue.
-- **An equalizer that follows the volume.** See the curve at any volume, and change how much is added and when.
-- **Set by ear.** Tune the sound at a few volumes you choose, and Dreepy works out the curve between them.
-- **A full parametric EQ**, with import and export in the Equalizer APO format.
-- **Profiles for your gear**: in-ears, headphones or speakers.
+- **Your own music files.** Pick your folders and browse by album, artist or track, with search, playlists, liked songs and a queue. Files stay on your device.
+- **A boost that follows the volume.** See the boost at any volume, in %, and change how much is added and when. [Volume boost](docs/guide/volume-boost.md)
+- **Set by ear.** Tune the sound at a few volumes you choose, and Dreepy works out the curve between them. [Set by ear](docs/guide/set-by-ear.md)
+- **A parametric EQ**, with import and export in the Equalizer APO format, and profiles for your gear.
 - **Even loudness.** Every song plays at the same loudness, and your files are never changed.
-- **Updates itself.** Follow the releases, or the latest commit if you want everything first.
+- **One mode menu** to also change browser tabs or the whole computer.
 
-## Start
+## The four modes
 
-**Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge** and install it from the address bar if you like. It plays files you pick, which stay on your device. Two small additions complete it:
+The Mode button is at the bottom left. [All the details](docs/guide/modes.md)
+
+| Mode | What it changes | Which volume it follows | What it needs |
+|---|---|---|---|
+| Music | Only the music you play in Dreepy | The player's slider | Nothing to install |
+| Music + browser tabs | Dreepy and your browser tabs | The system volume | Extension and helper |
+| Web volume | Browser tabs, with a volume you set in Dreepy or the extension | The web volume (system volume ignored) | Extension |
+| Whole computer | Everything the computer plays | The system volume | Helper and Equalizer APO |
+
+A mode that lacks something is greyed out and has a Set up button.
+
+## Start in 3 steps
+
+1. Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. Install it from the address bar or the sidebar if you like.
+2. Add music: Settings, Library, Add Folders.
+3. Play a song and use the player volume. Details: [Getting started](docs/guide/getting-started.md).
+
+## Extension and helper
 
 | Addition | What it does | Get it |
 |---|---|---|
-| Volume helper (Windows) | Lets Dreepy read your system volume, so the boost follows it. A 64 KB tray program | `DreepyHelper.exe` from the [latest release](https://github.com/lennon03/dreepy/releases/latest): open it once |
-| Browser extension | Puts your profile and EQ on other tabs, such as YouTube | `dreepy-extension-<version>.zip` from the same place: unpack, then Load unpacked on `chrome://extensions` |
+| [Browser extension](docs/guide/extension.md) | Puts your profile and EQ on other tabs, such as YouTube | `dreepy-extension-<version>.zip` from the [latest release](https://github.com/lennon03/dreepy/releases/latest): unpack, then Load unpacked on `chrome://extensions` |
+| [Helper](docs/guide/helper.md) (Windows) | Reads your system volume, so the boost follows it. With [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) it puts your gain and EQ on everything the computer plays | `DreepyHelper.exe` from the same place: open it once |
 
-Both are set up under Settings, Mode (the web version; the desktop app keeps Settings, All system sound).
+With the helper and Equalizer APO, Whole computer has two choices: "Measure and even out", or "Already evened out" for music with ReplayGain. While it is on, the player and the extension do not apply their own EQ again.
 
-With the helper and [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) Settings, Mode (web version) or All system sound (desktop app) puts your gain, EQ and volume boost on everything the computer plays, in the web version and the desktop app. Choose "Measure and even out" or "Already evened out" for music with ReplayGain. While it is on, the player and the extension do not apply their own EQ again.
+**Linux (untested on a real Linux PC):** the same works through [EasyEffects](https://github.com/wwmm/easyeffects) 8.2.8 or newer, with a second Equalizer effect added at the end of its output effects. It needs `parec` or `pw-record`. See [the helper page](docs/guide/helper.md).
 
-On Linux the same works through [EasyEffects](https://github.com/wwmm/easyeffects) 8.2.8 or newer: add a second Equalizer effect at the end of its output effects (Dreepy controls only that one), and the Dreepy app starts its helper when you turn it on. It needs `parec` or `pw-record`.
+More: [troubleshooting](docs/guide/troubleshooting.md).
 
 ## Desktop app
 
-Get the file for your system from the [latest release](https://github.com/lennon03/dreepy/releases/latest). There is no installer: keep it in a folder you can write to, so it can update itself.
+The same player in its own window, with a small server on your computer. Get the file from the [latest release](https://github.com/lennon03/dreepy/releases/latest). There is no installer: keep it in a folder you can write to, so it can update itself.
 
 | System | File |
 |---|---|
@@ -51,26 +65,7 @@ Get the file for your system from the [latest release](https://github.com/lennon
 | Linux | `Dreepy-x86_64.AppImage`, or `Dreepy-aarch64.AppImage` for ARM |
 | macOS | `Dreepy-macos-arm64` for Apple silicon, `Dreepy-macos-x64` for Intel |
 
-Dreepy opens in its own window using Edge, Chrome, Chromium or Brave, or else in your default browser.
-
-**Linux:** make the file executable, then run it.
-
-```sh
-chmod +x Dreepy-x86_64.AppImage
-./Dreepy-x86_64.AppImage
-```
-
-**macOS:** the app is not signed, so also remove the download block.
-
-```sh
-chmod +x Dreepy-macos-arm64
-xattr -d com.apple.quarantine Dreepy-macos-arm64
-./Dreepy-macos-arm64
-```
-
-**Windows:** the app is not signed, so SmartScreen may warn you the first time.
-
-Dreepy is young. It is used on Windows; the Linux and macOS versions have had little testing.
+It opens in its own window using Edge, Chrome, Chromium or Brave, or else in your default browser. On Linux, `chmod +x` the file and run it. On macOS the app is not signed: `chmod +x` it and run `xattr -d com.apple.quarantine <file>` first. On Windows, SmartScreen may warn you the first time. It is used on Windows; the Linux and macOS versions have had little testing.
 
 ## Build it yourself
 
@@ -78,22 +73,17 @@ With [Bun](https://bun.sh):
 
 ```sh
 bun install
-bun run build
+bun run build           # the desktop app, in dist
+bun run build:pwa       # the web version, in dist/pwa
+bun run build:helper    # dist/DreepyHelper.exe (Windows)
+bun run build:extension # extension/dist
+bun run zip:extension   # dist/dreepy-extension-<version>.zip
+bun scripts/screenshots.ts   # the guide's screenshots, with invented demo data
 ```
 
-The app is then in `dist`. How everything works, and what comes next: [roadmap.txt](roadmap.txt).
+`dist/pwa` is a static site that any host can serve. For [Vercel](https://vercel.com), import the repository: `vercel.json` sets the build and the output folder. `bun scripts/screenshots.ts --check` runs behaviour checks of the web version (build `build:pwa` and `build:extension` first; it needs Edge or Chrome).
 
-### The web version
-
-The main version: an installable web app (PWA) with no server.
-
-```sh
-bun run build:pwa
-```
-
-The site is then in `dist/pwa`; any static host can serve it. To put it on [Vercel](https://vercel.com), import the repository: `vercel.json` already sets the build (`bun run build:pwa`) and the output folder. Or, with the Vercel CLI, run `vercel` in the repository.
-
-The web version reads music with the folder picker of Chrome and Edge, which can remember a folder, or a plain file picker elsewhere. Without the volume helper the page cannot see your system volume: set it once and leave it. It never sees your DAC or amp volume.
+How everything works: [ARCHITECTURE.md](ARCHITECTURE.md). What comes next: [roadmap.txt](roadmap.txt).
 
 ## Credits
 

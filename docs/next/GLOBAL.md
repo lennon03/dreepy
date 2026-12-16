@@ -79,7 +79,7 @@ The table and the switches are kept on disk by the helper, so global mode works 
 
 ## Apps
 
-- Settings gets a "All system sound" section (web version and desktop app): on/off, the choice "Measure and even out" / "Already evened out", the EQ switch, live readings, the problem line, and setup help.
+- Settings gets the Whole computer rows (the Mode page in the web version, the "All system sound" page in the desktop app): on/off, the choice "Measure and even out" / "Already evened out", the EQ switch, live readings, the problem line, and setup help.
 - The table is pushed whenever the settings change, as the extension's settings push does. The web version goes through the extension's bridge or straight to the helper, like the volume. The desktop server forwards to the helper on 4478.
 - While `active`, the player and captured tabs turn off their own EQ, preamp, song gain and live correction, or everything would be applied twice. Player volume stays. In "Already evened out" the player also keeps its song gain, as the helper leaves the loudness alone.
 - Convolution (BRIR) is not part of global mode.
