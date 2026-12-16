@@ -55,6 +55,6 @@ The extension stops being a separate EQ and becomes the same Dreepy chain applie
 ## Progress
 
 - [x] Phase 1: volume helper (032a1b7)
-- [ ] Phase 2: one audio chain for any source
+- [x] Phase 2: one audio chain for any source (86568c1)
 - [ ] Phase 3: the extension uses that chain
 - [ ] Phase 4: shipping
