@@ -10,6 +10,7 @@ import { spatialHandler, type SongOffer, type SpatialDeps } from "./spatial-sw";
 const path = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const WASM = path("../../vendor/openjoc/openjoc.wasm");
 const ASSET = path("../../vendor/openjoc/sadie-ii-d1-ku100.ojhrtf"); // not in git
+const DREEPY = path("../../web/assets/hrtf/dreepy-default.sofa");
 const fixture = (name: string) => new File([readFileSync(path(`../../shared/fixtures/openjoc/${name}`))], name, { lastModified: 1 });
 const req = (id: number, init: RequestInit = {}) => new Request(`https://app.test/spatial/${id}.wav`, init);
 const bytes = async (r: Response): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await r.arrayBuffer());
@@ -140,15 +141,33 @@ describe("spatial service worker handler (stereo)", () => {
 });
 
 (existsSync(ASSET) ? describe : describe.skip)("spatial service worker handler (binaural)", () => {
-  test("the cached head model gives the binaural render, by default too", async () => {
+  test("the cached head model gives the binaural render", async () => {
     const asset = new Uint8Array(readFileSync(ASSET));
     const file = fixture("joc.lifecycle.ec3");
     const bin = await refOf(file, { renderer: "binaural", hrtf: "ku100", hrtfAsset: asset });
     const { h } = make({ hrtf: async () => asset });
-    h.add({ id: 1, file, render: null }); // not measured yet: the default
+    h.add({ id: 1, file, render: "binaural-ku100" });
     const r = await h.handle(req(1, { headers: { range: "bytes=4096000-4400001" } }), "c");
     expect(r!.headers.get("x-spatial-render")).toBe("binaural-ku100");
     expect(await bytes(r!)).toEqual(bin.subarray(4096000, 4400002));
     h.free();
   });
+});
+
+describe("spatial service worker handler (Dreepy head)", () => {
+  test("by default the Dreepy head model asks for its own file and gives the binaural-dreepy render; a song asking for KU100 asks for that one", async () => {
+    const sofa = new Uint8Array(readFileSync(DREEPY));
+    const file = fixture("joc.lifecycle.ec3");
+    const asked: string[] = [];
+    const { h } = make({ hrtf: async (id) => { asked.push(id); return id === "dreepy" ? sofa : null; } });
+    h.add({ id: 1, file, render: null }); // not measured yet: the default
+    h.add({ id: 2, file, render: "binaural-ku100" });
+    const ref = await refOf(file, { renderer: "binaural", hrtf: "dreepy", hrtfAsset: sofa });
+    const r = await h.handle(req(1, { headers: { range: "bytes=4096000-4400001" } }), "c");
+    expect(r!.headers.get("x-spatial-render")).toBe("binaural-dreepy");
+    expect(await bytes(r!)).toEqual(ref.subarray(4096000, 4400002));
+    expect((await h.handle(req(2, { method: "HEAD" }), "c"))!.headers.get("x-spatial-render")).toBe("stereo"); // its model is not cached
+    expect(asked).toEqual(["dreepy", "ku100"]);
+    h.free();
+  }, 60_000);
 });

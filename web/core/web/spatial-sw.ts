@@ -2,7 +2,7 @@
 // (web/pwa/spatial-sw.ts) but cannot open the user's files, so the page hands each song over before it plays,
 // and answers when a restarted worker asks for one again.
 import type { SpatialRender } from "../../../shared/openjoc";
-import { spatialError } from "../../../shared/spatial/config";
+import { SPATIAL_MODES, spatialError } from "../../../shared/spatial/config";
 
 export const spatialUrl = (id: number) => `/spatial/${id}.wav`;
 
@@ -51,5 +51,5 @@ export async function renderOf(src: string, title: string): Promise<SpatialRende
     throw new Error(spatialError(title, why));
   }
   const r = res.headers.get("x-spatial-render");
-  return r === "stereo" || r === "binaural-ku100" || r === "binaural-kemar" ? r : null;
+  return (SPATIAL_MODES as readonly (string | null)[]).includes(r) ? (r as SpatialRender) : null;
 }

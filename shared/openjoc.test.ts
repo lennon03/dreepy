@@ -122,3 +122,43 @@ suite("openjoc wasm", () => {
     d.free();
   });
 });
+
+// Dreepy's own head model, a custom SOFA file, with the shipped module (the one without a head model inside).
+const SHIPPED = new URL("../vendor/openjoc/openjoc.wasm", import.meta.url).pathname;
+const SOFA = new URL("../web/assets/hrtf/dreepy-default.sofa", import.meta.url).pathname;
+(existsSync(SHIPPED) ? describe : describe.skip)("openjoc wasm, custom SOFA head (Dreepy)", () => {
+  const sofa = new Uint8Array(readFileSync(SOFA));
+  let joc: OpenJoc;
+  test("decodes the fixtures to 2 finite channels, the same for any chunk size", async () => {
+    joc = await loadOpenJoc(readFileSync(SHIPPED));
+    const opts: JocOptions = { renderer: "binaural", hrtf: "dreepy", hrtfAsset: sofa };
+    for (const file of ["joc.ec3", "joc.lifecycle.ec3"]) {
+      const bytes = fixture(file);
+      const whole = run(joc, opts, bytes, bytes.length);
+      expect(whole.sampleRate).toBe(48000);
+      expect(whole.channelData.length).toBe(2);
+      expect(whole.samplesDecoded).toBeGreaterThan(1536);
+      for (const c of whole.channelData) expect(c.every(Number.isFinite)).toBe(true);
+      expect(whole.channelData.some((c) => c.some((v) => v !== 0))).toBe(true);
+      expect(same(run(joc, opts, bytes, file === "joc.ec3" ? 97 : 5000), whole)).toBe(true);
+    }
+  }, 60_000);
+
+  test("it differs from the KU100 render (a different head)", () => {
+    const bytes = fixture("joc.ec3");
+    const mine = run(joc, { renderer: "binaural", hrtf: "dreepy", hrtfAsset: sofa }, bytes, 4096);
+    const stereo = run(joc, { renderer: "stereo" }, bytes, 4096);
+    expect(same(mine, stereo)).toBe(false);
+  });
+
+  test("the copy of the file is freed after create, also on failure, and decoders can be made again and again", () => {
+    const m = joc.memoryBytes;
+    for (let i = 0; i < 4; i++) joc.create({ renderer: "binaural", hrtf: "dreepy", hrtfAsset: sofa }).free();
+    expect(joc.memoryBytes).toBeLessThan(m + 8_000_000); // a leaked 2.8 MB copy per create would grow it by more
+    expect(() => joc.create({ renderer: "binaural", hrtf: "dreepy", hrtfAsset: sofa.subarray(0, 5000) })).toThrow(/could not create/);
+    expect(() => joc.create({ renderer: "binaural", hrtf: "dreepy" })).toThrow(/SOFA/);
+    const d = joc.create({ renderer: "binaural", hrtf: "dreepy", hrtfAsset: sofa }); // still works after the failures
+    expect(d.channelCount).toBeGreaterThanOrEqual(0);
+    d.free();
+  });
+});

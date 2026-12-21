@@ -3,6 +3,7 @@
 // as a plain function. spatial-sw-entry.ts wires it to the worker.
 import { loadOpenJoc, type OpenJoc, type SpatialRender } from "../../shared/openjoc";
 import type { HrtfId } from "../../shared/openjoc-hrtf";
+import { DEFAULT_SPATIAL_MODE, hrtfOf } from "../../shared/spatial/config";
 import { DecoderPool, parseRange, spatialWav, wavSize } from "../../shared/spatial/stream";
 import { auTable, type Units } from "../../shared/spatial/units";
 
@@ -59,9 +60,9 @@ export function spatialHandler(deps: SpatialDeps) {
     if (!e) {
       e = (async () => {
         joc ??= deps.wasm().then(loadOpenJoc);
-        const [m, bytes] = await Promise.all([joc.catch((x) => { joc = null; throw x; }), want === "stereo" ? null : deps.hrtf(want === "binaural-kemar" ? "kemar" : "ku100")]);
-        const hrtf: HrtfId = want === "binaural-kemar" ? "kemar" : "ku100";
-        const render: SpatialRender = bytes ? (hrtf === "kemar" ? "binaural-kemar" : "binaural-ku100") : "stereo";
+        const hrtf: HrtfId = hrtfOf(want ?? DEFAULT_SPATIAL_MODE) ?? "dreepy"; // no wanted render: the default head model
+        const [m, bytes] = await Promise.all([joc.catch((x) => { joc = null; throw x; }), want === "stereo" ? null : deps.hrtf(hrtf)]);
+        const render: SpatialRender = bytes ? (want ?? DEFAULT_SPATIAL_MODE) : "stereo";
         const make = () => m.create(bytes ? { renderer: "binaural", hrtf, hrtfAsset: bytes } : { renderer: "stereo" });
         const pool = new DecoderPool(make);
         pool.release(make());

@@ -1,10 +1,11 @@
-// `bun run build:pwa && bun scripts/e2e-spatial.ts [--song <file>] [--render stereo|binaural] [--repeat N]`
+// `bun run build:pwa && bun scripts/e2e-spatial.ts [--song <file>] [--render stereo|binaural] [--head dreepy|ku100] [--repeat N]`
 // End-to-end check of Atmos playback in the web version: the built PWA (dist/pwa) is served by a small server, Chromium (muted,
 // own temp profile) opens it, a spatial song is put into the page's storage (an OPFS file plus the library records, no folder pick),
 // and the service worker's /spatial/<id>.wav is played, sought, ended and recovered after the worker was stopped (CDP).
 // Needs `playwright` (resolved as the NODE_PATH or /opt/node-tools has it) and Chrome (BROWSER=<path>, else /usr/bin/google-chrome).
 // Without --song it plays shared/fixtures/openjoc/joc.lifecycle.ec3, repeated (--repeat, default 20) so seeks leave the buffered part.
-// Also checks the setting: the render follows it (head model KU100, stereo, KEMAR without its model), songs play at once without waiting for
+// Also checks the setting: the render follows it (the default Dreepy head, which the app downloads itself from the served /hrtf/ file; --head ku100 seeds KU100 and
+// picks it instead; stereo; KEMAR without its model), songs play at once without waiting for
 // a measure, and the measure runs in the background for the render that plays.
 // --song <path> (E2E_MEASURE=1 also waits for its background measure; E2E_MEASURE_MS caps the wait): your own file (read only through this path, never copied into the repo). Exits 1 if a check fails.
 import { existsSync, readFileSync } from "node:fs";
@@ -16,7 +17,9 @@ const PWA = join(ROOT, "dist", "pwa");
 const args = process.argv.slice(2);
 const opt = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 const songPath = opt("--song"), wantBinaural = opt("--render") !== "stereo", repeat = Number(opt("--repeat") ?? 20);
+const headId = opt("--head") === "ku100" ? "ku100" : "dreepy"; // the head model whose render is expected
 const HRTF = join(ROOT, "vendor", "openjoc", "sadie-ii-d1-ku100.ojhrtf");
+const BIN = `binaural-${headId}`, HEAD_LABEL = headId === "ku100" ? "Headphones (KU100 head)" : "Headphones (Dreepy head)";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const req = createRequire(import.meta.url);
@@ -78,12 +81,12 @@ try {
     return out;
   })();
   const name = songPath ? (songPath.endsWith(".m4a") ? "song.m4a" : "song.ec3") : "song.ec3";
-  const haveHrtf = existsSync(HRTF);
+  const haveHrtf = headId === "dreepy" || existsSync(HRTF); // the Dreepy file is in the repo and served by the app: it is not seeded
   const useBinaural = wantBinaural && haveHrtf;
   await page.evaluate(() => { const i = document.createElement("input"); i.type = "file"; i.id = "e2e-in"; i.multiple = true; document.body.append(i); });
-  const files = [{ name, buffer: Buffer.from(song), mimeType: "application/octet-stream" }, ...(haveHrtf ? [{ name: "hrtf.bin", buffer: readFileSync(HRTF), mimeType: "application/octet-stream" }] : [])];
+  const files = [{ name, buffer: Buffer.from(song), mimeType: "application/octet-stream" }, ...(headId === "ku100" && haveHrtf ? [{ name: "hrtf.bin", buffer: readFileSync(HRTF), mimeType: "application/octet-stream" }] : [])];
   await page.setInputFiles("#e2e-in", files);
-  await page.evaluate(async ({ name, binaural }) => {
+  await page.evaluate(async ({ name, binaural, BIN }) => {
     const input = document.getElementById("e2e-in") as HTMLInputElement;
     const [songFile, hrtf] = [...input.files!];
     const root = await navigator.storage.getDirectory();
@@ -98,7 +101,7 @@ try {
       id, folderId: 1, path: name, size: songFile!.size, mtime: songFile!.lastModified, title, artist: "E2E", albumArtist: "E2E", album: "E2E", trackNo: id, discNo: 1, year: 0, genre: "",
       durationSec: 0, spatial: true, spatialRender: render, trackGainDb: -3, albumGainDb: null, trackPeak: null, hasArt: false, art: null, format: name.split(".").pop(), addedAt: id, loudnessLufs: -18, measured: true, handle,
     });
-    tx.objectStore("tracks").put(rec(1, "A binaural song", binaural ? "binaural-ku100" : "stereo"));
+    tx.objectStore("tracks").put(rec(1, "A binaural song", binaural ? BIN : "stereo"));
     tx.objectStore("tracks").put(rec(2, "B stereo song", "stereo"));
     tx.objectStore("tracks").put({ ...rec(3, "C unmeasured song", "stereo"), trackGainDb: null, loudnessLufs: null, measured: false, spatialRender: undefined });
     // a 2 channel BRIR, an impulse each, switched on
@@ -109,10 +112,10 @@ try {
     tx.objectStore("brir").put({ enabled: true, gainDb: 0 }, "opts");
     await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
     db.close();
-  }, { name, binaural: useBinaural });
+  }, { name, binaural: useBinaural, BIN });
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-  console.log(`song ${songPath ? "(your file)" : `fixture x${repeat}`}, ${(song.length / 1e6).toFixed(1)} MB, head model ${haveHrtf ? "cached" : "missing: stereo only"}`);
+  console.log(`song ${songPath ? "(your file)" : `fixture x${repeat}`}, ${(song.length / 1e6).toFixed(1)} MB, head model ${headId}${haveHrtf ? "" : " missing: stereo only"}`);
 
   // ---- helpers in the page
   const row = (t: string) => page.locator(".row", { hasText: t }).first();
@@ -124,10 +127,26 @@ try {
   };
   const advanced = (to: number) => `(() => { const e = window.__el; return e && !e.error && !e.seeking && e.currentTime > ${to} && !e.paused; })()`;
 
+  const toSetting = async (name: string) => {
+    await page.locator("footer [data-tour=settings]").click();
+    await page.locator("nav[aria-label=Settings] .item", { hasText: /^Library$/ }).click();
+    await page.getByRole("button", { name, exact: true }).click();
+    await sleep(500);
+    await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();
+    await sleep(300);
+  };
   // ---- play song A (the first-run tour is skipped, the Tracks list opened)
   await page.getByRole("button", { name: "Skip" }).click({ timeout: 8000 }).catch(() => {});
   await page.getByText("Tracks", { exact: true }).first().click();
   await row("A binaural song").waitFor({ timeout: 15000 }).catch(async (e: Error) => { if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT }); throw e; });
+  if (headId === "ku100") { await toSetting(HEAD_LABEL); await row("A binaural song").waitFor(); }
+  else if (useBinaural) {
+    // the default: the app fetches its head model by itself (the served /hrtf/ file, checked, kept in Cache Storage)
+    const t = Date.now();
+    await page.waitForFunction(async () => !!(await (await caches.open("openjoc-hrtf")).match("/dreepy-default.sofa")), null, { timeout: 30000, polling: 100 });
+    timings.headDownload = Date.now() - t;
+    check(true, "the default head model downloaded itself and was kept", `${timings.headDownload} ms`);
+  }
   const t0 = Date.now();
   await row("A binaural song").dblclick();
   await until(`!!window.__el && window.__el.currentTime > 0.3 && !window.__el.paused`, 30000);
@@ -138,7 +157,7 @@ try {
   const expectDur = (head.len - 44) / 8 / 48000;
   check(head.status === 200 && head.type === "audio/wav", "HEAD answers 200 audio/wav", JSON.stringify(head));
   check(Math.abs(st.d - expectDur) < 0.01, "the element's duration matches the WAV", `${st.d.toFixed(3)} s vs ${expectDur.toFixed(3)} s`);
-  check(head.render === (useBinaural ? "binaural-ku100" : "stereo"), "the render is as asked", head.render ?? "");
+  check(head.render === (useBinaural ? BIN : "stereo"), "the render is as asked", head.render ?? "");
   const r206 = await page.evaluate(async () => { const r = await fetch("/spatial/1.wav", { headers: { range: "bytes=44-1043" } }); const b = await r.arrayBuffer(); return { status: r.status, cr: r.headers.get("content-range"), n: b.byteLength }; });
   check(r206.status === 206 && r206.n === 1000 && !!r206.cr, "a Range request is a 206", JSON.stringify(r206));
   const r416 = await page.evaluate(async (len) => (await fetch("/spatial/1.wav", { headers: { range: `bytes=${len + 10}-` } })).status, head.len);
@@ -174,22 +193,14 @@ try {
   await until(`!!window.__el && window.__el.currentTime > 0.3 && !window.__el.paused && /spatial\\/3/.test(window.__el.src)`, 30000);
   timings.startUnmeasured = Date.now() - c0;
   check(timings.startUnmeasured < 15000 && (await gainOf(3)).g === null, "a song with no gain starts at once, before it is measured", `${timings.startUnmeasured} ms`);
-  check(await render(3) === (useBinaural ? "binaural-ku100" : "stereo"), "its render follows the setting", (await render(3)) ?? "");
+  check(await render(3) === (useBinaural ? BIN : "stereo"), "its render follows the setting", (await render(3)) ?? "");
   if (!songPath || process.env.E2E_MEASURE) { // (your own song: a binaural measure takes minutes, so only when asked)
     const m0 = Date.now();
     while ((await gainOf(3)).g === null) { if (Date.now() - m0 > Number(process.env.E2E_MEASURE_MS ?? 180000)) break; await sleep(500); }
     timings.measure = Date.now() - m0;
     const m = await gainOf(3);
-    check(m.r === (useBinaural ? "binaural-ku100" : "stereo"), "it was measured in the background, in the render that plays", `${m.g} dB, ${m.r}, ${timings.measure} ms`);
+    check(m.r === (useBinaural ? BIN : "stereo"), "it was measured in the background, in the render that plays", `${m.g} dB, ${m.r}, ${timings.measure} ms`);
   }
-  const toSetting = async (name: string) => {
-    await page.locator("footer [data-tour=settings]").click();
-    await page.locator("nav[aria-label=Settings] .item", { hasText: /^Library$/ }).click();
-    await page.getByRole("button", { name, exact: true }).click();
-    await sleep(500);
-    await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();
-    await sleep(300);
-  };
   // plays song A afresh (another song first, so the load is certain to happen and the check does not see the old stream)
   const playA = async () => {
     await row("C unmeasured song").dblclick();
@@ -202,9 +213,9 @@ try {
   check(await render(1) === "stereo", "setting Stereo: the song plays in stereo");
   check(await page.evaluate(() => (window as any).__brirFed()) === true, "setting Stereo: BRIR is on");
   if (useBinaural) {
-    await toSetting("Headphones (KU100 head)");
+    await toSetting(HEAD_LABEL);
     await playA();
-    { const r = await render(1), fed = await page.evaluate(() => (window as any).__brirFed()); check(r === "binaural-ku100" && fed === false, "setting KU100: binaural again, BRIR bypassed", `${r}, BRIR fed ${fed}`); }
+    { const r = await render(1), fed = await page.evaluate(() => (window as any).__brirFed()); check(r === BIN && fed === false, `setting ${HEAD_LABEL}: binaural again, BRIR bypassed`, `${r}, BRIR fed ${fed}`); }
   }
   // a head model that is not there (KEMAR): the download fails (blocked here), a plain message shows and stereo plays
   await page.route("**/raw.githubusercontent.com/**", (r: any) => r.abort());
@@ -216,7 +227,7 @@ try {
   await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();
   await playA();
   { const r = await render(1); check(r === "stereo", "without its head model the song plays in stereo", String(r)); }
-  await toSetting("Headphones (KU100 head)");
+  await toSetting(HEAD_LABEL);
   if (useBinaural) await playA();
 
   // ---- recovery after the service worker is stopped mid-stream

@@ -129,7 +129,7 @@ export interface Settings {
   magicRefDb?: number; // Magic value finder: the level whose bass and treble are kept (shared/magic.ts); absent = 75
   /** Experimental adaptive ISO 226 loudness (shared/loudness/). Absent = off. */
   loudnessLab?: LoudnessLab;
-  /** How Atmos (E-AC-3 JOC) songs play: headphones with a head model, or stereo (shared/spatial/config.ts). Absent or unknown = binaural-ku100. */
+  /** How Atmos (E-AC-3 JOC) songs play: headphones with a head model, or stereo (shared/spatial/config.ts). Absent or unknown = binaural-dreepy. */
   spatialMode?: SpatialRender;
 }
 

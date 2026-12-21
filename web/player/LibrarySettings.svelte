@@ -2,13 +2,20 @@
   // settings/library.rs
   import type { ReplayGainStatus } from "../../shared/types";
   import { api, app, chooseSpatial, spatialUi } from "../core";
-  import { RENDER_NAMES, SPATIAL_MODES, cleanSpatialMode } from "../../shared/spatial/config";
+  import { RENDER_NAMES, SPATIAL_MODES, cleanSpatialMode, hrtfOf } from "../../shared/spatial/config";
   import { canKeepFolders } from "../core/web/files";
   import { report } from "./actions";
   import { nav, plural } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
   import Seg from "./ui/Seg.svelte";
   import { tip } from "./ui/tip.svelte";
+  const again = "Songs are measured again for the new setting, in the background.";
+  const spatialNote = (m: ReturnType<typeof cleanSpatialMode>) => {
+    const id = hrtfOf(m);
+    if (!id) return again;
+    const size = id === "dreepy" ? "2.8 MB" : "about 14 MB";
+    return `${id === "dreepy" ? "A real measured head that most listeners find natural. " : ""}Headphones needs a one-time download of the head model (${size}). ${again}`;
+  };
   let busy = $state(false);
   async function pick() { busy = true; try { await api.pickFolder(); } catch (e) { report(e); } busy = false; }
   async function pickFiles() { busy = true; try { await api.pickFiles(); } catch (e) { report(e); } busy = false; }
@@ -63,7 +70,7 @@
     <p class="sec-sub">Songs with 3D sound (Atmos). Headphones mixes them down for two ears with a head model; stereo is a plain mix. This is experimental and works with some files only.</p>
     <div class="set-card">
       <div class="lab set-row">
-        <div class="t">How they play<small>{spatialUi.busy ? `Downloading the head model… ${spatialUi.pct}%` : spatialUi.error || (cleanSpatialMode(app.settings.spatialMode) !== "stereo" ? "Headphones needs a one-time download of the head model (about 14 MB). Songs are measured again for the new setting, in the background." : "Songs are measured again for the new setting, in the background.")}</small></div>
+        <div class="t">How they play<small>{spatialUi.busy ? `Downloading the head model… ${spatialUi.pct}%` : spatialUi.error || spatialNote(cleanSpatialMode(app.settings.spatialMode))}</small></div>
         <Seg label="Spatial audio" value={cleanSpatialMode(app.settings.spatialMode)} options={SPATIAL_MODES.map((id) => ({ id, label: RENDER_NAMES[id] }))} onpick={(m) => void chooseSpatial(app.settings, m)} />
       </div>
     </div>

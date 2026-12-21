@@ -1,12 +1,14 @@
 // The head models (HRTF) OpenJOC's binaural renderer needs. They are not in the app: one is downloaded the first time
 // it is used, checked against the size and SHA-256 below, and kept in a cache. No Node-only APIs (Bun, browser, Worker).
 
-export type HrtfId = "ku100" | "kemar";
+export type HrtfId = "dreepy" | "ku100" | "kemar";
 
 const COMMIT = "f83b8fac2d3953966fb987df13850bf15408d7b7"; // the OpenJOC commit the wasm module is built from
 const RAW = `https://raw.githubusercontent.com/chyinan/OpenJOC/${COMMIT}/crates/openjoc-sofa/assets/`;
 
 export const HRTF_ASSETS: Record<HrtfId, { file: string; url: string; bytes: number; sha256: string; index: number }> = {
+  // Dreepy's own head model, a SOFA file served by the app itself (web/assets/hrtf/, copied by build-pwa.ts); it is not precached
+  dreepy: { file: "dreepy-default.sofa", url: "/hrtf/dreepy-default.sofa", bytes: 2773919, sha256: "3b7eaf4edc10a019adbcfda7c9144e4ad20a907c1e362b7e735af22d5e309ae7", index: -1 },
   ku100: { file: "sadie-ii-d1-ku100.ojhrtf", url: RAW + "sadie-ii-d1-ku100.ojhrtf", bytes: 18374724, sha256: "78d048a68f84d34051578c262e401e35baa0e718901f85349afe0232f985d4df", index: 0 },
   kemar: { file: "sadie-ii-d2-kemar.ojhrtf", url: RAW + "sadie-ii-d2-kemar.ojhrtf", bytes: 18374724, sha256: "b2f42ca2ce9ef2dfa7e3eff263543c4f306d0ac95bd684cf5ca344c88d6bd461", index: 1 },
 };

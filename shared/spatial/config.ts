@@ -3,14 +3,14 @@ import { FALLBACK_GAIN_DB } from "../defaults";
 import type { SpatialRender } from "../openjoc";
 import type { HrtfId } from "../openjoc-hrtf";
 
-export const SPATIAL_MODES: readonly SpatialRender[] = ["binaural-ku100", "binaural-kemar", "stereo"];
-export const DEFAULT_SPATIAL_MODE: SpatialRender = "binaural-ku100";
+export const SPATIAL_MODES: readonly SpatialRender[] = ["binaural-dreepy", "binaural-ku100", "binaural-kemar", "stereo"];
+export const DEFAULT_SPATIAL_MODE: SpatialRender = "binaural-dreepy";
 
 /** A saved spatial mode made safe: absent or unknown means the default. */
 export const cleanSpatialMode = (x: unknown): SpatialRender => (SPATIAL_MODES as readonly unknown[]).includes(x) ? (x as SpatialRender) : DEFAULT_SPATIAL_MODE;
 
 /** The head model a render needs; null for stereo. */
-export const hrtfOf = (r: SpatialRender): HrtfId | null => (r === "binaural-ku100" ? "ku100" : r === "binaural-kemar" ? "kemar" : null);
+export const hrtfOf = (r: SpatialRender): HrtfId | null => (r === "binaural-dreepy" ? "dreepy" : r === "binaural-ku100" ? "ku100" : r === "binaural-kemar" ? "kemar" : null);
 
 /** The render that will play: the setting, or stereo while its head model is not downloaded. */
 export const playRender = (mode: SpatialRender, ready: (id: HrtfId) => boolean): SpatialRender => {
@@ -29,6 +29,9 @@ export const needsSpatialGain = (t: Measured, play: SpatialRender): boolean => t
 /** A binaural render reads about 6 dB louder than the stereo one (ARCHITECTURE.md), so a song with only a stereo gain starts this much lower in binaural. */
 export const BINAURAL_GUARD_DB = -6;
 
+/** The Dreepy head renders about 3.5 dB louder than the KU100 and KEMAR ones, so a gain measured with one of them starts this much lower. */
+export const DREEPY_GUARD_DB = -3;
+
 /**
  * The gain a spatial song plays with at once, while the real one is measured in the background (a binaural measure takes about 90 s,
  * and playing never waits for it). The measured gain of this render when there is one; else the stereo gain with a guard when
@@ -39,11 +42,12 @@ export function spatialGain(t: Measured, play: SpatialRender): { gainDb: number;
   if (t.trackGainDb === null) return { gainDb: FALLBACK_GAIN_DB, provisional: true };
   if (gainCounts(t.spatialRender, play)) return { gainDb: t.trackGainDb, provisional: false };
   const fromStereo = t.spatialRender === "stereo" || !t.spatialRender;
-  return { gainDb: fromStereo && play !== "stereo" ? t.trackGainDb + BINAURAL_GUARD_DB : t.trackGainDb, provisional: true };
+  const guard = fromStereo ? (play !== "stereo" ? BINAURAL_GUARD_DB : 0) : play === "binaural-dreepy" ? DREEPY_GUARD_DB : 0;
+  return { gainDb: t.trackGainDb + guard, provisional: true };
 }
 
 /** Short names for the UI. */
-export const RENDER_NAMES: Record<SpatialRender, string> = { "binaural-ku100": "Headphones (KU100 head)", "binaural-kemar": "Headphones (KEMAR head)", stereo: "Stereo" };
+export const RENDER_NAMES: Record<SpatialRender, string> = { "binaural-dreepy": "Headphones (Dreepy head)", "binaural-ku100": "Headphones (KU100 head)", "binaural-kemar": "Headphones (KEMAR head)", stereo: "Stereo" };
 
 /** The reason a spatial song cannot play, in the app's tone. `raw` is the message of whatever failed. */
 export function spatialError(title: string, raw: string): string {

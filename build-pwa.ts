@@ -53,6 +53,8 @@ for (const [url, f] of files) {
 for (const name of ["manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"]) write("/" + name, readFileSync(join(root, "web", "pwa", name)));
 // OpenJOC's wasm module, read by the measuring worker and the service worker for E-AC-3 songs (the head model is downloaded when used, not part of the app)
 write("/openjoc.wasm", readFileSync(join(root, "vendor", "openjoc", "openjoc.wasm")));
+// Dreepy's own head model (a SOFA file), fetched when Atmos songs first play and kept in Cache Storage, so it is not precached
+write("/hrtf/dreepy-default.sofa", readFileSync(join(root, "web", "assets", "hrtf", "dreepy-default.sofa")), false);
 // the service worker's spatial playback (E-AC-3 songs as a WAV), a classic script that sw.js loads with importScripts
 const spatial = await Bun.build({ entrypoints: [join(root, "web", "pwa", "spatial-sw-entry.ts")], target: "browser", format: "iife", minify: true });
 if (!spatial.success) throw new Error("service worker build failed:\n" + spatial.logs.map((l) => String(l.message ?? l)).join("\n"));

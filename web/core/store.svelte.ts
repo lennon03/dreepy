@@ -18,7 +18,7 @@ import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 import { renderOf } from "./web/spatial-sw";
-import { spatialUi } from "./spatial-state.svelte";
+import { ensureDefaultHead, spatialUi } from "./spatial-state.svelte";
 import { checkHrtf, onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
 import { cleanSpatialMode, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
 import type { SpatialRender } from "../../shared/openjoc";
@@ -689,8 +689,9 @@ export async function init(): Promise<void> {
     void checkHrtf();
     $effect(() => {
       const mode = app.settings.spatialMode;
+      const hasSpatial = app.tracks.some((t) => t.spatial);
       spatialTick;
-      untrack(() => { setSpatialMode(mode); spatialUi.render = targetRender(); void player.measureQueue(); });
+      untrack(() => { setSpatialMode(mode); spatialUi.render = targetRender(); void player.measureQueue(); void ensureDefaultHead(app.settings, hasSpatial); });
     });
     // loudness lab: the profile of the song at hand, when the lab is switched on
     $effect(() => {

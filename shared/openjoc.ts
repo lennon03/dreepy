@@ -1,13 +1,15 @@
 // A small wrapper around OpenJOC's WASM decoder (E-AC-3 JOC, Atmos). No Node-only APIs: it runs in Bun, a Worker and node.
 // The class has the shape of the `@audio/decode-*` decoders (decode / flush / free, planar Float32 out), so it can stand in for them.
 
+import type { HrtfId } from "./openjoc-hrtf";
+
 /** `ptsSamples`: only from decodePacket, the output position (in samples) of the first sample, as the stream's timestamps give it. */
 export type Pcm = { channelData: Float32Array[]; sampleRate: number; samplesDecoded: number; ptsSamples?: number };
 export type JocOptions = {
   renderer: "stereo" | "binaural" | "speaker";
-  /** Binaural only: which built-in head model (SADIE II D1 KU100 or D2 KEMAR). */
-  hrtf?: "ku100" | "kemar";
-  /** Binaural only: the head model's bytes (shared/openjoc-hrtf.ts), for the module built without one inside. */
+  /** Binaural only: which head model: SADIE II D1 KU100 or D2 KEMAR (built-in assets), or Dreepy's own (a custom SOFA file). */
+  hrtf?: HrtfId;
+  /** Binaural only: the head model's bytes (shared/openjoc-hrtf.ts), for the module built without one inside. Required for "dreepy" (SOFA bytes). */
   hrtfAsset?: Uint8Array;
   /** Speaker only: a preset layout name, "7.1.4" by default. */
   layout?: string;
@@ -50,7 +52,19 @@ export class OpenJoc {
       handle = Number(a.openjoc_wasm_decoder_create_with_speaker_layout(0, code));
     } else if (opts.renderer === "binaural") {
       const index = opts.hrtf === "kemar" ? 1 : 0;
-      if (opts.hrtfAsset) {
+      if (opts.hrtf === "dreepy") {
+        if (!opts.hrtfAsset) throw new Error("OpenJOC: the Dreepy head model needs its SOFA file");
+        // a custom SOFA file: borrowed only during the create call too, so it is freed right after (also when the create throws)
+        const len = opts.hrtfAsset.length;
+        const ptr = Number(a.openjoc_wasm_custom_sofa_alloc!(len));
+        if (!ptr) throw new Error("OpenJOC: out of memory for the head model");
+        try {
+          new Uint8Array(a.memory.buffer, ptr, len).set(opts.hrtfAsset);
+          handle = Number(a.openjoc_wasm_decoder_create_with_renderer_and_custom_sofa!(0, 1, ptr, len));
+        } finally {
+          a.openjoc_wasm_dealloc!(ptr, len);
+        }
+      } else if (opts.hrtfAsset) {
         // the module only borrows the asset during the create call, so its copy is freed right after
         const len = opts.hrtfAsset.length;
         const ptr = Number(a.openjoc_wasm_hrtf_asset_alloc!(len));
@@ -239,10 +253,10 @@ const HOOK = Symbol.for("dreepy.openjoc");
 export type JocSetup = {
   wasm: BufferSource | WebAssembly.Module;
   renderer: "stereo" | "binaural";
-  hrtf?: "ku100" | "kemar";
+  hrtf?: HrtfId;
   hrtfAsset?: Uint8Array;
 };
-export type SpatialRender = "binaural-ku100" | "binaural-kemar" | "stereo";
+export type SpatialRender = "binaural-dreepy" | "binaural-ku100" | "binaural-kemar" | "stereo";
 type Hook = { make: () => Promise<JocDecoder> };
 let used: SpatialRender | null = null;
 
@@ -258,7 +272,7 @@ export function configureOpenJoc(setup: () => Promise<JocSetup>): void {
       ready ??= setup().then(async (cfg) => ({ cfg, joc: await loadOpenJoc(cfg.wasm) }));
       const { joc, cfg } = await ready.catch((e) => { ready = null; throw e; });
       const d = joc.create({ renderer: cfg.renderer, hrtf: cfg.hrtf, hrtfAsset: cfg.hrtfAsset });
-      used = cfg.renderer === "binaural" ? (cfg.hrtf === "kemar" ? "binaural-kemar" : "binaural-ku100") : "stereo";
+      used = cfg.renderer === "binaural" ? `binaural-${cfg.hrtf ?? "ku100"}` : "stereo";
       return d;
     },
   };

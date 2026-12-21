@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_SETTINGS, FALLBACK_GAIN_DB } from "../defaults";
-import { BINAURAL_GUARD_DB, cleanSpatialMode, gainCounts, needsSpatialGain, playRender, spatialError, spatialGain } from "./config";
+import { BINAURAL_GUARD_DB, DREEPY_GUARD_DB, cleanSpatialMode, gainCounts, needsSpatialGain, playRender, spatialError, spatialGain } from "./config";
 
-test("the setting: absent or invalid is the default (binaural KU100)", () => {
-  expect(DEFAULT_SETTINGS.spatialMode).toBe("binaural-ku100");
-  for (const bad of [undefined, null, "", "binaural", "KU100", 3, {}, []]) expect(cleanSpatialMode(bad)).toBe("binaural-ku100");
-  for (const ok of ["binaural-ku100", "binaural-kemar", "stereo"]) expect(cleanSpatialMode(ok)).toBe(ok as never);
+test("the setting: absent or invalid is the default (Dreepy head); a saved KU100 or KEMAR stays", () => {
+  expect(DEFAULT_SETTINGS.spatialMode).toBe("binaural-dreepy");
+  for (const bad of [undefined, null, "", "binaural", "KU100", 3, {}, []]) expect(cleanSpatialMode(bad)).toBe("binaural-dreepy");
+  for (const ok of ["binaural-dreepy", "binaural-ku100", "binaural-kemar", "stereo"]) expect(cleanSpatialMode(ok)).toBe(ok as never);
 });
 
 test("the render that plays follows the setting, and is stereo without the head model", () => {
@@ -14,6 +14,8 @@ test("the render that plays follows the setting, and is stereo without the head 
   expect(playRender("binaural-ku100", ku)).toBe("binaural-ku100");
   expect(playRender("binaural-ku100", none)).toBe("stereo");
   expect(playRender("binaural-kemar", ku)).toBe("stereo");
+  expect(playRender("binaural-dreepy", ku)).toBe("stereo");
+  expect(playRender("binaural-dreepy", (id) => id === "dreepy")).toBe("binaural-dreepy");
 });
 
 test("a gain counts only for the render it was measured in", () => {
@@ -33,6 +35,11 @@ test("the provisional gain", () => {
   expect(spatialGain({ trackGainDb: -5 }, "binaural-kemar")).toEqual({ gainDb: -5 + BINAURAL_GUARD_DB, provisional: true });
   expect(spatialGain({ trackGainDb: -7, spatialRender: "binaural-ku100" }, "stereo")).toEqual({ gainDb: -7, provisional: true });
   expect(spatialGain({ trackGainDb: -7, spatialRender: "binaural-ku100" }, "binaural-kemar")).toEqual({ gainDb: -7, provisional: true });
+  // the Dreepy render is louder: a KU100 / KEMAR gain starts lower, a stereo one gets the binaural guard, its own gain counts
+  expect(spatialGain({ trackGainDb: -7, spatialRender: "binaural-ku100" }, "binaural-dreepy")).toEqual({ gainDb: -7 + DREEPY_GUARD_DB, provisional: true });
+  expect(spatialGain({ trackGainDb: -7, spatialRender: "stereo" }, "binaural-dreepy")).toEqual({ gainDb: -7 + BINAURAL_GUARD_DB, provisional: true });
+  expect(spatialGain({ trackGainDb: -7, spatialRender: "binaural-dreepy" }, "binaural-dreepy")).toEqual({ gainDb: -7, provisional: false });
+  expect(needsSpatialGain({ trackGainDb: -5, spatialRender: "binaural-ku100" }, "binaural-dreepy")).toBe(true);
 });
 
 test("error texts are short and plain", () => {
