@@ -3,6 +3,7 @@
 // restarted and gets a request for a song it does not know, it asks the page that made the request ({ type: "spatial-need", id }).
 // The wasm module is only read, and OpenJOC only made, at the first spatial request.
 import { loadHrtf } from "../../shared/openjoc-hrtf";
+import { hrtfCache } from "../../shared/spatial/hrtf-cache";
 import { spatialHandler, type SongOffer } from "./spatial-sw";
 
 // the worker's global scope; only what is used here
@@ -26,17 +27,8 @@ const handler = spatialHandler({
     if (!res.ok) throw new Error("could not load the E-AC-3 decoder");
     return res.arrayBuffer();
   },
-  // the page keeps the head model in Cache Storage (web/core/web/spatial.ts); here it is only read, never downloaded
-  hrtf: (id) => loadHrtf(id, {
-    cache: {
-      async get(file) {
-        const hit = await (await caches.open("openjoc-hrtf")).match(`/${file}`);
-        return hit ? new Uint8Array(await hit.arrayBuffer()) : null;
-      },
-      async put() {},
-    },
-    fetch: () => Promise.reject(new Error("not downloaded in the service worker")),
-  }),
+  // the settings page keeps the head model in Cache Storage (shared/spatial/hrtf-cache.ts); here it is only read, never downloaded
+  hrtf: (id) => loadHrtf(id, { cache: hrtfCache(), fetch: () => Promise.reject(new Error("not downloaded in the service worker")) }),
 });
 
 sw.addEventListener("fetch", (e) => {

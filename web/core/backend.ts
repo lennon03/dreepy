@@ -2,11 +2,12 @@
 // Web: the browser itself (backend-web.ts: IndexedDB, picked files, localStorage). Both keep the routes of ARCHITECTURE.md.
 import type { GlobalReply, GlobalTable } from "../../shared/global";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
+import type { SpatialRender } from "../../shared/openjoc";
 import { isWeb } from "./platform";
 import { serverBackend } from "./backend-server";
 import { webBackend } from "./backend-web";
 
-export interface GainResult { trackGainDb: number | null; loudnessLufs: number | null }
+export interface GainResult { trackGainDb: number | null; loudnessLufs: number | null; /** an Atmos song: the render the gain was measured in */ spatialRender?: SpatialRender }
 
 export interface Backend {
   getSettings(): Promise<Settings>;
@@ -31,8 +32,8 @@ export interface Backend {
   trackGain(id: number): Promise<GainResult>;
   /** Experimental loudness lab: the scan-ahead profile of a song (cached, analysed first if needed). Asked for only while the lab is on. */
   loudnessProfile(id: number): Promise<LoudnessProfile>;
-  /** What the audio element plays. */
-  audioSrc(id: number): Promise<string>;
+  /** What the audio element plays. `render`: web only, the render an Atmos song is wanted in (default: the one the setting gives). */
+  audioSrc(id: number, render?: SpatialRender): Promise<string>;
   /** The cover; "" when there is none. */
   artUrl(id: number, size: number, retry?: boolean): string;
 

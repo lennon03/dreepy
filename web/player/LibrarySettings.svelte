@@ -1,12 +1,14 @@
 <script lang="ts">
   // settings/library.rs
   import type { ReplayGainStatus } from "../../shared/types";
-  import { api, app } from "../core";
+  import { api, app, chooseSpatial, spatialUi } from "../core";
+  import { RENDER_NAMES, SPATIAL_MODES, cleanSpatialMode } from "../../shared/spatial/config";
   import { isWeb } from "../core/platform";
   import { canKeepFolders } from "../core/web/files";
   import { report } from "./actions";
   import { nav, plural } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
+  import Seg from "./ui/Seg.svelte";
   import { tip } from "./ui/tip.svelte";
   let path = $state("");
   let busy = $state(false);
@@ -61,6 +63,18 @@
     {/if}
   </div>
 </section>
+{#if isWeb && app.tracks.some((t) => t.spatial)}
+  <section class="set-sec">
+    <div class="set-sec-hd"><h3 class="sec-title">Spatial audio (E-AC-3 JOC)</h3></div>
+    <p class="sec-sub">Songs with 3D sound (Atmos). Headphones mixes them down for two ears with a head model; stereo is a plain mix. This is experimental and works with some files only.</p>
+    <div class="set-card">
+      <div class="lab set-row">
+        <div class="t">How they play<small>{spatialUi.busy ? `Downloading the head model… ${spatialUi.pct}%` : spatialUi.error || (cleanSpatialMode(app.settings.spatialMode) !== "stereo" ? "Headphones needs a one-time download of the head model (about 14 MB). Songs are measured again for the new setting, in the background." : "Songs are measured again for the new setting, in the background.")}</small></div>
+        <Seg label="Spatial audio" value={cleanSpatialMode(app.settings.spatialMode)} options={SPATIAL_MODES.map((id) => ({ id, label: RENDER_NAMES[id] }))} onpick={(m) => void chooseSpatial(app.settings, m)} />
+      </div>
+    </div>
+  </section>
+{/if}
 <style>
   .failed { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text2); overflow-wrap: anywhere; user-select: text; }
   .failed { margin-top: 8px; }

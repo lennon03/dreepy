@@ -8,6 +8,7 @@ Dreepy is a music player that raises bass and treble as you turn the volume down
 4. [The helper and Whole computer](helper.md): read the system volume, and put the sound on everything the computer plays.
 5. [Volume boost](volume-boost.md): how the boost follows the volume, markers, groups.
 6. [Set by ear](set-by-ear.md): tune the boost by listening.
-7. [Troubleshooting](troubleshooting.md): problems and fixes.
+7. [Spatial audio](spatial-audio.md): songs with Atmos sound (E-AC-3 JOC).
+8. [Troubleshooting](troubleshooting.md): problems and fixes.
 
 Back to the [README](../../README.md).

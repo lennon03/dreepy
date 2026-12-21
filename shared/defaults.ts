@@ -72,4 +72,5 @@ export const DEFAULT_SETTINGS: Settings = {
   gear: structuredClone(DEFAULT_GEAR),
   preampDb: 0,
   playerVolumeDb: START_MAX_PLAYER_DB,
+  spatialMode: "binaural-ku100",
 };

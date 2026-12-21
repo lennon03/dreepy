@@ -3,6 +3,9 @@
 import { BUILTIN_CURVES, curveId, parseCurve } from "../../shared/curves";
 import { DEFAULT_SETTINGS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { LoudnessAnalyzer, PROFILE_VERSION } from "../../shared/loudness";
+import { cleanLab } from "../../shared/loudness/config";
+import type { SpatialRender } from "../../shared/openjoc";
+import { cleanSpatialMode, needsSpatialGain } from "../../shared/spatial/config";
 import { isGainCapped } from "../../shared/math";
 import { RAW_EAC3_EXTENSIONS, eac3Metadata, tagsOf } from "../../shared/tags";
 import { helperGlobal, helperPutVolume, startHelper } from "./helper.svelte";
@@ -10,7 +13,8 @@ import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGai
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
-import { decodeSpatial } from "./web/spatial";
+import { measureSpatial } from "./web/spatial-client";
+import { setSpatialMode, targetRender } from "./web/spatial-mode";
 import { answerWorker, handOver, spatialUrl } from "./web/spatial-sw";
 
 interface WebFolder extends Folder { handle?: DirHandle; single?: boolean } // single: the songs picked one by one
@@ -152,47 +156,40 @@ async function fileOf(id: number, ask: boolean): Promise<File> {
   throw new Error(`Pick "${folder.path}" again in Library settings: this browser forgets picked files when the page reloads.`);
 }
 
-/** Songs OpenJOC decodes (E-AC-3) are decoded in slices; the rest by the browser. `render` is set for the first only. */
-async function measureFile(file: File, spatial: boolean): Promise<{ gain: number; lufs: number; render?: Track["spatialRender"] }> {
-  let channels: Float32Array[], rate: number, render: Track["spatialRender"];
-  if (spatial) {
-    const parts: Float32Array[][] = [];
-    rate = 0;
-    render = await decodeSpatial(file, (ch, r) => { parts.push(ch); rate = r; });
-    channels = parts[0]?.map((_, c) => {
-      const out = new Float32Array(parts.reduce((n, p) => n + p[c]!.length, 0));
-      let at = 0;
-      for (const p of parts) { out.set(p[c]!, at); at += p[c]!.length; }
-      return out;
-    }) ?? [];
-    if (!channels.length) throw new Error("no audio could be decoded");
-  } else {
-    const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
-    channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
-    rate = audio.sampleRate;
+/** Songs OpenJOC decodes (E-AC-3) are measured in a worker, in the render that will play; the rest are decoded by the browser. `render` is set for the first only. */
+async function measureFile(file: File, t: WebTrack): Promise<{ gain: number; lufs: number; render?: Track["spatialRender"]; profile?: LoudnessProfile }> {
+  if (t.spatial) {
+    const r = await measureSpatial(file, targetRender(), labOn, t.title);
+    return { gain: r.gain, lufs: r.lufs, render: r.render, ...(r.profile ? { profile: r.profile } : {}) };
   }
+  const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
+  const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
   const { default: replaygain } = await import("@audio/loudness-replaygain");
-  const r = replaygain(channels, { fs: rate });
+  const r = replaygain(channels, { fs: audio.sampleRate });
   if (!r) throw new Error("the song is silent");
-  return { ...r, render };
+  return r;
 }
+
+/** A song without a gain, or an Atmos song whose gain is not of the render that plays now: it has to be measured (again). */
+const needsGain = (t: WebTrack): boolean => (t.spatial ? needsSpatialGain(t, targetRender()) : t.trackGainDb === null);
+let labOn = false; // the loudness lab is on: the worker also returns the song's profile
 
 const inflight = new Map<number, Promise<GainResult>>();
 function measureTrack(id: number): Promise<GainResult> {
   const t = tracks.get(id);
   if (!t) return Promise.reject(new Error("song not found"));
-  if (t.trackGainDb !== null) return Promise.resolve({ trackGainDb: t.trackGainDb, loudnessLufs: t.loudnessLufs ?? null });
+  if (!needsGain(t)) return Promise.resolve({ trackGainDb: t.trackGainDb, loudnessLufs: t.loudnessLufs ?? null, ...(t.spatialRender ? { spatialRender: t.spatialRender } : {}) });
   let p = inflight.get(id);
   if (!p) {
     p = (async () => {
-      const r = await measureFile(await fileOf(id, false), t.spatial === true);
+      const r = await measureFile(await fileOf(id, false), t);
       const r2 = (x: number) => Math.round(x * 100) / 100;
       const now = tracks.get(id);
-      if (now && now.trackGainDb === null) {
-        Object.assign(now, { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), measured: true, ...(r.render ? { spatialRender: r.render } : {}) });
+      if (now && needsGain(now)) {
+        Object.assign(now, { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), measured: true, ...(r.render ? { spatialRender: r.render } : {}), ...(r.profile ? { profile: r.profile } : {}) });
         await idb.put("tracks", now);
       }
-      return { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs) };
+      return { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), ...(r.render ? { spatialRender: r.render } : {}) };
     })().finally(() => inflight.delete(id));
     inflight.set(id, p);
   }
@@ -209,21 +206,19 @@ function trackProfile(id: number): Promise<LoudnessProfile> {
   if (!p) {
     p = (async () => {
       const file = await fileOf(id, false);
-      let a: LoudnessAnalyzer | undefined;
-      if (t.spatial) {
-        await decodeSpatial(file, (ch, rate) => { (a ??= new LoudnessAnalyzer(rate, ch.length)).pushPlanar(ch); });
-        if (!a) throw new Error("no audio could be decoded");
-      } else {
+      let profile: LoudnessProfile;
+      if (t.spatial) profile = (await measureSpatial(file, t.spatialRender ?? targetRender(), true, t.title)).profile!;
+      else {
         const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
         const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
-        a = new LoudnessAnalyzer(audio.sampleRate, channels.length);
+        const a = new LoudnessAnalyzer(audio.sampleRate, channels.length);
         const slice = audio.sampleRate * 2;
         for (let at = 0; at < audio.length; at += slice) {
           a.pushPlanar(channels.map((c) => c.subarray(at, at + slice)));
           await new Promise((r) => setTimeout(r)); // the page stays usable
         }
+        profile = a.finish();
       }
-      const profile = a.finish();
       const now = tracks.get(id);
       if (now) { now.profile = profile; await idb.put("tracks", now); }
       return profile;
@@ -235,7 +230,7 @@ function trackProfile(id: number): Promise<LoudnessProfile> {
 
 let measuring = { running: false, done: 0, total: 0, failed: [] as string[] };
 let cancel = false;
-const rgStatus = (): ReplayGainStatus => ({ ...measuring, failed: [...measuring.failed], missing: [...tracks.values()].filter((t) => t.trackGainDb === null).length });
+const rgStatus = (): ReplayGainStatus => ({ ...measuring, failed: [...measuring.failed], missing: [...tracks.values()].filter(needsGain).length });
 
 // ---------- curves ----------
 const curveCache = new Map<string, [number, number][]>();
@@ -255,11 +250,18 @@ let settingsRead = false;
 const noUpdates = (): Promise<never> => Promise.reject(new Error("The web version updates itself: reload the page."));
 
 // a restarted service worker asks for the file of the song it was rendering
+const played = new Map<number, SpatialRender>(); // the render each song was last handed over for
 answerWorker(async (id) => {
   await load();
   const t = tracks.get(id);
-  return t?.spatial ? { file: await fileOf(id, false), render: t.spatialRender ?? null } : null;
+  return t?.spatial ? { file: await fileOf(id, false), render: played.get(id) ?? targetRender() } : null;
 });
+
+/** What the backend reads from the settings: how Atmos songs play, and whether the loudness lab is on. */
+function noteSettings(s: Settings) {
+  setSpatialMode(s.spatialMode);
+  labOn = !!cleanLab(s.loudnessLab);
+}
 
 export const webBackend: Backend = {
   async getSettings() {
@@ -268,10 +270,13 @@ export const webBackend: Backend = {
     catch { s = structuredClone(DEFAULT_SETTINGS); }
     if (!settingsRead) s.playerVolumeDb = START_MAX_PLAYER_DB; // once per launch, as the server does
     settingsRead = true;
+    s.spatialMode = cleanSpatialMode(s.spatialMode);
+    noteSettings(s);
     return s;
   },
   async putSettings(s) {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    noteSettings(s);
     return s;
   },
 
@@ -334,7 +339,7 @@ export const webBackend: Backend = {
     await load();
     if (measuring.running) return rgStatus();
     if (scanStatus.running) throw new Error("a library scan is running");
-    const ids = [...tracks.values()].filter((t) => t.trackGainDb === null).map((t) => t.id);
+    const ids = [...tracks.values()].filter(needsGain).map((t) => t.id);
     measuring = { running: true, done: 0, total: ids.length, failed: [] };
     cancel = false;
     void (async () => {
@@ -353,12 +358,14 @@ export const webBackend: Backend = {
   getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
   trackGain: async (id) => { await load(); return measureTrack(id); },
   loudnessProfile: async (id) => { await load(); return trackProfile(id); },
-  async audioSrc(id) {
+  async audioSrc(id, render) {
     await load();
     const file = await fileOf(id, true);
     const t = tracks.get(id);
     if (t?.spatial) { // an Atmos song is rendered by the service worker, which is given the file first
-      await handOver(id, file, t.spatialRender ?? null);
+      const want = render ?? targetRender();
+      played.set(id, want);
+      await handOver(id, file, want);
       return spatialUrl(id);
     }
     if (audioUrl) URL.revokeObjectURL(audioUrl);

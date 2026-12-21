@@ -7,6 +7,7 @@
   import { fmtTime } from "./nav.svelte";
   import Art from "./ui/Art.svelte";
   import Icon from "./ui/Icon.svelte";
+  import SpatialBadge from "./ui/SpatialBadge.svelte";
   let { track: t, index, number, numWidth = 1, art = false, artist = true, height = 39, onplay, onmenu, move }: {
     track: Track; index: number; number?: number; numWidth?: number; art?: boolean; artist?: boolean; height?: number;
     onplay: () => void; onmenu: (e: MouseEvent) => void; move?: (from: number, to: number) => void;
@@ -31,6 +32,7 @@
   {#if art}<span class="art"><Art id={t.hasArt ? t.id : null} size={22} radius={3} /></span>{/if}
   <span class="ellipsis title">{t.title}</span>
   {#if artist}<span class="ellipsis artist">{t.artist}</span>{/if}
+  {#if t.spatial}<SpatialBadge />{/if}
   {#if t.capped}<span class="capped" title="Clipping protection held this song's gain back, so it plays quieter than the others">capped</span>{/if}
   <button class="star" class:liked aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} onclick={() => toggleLike([t.id])} ondblclick={(e) => e.stopPropagation()}>
     <Icon name={liked ? "star-filled" : "star"} size={14} />

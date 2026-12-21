@@ -2,6 +2,7 @@
 // Every level and gain is in dB unless the name says otherwise.
 
 import type { GlobalStatus } from "./global";
+import type { SpatialRender } from "./openjoc";
 
 // ---------- Library ----------
 export interface Track {
@@ -28,7 +29,7 @@ export interface Track {
   /** The file is E-AC-3 (Atmos), so it is decoded by OpenJOC. */
   spatial?: boolean;
   /** How the gain of a spatial song was measured: binaural with a head model, or the stereo downmix. */
-  spatialRender?: "binaural-ku100" | "binaural-kemar" | "stereo";
+  spatialRender?: SpatialRender;
 }
 export interface ReplayGainStatus {
   missing: number; // songs without a track gain
@@ -128,6 +129,8 @@ export interface Settings {
   magicRefDb?: number; // Magic value finder: the level whose bass and treble are kept (shared/magic.ts); absent = 75
   /** Experimental adaptive ISO 226 loudness (shared/loudness/). Absent = off. */
   loudnessLab?: LoudnessLab;
+  /** How Atmos (E-AC-3 JOC) songs play: headphones with a head model, or stereo (shared/spatial/config.ts). Absent or unknown = binaural-ku100. */
+  spatialMode?: SpatialRender;
 }
 
 /**

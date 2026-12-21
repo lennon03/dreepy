@@ -19,12 +19,17 @@ import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 import { renderOf } from "./web/spatial-sw";
+import { spatialUi } from "./spatial-state.svelte";
+import { checkHrtf, onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
+import { cleanSpatialMode, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
+import type { SpatialRender } from "../../shared/openjoc";
 
 export const engine = new Engine();
 const lab = new LabPlayback(engine);
 /** The test song is made at the reference loudness, so it counts as a song with no gain to apply. */
 const TEST_TRACK = { trackGainDb: 0 };
 let sampleRate = $state(48000);
+let spatialTick = $state(0); // counts the changes of the Atmos render (a head model downloaded)
 
 /** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
 function startEngine() {
@@ -39,6 +44,7 @@ function normaliseSettings(s: Partial<Settings> | null | undefined): Settings {
   const d = structuredClone(DEFAULT_SETTINGS);
   const out: Settings = { ...d, ...(s ?? {}), gear: { ...d.gear, ...(s?.gear ?? {}) } };
   if (!Number.isFinite(out.playerVolumeDb)) out.playerVolumeDb = DEFAULT_SETTINGS.playerVolumeDb;
+  out.spatialMode = cleanSpatialMode(out.spatialMode);
   out.playerVolumeDb = Math.min(0, Math.max(PLAYER_MIN_DB, out.playerVolumeDb));
   return out;
 }
@@ -51,6 +57,15 @@ function labTrack(t: Track | null): Track | null {
   const mode = cleanLab(app.settings.loudnessLab)?.mode ?? "off", p = player.labProfile;
   if (!t || mode === "off" || !p || p.id !== t.id || !(p.profile.isoLufs > -70)) return t;
   return { ...t, trackGainDb: Math.round((REFERENCE_LUFS - p.profile.isoLufs) * 100) / 100, loudnessLufs: p.profile.isoLufs };
+}
+
+/**
+ * An Atmos song plays with the gain it was given when it was loaded (the player's `spatialPlay`), whatever the library says by now:
+ * the gain never changes while a song plays, so a measure that finishes meanwhile applies from the next play.
+ */
+function spatialTrack(t: Track | null): Track | null {
+  const p = player.spatialPlay;
+  return t && p && p.id === t.id ? { ...t, trackGainDb: p.gainDb } : t;
 }
 
 const NO_VOLUME: WindowsVolume = { available: false, db: 0, scalar: 0, muted: false, minDb: -60, maxDb: 0 };
@@ -93,7 +108,7 @@ class App {
         silent: this.overWarning !== null,
         // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
-        track: player.testing ? TEST_TRACK : labTrack(player.current),
+        track: player.testing ? TEST_TRACK : labTrack(spatialTrack(player.current)),
         sampleRate,
       },
       player.boostOverride,
@@ -214,6 +229,9 @@ class Player {
   gaining = $state(false); // the song has no gain: its loudness is measured before it plays
   labProfile = $state<{ id: number; profile: LoudnessProfile } | null>(null); // the loudness lab's profile of the song that plays; only fetched while the lab is on
 
+  /** The Atmos song that plays: the render it was loaded in and the gain it plays with (provisional until its render is measured). Web only. */
+  spatialPlay = $state<{ id: number; render: SpatialRender; gainDb: number } | null>(null);
+  private tried = new Set<string>(); // "id:render" of Atmos songs measured (or tried) this session
   private heard: boolean[] = []; // aligned with queue, for shuffle
   private history: number[] = []; // positions played, for prev in shuffle
   private token = 0; // bumped on every load, to drop stale async work
@@ -416,26 +434,45 @@ class Player {
     this.syncMediaSession();
   }
 
-  /** Keeps a measured gain on a song that has none, here and in the library list. Never changes a gain that is there. */
+  /** Keeps a measured gain on a song that has none, here and in the library list. Never changes a gain that is there (an Atmos song's gain of another render is replaced). */
   private setGain(t: Track, g: GainResult) {
     if (g.trackGainDb === null) return;
     const lib = app.tracks.find((x) => x.id === t.id);
-    for (const x of [t, lib]) if (x && x.trackGainDb === null) { x.trackGainDb = g.trackGainDb; x.loudnessLufs = g.loudnessLufs; }
+    for (const x of [t, lib]) {
+      if (!x) continue;
+      if (isWeb && x.spatial && g.spatialRender) Object.assign(x, { trackGainDb: g.trackGainDb, loudnessLufs: g.loudnessLufs, spatialRender: g.spatialRender });
+      else if (x.trackGainDb === null) { x.trackGainDb = g.trackGainDb; x.loudnessLufs = g.loudnessLufs; }
+    }
+  }
+
+  /** The song still has to be measured: it has no gain, or (an Atmos song in the web version) none for the render that plays now. Not tried yet this session. */
+  private wantsGain(t: Track): boolean {
+    if (isWeb && t.spatial) { const r = targetRender(); return needsSpatialGain(t, r) && !this.tried.has(`${t.id}:${r}`); }
+    return t.trackGainDb === null && !this.gainFailed.has(t.id);
   }
 
   /** The next song in the queue that has no gain and was not tried yet: the ones after this song first, then the earlier ones. The song at hand is left out (load measures it). */
   private nextToMeasure(): Track | undefined {
     const at = this.index;
     const order = [...this.queue.slice(at + 1), ...this.queue.slice(0, Math.max(0, at))];
-    return order.find((t) => t.trackGainDb === null && !this.gainFailed.has(t.id) && t.id !== this.current?.id);
+    return order.find((t) => this.wantsGain(t) && t.id !== this.current?.id);
+  }
+
+  /** An Atmos song is measured in the background (about 90 s in a binaural render) and never waited for. Its gain applies from its next play. */
+  private measureSpatial(t: Track): Promise<void> {
+    if (!this.wantsGain(t)) return Promise.resolve();
+    this.tried.add(`${t.id}:${targetRender()}`);
+    return backend.trackGain(t.id).then((got) => this.setGain(t, got), () => {});
   }
 
   /** Measures the queue's songs without a gain in the background, one at a time. Run again when the queue or the song changes; it picks the next song from the queue as it is then. */
   async measureQueue() {
+    if (isWeb && this.current?.spatial) void this.measureSpatial(this.current); // the song that plays (after a change of the setting)
     if (this.measureBusy) return;
     this.measureBusy = true;
     try {
       for (let t = this.nextToMeasure(); t; t = this.nextToMeasure()) {
+        if (isWeb && t.spatial) { await this.measureSpatial(t); continue; }
         const got = await backend.trackGain(t.id).catch(() => null);
         if (!got || got.trackGainDb === null) { this.gainFailed.add(t.id); continue; }
         // by id: the queue may have moved. The song that is playing keeps the gain it has.
@@ -477,7 +514,14 @@ class Player {
     this.durationSec = t.durationSec;
     this.failedToken = -1;
     this.recoveries = 0;
-    if (t.trackGainDb === null) {
+    let render: SpatialRender | undefined;
+    this.spatialPlay = null;
+    if (isWeb && t.spatial) {
+      // An Atmos song never waits for its measure: it plays at once with the gain it has for this render, or a provisional one
+      render = targetRender();
+      this.spatialPlay = { id: t.id, render, gainDb: spatialGain(t, render).gainDb };
+      void this.measureSpatial(t);
+    } else if (t.trackGainDb === null) {
       // no gain yet: nothing is loaded until the server has measured the song (a failure plays it with the fallback gain)
       engine.el.removeAttribute("src");
       engine.el.load();
@@ -490,13 +534,13 @@ class Player {
       if (got) this.setGain(t, got); else this.gainFailed.add(t.id);
     }
     let src: string;
-    try { src = await backend.audioSrc(t.id); }
+    try { src = await backend.audioSrc(t.id, render); }
     catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
     if (token !== this.token) return;
     // An Atmos song in a binaural render is already for headphones: the BRIR convolution is skipped for it. The stream says which render it is.
     let binaural = false;
     if (t.spatial && isWeb) {
-      try { binaural = ((await renderOf(src)) ?? t.spatialRender ?? "stereo") !== "stereo"; }
+      try { binaural = ((await renderOf(src, t.title)) ?? t.spatialRender ?? "stereo") !== "stereo"; }
       catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
       if (token !== this.token) return;
     }
@@ -552,7 +596,7 @@ class Player {
     const token = this.token, at = Number.isFinite(el.currentTime) ? el.currentTime : this.timeSec, resume = this.playing;
     void (async () => {
       try {
-        const src = await backend.audioSrc(t.id); // (the web version hands the file to the worker again)
+        const src = await backend.audioSrc(t.id, this.spatialPlay?.id === t.id ? this.spatialPlay.render : undefined); // (the web version hands the file to the worker again)
         if (token !== this.token) return;
         el.src = src;
         el.load();
@@ -646,6 +690,16 @@ export async function init(): Promise<void> {
       player.index;
       untrack(() => void player.measureQueue());
     });
+    // web: how Atmos songs play (the setting, or a head model that arrived): the songs of the queue are measured for the render that plays
+    if (isWeb) {
+      onSpatialChange(() => { spatialTick++; });
+      void checkHrtf();
+      $effect(() => {
+        const mode = app.settings.spatialMode;
+        spatialTick;
+        untrack(() => { setSpatialMode(mode); spatialUi.render = targetRender(); void player.measureQueue(); });
+      });
+    }
     // loudness lab: the profile of the song at hand, when the lab is switched on
     $effect(() => {
       cleanLab(app.settings.loudnessLab)?.mode;

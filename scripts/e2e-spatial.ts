@@ -4,7 +4,9 @@
 // and the service worker's /spatial/<id>.wav is played, sought, ended and recovered after the worker was stopped (CDP).
 // Needs `playwright` (resolved as the NODE_PATH or /opt/node-tools has it) and Chrome (BROWSER=<path>, else /usr/bin/google-chrome).
 // Without --song it plays shared/fixtures/openjoc/joc.lifecycle.ec3, repeated (--repeat, default 20) so seeks leave the buffered part.
-// --song <path>: your own file (read only through this path, never copied into the repo). Exits 1 if a check fails.
+// Also checks the setting: the render follows it (head model KU100, stereo, KEMAR without its model), songs play at once without waiting for
+// a measure, and the measure runs in the background for the render that plays.
+// --song <path> (E2E_MEASURE=1 also waits for its background measure; E2E_MEASURE_MS caps the wait): your own file (read only through this path, never copied into the repo). Exits 1 if a check fails.
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -46,6 +48,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   page.on("pageerror", (e: Error) => console.log("pageerror:", e.message));
+  if (process.env.E2E_LOG) page.on("console", (m: any) => console.log("console:", m.text()));
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("ServiceWorker.enable");
   let version: string | null = null;
@@ -97,6 +100,7 @@ try {
     });
     tx.objectStore("tracks").put(rec(1, "A binaural song", binaural ? "binaural-ku100" : "stereo"));
     tx.objectStore("tracks").put(rec(2, "B stereo song", "stereo"));
+    tx.objectStore("tracks").put({ ...rec(3, "C unmeasured song", "stereo"), trackGainDb: null, loudnessLufs: null, measured: false, spatialRender: undefined });
     // a 2 channel BRIR, an impulse each, switched on
     const n = 64, b = new ArrayBuffer(44 + n * 4), v = new DataView(b), s = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     s(0, "RIFF"); v.setUint32(4, 36 + n * 4, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, n * 4, true);
@@ -158,15 +162,62 @@ try {
   timings.seekBack = Date.now() - s1;
   check(true, "a seek back resumes", `${timings.seekBack} ms`);
 
-  // ---- the stereo song after it: BRIR back on
-  await row("B stereo song").dblclick();
-  await until(`!!window.__el && window.__el.currentTime > 0.2 && !window.__el.paused && /spatial\\/2/.test(window.__el.src)`, 30000);
-  check(await page.evaluate(() => (window as any).__brirFed()) === true, "BRIR is back on for a stereo render");
-  if (useBinaural) {
+  // ---- the setting. A song with no gain plays at once (no waiting for a measure, which takes a while in a binaural render)
+  const gainOf = (id: number) => page.evaluate((id) => new Promise<{ g: number | null; r: string | null }>((res, rej) => {
+    const q = indexedDB.open("dreepy", 2);
+    q.onsuccess = () => { const g = q.result.transaction("tracks").objectStore("tracks").get(id); g.onsuccess = () => { q.result.close(); res({ g: g.result?.trackGainDb ?? null, r: g.result?.spatialRender ?? null }); }; g.onerror = () => rej(g.error); };
+  }), id);
+  const render = (id: number) => page.evaluate(async (id) => (await fetch(`/spatial/${id}.wav`, { method: "HEAD" })).headers.get("x-spatial-render"), id);
+  check(await page.getByText("Spatial", { exact: true }).first().isVisible(), "spatial songs carry a Spatial badge");
+  const c0 = Date.now();
+  await row("C unmeasured song").dblclick();
+  await until(`!!window.__el && window.__el.currentTime > 0.3 && !window.__el.paused && /spatial\\/3/.test(window.__el.src)`, 30000);
+  timings.startUnmeasured = Date.now() - c0;
+  check(timings.startUnmeasured < 15000 && (await gainOf(3)).g === null, "a song with no gain starts at once, before it is measured", `${timings.startUnmeasured} ms`);
+  check(await render(3) === (useBinaural ? "binaural-ku100" : "stereo"), "its render follows the setting", (await render(3)) ?? "");
+  if (!songPath || process.env.E2E_MEASURE) { // (your own song: a binaural measure takes minutes, so only when asked)
+    const m0 = Date.now();
+    while ((await gainOf(3)).g === null) { if (Date.now() - m0 > Number(process.env.E2E_MEASURE_MS ?? 180000)) break; await sleep(500); }
+    timings.measure = Date.now() - m0;
+    const m = await gainOf(3);
+    check(m.r === (useBinaural ? "binaural-ku100" : "stereo"), "it was measured in the background, in the render that plays", `${m.g} dB, ${m.r}, ${timings.measure} ms`);
+  }
+  const toSetting = async (name: string) => {
+    await page.locator("footer [data-tour=settings]").click();
+    await page.locator("nav[aria-label=Settings] .item", { hasText: /^Library$/ }).click();
+    await page.getByRole("button", { name, exact: true }).click();
+    await sleep(500);
+    await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();
+    await sleep(300);
+  };
+  // plays song A afresh (another song first, so the load is certain to happen and the check does not see the old stream)
+  const playA = async () => {
+    await row("C unmeasured song").dblclick();
+    await until(`!!window.__el && window.__el.currentTime > 0.2 && !window.__el.paused && /spatial\\/3/.test(window.__el.src)`, 30000);
     await row("A binaural song").dblclick();
     await until(`!!window.__el && window.__el.currentTime > 0.2 && !window.__el.paused && /spatial\\/1/.test(window.__el.src)`, 30000);
-    check(await page.evaluate(() => (window as any).__brirFed()) === false, "BRIR is bypassed again for the binaural song");
+  };
+  await toSetting("Stereo");
+  await playA();
+  check(await render(1) === "stereo", "setting Stereo: the song plays in stereo");
+  check(await page.evaluate(() => (window as any).__brirFed()) === true, "setting Stereo: BRIR is on");
+  if (useBinaural) {
+    await toSetting("Headphones (KU100 head)");
+    await playA();
+    { const r = await render(1), fed = await page.evaluate(() => (window as any).__brirFed()); check(r === "binaural-ku100" && fed === false, "setting KU100: binaural again, BRIR bypassed", `${r}, BRIR fed ${fed}`); }
   }
+  // a head model that is not there (KEMAR): the download fails (blocked here), a plain message shows and stereo plays
+  await page.route("**/raw.githubusercontent.com/**", (r: any) => r.abort());
+  await page.locator("footer [data-tour=settings]").click();
+  await page.locator("nav[aria-label=Settings] .item", { hasText: /^Library$/ }).click();
+  await page.getByRole("button", { name: "Headphones (KEMAR head)", exact: true }).click();
+  await page.getByText("Could not download the head model").waitFor({ timeout: 30000 });
+  check(true, "a failed head model download says so");
+  await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();
+  await playA();
+  { const r = await render(1); check(r === "stereo", "without its head model the song plays in stereo", String(r)); }
+  await toSetting("Headphones (KU100 head)");
+  if (useBinaural) await playA();
 
   // ---- recovery after the service worker is stopped mid-stream
   const rt = Math.min((await state())!.d * 0.8, (await state())!.d - 5);
@@ -200,8 +251,7 @@ try {
   check(true, "the song plays to its end (ended)", `${timings.ended} ms from ${endAt.toFixed(1)} s`);
 
   // ---- no loop: errors again and again give up after two reloads, with the error the player shows today
-  await row("A binaural song").dblclick();
-  await until(`window.__el.currentTime > 0.3 && !window.__el.paused && /spatial\\/1/.test(window.__el.src)`, 30000);
+  await playA();
   let loads = 0;
   await page.evaluate(() => { const e = (window as any).__el; (window as any).__loads = 0; e.addEventListener("loadstart", () => { if (e.src.endsWith("/spatial/1.wav")) (window as any).__loads++; }); (window as any).__banner = false; setInterval(() => { if (/Cannot play/.test(document.body.innerText)) (window as any).__banner = true; }, 30); });
   for (let i = 0; i < 3; i++) { await page.evaluate(() => (window as any).__el.dispatchEvent(new Event("error"))); await sleep(900); }

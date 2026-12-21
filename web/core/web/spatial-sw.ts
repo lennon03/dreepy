@@ -2,13 +2,27 @@
 // (web/pwa/spatial-sw.ts) but cannot open the user's files, so the page hands each song over before it plays,
 // and answers when a restarted worker asks for one again.
 import type { SpatialRender } from "../../../shared/openjoc";
+import { spatialError } from "../../../shared/spatial/config";
 
 export const spatialUrl = (id: number) => `/spatial/${id}.wav`;
 
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** The worker that controls this page. On the first visit it may still be starting, so it is waited for a few seconds. */
+async function controller(): Promise<ServiceWorker> {
+  const sc = navigator.serviceWorker;
+  if (!sc) throw new Error("Atmos songs need the app's service worker, which this browser does not have: the service worker is not running.");
+  if (!sc.controller) {
+    await Promise.race([sc.ready, wait(5000)]).catch(() => {});
+    if (!sc.controller) await Promise.race([new Promise((r) => sc.addEventListener("controllerchange", r, { once: true })), wait(3000)]);
+  }
+  if (!sc.controller) throw new Error("The service worker is not running yet");
+  return sc.controller;
+}
+
 /** Gives the song (a cheap reference to the file) to the worker that controls this page. Throws with a message when there is none. */
 export async function handOver(id: number, file: File, render: SpatialRender | null): Promise<void> {
-  const sw = navigator.serviceWorker?.controller;
-  if (!sw) throw new Error("Atmos songs play through the app's service worker, which is not running yet. Reload the page once and try again.");
+  const sw = await controller();
   await new Promise<void>((resolve) => {
     const ch = new MessageChannel();
     const timer = setTimeout(resolve, 2000); // the worker's request handler asks again if it never heard
@@ -27,10 +41,15 @@ export function answerWorker(get: (id: number) => Promise<{ file: File; render: 
   });
 }
 
-/** Which render the stream of `src` is in (the x-spatial-render header of a HEAD request); null if the server does not say. */
-export async function renderOf(src: string): Promise<SpatialRender | null> {
-  const res = await fetch(src, { method: "HEAD" });
-  if (!res.ok) throw new Error(res.status === 404 ? "The song is not available (Atmos playback)" : "Cannot play this Atmos song");
+/** Which render the stream of `src` is in (the x-spatial-render header of a HEAD request); null if the worker does not say. Throws in the app's words. */
+export async function renderOf(src: string, title: string): Promise<SpatialRender | null> {
+  const res = await fetch(src, { method: "HEAD" }).catch(() => null);
+  if (!res) throw new Error(spatialError(title, "service worker not running"));
+  if (!res.ok) {
+    // the worker's reason is in the body, which a HEAD request does not carry: ask for the first byte instead
+    const why = res.status === 404 ? "did not hand over" : await fetch(src, { headers: { range: "bytes=0-0" } }).then((r) => r.text(), () => "").catch(() => "");
+    throw new Error(spatialError(title, why));
+  }
   const r = res.headers.get("x-spatial-render");
   return r === "stereo" || r === "binaural-ku100" || r === "binaural-kemar" ? r : null;
 }

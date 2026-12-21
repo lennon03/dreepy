@@ -25,6 +25,7 @@ Quiet music sounds thin, because ears hear less bass and treble at low volume. D
 - **A boost that follows the volume.** See the boost at any volume, in %, and change how much is added and when. [Volume boost](docs/guide/volume-boost.md)
 - **Set by ear.** Tune the sound at a few volumes you choose, and Dreepy works out the curve between them. [Set by ear](docs/guide/set-by-ear.md)
 - **A parametric EQ**, with import and export in the Equalizer APO format, and profiles for your gear.
+- **Atmos songs.** Songs with spatial audio (E-AC-3 JOC) play too, in a headphones mix or in stereo (experimental). [Spatial audio](docs/guide/spatial-audio.md)
 - **Even loudness.** Every song plays at the same loudness, and your files are never changed.
 - **One mode menu** to also change browser tabs or the whole computer.
 
