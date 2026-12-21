@@ -1,0 +1,77 @@
+// `bun scripts/build-openjoc-wasm.ts [path-to-openjoc-checkout]`: builds OpenJOC's wasm bridge (HRTF embedded and external) into vendor/openjoc/.
+// With no path it clones the pinned commit into a temp dir. Needs git, cargo and the wasm32-unknown-unknown rust target; wasm-opt is used if it is on PATH.
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { gzipSync as gz } from "node:zlib";
+
+const PINNED = "f83b8fac2d3953966fb987df13850bf15408d7b7";
+const REPO = "https://github.com/chyinan/OpenJOC";
+const ASSET = "crates/openjoc-sofa/assets/sadie-ii-d1-ku100.ojhrtf";
+const out = join(import.meta.dir, "..", "vendor", "openjoc");
+
+function run(cmd: string[], cwd?: string): string {
+  console.log("$ " + cmd.join(" "));
+  const r = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "inherit" });
+  if (r.exitCode !== 0) { console.error(`failed (${r.exitCode}): ${cmd.join(" ")}`); process.exit(1); }
+  return r.stdout.toString().trim();
+}
+
+let src = process.argv[2] ? resolve(process.argv[2]) : "";
+let temp = "";
+if (!src) {
+  temp = mkdtempSync(join(tmpdir(), "openjoc-"));
+  src = join(temp, "src");
+  run(["git", "clone", REPO, src]);
+  run(["git", "checkout", PINNED], src);
+}
+if (!existsSync(join(src, "crates", "openjoc-wasm"))) { console.error("not an OpenJOC checkout: " + src); process.exit(1); }
+const commit = run(["git", "rev-parse", "HEAD"], src);
+if (process.argv[2] && commit !== PINNED) console.warn(`warning: checkout is ${commit}, pinned is ${PINNED}`);
+
+const base = ["cargo", "build", "-p", "openjoc-wasm", "--release", "--locked", "--target", "wasm32-unknown-unknown"];
+const builds = [
+  { name: "embedded", args: [], features: "default (embedded-builtin-hrtf)" },
+  { name: "external", args: ["--no-default-features", "--features", "external-builtin-hrtf-assets"], features: "external-builtin-hrtf-assets (no default features)" },
+];
+const built = join(src, "target", "wasm32-unknown-unknown", "release", "openjoc_wasm.wasm");
+mkdirSync(out, { recursive: true });
+
+const hasOpt = Bun.spawnSync(["wasm-opt", "--version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
+const optFlags = ["-O3", "--enable-bulk-memory", "--enable-sign-ext", "--enable-nontrapping-float-to-int", "--enable-mutable-globals"];
+const files: Record<string, { bytes: number; gzip9: number }> = {};
+const commands: string[] = [];
+function record(file: string) {
+  const data = readFileSync(join(out, file));
+  files[file] = { bytes: data.length, gzip9: gz(data, { level: 9 }).length };
+}
+
+for (const b of builds) {
+  const cmd = [...base, ...b.args];
+  run(cmd, src);
+  commands.push(cmd.join(" "));
+  copyFileSync(built, join(out, `openjoc-${b.name}.wasm`));
+  record(`openjoc-${b.name}.wasm`);
+  if (hasOpt) {
+    const o = ["wasm-opt", ...optFlags, join(out, `openjoc-${b.name}.wasm`), "-o", join(out, `openjoc-${b.name}.opt.wasm`)];
+    run(o);
+    commands.push(o.join(" ").replaceAll(out, "vendor/openjoc")); // paths as seen from the repo, not this machine
+    record(`openjoc-${b.name}.opt.wasm`);
+  }
+}
+copyFileSync(join(src, ASSET), join(out, "sadie-ii-d1-ku100.ojhrtf"));
+record("sadie-ii-d1-ku100.ojhrtf");
+
+writeFileSync(join(out, "BUILD.json"), JSON.stringify({
+  openjocCommit: commit,
+  rustc: run(["rustc", "-V"]),
+  target: "wasm32-unknown-unknown",
+  features: Object.fromEntries(builds.map((b) => [b.name, b.features])),
+  commands,
+  hrtfAsset: `${ASSET} (copied from the checkout; upstream ships it prebuilt)`,
+  wasmOpt: hasOpt ? run(["wasm-opt", "--version"]) : "not used",
+  files,
+}, null, 2) + "\n");
+if (temp) rmSync(temp, { recursive: true, force: true });
+console.log("done: " + out);
+for (const [f, s] of Object.entries(files)) console.log(`  ${f}: ${s.bytes} bytes, ${s.gzip9} gzip -9`);

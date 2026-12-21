@@ -1,0 +1,187 @@
+// A small wrapper around OpenJOC's WASM decoder (E-AC-3 JOC, Atmos). No Node-only APIs: it runs in Bun, a Worker and node.
+// The class has the shape of the `@audio/decode-*` decoders (decode / flush / free, planar Float32 out), so it can stand in for them.
+
+export type Pcm = { channelData: Float32Array[]; sampleRate: number; samplesDecoded: number };
+export type JocOptions = {
+  renderer: "stereo" | "binaural" | "speaker";
+  /** Binaural only: which built-in head model (SADIE II D1 KU100 or D2 KEMAR). */
+  hrtf?: "ku100" | "kemar";
+  /** Speaker only: a preset layout name, "7.1.4" by default. */
+  layout?: string;
+};
+export type JocStats = Record<"decode" | "render" | "binaural" | "total", { meanMs: number; p95Ms: number; maxMs: number }> & {
+  realtimeFactor: number;
+  accessUnits: number;
+  latencySamples: number;
+};
+
+/** The speaker layouts the module knows, by the code the ABI takes. */
+export const JOC_LAYOUTS = ["5.1", "7.1", "5.1.4", "7.1.4", "9.1.4", "22.2", "2.0"];
+
+// The module refuses allocations over 4 MiB, but its input buffer is far smaller (about 26 KB: a bigger push fails with a
+// misleading "access unit contains N frames" error), so the pushes are small.
+const MAX_PUSH = 8192;
+const NEED_MORE = 0, FRAME = 1, END = 3, ERROR = -1;
+
+type Exports = Record<string, (...a: number[]) => number | bigint> & { memory: WebAssembly.Memory };
+
+export async function loadOpenJoc(wasm: BufferSource | WebAssembly.Module): Promise<OpenJoc> {
+  const imports = { env: { openjoc_wasm_clock_now_ms: () => performance.now() } };
+  // (the cast keeps the two instantiate overloads apart for the type checker)
+  const made = (await WebAssembly.instantiate(wasm as BufferSource, imports)) as unknown as WebAssembly.Instance | { instance: WebAssembly.Instance };
+  const instance = "exports" in made ? made : made.instance;
+  return new OpenJoc(instance.exports as unknown as Exports);
+}
+
+export class OpenJoc {
+  constructor(private api: Exports) {}
+  /** Size of the module's linear memory now (it only grows). */
+  get memoryBytes(): number { return this.api.memory.buffer.byteLength; }
+  /** Makes a decoder; throws when the module cannot (bad options, or an external-HRTF module without its HRTF). */
+  create(opts: JocOptions): JocDecoder {
+    const a = this.api;
+    let handle = 0;
+    if (opts.renderer === "speaker") {
+      const code = JOC_LAYOUTS.indexOf(opts.layout ?? "7.1.4");
+      if (code < 0) throw new Error(`unknown speaker layout ${opts.layout}`);
+      handle = Number(a.openjoc_wasm_decoder_create_with_speaker_layout(0, code));
+    } else if (opts.renderer === "binaural") {
+      handle = Number(a.openjoc_wasm_decoder_create_with_renderer_and_hrtf(0, 1, opts.hrtf === "kemar" ? 1 : 0));
+    } else {
+      handle = Number(a.openjoc_wasm_decoder_create_with_renderer(0, 0));
+    }
+    if (!handle) throw new Error("OpenJOC could not create the decoder");
+    return new JocDecoder(a, handle);
+  }
+}
+
+export class JocDecoder {
+  private freed = false;
+  constructor(private api: Exports, private h: number) {}
+
+  private call(name: string, ...args: number[]): number {
+    return Number(this.api[`openjoc_wasm_decoder_${name}`]!(this.h, ...args));
+  }
+  private live(): void {
+    if (this.freed) throw new Error("OpenJOC decoder was freed");
+  }
+  private fail(): never {
+    const len = this.call("error_len"), ptr = this.call("error_ptr");
+    // the memory may have grown, so the view is made fresh
+    const msg = len && ptr ? new TextDecoder().decode(new Uint8Array(this.api.memory.buffer, ptr, len)) : "unknown error";
+    throw new Error(`OpenJOC: ${msg}`);
+  }
+
+  get sampleRate(): number { this.live(); return this.call("sample_rate"); }
+  get channelCount(): number { this.live(); return this.call("channel_count"); }
+  /** Audio objects in the stream (0 until the first JOC frame is seen). */
+  get objectCount(): number { this.live(); return this.call("object_count"); }
+  /** The decoder's complexity class index for the stream (the module's own number; meaning in OpenJOC's docs). */
+  get complexity(): number { this.live(); return this.call("complexity_index"); }
+  /** The decoder's own message of the last error, or "". */
+  get lastError(): string {
+    this.live();
+    const len = this.call("error_len"), ptr = this.call("error_ptr");
+    return len && ptr ? new TextDecoder().decode(new Uint8Array(this.api.memory.buffer, ptr, len)) : "";
+  }
+  get stats(): JocStats {
+    this.live();
+    const t = (p: string) => ({ meanMs: this.call(`${p}_mean_ms`), p95Ms: this.call(`${p}_p95_ms`), maxMs: this.call(`${p}_max_ms`) });
+    return {
+      decode: t("decode"), render: t("render"), binaural: t("binaural"), total: t("total"),
+      realtimeFactor: this.call("realtime_factor"),
+      accessUnits: this.call("decoded_access_units"),
+      latencySamples: this.call("latency_samples"),
+    };
+  }
+
+  /** Takes any amount of bytes (cut into small pushes) and returns all the PCM ready so far. */
+  decode(bytes: Uint8Array): Pcm {
+    this.live();
+    const out = new Collector();
+    for (let at = 0; at < bytes.length; at += MAX_PUSH) {
+      const chunk = bytes.subarray(at, at + MAX_PUSH);
+      const ptr = Number(this.api.openjoc_wasm_alloc!(chunk.length));
+      if (!ptr) throw new Error("OpenJOC: out of memory");
+      let status: number;
+      try {
+        new Uint8Array(this.api.memory.buffer, ptr, chunk.length).set(chunk);
+        status = this.call("push_bytes", ptr, chunk.length);
+      } finally {
+        this.api.openjoc_wasm_dealloc!(ptr, chunk.length);
+      }
+      // A push yields at most one access unit's PCM and keeps the rest of its bytes, so an empty push goes on with them.
+      for (let i = 0; status !== NEED_MORE; i++) {
+        if (status === ERROR || i > 100_000) this.fail();
+        this.drain(out);
+        status = this.call("push_bytes", 0, 0);
+      }
+      this.drain(out);
+    }
+    return out.pcm(this);
+  }
+
+  /** Ends the stream and returns the tail (the filters' delay). Call reset() before decoding another stream. */
+  flush(): Pcm {
+    this.live();
+    const out = new Collector();
+    for (let i = 0; i < 64; i++) {
+      const status = this.call("flush");
+      if (status === ERROR) this.fail();
+      this.drain(out);
+      if (status === END) break;
+    }
+    return out.pcm(this);
+  }
+
+  /** Back to a fresh stream, keeping the renderer and the head model. */
+  reset(): void {
+    this.live();
+    if (this.call("reset") !== 0) this.fail();
+  }
+
+  free(): void {
+    if (this.freed) return;
+    this.freed = true;
+    this.api.openjoc_wasm_decoder_destroy!(this.h);
+  }
+
+  // takes every PCM frame the decoder holds; a frame's memory is only valid until it is consumed
+  private drain(out: Collector): void {
+    for (let i = 0; i < 4096; i++) {
+      if (this.call("receive_pcm") !== FRAME) return;
+      const len = this.call("pcm_len"), samples = this.call("pcm_samples"), ptr = this.call("pcm_ptr");
+      out.add(new Float32Array(this.api.memory.buffer, ptr, len), samples, this.call("channel_count"), this.call("sample_rate"));
+      this.call("consume_pcm");
+    }
+  }
+}
+
+// gathers frames, deinterleaving as they come
+class Collector {
+  private parts: Float32Array[][] = [];
+  private n = 0;
+  private ch = 0;
+  private rate = 0;
+  add(frame: Float32Array, samples: number, channels: number, rate: number): void {
+    const planes = Array.from({ length: channels }, () => new Float32Array(samples));
+    for (let c = 0; c < channels; c++) {
+      const p = planes[c]!;
+      for (let i = 0, j = c; i < samples; i++, j += channels) p[i] = frame[j]!;
+    }
+    this.parts.push(planes);
+    this.n += samples;
+    this.ch = channels;
+    this.rate = rate;
+  }
+  pcm(d: JocDecoder): Pcm {
+    if (!this.n) return { channelData: [], sampleRate: this.rate || d.sampleRate, samplesDecoded: 0 };
+    const channelData = Array.from({ length: this.ch }, () => new Float32Array(this.n));
+    let at = 0;
+    for (const planes of this.parts) {
+      for (let c = 0; c < this.ch; c++) channelData[c]!.set(planes[c]!, at);
+      at += planes[0]!.length;
+    }
+    return { channelData, sampleRate: this.rate, samplesDecoded: this.n };
+  }
+}
