@@ -11,7 +11,7 @@ Open Settings, **Set by ear**. You need a song loaded in the player (queue it, t
 Press **Start Set by ear** (if an old result is shown, press **New** first for a fresh one). Every marker is a step.
 
 1. Press **Loop 10 s from here** to loop a passage.
-2. Move the volume slider until the loop sounds right for the first marker, then press **Set to the level now**. Do this for each marker. Use the quiet markers for your quietest normal volume, and the loud ones for your loudest comfortable volume, not the maximum.
+2. Move the volume slider until the loop sounds right for the first marker, then press **Set to** (it shows the level now). Do this for each marker. Use the quiet markers for your quietest normal volume, and the loud ones for your loudest comfortable volume, not the maximum.
 3. Press **Next: map the sound**.
 
 You need at least two markers. The quietest and loudest must be far enough apart, and neighbouring ones too: Dreepy tells you when they are not. **All markers** opens the marker page. The system volume counts too: change it if the slider runs out.
@@ -21,7 +21,7 @@ You need at least two markers. The quietest and loudest must be far enough apart
 ## 2. Map
 
 1. Change the volume to a level you want to tune. The lines in the graph are your markers.
-2. Set each group's **Gain** (bass, treble) until it sounds right at that volume.
+2. Move the **Bass** and **Treble** sliders until it sounds right at that volume. **Filters** at the bottom changes the frequencies.
 3. Press **Plot values**. A dot is added to the graph and to the table.
 4. Repeat at other volumes. Use **Go to** in the table to return to a dot, and the cross to remove one.
 

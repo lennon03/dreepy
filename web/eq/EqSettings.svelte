@@ -59,7 +59,7 @@
     <span class="eqon">All effects<Switch label="All effects" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
 </div></header>
-{#if page === "tweak" && !nav.standalone}<AbStrip />{/if}
+{#if page === "tweak" && !nav.standalone}<AbStrip always={tab === "ear"} />{/if}
 {#if page === "tweak" && app.globalNeutral}<p class="sec-sub gnote" role="status">Whole computer is on: your effects are applied to all sound, so this player does not apply them again.</p>{/if}
 {#if tab === "peq"}
   <Peq />
@@ -72,31 +72,31 @@
       {:else if part === "gear"}
         <section use:reveal class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Volume</h3></div><GainCard /></section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Headphones</h3></div><Gear /></section>
-        <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">Volume markers</h3></div><p class="sec-sub">Loudness levels you name yourself. The boost is full at a quiet one and gone at the loudest. The defaults fit most people; measure your own for an exact fit.</p><Markers /></section>
+        <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">Volume markers</h3></div><p class="sec-sub">Quiet, normal and loud, as you hear them.</p><Markers /></section>
       {:else if part === "advanced"}
-        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the player's sidebar.</small></div>
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser</div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Live math</h3></div><LiveMath /></section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Experimental: loudness lab</h3></div><LoudnessLab /></section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Backup and reset</h3></div><ExportReset /></section>
       {:else if part === "about"}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Dreepy</h3></div><div class="set-card">
-          <div class="lab set-row"><div class="t">Setup<small>Choose again where Dreepy works and what you listen on.</small></div><a class="btn" href="/start">Open setup</a></div>
-          {#if !nav.standalone}<div class="lab set-row"><div class="t">Player tour<small>A short walk through the player.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div>{/if}
-          {#if install.show}<div class="lab set-row"><div class="t">Install Dreepy<small>Its own window and taskbar icon, and it opens offline.</small></div><button class="btn primary" onclick={installApp}>Install</button></div>{/if}
-          <div class="lab set-row"><div class="t">Guide<small>What every effect does and how to set it.</small></div><a class="btn" href="/docs">Open guide</a></div>
+          <div class="lab set-row"><div class="t">Setup</div><a class="btn" href="/start">Open setup</a></div>
+          {#if !nav.standalone}<div class="lab set-row"><div class="t">Player tour</div><button class="btn" onclick={() => tour.start()}>Start</button></div>{/if}
+          {#if install.show}<div class="lab set-row"><div class="t">Install Dreepy</div><button class="btn primary" onclick={installApp}>Install</button></div>{/if}
+          <div class="lab set-row"><div class="t">Guide</div><a class="btn" href="/docs">Open guide</a></div>
         </div></section>
       {:else if tab === "preview"}
         <section use:reveal class="set-sec"><div class="set-card"><div class="set-row amount"><b>Amount</b><div><Range label="Boost amount" value={boostAmountOf(s)} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(boostAmountOf(s))} oninput={(v) => (s.boostAmount = v)} /></div><output>{amountWord(boostAmountOf(s))}</output><Switch label="Volume boost" checked={s.volumeEqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} /></div></div></section>
         <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
-        <details><summary><Icon name="chevron-right" size={16} />Fine-tune the boost<small>Frequencies, curves and an automatic fit</small></summary>
+        <details><summary><Icon name="chevron-right" size={16} />Fine-tune</summary>
           <div class="fine">
-            <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Bands</h3></div><p class="sec-sub">Each group has its own filters and curve. The amount above scales all of them.</p><Groups /></section>
-            <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Automatic fit</h3></div><p class="sec-sub">Works the values out from how human hearing changes with volume (ISO 226): the bass and treble you hear at one level stay the same as you turn down.</p><MagicFinder /></section>
+            <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Bands</h3></div><Groups /></section>
+            <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Automatic fit</h3></div><MagicFinder /></section>
           </div></details>
+        {#if !nav.standalone && s.earResults.length}<EarHistory />{/if}
       {:else}
-        <section use:reveal class="set-sec"><p class="sec-sub">Tune the boost by ear at a quiet and a loud volume, and Dreepy fits the curve between them.</p><SetByEar /></section>
-        <EarHistory />
+        <section use:reveal class="set-sec"><SetByEar /></section>
       {/if}
     </div></Scroll>
   </section>
@@ -115,7 +115,6 @@
   summary > :global(.icon) { color: var(--text2); transition: transform .15s; }
   details[open] > summary > :global(.icon) { transform: rotate(90deg); }
   summary:hover { background: var(--row-hover); }
-  summary small { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--text2); }
   .fine { display: flex; flex-direction: column; gap: 32px; margin-top: 24px; }
   .amount { display: flex; align-items: center; gap: 16px; }
   .amount > div { flex: 1; min-width: 60px; }

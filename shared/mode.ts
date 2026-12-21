@@ -11,9 +11,9 @@ export type Place = "player" | "browser" | "computer";
 export type Need = "extension" | "helper" | "apo";
 
 export const PLACES: readonly { id: Place; title: string; line: string; needs: readonly Need[] }[] = [
-  { id: "player", title: "Dreepy player", line: "The music files you play in Dreepy.", needs: [] },
-  { id: "browser", title: "Browser", line: "YouTube, Spotify and any other tab, and the Dreepy player.", needs: ["extension"] },
-  { id: "computer", title: "Whole computer", line: "Every app, game and browser on this computer.", needs: ["helper", "apo"] },
+  { id: "player", title: "Dreepy player", line: "Your music files", needs: [] },
+  { id: "browser", title: "Browser", line: "Every tab, and the player", needs: ["extension"] },
+  { id: "computer", title: "Whole computer", line: "Every app", needs: ["helper", "apo"] },
 ];
 export const placeInfo = (p: Place) => PLACES.find((x) => x.id === p)!;
 export const isPlace = (x: unknown): x is Place => x === "player" || x === "browser" || x === "computer";

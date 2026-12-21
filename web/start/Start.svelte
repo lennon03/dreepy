@@ -1,7 +1,6 @@
 <script lang="ts">
   // The setup at /start: where Dreepy should work, what that needs (only that), what you listen on, how much boost. Everything is the
   // same setting as in the sound settings and applies at once, so it can be left at any step.
-  import { gearName } from "../../shared/math";
   import { PLACES, placeInfo, type Place } from "../../shared/mode";
   import type { GearKind } from "../../shared/types";
   import { app, init } from "../core";
@@ -58,7 +57,7 @@
   <main>
     {#key step}<div class="step" use:enter={{ y: 6 }}>
       {#if step === 0}
-        <h1 tabindex="-1" use:heading>Where should Dreepy improve the sound?</h1>
+        <h1 tabindex="-1" use:heading>Where do you want better sound?</h1>
         <p class="lead">You can change this at any time.</p>
         <div class="cards" role="radiogroup" aria-label="Where">
           {#each PLACES as p (p.id)}
@@ -69,28 +68,27 @@
         </div>
       {:else if step === 1}
         <h1 tabindex="-1" use:heading>{place === "player" ? "Follow your system volume?" : missing ? place === "browser" ? "Connect your browser" : "Connect your computer" : `${placeInfo(place).title} is ready`}</h1>
-        <p class="lead">{place === "player" ? "The player works without installing anything. With the helper, the boost also follows your volume keys." : missing ? "Each part shows up here by itself once it is there." : "Everything it needs is connected."}</p>
+        <p class="lead">{place === "player" ? "Optional. The player also works without it." : missing ? "Parts show up here once they are installed." : ""}</p>
         <div class="needs">
           {#each placeInfo(place).needs as n (n)}<Need need={n} />{/each}
           {#if !placeInfo(place).needs.includes("helper")}<Need need="helper" optional />{/if}
         </div>
       {:else if step === 2}
         <h1 tabindex="-1" use:heading>What do you listen on?</h1>
-        <p class="lead">You can add your exact model later under Headphones & volume.</p>
         <div class="pick" role="radiogroup" aria-label="Listening on">
           {#each kinds as k (k.id)}<button role="radio" aria-checked={s.gear.kind === k.id} class:on={s.gear.kind === k.id} onclick={() => (s.gear.kind = k.id)}>{k.label}</button>{/each}
         </div>
         <div class="note">
           {#if usesSystemVolume()}<b>Dreepy follows your system volume</b>
-            <p>Use your volume keys as always. Above {s.volumeWarnPercent}% system volume the sound is cut to protect your ears. You can move that limit under Headphones & volume.</p>
+            <p>Above {s.volumeWarnPercent}% the sound is cut. Change that limit in the settings.</p>
           {:else if place === "player"}<b>Set your system volume once</b>
-            <p>Play something and set the system volume to the loudest you would ever want. Then leave it there and use Dreepy's own volume slider: that is the one the boost follows.</p>
+            <p>Make it the loudest you would ever want. From then on use the player's slider, which the boost follows.</p>
           {:else}<b>Set your system volume once</b>
-            <p>Play something and set the system volume to the loudest you would ever want. Then leave it there and use the volume slider in the Dreepy extension: that is the one the boost follows.</p>{/if}
+            <p>Make it the loudest you would ever want. From then on use the slider in the extension, which the boost follows.</p>{/if}
         </div>
       {:else if step === 3}
         <h1 tabindex="-1" use:heading>How much bass and treble at low volume?</h1>
-        <p class="lead">At full volume nothing is added. {gearName(s.gear.kind) === "Speakers" ? "" : "Normal is close to what AirPods Pro do."}</p>
+        <p class="lead">Move the volume to see it.</p>
         <div class="pick" role="radiogroup" aria-label="Boost">
           {#each amounts as a (a.v)}<button role="radio" aria-checked={Math.abs(amount - a.v) < 0.01} class:on={Math.abs(amount - a.v) < 0.01} onclick={() => { s.boostAmount = a.v; s.volumeEqEnabled = true; }}>{a.label}</button>{/each}
         </div>
@@ -98,7 +96,7 @@
           <div class="vol"><Icon name="volume" size={18} /><Range label="Volume to preview" value={demo} min={0.03} text="{Math.round(demo * 100)}%" oninput={(v) => (demo = v)} /><output>{Math.round(demo * 100)}%</output></div></div>
       {:else}
         <h1 tabindex="-1" use:heading>Dreepy is set up</h1>
-        {#if place === "browser"}<p class="lead">Open a tab that plays sound and click the Dreepy icon next to the address bar. Do this once per tab.</p>
+        {#if place === "browser"}<p class="lead">Click the Dreepy icon in each tab that plays sound.</p>
         {:else if place === "computer" && globalMode.status?.active}<p class="lead">Everything this computer plays now goes through Dreepy.</p>
         {:else if place === "computer"}<p class="lead">Whole computer is not on yet. Finish it under Sound settings, Where it works.</p>
         {:else}<p class="lead">Add your music folder and press play.</p>{/if}

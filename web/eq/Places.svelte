@@ -59,20 +59,20 @@
   <div class="set-card">
     {#if place !== "computer"}
       <div class="lab set-row">
-        <div class="t">Follow the system volume<small>{!modeState.systemUp ? "Available once the helper is connected. Until then the boost follows Dreepy's own volume slider." : modeState.follow ? `The boost follows your volume keys.${vol.available ? ` Now at ${Math.round(vol.scalar * 100)}%${vol.muted ? ", muted" : ""}.` : ""}` : "Off: the boost follows Dreepy's own volume slider. Leave the system volume where it is."}</small></div>
+        <div class="t">Follow the system volume<small>{!modeState.systemUp ? "Needs the helper" : modeState.follow ? vol.available ? `Now ${Math.round(vol.scalar * 100)}%${vol.muted ? ", muted" : ""}` : "On" : "Off. The boost follows Dreepy's own slider"}</small></div>
         <Switch label="Follow the system volume" checked={modeState.follow && modeState.systemUp} disabled={!modeState.systemUp} onchange={setFollow} />
       </div>
     {:else}
-      <div class="lab set-row"><div class="t">Follows the system volume<small>{vol.available ? `Now at ${Math.round(vol.scalar * 100)}%${vol.muted ? ", muted" : ""}.` : "It is read once the helper is connected."}</small></div></div>
+      <div class="lab set-row"><div class="t">Follows the system volume<small>{vol.available ? `Now ${Math.round(vol.scalar * 100)}%${vol.muted ? ", muted" : ""}` : "Needs the helper"}</small></div></div>
     {/if}
-    {#if currentMode() === "web"}<div class="set-row web"><div class="lab"><div class="t">Tab volume<small>The volume of the tabs Dreepy is on. The same slider is in the extension's popup.</small></div></div><WebVolume /></div>{/if}
+    {#if currentMode() === "web"}<div class="set-row web"><div class="lab"><div class="t">Tab volume</div></div><WebVolume /></div>{/if}
     {#if place === "browser" && x}
-      <div class="lab set-row"><div class="t">Even loudness<small>Tabs cannot be measured first, so each track is measured as it plays and brought to the level of your own songs.</small></div>
+      <div class="lab set-row"><div class="t">Even loudness<small>Every song equally loud</small></div>
         <Switch label="Even loudness" checked={x.liveCorrection} onchange={setLiveCorrection} /></div>
     {/if}
     {#if place === "computer"}<GlobalRows />{/if}
     {#if info}
-      <div class="lab set-row"><div class="t">Start the helper with the computer<small>It starts when you sign in.</small></div>
+      <div class="lab set-row"><div class="t">Start the helper with the computer</div>
         <Switch label="Start the helper with the computer" checked={info.autostart} onchange={autostart} /></div>
     {/if}
   </div>

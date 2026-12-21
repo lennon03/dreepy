@@ -1,9 +1,9 @@
 <script lang="ts">
   // Set by ear: every marker is a step; set them, then map freely: change the volume and set each group's boost, in any order. Between two markers you hear the blend of their gains.
-  // The draft lives in earSession (memory), so leaving the tab loses nothing. A saved result goes to the history (Preview, Profile).
+  // The draft lives in earSession (memory), so leaving the tab loses nothing. A saved result goes to the history (on Volume boost).
   import { onDestroy, onMount, untrack } from "svelte";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
-    import type { EarResult, VolumeGroup } from "../../shared/types";
+    import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
     import Slider from "../player/ui/Slider.svelte";
@@ -16,7 +16,7 @@
   import LevelSlider from "./LevelSlider.svelte";
   import NumInput from "./NumInput.svelte";
   import ResponseGraph from "./ResponseGraph.svelte";
-  import { bounds, earLabel, fmt, fmtGap, fmtLevel, fmtPlayerVolume, largestGain, marksOf, sgn } from "./util";
+  import { bounds, earLabel, fmt, fmtGap, fmtLevel, fmtPlayerVolume, groupColor, largestGain, marksOf, sgn } from "./util";
   import { remove } from "./remove";
 
   const MIN_GAP_DB = 6, STEP_GAP_DB = 1, MAX_RESULTS = 30;
@@ -217,10 +217,9 @@
   <button class="btn" disabled={!activeResult || s.earResults.length >= MAX_RESULTS} onclick={duplicate}>Duplicate</button>
 </div>
 {#if !active || !ear.draft}
-  <p class="muted">Only the differences between the levels matter, so errors in the gear specs cancel out.
-    The volume only changes when you press a button that says so. The result is saved below, where you can send it to your groups.</p>
-  {#if !cur}<p class="warn">Load a song in the player first (queue it, then pause).</p>{/if}
-  {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
+  <p class="muted">Set the bass and treble that sound right at a few volumes. Dreepy draws the curve through them.</p>
+  {#if !cur}<p class="warn">Play a song first.</p>{/if}
+  {#if !eqOn}<p class="warn">All effects are off. Switch them on first.</p>{/if}
   {#if !ear.draft && activeResult}
     <button class="btn primary open" onclick={() => loadResult($state.snapshot(activeResult) as EarResult)} disabled={!cur || !eqOn} title={`Open ${earLabel(activeResult)}`}><span class="ellipsis">Open {earLabel(activeResult)}</span></button>
   {:else if ear.draft}
@@ -244,17 +243,14 @@
   {#if d.cur === "markers"}
     <div class="set-card pad">
       {@render volumeRow()}
-      <p>Every marker is a step. Play a 10 second loop and set each marker to the right volume: move the volume until it feels right, then press Set.
-        Use Quiet markers for your quietest normal volume and Loud ones for your loudest comfortable volume, not the maximum.</p>
-      <p class="muted">Song: {songLabel() || "none"}. ReplayGain is held on during this flow. Switching songs (e.g. the songs you compare) is fine.</p>
+      <p>Loop a passage. For each marker, move the volume until it fits the name, then press Set.</p>
       {@render loopRow()}
-      <p class="muted small">Level now {fmtLevel(lvl)}. System volume also counts{app.windowsVolume.available ? ` (now ${Math.round(app.windowsVolume.scalar * 100)}%)` : ""}: change it if the slider runs out.</p>
       {#each list as m (m.id)}
         <div class="row mk">
           <i style:background={m.color}></i>
           <span class="nm" style:color={m.color}>{m.name}</span>
           <span class="num">{fmtLevel(m.db)}</span>
-          <button class="btn" onclick={() => setMarker(m.id)} disabled={!canSet(m.id)}>Set to the level now ({fmtLevel(now)})</button>
+          <button class="btn" onclick={() => setMarker(m.id)} disabled={!canSet(m.id)}>Set to {fmtLevel(now)}</button>
         </div>
       {/each}
       <div class="row"><button class="btn minimal" onclick={() => { nav.toRange = true; nav.openTab("main"); }}>All markers</button></div>
@@ -262,9 +258,9 @@
         {#if spread < MIN_GAP_DB}<p class="warn">The quietest and the loudest step must be at least {fmtGap(MIN_GAP_DB, true)} apart (now {fmtGap(spread)}).</p>{/if}
         {#if tight}<p class="warn">Neighbouring steps must be at least {fmtGap(STEP_GAP_DB, true)} apart.</p>{/if}
       {/if}
-      {#if untagged}<p class="warn">The loudness of this song could not be measured, so it is only guessed. Pick another song.</p>{/if}
+      {#if untagged}<p class="warn">This song could not be measured. Pick another one.</p>{/if}
       {#if !groups.length}<p class="warn">No group in this profile has a filter that is on and not 0 dB, so there is nothing to tune.</p>{/if}
-      {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
+      {#if !eqOn}<p class="warn">All effects are off. Switch them on first.</p>{/if}
       <div class="row">
         <button class="btn primary" onclick={confirm} disabled={chosen.length < 2 || spread < MIN_GAP_DB || tight || !groups.length || !cur || !player.loop}>Next: map the sound</button>
         <button class="btn" onclick={end}>Stop for now</button>
@@ -273,9 +269,8 @@
   {:else if d.cur === "result"}
     <div class="set-card pad">
       {#if changed}
-        <p class="warn">Changes not saved. The saved result below still has the gains you saved before.</p>
+        <p class="warn">You have changes that are not saved.</p>
       {:else if saved}
-        <p>Saved below. Send it from there at any time, or now. Go back to Map to change the gains and save again: this result is updated.</p>
         <EarCard r={saved} onedit={() => (d.cur = "map")} />
       {:else}
         <p>Not saved yet.</p>
@@ -293,24 +288,23 @@
   {:else if isStep}
     <div class="set-card pad">
       {@render volumeRow()}
-      <p>Change the volume to a level you want to tune (the lines in the graph are your markers), set the boost of each group where it sounds right, then press Plot values to add the dots to the volume change graph. Repeat at other volumes.</p>
-      <p class="muted">Song: {songLabel() || "none"}. ReplayGain is held on during this flow. Switching songs (e.g. the songs you compare) is fine.</p>
-      {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
-      {#if untagged}<p class="warn">The loudness of this song could not be measured, so it is only guessed. Pick another song.</p>{/if}
+      <p>Pick a volume, set the bass and treble to taste, press Plot values. Do the same at two or more volumes.</p>
+      {#if !eqOn}<p class="warn">All effects are off. Switch them on first.</p>{/if}
+      {#if untagged}<p class="warn">This song could not be measured. Pick another one.</p>{/if}
       {#if !player.loop}<p class="warn">No loop is set, so the passage may differ.</p>{:else if loopDiffers}
-        <p class="warn">This is not the loop used before ({fmt(d.loop!.startSec, 1)} to {fmt(d.loop!.endSec, 1)} s).
+        <p class="warn">Not the loop you started with ({fmt(d.loop!.startSec, 1)} to {fmt(d.loop!.endSec, 1)} s).
           <button class="btn" onclick={() => (player.loop = { ...d.loop! })}>Restore that loop</button></p>
       {/if}
       {@render loopRow()}
 
-      <div class="graphs">
-        <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
-        {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted} noCurves />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
-      </div>
-      <div class="groups"><Groups gain={boost} /></div>
+      <div class="gains">{#each groups as g (g.id)}{@render boost(g)}{/each}</div>
       <div class="row">
         <button class="btn primary" onclick={plot}>Plot values</button>
         <span class="muted">{d.plotted.length} plotted</span>
+      </div>
+      <div class="graphs">
+        <div class="views"><Seg label="Graph" value={graph} options={[{ id: "volume", label: "Volume change" }, { id: "response", label: "Frequency response" }]} onpick={(v) => (graph = v as typeof graph)} /></div>
+        {#if graph === "volume"}<BoostChart level={lvl} points={d.plotted} noCurves />{:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
       </div>
       {#if d.plotted.length}
         <table class="dots num" aria-label="Plotted dots">
@@ -330,6 +324,7 @@
           </tbody>
         </table>
       {/if}
+      <details><summary>Filters</summary><Groups byEar /></details>
 
       <div class="row">
         <button class="btn primary" onclick={save} disabled={d.plotted.length < 2}>{changed ? "Save changes" : "Save result"}</button>
@@ -340,19 +335,16 @@
 {/if}
 </div>
 
-{#snippet boost(g: VolumeGroup)}
-  {#if groups.some((x) => x.id === g.id)}
-    {@const [lo, hi] = range(g.id)}
-    {@const v = d.now[g.id] ?? 0}
-    <div class="sl">
-      <span class="lbl">Gain</span>
-      <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(v)} dB`} value={v} min={lo} max={hi} step={0.1} oninput={(x) => setBoost(g.id, x)} /></span>
-      <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} label={`${g.name} boost, dB`} onchange={(x) => setBoost(g.id, x)} />
-      <span class="muted">dB</span>
-    </div>
-  {:else}
-    <span class="muted">Not tuned: the group is off or has no gain.</span>
-  {/if}
+{#snippet boost(g: (typeof groups)[number])}
+  {@const [lo, hi] = range(g.id)}
+  {@const v = d.now[g.id] ?? 0}
+  <div class="sl">
+    <i style:background={groupColor(s.groups.findIndex((x) => x.id === g.id))}></i>
+    <span class="lbl ellipsis">{g.name}</span>
+    <span class="sld"><Slider label={`${g.name} boost`} text={`${sgn(v)} dB`} value={v} min={lo} max={hi} step={0.1} oninput={(x) => setBoost(g.id, x)} /></span>
+    <NumInput value={v} min={lo - 6} max={hi + 6} step={0.1} decimals={1} label={`${g.name} boost, dB`} onchange={(x) => setBoost(g.id, x)} />
+    <span class="muted">dB</span>
+  </div>
 {/snippet}
 
 {#snippet volumeRow()}
@@ -383,14 +375,15 @@
   .ear > p:has(+ .set-card) { margin-bottom: 16px; }
   .ear > .btn, .ear > .chips { margin-left: 16px; }
   .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px 16px; }
-  .small { font-size: 12px; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
   .row.first { margin-top: 0; }
   .row + p { margin-top: 16px; }
-  .sl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .sld { flex: 1; min-width: 160px; }
+  .gains { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  .sl { display: flex; gap: 8px; align-items: center; }
+  .sl i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+  .sld { flex: 1; min-width: 80px; }
   .nm { font-weight: 600; }
-  .lbl { width: 62px; font-size: 12px; color: var(--text2); } /* lines up with the filters' labels */
+  .lbl { width: 96px; font-weight: 500; }
   .mk i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .mk .nm { width: 150px; }
   .mk .num { width: 60px; }
@@ -403,5 +396,7 @@
   /* one above the other, so they have the same shape as in the preview */
   .graphs { min-width: 0; margin-top: 16px; }
   .views { max-width: 420px; margin-bottom: 16px; }
-  .groups { margin-top: 16px; }
+  details { margin-top: 16px; }
+  summary { width: max-content; color: var(--text2); cursor: pointer; }
+  summary:hover { color: var(--text); }
 </style>

@@ -14,9 +14,9 @@
   const have = $derived(needState(need));
   const ok = $derived(have === "ready");
   const name = $derived(need === "extension" ? "Browser extension" : need === "helper" ? "Dreepy helper" : where);
-  const why = $derived(need === "extension" ? "Changes the sound of your tabs."
-    : need === "helper" ? (optional ? "A small program that reads your system volume, so the boost follows your volume keys." : "A small program that connects Dreepy to your computer's sound.")
-    : "The free equalizer Dreepy uses to change all sound.");
+  const why = $derived(need === "extension" ? "For the sound of your tabs"
+    : need === "helper" ? (optional ? "Lets the boost follow your system volume" : "Connects Dreepy to your computer's sound")
+    : "The free equalizer that changes all sound");
   const status = $derived(ok ? (need === "extension" ? `Connected, version ${ext.status!.version}` : need === "helper" ? "Connected" : "Ready")
     : have === "old" ? "Needs an update" : have === "looking" ? (need === "apo" ? "Checked once the helper is connected" : "Looking for it") : optional ? "Optional" : "Not found yet");
   let asked = $state(false), copied = $state(false);
@@ -42,7 +42,7 @@
       <ol>
         <li><a class="btn" class:primary={!optional} href={helperUrl} rel="noopener"><Icon name="download" size={14} />Download {helperFile}</a><a class="alt" href={RELEASES} target="_blank" rel="noopener">all downloads</a></li>
         <li>{#if linux || mac}Make it executable with <code>chmod +x</code> and run it in a terminal.{:else}Open it once. It stays in the tray.{/if}</li>
-        <li><button class="btn" onclick={connect}>Connect</button>{#if windows} or <a href={HELPER_LAUNCH_URL} onclick={connect}>start it again</a>{/if}<span class="alt">{asked ? "Looking for it. If your browser asks about the local network, allow it." : "Your browser may ask about the local network: allow it."}</span></li>
+        <li><button class="btn" onclick={connect}>Connect</button>{#if windows} or <a href={HELPER_LAUNCH_URL} onclick={connect}>start it again</a>{/if}<span class="alt">{asked ? "Looking for it. Allow the local network if asked." : "Allow the local network if asked."}</span></li>
       </ol>
     {:else if need === "apo" && !ok && helper.connected}
       {#if mac}<p class="note">Whole computer is not available on macOS yet. Browser works.</p>

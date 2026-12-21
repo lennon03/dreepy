@@ -1,100 +1,133 @@
 <script lang="ts">
-  // The page at `/`: what Dreepy is for, shown with its main effect, which effects work where, and the ways in.
+  // The page at `/`: what Dreepy is for in one line, six boxes (player, sound settings, install, extension, helper, better binaural sound), then two outside tools.
+  import { HELPER_LAUNCH_URL } from "../../shared/extension";
   import { ext, watchExtension } from "../core/ext.svelte";
-  import { helper, startHelper } from "../core/helper.svelte";
+  import { helper, startHelper, useHelper } from "../core/helper.svelte";
   import { install, installApp } from "../core/install.svelte";
+  import { EXTENSION_ZIP, RELEASES, linux } from "../eq/globalText";
   import Icon from "../player/ui/Icon.svelte";
   import { follow } from "../router.svelte";
   import { isSetUp } from "../start/done";
-  import BoostCurve from "../ui/BoostCurve.svelte";
-  import EffectsTable from "../ui/EffectsTable.svelte";
-  import Range from "../ui/Range.svelte";
 
-  const back = isSetUp();
-  let volume = $state(0.35);
-  startHelper(() => {}); // the link to the helper, so the page can say whether it is there
+  const LATEST = RELEASES + "/latest";
+  const win = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+  const mac = typeof navigator !== "undefined" && /Macintosh|Mac OS X/.test(navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent);
+  // the file for this computer, straight from the newest release (other builds: the releases page)
+  const file = linux ? "DreepyHelper-linux-x64" : mac ? "DreepyHelper-macos-arm64" : "DreepyHelper.exe";
+  const OPENJOC = "https://github.com/chyinan/OpenJOC";
+  const more = [
+    { href: "https://usyless.uk/trace/", title: "Trace" },
+    { href: "https://potatosalad775.github.io/modernGraphTool/docs/", title: "modernGraphTool", note: "Documentation" },
+  ];
+
+  startHelper(() => {}); // the link to the helper, so the box can say whether it is there
   $effect(() => watchExtension());
-  const parts = $derived([
-    { name: "Extension", ok: !!ext.status, href: "/docs/extension" },
-    { name: "Helper", ok: helper.connected, href: "/docs/helper" },
-  ]);
+  const x = $derived(ext.status);
+  const setUp = isSetUp();
 </script>
 
 <svelte:window onclick={follow} />
 <div class="page">
   <div class="col">
     <header>
-      <span class="brand"><img src="/icon.svg" alt="" width="28" height="28">Dreepy</span>
-      <nav aria-label="Dreepy"><a href="/player">Player</a><a href="/settings">Sound settings</a><a href="/docs">Guide</a></nav>
+      <img src="/icon.svg" alt="" width="48" height="48">
+      <h1>Dreepy</h1>
+      <a class="btn" href="/docs"><Icon name="book" /> Guide</a>
+      <a class="btn" class:primary={!setUp} href="/start">Set up</a>
     </header>
+    <p class="what">Better sound for your music, your browser or your whole computer: volume-aware EQ, spatial audio and convolution.</p>
 
-    <section class="hero">
-      <h1>Better sound for everything you listen to</h1>
-      <p class="lead">Dreepy adds audio effects to your music, your browser or your whole computer: an equalizer that follows the volume, spatial audio and convolution.</p>
-      <div class="act">
-        {#if back}<a class="btn primary xl" href="/player">Open the player</a><a class="btn xl" href="/start">Change the setup</a>
-        {:else}<a class="btn primary xl" href="/start">Set up Dreepy</a><a class="btn xl" href="/player">Open the player</a>{/if}
-      </div>
+    <div class="hub-grid">
+      <section class="box">
+        <span class="ic"><Icon name="music" size={22} /></span>
+        <h2>Music player</h2>
+        <span class="act"><a class="btn primary" href="/player">Open</a></span>
+      </section>
+
+      <section class="box">
+        <span class="ic"><Icon name="adjustments-horizontal" size={22} /></span>
+        <h2>Sound settings</h2>
+        <span class="act"><a class="btn primary" href="/settings">Open</a></span>
+      </section>
+
+      <section class="box">
+        <span class="ic"><Icon name="download" size={22} /></span>
+        <h2>Install app</h2>
+        <p class="status" class:ok={!install.show} role="status">{install.show ? "Not installed" : "Installed"}</p>
+        {#if install.help}<p class="note">{install.help}</p>{/if}
+        {#if install.show}<span class="act"><button class="btn primary" onclick={installApp}>Install</button></span>{/if}
+      </section>
+
+      <section class="box">
+        <span class="ic"><Icon name="puzzle" size={22} /></span>
+        <h2>Extension</h2>
+        <p class="status" class:ok={!!x} role="status">{x ? "Connected" : ext.asked ? "Not found" : "Checking"}</p>
+        {#if !x}<p class="note">Load unpacked in <code>chrome://extensions</code>.</p>{/if}
+        <span class="act">
+          {#if !x}<a class="btn primary" href={EXTENSION_ZIP} download><Icon name="download" /> Download</a>{/if}
+          <a class="btn" href="/docs/extension">Steps</a>
+        </span>
+      </section>
+
+      <section class="box">
+        <span class="ic"><Icon name="plug" size={22} /></span>
+        <h2>Helper</h2>
+        <p class="status" class:ok={helper.connected} role="status">{helper.connected ? "Connected" : "Not running"}</p>
+        <span class="act">
+          {#if !helper.connected}
+            <a class="btn primary" href="{LATEST}/download/{file}" rel="noopener"><Icon name="download" /> Download</a>
+            <button class="btn" onclick={useHelper}>Detect</button>
+            {#if win}<a class="btn" href={HELPER_LAUNCH_URL} onclick={useHelper}>Start</a>{/if}
+          {/if}
+          <a class="btn" href="/docs/helper">Steps</a>
+        </span>
+      </section>
+
+      <section class="box">
+        <span class="ic"><Icon name="headphones" size={22} /></span>
+        <h2>Better binaural sound</h2>
+        <span class="act"><a class="btn primary" href="/docs/better-binaural">Read</a></span>
+      </section>
+    </div>
+
+    <section class="more">
+      <h2>More tools</h2>
+      <ul>
+        {#each more as m (m.href)}
+          <li><a href={m.href} target="_blank" rel="noopener">{m.title} <Icon name="external-link" size={12} /></a>{#if m.note}<span>{m.note}</span>{/if}</li>
+        {/each}
+      </ul>
     </section>
 
-    <section class="demo" aria-labelledby="demo-t">
-      <div class="demo-hd">
-        <div><h2 id="demo-t">Quiet music loses its bass and treble. Dreepy puts them back.</h2>
-        <p>Ears hear less of both at low volume. Move the volume to see what is added.</p></div>
-      </div>
-      <BoostCurve {volume} height={190} />
-      <div class="axis" aria-hidden="true"><span>Bass</span><span>Voices</span><span>Treble</span></div>
-      <div class="vol"><Icon name="volume" size={18} /><Range label="Volume" value={volume} min={0.03} text="{Math.round(volume * 100)}%" oninput={(v) => (volume = v)} /><output>{Math.round(volume * 100)}%</output></div>
-    </section>
-
-    <section>
-      <h2>What works where</h2>
-      <EffectsTable />
-      <p class="under">The player needs nothing. The browser needs an extension, the whole computer a small helper. <a href="/start">The setup</a> asks where you want it and installs only that.</p>
-    </section>
-
-    <footer>
-      <div class="links">
-        {#each parts as p (p.name)}<a href={p.href}>{p.name}: <span class:ok={p.ok}>{p.ok ? "connected" : "not connected"}</span></a>{/each}
-        {#if install.show}<button onclick={installApp}>Install as an app</button>{/if}
-        <a href="/docs/better-binaural">Better binaural sound</a>
-        <a href="https://usyless.uk/trace/" target="_blank" rel="noopener">Trace <Icon name="external-link" size={12} /></a>
-        <a href="https://potatosalad775.github.io/modernGraphTool/docs/" target="_blank" rel="noopener">modernGraphTool <Icon name="external-link" size={12} /></a>
-      </div>
-      {#if install.help}<p role="status">{install.help}</p>{/if}
-      <p>Your music stays on this device. Spatial audio is decoded by <a class="credit" href="https://github.com/chyinan/OpenJOC" target="_blank" rel="noopener">OpenJOC</a>.</p>
-    </footer>
+    <footer>Spatial audio is decoded by <a href={OPENJOC} target="_blank" rel="noopener">OpenJOC</a>.</footer>
   </div>
 </div>
 
 <style>
-  .page { height: 100vh; overflow-y: auto; background: var(--bg1); user-select: text; }
-  .col { max-width: 960px; margin: 0 auto; padding: 0 32px 40px; display: flex; flex-direction: column; gap: 56px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 24px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; }
-  nav { display: flex; gap: 24px; font-size: 14px; }
-  nav a { color: var(--text2); text-decoration: none; }
-  nav a:hover { color: var(--text); }
-  .hero { padding-top: 24px; }
-  h1 { max-width: 15em; font-size: clamp(32px, 5vw, 48px); font-weight: 600; line-height: 1.1; letter-spacing: -.025em; text-wrap: balance; }
-  .lead { max-width: 38em; margin: 20px 0 28px; font-size: 17px; line-height: 27px; color: var(--text2); text-wrap: pretty; }
-  .act { display: flex; flex-wrap: wrap; gap: 12px; }
+  .page { height: 100vh; overflow-y: auto; padding: 24px; user-select: text; }
+  .col { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+  header { display: flex; align-items: center; gap: 16px; padding-block: 8px; }
+  header h1 { flex: 1; font-size: 24px; font-weight: 600; line-height: 32px; }
+  .what { margin-top: -12px; font-size: 16px; line-height: 24px; }
+  .hub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .hub-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .hub-grid { grid-template-columns: 1fr; } .page { padding: 16px; } header { flex-wrap: wrap; } }
+  .box { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; background: var(--bg1); border: 1px solid var(--line); border-radius: 12px; color: var(--text); text-decoration: none; }
+  .ic { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 8px; background: var(--bg3); color: var(--text2); }
+  h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; line-height: 24px; }
+  h2 :global(.icon) { color: var(--text2); }
+  p { font-size: 14px; line-height: 20px; color: var(--text2); }
+  .status { font-weight: 500; color: var(--text-off); }
+  .status.ok { color: var(--repeat-one); }
+  .note { font-size: 12px; line-height: 18px; }
+  code { font-size: 12px; }
+  .act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; font-size: 12px; }
   a.btn { text-decoration: none; }
-  .btn.xl { padding: 12px 18px; font-size: 15px; font-weight: 500; line-height: 20px; border-radius: 8px; box-shadow: none; }
-  h2 { font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -.01em; text-wrap: balance; }
-  .demo { border-radius: 16px; background: var(--frame); overflow: hidden; }
-  .demo-hd { padding: 28px 28px 0; }
-  .demo-hd p { margin-top: 4px; font-size: 15px; line-height: 24px; color: var(--text2); }
-  .axis { display: flex; justify-content: space-between; padding: 0 28px; font-size: 13px; line-height: 20px; color: var(--text2); }
-  .vol { display: flex; align-items: center; gap: 14px; padding: 20px 28px 24px; }
-  output { width: 3em; text-align: right; font-size: 15px; font-weight: 600; }
-  section > h2:first-child { margin-bottom: 20px; }
-  .under { margin-top: 20px; font-size: 14px; line-height: 22px; color: var(--text2); }
-  .under a, .credit { color: var(--link); }
-  footer { padding-top: 24px; border-top: 1px solid var(--line); font-size: 13px; line-height: 20px; color: var(--text2); display: flex; flex-direction: column; gap: 12px; }
-  .links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
-  .links :is(a, button) { display: inline-flex; align-items: center; gap: 4px; color: var(--text2); text-decoration: none; }
-  .links :is(a, button):hover { color: var(--text); }
-  .ok { color: var(--good); }
-  @media (max-width: 560px) { .col { padding-inline: 20px; gap: 40px; } nav { gap: 16px; } .demo-hd, .vol { padding-inline: 20px; } .axis { padding-inline: 20px; } nav a:first-child { display: none; } }
+  .more { display: flex; flex-direction: column; gap: 8px; }
+  .more ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .more li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 14px; line-height: 20px; }
+  .more li a { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; color: var(--text); }
+  .more li span { color: var(--text2); }
+  footer { padding-bottom: 16px; font-size: 12px; line-height: 18px; color: var(--text2); text-align: center; }
+  footer a { color: var(--text); }
 </style>

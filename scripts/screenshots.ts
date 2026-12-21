@@ -439,8 +439,8 @@ const SCENES: Scene[] = [
 ];
 
 // the hub and the guide: no library is needed, the helper and the extension are the fake ones
-const foot = (t: string) => `document.querySelector("footer")?.textContent.includes(${JSON.stringify(t)})`; // textContent: the parts sit on lines of their own
-const hubWait = `__f(".hero h1") && ${foot("Helper: connected")} && ${foot("Extension: connected")}`;
+const box = (name: string, t: string) => `[...document.querySelectorAll(".box")].some((b) => b.querySelector("h2")?.textContent === ${JSON.stringify(name)} && b.querySelector(".status")?.textContent === ${JSON.stringify(t)})`;
+const hubWait = `__f(".hub-grid") && ${box("Helper", "Connected")} && ${box("Extension", "Connected")}`;
 const HUB: Partial<Opts> = { ...TABS, seed: false, path: "/" };
 const onHub = (p: Page) => p.until(hubWait, "the hub");
 /** The setup, with this place picked, `steps` steps further. */
@@ -450,7 +450,7 @@ const start = async (p: Page, place: string, steps: number) => {
   for (let i = 0; i < steps; i++) { await p.click(".act button.xl"); await sleep(500); }
 };
 SCENES.push(
-  { name: "hub", opts: { ...HUB, height: 1340 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
+  { name: "hub", opts: { ...HUB, height: 900 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
   { name: "hub-narrow", opts: { ...HUB, width: 420, height: 1100 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
   ...([["start-where", {}, "Whole computer", 0], ["start-connect", {}, "Browser", 1], ["start-ready", READY, "Browser", 1], ["start-computer", { helper: true, ext: true, global: { supported: false, problem: null } }, "Whole computer", 1], ["start-listening", {}, "Dreepy player", 2], ["start-boost", {}, "Dreepy player", 3], ["start-done", {}, "Dreepy player", 4]] as [string, Partial<Sc>, string, number][])
     .map(([name, sc, place, steps]): Scene => ({ name, opts: { sc, path: "/start", seed: false, height: 860 }, run: async (p) => { await start(p, place, steps); await p.settle(600); await p.shot(); } })),
@@ -632,7 +632,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await p.drag(LEVEL, -0.5); await sleep(2500);
     const t1 = await ticks(p), n1 = await nowIn(p);
     check("(e) loudest: now line inside the plot", n1.x >= 52 && n1.x <= n1.w - 24, `x=${n1.x.toFixed(0)} of ${n1.w}`);
-    check("(e) loudest: the axis range grew", maxTick(t1) > t0, `${t0}% -> ${maxTick(t1)}%`);
+    check("(e) loudest: the axis still ends at 100%", t0 === 100 && maxTick(t1) === 100, `${t0}% -> ${maxTick(t1)}%`);
     check("(e) no tick says a negative %", !t1.some((x) => parseFloat(x) < 0), t1.join(" "));
     await range(p, 0.2); await sleep(3000);
     const t2 = await ticks(p), n2 = await nowIn(p);
@@ -647,6 +647,13 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   const dbCheck = async (label: string, p: Page) => { for (const [k, v] of Object.entries(await dbText(p))) check(`(f) ${label}: ${k} has no dB`, !/\bdB\b/.test(v), JSON.stringify(v)); };
   for (const [label, o] of [["albums", { ...TABS, ls: { ...TABS.ls, ...play } }], ["volume boost", eqPage("preview", { view: "volume" })], ["frequency response", eqPage("preview", { view: "response" })], ["music mode", { ...eqPage("preview", { view: "volume" }), ls: { ...eqPage("preview", { view: "volume" }).ls, "dreepy.mode": "\"music\"" } }]] as const)
     await use(`(f) ${label}`, o, (p) => dbCheck(label, p));
+
+  // (e) the scale does not move with the gain: at Low the preview still ends at 100%, and full player volume is below it
+  await use("(e) scale at Low", { ...eqPage("preview"), settings: (s) => { s.preampDb = -20; } }, async (p) => {
+    await p.eval(`(() => { const i = __f("input[aria-label='Preview level']"); i.value = i.max; i.dispatchEvent(new Event("input", { bubbles: true })); })()`); await sleep(300);
+    const t = await p.eval<string>(`document.querySelector(".read").textContent`);
+    check("(e) Low gain: the preview ends at 100%", t === "100%", t);
+  });
 
   // (g) no sideways scrolling at 1280 and 800 px, and the Set by ear select holds its text
   const pages: [string, Partial<Opts>][] = [["albums", { ...TABS, ls: { ...TABS.ls, ...play } }], ["sound", { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main") } }], ["where", modePage("tabs", READY)], ["where missing", modePage("computer", {})], ["spatial", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "spatial" }) } }], ["volume boost", eqPage("preview", { view: "volume", earId: "ear-long" })],
@@ -676,14 +683,11 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   await site("(h) hub content", {}, hubWait, async (p) => {
     const hrefs = await p.eval<string[]>(`[...document.querySelectorAll(".page a")].map((a) => a.getAttribute("href"))`);
     check("(h) hub: leads to the setup, the player, the settings and the guide", ["/start", "/player", "/settings", "/docs", "/docs/better-binaural"].every((h) => hrefs.includes(h)), hrefs.join(" "));
-    check("(h) hub: says what works where", await p.eval<boolean>(`document.querySelectorAll("tbody tr").length === 5 && ${text("Spatial audio")} && ${text("Convolution")}`));
+    check("(h) hub: six boxes, and what Dreepy is for", await p.eval<boolean>(`document.querySelectorAll(".box").length === 6 && ${text("spatial audio and convolution")}`));
     check("(h) hub: OpenJOC credit links the repository", hrefs.includes("https://github.com/chyinan/OpenJOC"));
-    const curve = () => p.eval<string>(`document.querySelector("path.top").getAttribute("d")`);
-    const quiet = await curve(); await p.setValue("input[aria-label=Volume]", 1); 
-    check("(h) hub: the curve follows the volume and is flat at full", quiet !== (await curve()) && new Set((await curve()).match(/ [\d.]+/g)).size === 1);
   });
-  await site("(h) hub, nothing connected", { sc: {}, ls: {} }, foot("Helper: not connected"), async (p) => {
-    check("(h) hub: the extension shows as not connected", await p.eval<boolean>(foot("Extension: not connected")));
+  await site("(h) hub, nothing connected", { sc: {}, ls: {} }, box("Helper", "Not running"), async (p) => {
+    check("(h) hub: the extension shows as not connected", await p.eval<boolean>(box("Extension", "Not found")));
   });
   // (s) the setup: every choice ends up in the settings, and the whole computer is only switched on at its own button
   await site("(s) setup, player", { sc: {}, ls: {}, path: "/start" }, `__f(".card")`, async (p) => {
@@ -714,7 +718,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await p.eval(`history.back()`);
     await p.until(`location.pathname === "/docs" && __f(".doc h1")`, "back to the index");
     await p.click("a.btn", "Home");
-    await p.until(`location.pathname === "/" && __f(".hero h1")`, "the hub again");
+    await p.until(`location.pathname === "/" && __f(".hub-grid")`, "the hub again");
     check("(h) guide: back to the hub without a reload", await p.eval<boolean>(`window.__same === 1`));
   });
   await site("(h) better binaural page", { path: "/docs/better-binaural" }, `__f(".doc h1")`, async (p) => {
@@ -728,7 +732,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     check("(h) settings: the address follows the part shown", /^\/settings\/sound$/.test(r.path), r.path);
     check("(h) settings: links back to the hub and the player", r.home === "/" && r.player === "/player", `${r.home} ${r.player}`);
     check("(h) settings: no Library or Set by ear", !r.nav.some((n) => /Library|Set by ear/.test(n)) && r.nav.some((n) => /Equalizer/.test(n)), r.nav.join("|"));
-    check("(h) settings: no player bar, no hub grid", await p.eval<boolean>(`!document.querySelector(".hero") && !document.querySelector("footer")`));
+    check("(h) settings: no player bar, no hub grid", await p.eval<boolean>(`!document.querySelector(".hub-grid") && !document.querySelector("footer")`));
     check("(h) settings: nothing plays", await p.eval<boolean>(`[...document.querySelectorAll("audio")].every((a) => a.paused)`));
     // the store starts here as in the player, so the extension gets the settings
     await p.click("nav[aria-label=Settings] .item", "Where it works");
@@ -744,7 +748,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   });
   await site("(h) unknown guide page", { path: "/docs/nope" }, `${text("Page not found")}`, async () => check("(h) unknown guide page says so", true));
   await site("(h) the player at /player", { path: "/player", seed: true, ...TABS }, `__f("footer")`, async (p) => {
-    check("(h) player: the app is at /player and the hub is not shown", await p.eval<boolean>(`location.pathname === "/player" && !document.querySelector(".hero") && !!__f(".panel")`));
+    check("(h) player: the app is at /player and the hub is not shown", await p.eval<boolean>(`location.pathname === "/player" && !document.querySelector(".hub-grid") && !!__f(".panel")`));
     check("(h) the guide is not loaded for the player", await p.eval<boolean>(`!performance.getEntriesByType("resource").some((e) => /docs-data/.test(e.name))`));
   });
   return bad;

@@ -20,16 +20,16 @@
 <div class="set-card">
   {#if desk}
     <div class="set-row col">
-      <div class="lab"><div class="t">System volume<small>{gainPct() === null ? "It cannot be read on this output." : `Now ${Math.round(app.windowsVolume.scalar * 100)}%. The slider stops at your limit.`}</small></div></div>
+      <div class="lab"><div class="t">System volume<small>{gainPct() === null ? "It cannot be read on this output." : `Now ${Math.round(app.windowsVolume.scalar * 100)}%`}</small></div></div>
       {#if gainPct() !== null}<LevelSlider label="System volume" value={gainPct()!} min={0} max={100} step={1} text={`${Math.round(app.windowsVolume.scalar * 100)}%`} oninput={(p) => setGainPct(Math.min(100, p))} />{/if}
     </div>
-    <div class="lab set-row"><div class="t">Volume limit<small>The highest system volume you ever want. Above it Dreepy cuts the sound and shows a warning. The boost is tuned to it, so set it before anything else.</small></div>
+    <div class="lab set-row"><div class="t">Volume limit<small>Louder than this, the sound is cut</small></div>
       <div class="num"><NumInput value={s.volumeWarnPercent} min={1} max={100} step={1} decimals={0} onchange={(v) => (s.volumeWarnPercent = v)} title="Volume limit, %" /><span class="muted">%</span></div></div>
   {:else}
-    <div class="lab set-row"><div class="t">Loudness<small>How loud Dreepy plays at full player volume. Each step is 10 dB.</small></div>
+    <div class="lab set-row"><div class="t">Loudness<small>At full player volume. Each step is 10 dB</small></div>
       <div class="seg"><Seg label="Loudness" value={mode} {options} onpick={pickMode} /></div></div>
   {/if}
-  <div class="lab set-row"><div class="t">Preamp<small>The same loudness as an exact number, also shown in the equalizer.</small></div>
+  <div class="lab set-row"><div class="t">Preamp</div>
     <div class="num"><NumInput value={s.preampDb} min={GAIN_MIN_DB} max={GAIN_MAX_DB} step={0.5} decimals={1} onchange={(v) => { foldCap(); setGain(s, v); }} title="Preamp, dB" /><span class="muted">dB</span></div></div>
 </div>
 <style>

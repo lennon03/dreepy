@@ -5,12 +5,11 @@ import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { dbToPos } from "../../shared/taper";
 import { api, app, player } from "../core";
 import { preview } from "./previewState.svelte";
-import { modeGainDb } from "../../shared/gain";
 import { features } from "../core/platform";
 
 export const SR = 48000;
 /** Volume groups, in order. Fixed filters are blue. */
-export const SERIES = ["#ff9f43", "#3ddc97", "#f368e0", "#ff5c6c", "#38d6e8", "#ffe14d", "#a98bff", "#a3e048"];
+export const SERIES = ["#d9a066", "#7fb8c4", "#b795c9", "#cf8080", "#93b58a", "#c9bd78", "#8f97cf", "#a8a29a"];
 export const FIXED = "#507fc4";
 export const groupColor = (i: number) => SERIES[i % SERIES.length];
 
@@ -45,17 +44,16 @@ export function marksOf(markers: Marker[]) {
   return sorted.map((m, i) => ({ id: m.id, name: m.name, db: m.db, color: i === sorted.length - 1 ? CAP_COLOR : OTHER[i % OTHER.length]! }));
 }
 
-/** The range a percentage runs over: the quietest to the loudest marker. 100% is the current gain at full:
- *  Flat at minus the gain's safety cut below High (High = Flat at, Mid = 10 dB under it, a custom gain its own cut). */
+/** The range a percentage runs over: the quietest marker to flat (the loudest marker), whatever the gain is. A lower gain makes full volume a lower
+ *  percentage; it does not move the scale, so markers, "Full at" and the playing level always mean the same number. */
 export function levelRange(s: Settings): { minDb: number; maxDb: number } {
   const r = percentRange(s.markers), flat = flatAt(s);
   if (!r) return { minDb: flat - 40, maxDb: flat }; // fewer than two markers: a span to show something sane
-  const maxDb = flatAt(s) - Math.max(0, modeGainDb(s, "high") - s.preampDb);
-  return maxDb > r.minDb ? { minDb: r.minDb, maxDb } : r;
+  return flat > r.minDb ? { minDb: r.minDb, maxDb: flat } : r;
 }
 
-/** A level at the ear as shown: a percentage over levelRange (0 = quietest marker, 100 = full). */
-export const fmtLevel = (db: number): string => { const p = Math.round(toPercent(db)); return p < 0 ? "Below 0%" : `${p + 0}%`; }; // never a negative volume on screen
+/** A level at the ear as shown: a percentage over levelRange. Nothing below 0 or over 100 is a volume, so those are said in words. */
+export const fmtLevel = (db: number): string => { const p = Math.round(toPercent(db)); return p < 0 ? "Below 0%" : p > 100 ? "Over 100%" : `${p + 0}%`; };
 /** A level in dB -> percent over levelRange, and back. */
 export const toPercent = (db: number): number => levelPercent(db, levelRange(app.settings));
 export function fromPercent(pct: number): number {
@@ -114,9 +112,9 @@ function lowDb(): number {
   return at.length ? Math.min(...at) - s.lowMarginDb : flatAt(s) - 40;
 }
 
-/** Range of the preview's level slider: up to the cap. */
+/** Range of the preview's level slider: up to flat, or the volume cap when that is lower. Louder than flat nothing is boosted. */
 export function previewRange(): [number, number] {
-  const s = app.settings, hi = volumeCapDb(s);
+  const s = app.settings, hi = Math.min(volumeCapDb(s), Math.max(flatAt(s), lowDb() + 5));
   return [Math.min(lowDb(), hi - 5), hi];
 }
 

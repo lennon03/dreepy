@@ -19,7 +19,7 @@ Load it as in [the extension page](extension.md): Developer mode, **Load unpacke
 ## No boost
 
 - Is **All effects** on (top right of the settings), and **Volume boost** on the Sound page?
-- At 100% and above there is no boost. If your header number is above 100%, turn the volume down.
+- At 100% and above there is no boost. If the header says "Over 100%", turn the volume down.
 - Raise the **Amount** on the Sound page.
 - Settings from before the setup existed can have markers that never fit your gear. Settings, Advanced, **Reset to defaults** gives you the new ones.
 - Check the markers and the groups under Volume boost.

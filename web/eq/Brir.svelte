@@ -20,7 +20,7 @@
     <input bind:this={input} type="file" accept=".wav,audio/wav,audio/x-wav" hidden onchange={pick} />
   </div>
   <div class="lab set-row">
-    <div class="t">Convolution<small>Plays the songs through the impulse response, after the equalizer.</small></div>
+    <div class="t">Convolution<small>For stereo songs</small></div>
     <Switch label="Convolution on" checked={brir.enabled} disabled={!brir.name} onchange={(v) => run(setBrir({ enabled: v }))} />
   </div>
 </div>

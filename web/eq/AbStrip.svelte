@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Compare songs: a short list of songs to switch between with one click while tuning. Hidden until a song is put in it (right click a song).
+  // Compare songs: a short list of songs to switch between with one click while tuning. Always there in Set by ear; on the other pages once it has a song.
   // The list is app.settings.abIds, saved with the other settings, up to 12 songs.
   import { app, player } from "../core";
   import { addToAb } from "../player/actions";
@@ -10,6 +10,7 @@
   import type { Track } from "../../shared/types";
 
   const tracks = $derived(app.settings.abIds.map((id) => app.tracks.find((t) => t.id === id)).filter((t): t is Track => !!t));
+  let { always = false }: { always?: boolean } = $props();
   let edit = $state(false);
   let adding = $state<false | "song" | "playlist">(false);
   let query = $state("");
@@ -40,7 +41,7 @@
   function move(i: number, d: number) { const a = app.settings.abIds; if (i + d >= 0 && i + d < a.length) [a[i], a[i + d]] = [a[i + d]!, a[i]!]; }
 </script>
 
-{#if tracks.length}
+{#if tracks.length || always}
 <div class="ab panel">
   <span class="lab">Compare songs</span>
   <div class="items">
@@ -54,12 +55,13 @@
           <button class="mini" aria-label="Remove" onclick={() => remove(t.id)}><Icon name="x" size={14} /></button>
         {/if}
       </div>
-    {/each}
+    {:else}<span class="hint">Pick a few songs to switch between while you tune</span>{/each}
   </div>
   {#if app.settings.abIds.length < 12}
+    {#if always && player.current && !app.settings.abIds.includes(player.current.id)}<button class="btn" onclick={() => addToAb([player.current!])}>Add this song</button>{/if}
     <button class="btn" aria-haspopup="menu" onclick={(e) => nav.openMenuAt(e, addMenu())}><Icon name="plus" size={14} />Add</button>
   {/if}
-  <button class="btn" class:on={edit} onclick={() => (edit = !edit)}>{edit ? "Done" : "Edit"}</button>
+  {#if tracks.length}<button class="btn" class:on={edit} onclick={() => (edit = !edit)}>{edit ? "Done" : "Edit"}</button>{/if}
 </div>
 {/if}
 {#if adding}<Palette bind:query placeholder={adding === "playlist" ? "Add a playlist to compare" : "Add a song to compare"} {groups} empty={adding === "playlist" ? "No playlists found." : "No songs found."} onclose={() => { adding = false; query = ""; }} />{/if}
@@ -68,6 +70,7 @@
   .ab { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 40px; }
   .lab { flex: none; font-size: 13px; font-weight: 700; color: var(--text2); }
   .items { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .hint { font-size: 13px; color: var(--text2); white-space: nowrap; }
   .chip { flex: none; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; max-width: 220px; }
   .chip.on { border-color: var(--accent, currentColor); background: var(--palette-hover); }
   .pick { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px 3px 4px; font-size: 13px; }

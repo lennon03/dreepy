@@ -20,7 +20,7 @@
 
 <svg viewBox="0 0 {W} {height}" preserveAspectRatio="none" style:height="{height}px" role="img" aria-label="What Dreepy adds at {Math.round(volume * 100)}% volume: more bass and treble the quieter it is">
   <defs>
-    <linearGradient id="{id}-c" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#ff9f43" /><stop offset=".36" stop-color="#ff9f43" /><stop offset=".62" stop-color="#3ddc97" /><stop offset="1" stop-color="#3ddc97" /></linearGradient>
+    <linearGradient id="{id}-c" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#d9a066" /><stop offset=".36" stop-color="#d9a066" /><stop offset=".62" stop-color="#7fb8c4" /><stop offset="1" stop-color="#7fb8c4" /></linearGradient>
   </defs>
   <path d="{line}L{W} {y(0)}L0 {y(0)}Z" fill="url(#{id}-c)" opacity=".22" />
   <line x1="0" x2={W} y1={y(0)} y2={y(0)} class="zero" />

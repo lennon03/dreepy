@@ -2,9 +2,9 @@
 
 ## 1. Open it and install it
 
-Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge, then press **Set up Dreepy**. It asks where you want better sound, what you listen on and how much boost you like, and installs only what that needs. To just play music, choose **Open the player**. Your music is read in the browser and stays on your device.
+Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge, then press **Set up**. It asks where you want better sound, what you listen on and how much boost you like, and installs only what that needs. To just play music, press **Open** under **Music player**. Your music is read in the browser and stays on your device.
 
-To install it as an app, click **Install as an app** at the bottom of the home page, or in the sidebar (or use the install button in the address bar). Other browsers show a note on how to install by hand.
+To install it as an app, press **Install** under **Install app** on the home page, or in the sidebar (or use the install button in the address bar). Other browsers show a note on how to install by hand.
 
 ![The album grid](../screenshots/albums.webp)
 

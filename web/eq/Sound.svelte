@@ -19,7 +19,7 @@
   const s = $derived(app.settings);
   const place = $derived(currentPlace());
   const amount = $derived(boostAmountOf(s));
-  const follows = $derived(usesSystemVolume() ? "It follows your system volume." : currentMode() === "web" ? "It follows the volume slider in the extension." : "It follows the volume slider in the player.");
+  const follows = $derived(usesSystemVolume() ? "Follows your system volume" : currentMode() === "web" ? "Follows the slider in the extension" : "Follows the player's volume slider");
   const bands = $derived(s.fixedFilters.filter((f) => f.enabled !== false).length);
 </script>
 
@@ -28,8 +28,8 @@
 <section class="set-sec">
   <button class="set-card place" onclick={() => openEntry("where")}>
     <span class="ic"><Icon name={PLACE_ICON[place]} size={20} /></span>
-    <span class="tx"><b>{place === "player" ? "Works in the Dreepy player" : place === "browser" ? "Works in your browser" : "Works on the whole computer"}</b>
-      {#if needsSetup()}<small class="bad">Something is missing. Finish the setup.</small>{:else}<small>{placeInfo(place).line} {follows}</small>{/if}</span>
+    <span class="tx"><b>{placeInfo(place).title}</b>
+      {#if needsSetup()}<small class="bad">Setup not finished</small>{:else}<small>{follows}</small>{/if}</span>
     <span class="go">{needsSetup() ? "Set up" : "Change"}<Icon name="chevron-right" size={16} /></span>
   </button>
 </section>
@@ -37,21 +37,21 @@
 <section class="set-sec">
   <div class="set-card" class:alloff={!s.eqEnabled}>
     <div class="fx">
-      <div class="hd"><Icon name="chart-line" size={20} /><div class="t"><b>Volume boost</b><small>Adds bass and treble as you turn down, so quiet music still sounds full.</small></div>
+      <div class="hd"><Icon name="chart-line" size={20} /><div class="t"><b>Volume boost</b><small>More bass and treble at low volume</small></div>
         {@render link("preview", "Open")}<Switch label="Volume boost" checked={s.volumeEqEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} /></div>
       <div class="ctl" class:dim={!s.volumeEqEnabled}>
         <span class="lb">Amount</span><div class="grow"><Range label="Boost amount" value={amount} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(amount)} oninput={(v) => (s.boostAmount = v)} /></div>
         <output>{amountWord(amount)}</output></div>
     </div>
     <div class="fx">
-      <div class="hd"><Icon name="adjustments-horizontal" size={20} /><div class="t"><b>Equalizer</b><small>{bands ? `${bands} ${bands === 1 ? "band" : "bands"}, the same at every volume.` : "Your own bands or a headphone preset. None yet."}</small></div>
+      <div class="hd"><Icon name="adjustments-horizontal" size={20} /><div class="t"><b>Equalizer</b><small>{bands ? `${bands} ${bands === 1 ? "band" : "bands"}` : "No bands yet"}</small></div>
         {@render link("peq", "Open")}<Switch label="Equalizer" checked={s.fixedEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
     </div>
     <div class="fx">
-      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>Atmos files play as: {RENDER_NAMES[cleanSpatialMode(s.spatialMode)]}.</small></div>{@render link("spatial", "Open")}</div>
+      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>{RENDER_NAMES[cleanSpatialMode(s.spatialMode)]}</small></div>{@render link("spatial", "Open")}</div>
     </div>
     <div class="fx">
-      <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution<i>Player only</i></b><small>{brir.name ?? "Plays music through a recorded room or headphone. No file yet."}</small></div>
+      <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution<i>Player only</i></b><small>{brir.name ?? "No file yet"}</small></div>
         {@render link("spatial", brir.name ? "Open" : "Add a file")}{#if brir.name}<Switch label="Convolution" checked={brir.enabled} onchange={(v) => void setBrir({ enabled: v }).catch(report)} />{/if}</div>
     </div>
   </div>
@@ -59,7 +59,6 @@
 
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div>
-  <p class="sec-sub">Keeps the volume boost and the equalizer together. Make one for each pair of headphones or taste.</p>
   <div class="set-card"><div class="set-row"><EqProfileBar /></div></div>
 </section>
 

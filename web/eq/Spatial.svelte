@@ -7,10 +7,10 @@
   import Brir from "./Brir.svelte";
 
   const TEXT: Record<SpatialRender, { name: string; line: string; size?: string }> = {
-    "binaural-dreepy": { name: "Dreepy head", line: "A measured head most listeners find natural. Start here.", size: "2.8 MB" },
-    "binaural-ku100": { name: "KU100 head", line: "The studio dummy head, drier and more direct.", size: "18 MB" },
-    "binaural-kemar": { name: "KEMAR head", line: "The lab dummy head. Try it if the others sound off.", size: "18 MB" },
-    stereo: { name: "Stereo", line: "A plain mix. For speakers, or no 3D." },
+    "binaural-dreepy": { name: "Dreepy head", line: "Natural. Start here", size: "2.8 MB" },
+    "binaural-ku100": { name: "KU100 head", line: "Studio dummy head, drier", size: "18 MB" },
+    "binaural-kemar": { name: "KEMAR head", line: "Lab dummy head", size: "18 MB" },
+    stereo: { name: "Stereo", line: "No 3D, for speakers" },
   };
   const mode = $derived(cleanSpatialMode(app.settings.spatialMode));
   const plays = $derived(player.spatialPlay?.render ?? null);
@@ -27,7 +27,7 @@
 
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">Spatial audio</h3></div>
-  <p class="sec-sub">Atmos files (E-AC-3 JOC) in the Dreepy player, in 3D on headphones. Every head sounds a little different, because yours is: switch while a song plays and keep the one that sounds most outside your head. Experimental, some files do not play.</p>
+  <p class="sec-sub">Atmos files in 3D on headphones. Switch heads while a song plays and keep the one you like.</p>
   <div class="heads" role="radiogroup" aria-label="Spatial audio">
     {#each SPATIAL_MODES as m (m)}
       <button role="radio" aria-checked={m === mode} class:on={m === mode} aria-label={TEXT[m].name} onclick={() => void chooseSpatial(app.settings, m)}>
@@ -39,7 +39,6 @@
 </section>
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">Convolution</h3></div>
-  <p class="sec-sub">Plays stereo songs through the recording of a room or of speakers (a BRIR file). Skipped for Atmos songs on a head, which are in 3D already.</p>
   <Brir />
 </section>
 <style>

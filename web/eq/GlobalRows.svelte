@@ -24,16 +24,16 @@
       <button class="btn primary" disabled={busy || !st.supported} onclick={() => change({ enabled: true })}>Turn on</button>
     </div>
   {:else}
-    <div class="lab set-row"><div class="t">Whole computer is {st.active ? "on" : "not active yet"}<small>While it is on, this player does not apply its own EQ and gain, so nothing is applied twice.</small></div></div>
+    <div class="lab set-row"><div class="t">Whole computer is {st.active ? "on" : "not active yet"}<small>The player leaves its own effects off meanwhile</small></div></div>
   {/if}
   {#if st.enabled}
     <div class="lab set-row">
-      <div class="t">Loudness<small>{st.loudness ? "Dreepy listens to the sound, measures how loud it is and brings it to your level." : "For music with ReplayGain or loudness normalization. Dreepy only applies your EQ and follows the volume."}</small></div>
+      <div class="t">Loudness<small>{st.loudness ? "Every song equally loud" : "Left as it is"}</small></div>
       <div class="seg"><Seg label="Loudness" value={st.loudness ? "measure" : "even"} options={[{ id: "measure", label: "Measure and even out" }, { id: "even", label: "Already evened out" }]} onpick={(v) => change({ loudness: v === "measure" })} /></div>
     </div>
     {#if st.loudness}
       <div class="lab set-row">
-        <div class="t">EQ and volume boost<small>Your EQ, and the boost that follows the system volume.</small></div>
+        <div class="t">EQ and volume boost</div>
         <Switch label="EQ and volume boost" checked={st.eq} disabled={busy} onchange={(v) => change({ eq: v })} />
       </div>
       <div class="lab set-row"><div class="t">Loudness now<small>{st.lufs === null ? "Waiting for sound." : `${st.lufs.toFixed(1)} LUFS`}</small></div></div>

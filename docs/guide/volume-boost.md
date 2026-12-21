@@ -8,7 +8,7 @@ Everything is shown in % of a range you set with markers:
 
 - **0%** is your quietest marker (by default "Barely audible").
 - **100%** is full: the loudest marker (by default "Loudest"), where the boost ends.
-- Above 100% there is no boost. The graph then shows 0 dB, and the number can be higher than 100%.
+- Louder than that there is no boost, and the header says "Over 100%".
 
 The number in the header, next to the **All effects** switch, is the level you hear now on this scale.
 
@@ -30,7 +30,7 @@ Use the switch at the top of the page.
 
 ### The preview level slider
 
-Move the **Preview level** slider to see the boost at another volume. The graph follows the slider. Its range follows the level too: drag the slider past 100% and the graph grows to show it (and goes back when you return).
+Move the **Preview level** slider to see the boost at another volume. The graph follows the slider. It ends at 100%, where the boost ends.
 
 ![The graph at the loudest: no boost](../screenshots/boost-out.webp)
 
@@ -52,9 +52,9 @@ Markers are levels at your ear that you name yourself. Set them under Settings, 
 
 ## Fine-tune: groups
 
-**Fine-tune the boost** at the bottom of the page holds the groups.
+**Fine-tune** at the bottom of the page holds the groups.
 
-![Fine-tune the boost](../screenshots/boost-fine.webp)
+![Fine-tune](../screenshots/boost-fine.webp)
 
 The default profile has **Bass** and **Treble**. Each group has:
 

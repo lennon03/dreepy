@@ -3,7 +3,7 @@
   // Markers show in the preview and can be used for Flat at and Full at.
   import { onDestroy } from "svelte";
   import { DEFAULT_MARKERS, PLAYER_MIN_DB, ZERO_MARKER } from "../../shared/defaults";
-  import { gearName, sortedMarkers } from "../../shared/math";
+  import { sortedMarkers } from "../../shared/math";
   import { app, player } from "../core";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -25,7 +25,6 @@
   const mark = $derived(list.find((m) => m.id === measuring));
   const bounds = (id: string) => bound(s.markers, id);
   const limits = $derived(measuring ? bounds(measuring) : [0, 0]);
-  const win = $derived(app.windowsVolume);
   const vol = $derived(s.playerVolumeDb);
   const sounding = $derived(player.playing || player.testing); // nothing to mark in silence
   const isTop = $derived(!!mark && list.at(-1)?.id === mark.id); // the loudest marker
@@ -96,7 +95,6 @@
 
 {#if !measuring}
   <div class="set-card">
-    <div class="set-row">The volume is capped by your volume limit ({s.volumeWarnPercent}%). Now at {fmtLevel(live.levelDb)}.</div>
     {#each list as m (m.id)}
       {@const [lo, hi] = bounds(m.id)}
       <div class="set-row marker">
@@ -133,16 +131,14 @@
       {/if}
     </div>
   </div>
-  <p class="sec-sub">Measure again after changing the gear, DAC volume or {gearName(s.gear.kind) === "IEM" ? "IEM" : gearName(s.gear.kind).toLowerCase()}.</p>
 {:else if mark}
   <div class="set-card pad">
     <p><b>{mark.name}.</b> {help(mark.name)}</p>
     <LevelSlider label="Test volume" value={vol} min={PLAYER_MIN_DB} max={0} step={1} text={fmtPlayerVolume(vol)}
       oninput={(v) => (s.playerVolumeDb = v)} />
-    <p class="muted small">This is the player volume. System volume also counts{win.available ? ` (now ${Math.round(win.scalar * 100)}%)` : ""}: change it if the slider runs out, and lower the slider first.</p>
     {#if sounding && live.levelDb < limits[0]!}<p class="warn">Raise it {fmtGap(limits[0]! - live.levelDb)} more: {isTop ? "the loudest marker has to stay above the other markers" : "a marker cannot go any lower"}.</p>{/if}
     {#if sounding && live.levelDb > limits[1]!}<p class="warn">Lower it {fmtGap(live.levelDb - limits[1]!)}: {isTop ? "a marker cannot go any higher" : "it has to be below the loudest marker"}.</p>{/if}
-    {#if !sounding}<p class="warn">Nothing is playing. Play your music from the bar below, or the test song.</p>{/if}
+    {#if !sounding}<p class="warn">Play a song, or the test song.</p>{/if}
     <div class="row">
       <button class="btn primary" onclick={take} disabled={!sounding || vol <= PLAYER_MIN_DB || live.levelDb < limits[0]! || live.levelDb > limits[1]!}>This is {mark.name}</button>
       <button class="btn" onclick={() => void (player.testing ? player.stopTest() : player.startTest())}>{player.testing ? "Stop test song" : "Play test song"}</button>
@@ -161,6 +157,4 @@
   .marker i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .name { width: 192px; min-width: 0; font-weight: 600; }
   .grow { flex: 1; }
-  .small { font-size: 12px; }
-  .pad .small { margin: 8px 0 0; }
 </style>
