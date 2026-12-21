@@ -8,3 +8,5 @@ vendor/*
 vendor/openjoc/*
 !vendor/openjoc/openjoc.wasm
 !vendor/openjoc/BUILD.json
+gain-report/
+atmos-report/

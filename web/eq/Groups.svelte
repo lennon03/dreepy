@@ -7,9 +7,10 @@
   import EqProfileBar from "./EqProfileBar.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import FilterType from "./FilterType.svelte";
+  import Slider from "../player/ui/Slider.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { remove, removeFilter } from "./remove";
-  import { fromPercent, fmtLevel, groupColor, marksOf, toPercent, MAX_FILTERS, MAX_GAIN } from "./util";
+  import { fromPercent, fmtLevel, groupColor, marksOf, sgn, toPercent, MAX_FILTERS, MAX_GAIN } from "./util";
 
   // byEar: inside Set by ear, which has the gains itself: the max gains, the curves and the profile are left out
   let { byEar = false }: { byEar?: boolean } = $props();
@@ -23,14 +24,31 @@
     if (v === "custom") { const at = fullLevel(g); delete g.fullAtMarker; g.fullAtLevelDb = at; } // starts from what was used
     else { g.fullAtMarker = v; delete g.fullAtLevelDb; g.fullAtDb = fullAtDbOf({ fullAtDb: g.fullAtDb, fullAtMarker: v }, s); } // the distance stays as the fallback
   }
+  // The one slider of a closed card: the gain of the group's strongest filter; the others keep their share of it.
+  let open = $state<Record<string, boolean>>({}); // the cards that show everything
+  const strongest = (g: VolumeGroup) => g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
+  const shares = new Map<string, { wrote: string; of: number[]; sign: number }>(); // kept while the slider moves, so 0 and rounding lose nothing
+  const gains = (g: VolumeGroup) => JSON.stringify(g.filters.map((f) => f.gainDb));
+  function shareOf(g: VolumeGroup) {
+    const had = shares.get(g.id), big = strongest(g);
+    if (had?.wrote === gains(g)) return had;
+    return { wrote: "", of: g.filters.map((f) => (big ? f.gainDb / big : 1)), sign: big < 0 ? -1 : 1 };
+  }
+  function setBoost(g: VolumeGroup, v: number) {
+    const k = shareOf(g);
+    edit(() => g.filters.forEach((f, i) => (f.gainDb = Math.min(MAX_GAIN, Math.max(-MAX_GAIN, Math.round(v * k.of[i]! * 10) / 10)) + 0)));
+    shares.set(g.id, { ...k, wrote: gains(g) });
+  }
   const MAX_GROUPS = 20;
   // the curve's values other than the exponent (the Power box above)
   const extra = (g: VolumeGroup): ParamSpec[] => curveInfo(g.curve).params.filter((p) => p.key !== "exponent");
   const newFilter = (): Filter => ({ freq: 1000, q: 1, gainDb: 3 });
   function addGroup() {
+    const id = "g" + Date.now().toString(36);
+    open[id] = true;
     edit(() => {
       app.settings.groups.push({
-        id: "g" + Date.now().toString(36), name: `Group ${app.settings.groups.length + 1}`,
+        id, name: `Group ${app.settings.groups.length + 1}`,
         curve: "steady", power: 1, fullAtDb: 18, filters: [newFilter()],
       } satisfies VolumeGroup);
     });
@@ -62,16 +80,22 @@
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
   {@const on = g.enabled !== false}
+  {@const all = byEar || !!open[g.id]}
   <!-- only the switch in the header turns the group off or on; a click on the card does nothing -->
   <div class="grp" class:off={!on} class:byear={byEar}>
     <div class="title">
       <i style:background={on ? groupColor(gi) : "var(--text-off)"}></i>
       <input class="input name" value={g.name} maxlength="100" aria-label="Group name"
         oninput={(e) => { const v = e.currentTarget.value; if (v.trim()) edit(() => (g.name = v)); }} />
-      <button class="btn minimal" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>
+      {#if all}<button class="btn minimal" aria-label="Remove group" onclick={() => removeGroup(gi)} disabled={s.groups.length <= 1}><Icon name="trash" size={14} /></button>{/if}
+      {#if !byEar}<button class="btn minimal" aria-expanded={all} aria-label={`${all ? "Close" : "Edit"} ${g.name}`} onclick={() => (open[g.id] = !all)}>{all ? "Done" : "Edit"}</button>{/if}
       <Switch label={`${g.name} on`} checked={on} onchange={() => toggleGroup(g)} />
     </div>
     {#if !byEar}
+    {@const cut = shareOf(g).sign < 0}
+    <div class="amt"><Slider label={`${g.name} boost`} min={cut ? -MAX_GAIN : 0} max={cut ? 0 : MAX_GAIN} step={0.1} value={strongest(g)} text={`${sgn(strongest(g))} dB`} disabled={!on || !g.filters.length} oninput={(v) => setBoost(g, v)} /><output>{sgn(strongest(g))} dB</output></div>
+    {/if}
+    {#if !byEar && all}
     <div class="set">
       <label>Curve
         <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}><button><selectedcontent></selectedcontent></button>
@@ -92,11 +116,11 @@
     </div>
     {#if g.curve === "lut"}<div class="muted lut">{g.params?.lut?.length ? `Table of ${g.params.lut.length} points from Set by ear` : "No table yet. Make one with Set by ear."}</div>{/if}
     {/if}
-    <div class="filters">
+    {#if all}<div class="filters">
       <div class="band labels"><span>Type</span><span>Freq (Hz)</span><span>Q</span>{#if !byEar}<span>Gain (dB)</span>{/if}</div>
       {#each g.filters as f, fi}{@render band(f, `${g.name} filter ${fi + 1}`, edit, () => removeFilter(g.id, fi))}{/each}
       <button class="btn minimal add" disabled={g.filters.length >= MAX_FILTERS} onclick={() => edit(() => g.filters.push(newFilter()))}><Icon name="plus" size={14} />Add filter</button>
-    </div>
+    </div>{/if}
   </div>
 {/each}
 </div>
@@ -111,6 +135,8 @@
   .title i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .title .name { flex: 1; min-width: 0; padding-inline: 6px; margin-left: -2px; font-size: 15px; font-weight: 600; background: none; border-color: transparent; }
   .title .name:is(:hover, :focus) { border-color: var(--control-border); }
+  .amt { display: flex; align-items: center; gap: 12px; }
+  .amt output { flex: none; width: 60px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
   .set { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .set label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--text2); }
   .set :global(.input) { width: 100%; min-width: 0; height: 32px; }

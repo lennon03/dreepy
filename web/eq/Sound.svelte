@@ -70,6 +70,7 @@
   .tx, .t { flex: 1; min-width: 0; }
   b { display: block; font-size: 15px; font-weight: 600; line-height: 20px; }
   b i { margin-left: 8px; font-size: 12px; font-style: normal; font-weight: 400; color: var(--text2); }
+  .hd i { white-space: nowrap; }
   small { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--text2); overflow-wrap: anywhere; }
   .bad { color: var(--error); }
   .fx { padding: 16px; }

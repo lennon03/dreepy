@@ -137,6 +137,7 @@
   .card.on > :global(.icon) { color: var(--link); }
   .needs { border: 1px solid var(--line); border-radius: 12px; }
   .needs > :global(* + *) { border-top: 1px solid var(--line); }
+  h1 + .pick { margin-top: 28px; }
   .pick { display: flex; gap: 12px; }
   .pick button { flex: 1; padding: 16px; border: 1px solid var(--control-border); border-radius: 12px; font-size: 15px; font-weight: 500; line-height: 20px; text-align: center; }
   .pick button:hover { border-color: var(--control-border-hover); background: var(--row-alt); }

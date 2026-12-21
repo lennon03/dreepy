@@ -5,7 +5,7 @@ A brief for designing the visualiser of spatial audio (E-AC-3 JOC, "Atmos music"
 ## 1. Where it fits
 
 - Dreepy is the PWA + the Chrome extension + the helper (the desktop app is gone). Svelte 5 with runes, TypeScript, Bun.
-- No new npm dependencies: no three.js or chart libraries. Canvas 2D, SVG or raw WebGL are fine.
+- three.js, as a 2.5D view (the user's choice), loaded only when the visualiser opens. No other new dependencies.
 - The look is dark, calm and rounded; theme variables are in `web/theme.css`, motion in `web/motion.ts`. The sidebar already has a small visualiser fed by an AnalyserNode after the EQ.
 - Spatial songs already play: the service worker decodes them with OpenJOC (WASM) and streams a WAV to the `<audio>` element. Code: `shared/openjoc.ts` (decoder wrapper), `shared/spatial/` (streaming), `web/pwa/spatial-sw.ts` (service worker).
 - In the UI the feature is "Spatial audio (E-AC-3 JOC)". Don't use "Dolby Atmos" as a feature name (trademark); describing the files as Atmos music in docs is fine.

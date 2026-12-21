@@ -66,3 +66,12 @@ test("activeLab: off is off, and the effect switches count", () => {
   expect(activeLab({ loudnessLab: lab, eqEnabled: true, volumeEqEnabled: false })?.mode).toBe("dynamic");
   expect(activeLab({ loudnessLab: lab, eqEnabled: true, volumeEqEnabled: true })?.mode).toBe("hybrid");
 });
+
+test("the gain of a quiet part stays inside it: up after it starts, back down before the loud part returns", () => {
+  const sr = 8000, x = new Float32Array(sr * 60);
+  for (let i = 0; i < x.length; i++) x[i] = Math.sin((2 * Math.PI * 500 * i) / sr) * (i >= 20 * sr && i < 40 * sr ? 0.05 : 0.3);
+  const g = planGain(analyze(x, sr), FILE_DEFAULTS).gainDb;
+  expect(g[300]).toBeCloseTo(FILE_DEFAULTS.maxDynamicSwingDb, 1); // 30 s
+  expect(Math.abs(g[150]!)).toBeLessThan(0.5);
+  expect(Math.abs(g[401]!)).toBeLessThan(0.5); // the loud part starts at 40 s
+});
