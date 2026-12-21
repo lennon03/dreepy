@@ -237,7 +237,7 @@ const curveCache = new Map<string, [number, number][]>();
 async function builtinPoints(id: string, rel: string) {
   let pts = curveCache.get(id);
   if (!pts) {
-    const res = await fetch(`./data/${rel}`);
+    const res = await fetch(`/data/${rel}`);
     if (!res.ok) throw new Error(`could not load curve ${id}`);
     pts = parseCurve(await res.text());
     curveCache.set(id, pts);

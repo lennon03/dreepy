@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Which page the address shows. The player (App.svelte), the hub and the guide load only when asked for, so the guide never
+  // Which page the address shows. The player (App.svelte), the settings, the hub and the guide load only when asked for, so the guide never
   // sits on the player's start-up path. The installed app opens straight into the player.
   import "./theme.css";
   import { parseRoute } from "./router";
@@ -11,6 +11,8 @@
 
 {#if r.view === "player"}
   {#await import("./App.svelte") then m}<m.default />{/await}
+{:else if r.view === "settings"}
+  {#await import("./settings/SettingsPage.svelte") then m}<m.default section={r.section} />{/await}
 {:else if r.view === "docs"}
   {#await import("./docs/Docs.svelte") then m}<m.default page={r.page} />{/await}
 {:else}

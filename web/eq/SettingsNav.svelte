@@ -20,6 +20,8 @@
     { id: "advanced", label: "Advanced", icon: "tool", bottom: true, on: isMain("advanced"), open: main("advanced") },
     { id: "about", label: "About", icon: "info-circle", bottom: true, on: isMain("about"), open: main("about") },
   ];
+  /** What needs the player or the library: not on the page of its own (/settings). */
+  const NEEDS_PLAYER = ["library", "ear"];
   /** The breadcrumb after "Settings": its parents (with a way back) and the page. */
   export function crumbs(): { parents: { label: string; open?: () => void }[]; page: string } {
     if (nav.settings === "volume") return { parents: [{ label: "Gear & volume", open: main("gear") }], page: "Find my volume" };
@@ -33,8 +35,9 @@
 
   let width = $state(innerWidth);
   const rail = $derived(width < 1000); // at 800 px the column needs the room: icons only, names in tooltips
-  const top = entries.filter((e) => !e.bottom);
-  const bottom = entries.filter((e) => e.bottom);
+  const shown = $derived(entries.filter((e) => !(nav.standalone && NEEDS_PLAYER.includes(e.id))));
+  const top = $derived(shown.filter((e) => !e.bottom));
+  const bottom = $derived(shown.filter((e) => e.bottom));
   // in the rail the name shows to the right of the icon, as in the player's collapsed sidebar
   let fly = $state<{ x: number; y: number; label: string } | null>(null);
   const enter = (ev: PointerEvent, label: string) => { const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); fly = { x: r.right + 8, y: r.top, label }; };
@@ -52,7 +55,15 @@
   {/if}
 {/snippet}
 <nav class="panel" class:rail aria-label="Settings">
-  {@render item(null)}
+  {#if nav.standalone}
+    {#each [["/", "Home", "arrow-left"], ["/player", "Music player", "music"]] as const as [href, label, icon]}
+      {#if rail}
+        <a class="item" {href} aria-label={label} onpointerenter={(ev) => enter(ev, label)} onpointerleave={() => (fly = null)}><Icon name={icon} size={16} /></a>
+      {:else}
+        <a class="item" {href}><Icon name={icon} size={16} /><span class="ellipsis">{label}</span></a>
+      {/if}
+    {/each}
+  {:else}{@render item(null)}{/if}
   <div class="sep"></div>
   {#each top as e, i (e.id)}
     {#if e.group && e.group !== top[i - 1]?.group}
@@ -71,6 +82,7 @@
   nav { flex: none; width: 240px; display: flex; flex-direction: column; gap: 4px; padding: 8px; overflow-y: auto; scrollbar-width: none; }
   nav.rail { width: 52px; padding: 8px 6px; align-items: center; }
   .item { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 6px 10px; border-radius: 8px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--text2); }
+  a.item { text-decoration: none; }
   .item > :global(.icon) { color: var(--text-off); }
   .item:hover { background: var(--nav-hover); color: var(--text); }
   .item.on { background: var(--bg3); color: var(--text); }

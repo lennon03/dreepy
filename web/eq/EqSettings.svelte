@@ -77,7 +77,7 @@
     <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
 </div></header>
-{#if page === "tweak"}<AbStrip />{/if}
+{#if page === "tweak" && !nav.standalone}<AbStrip />{/if}
 {#if page === "tweak" && app.globalNeutral}<p class="sec-sub gnote" role="status">All system sound is on: your EQ and gain are applied to all sound, so this player does not apply them again. Your settings are kept.</p>{/if}
 {#if page === "tweak" && nav.eq.tab === "peq"}
   <Peq />
@@ -105,7 +105,7 @@
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music. The small gain bars in the player bar show when the gain bars are not here.</small></div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
-        {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}
+        {#if has("about") && !nav.standalone}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}
         {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Experimental: loudness lab</h3></div><LoudnessLab /></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><ExportReset /></section>{/if}
@@ -113,7 +113,7 @@
         <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div><Groups /></section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Magic value finder</h3></div><p class="sec-sub">Keeps the bass and treble you hear at X dB the same when you turn down, instead of setting the groups by hand.</p><MagicFinder /></section>
-        <EarHistory />
+        {#if !nav.standalone}<EarHistory />{/if}
         <FixedCard onpeq={() => (nav.eq.tab = "peq")} />
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Stereo convolution</h3></div><Brir /></section>
       {:else}
