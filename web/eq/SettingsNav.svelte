@@ -3,7 +3,6 @@
   // (LibraryPage, EqSettings, FindVolume); only the frame is new.
   import { nav, type EqTab, type MainPage } from "../player/nav.svelte";
   import type { IconName } from "../player/ui/icons";
-  import { isWeb } from "../core/platform";
 
   export interface Entry { id: string; label: string; icon: IconName; group?: string; bottom?: boolean; on: () => boolean; open: () => void }
   const main = (page: MainPage) => () => { nav.main.page = page; nav.openTab("main"); };
@@ -11,14 +10,13 @@
   const isMain = (page: MainPage) => () => nav.settings === "main" && nav.main.page === page;
   const isEq = (tab: EqTab) => () => nav.settings === "equalizer" && nav.eq.tab === tab;
   export const entries: Entry[] = [
-    // the one mode choice of the web version: the extension, the helper and all system sound live here
-    ...(isWeb ? [{ id: "mode", label: "Mode", icon: "layout-grid" as const, on: isMain("mode"), open: main("mode") }] : []),
+    // the one mode choice: the extension, the helper and all system sound live here
+    { id: "mode", label: "Mode", icon: "layout-grid", on: isMain("mode"), open: main("mode") },
     { id: "library", label: "Library", icon: "books", on: () => nav.settings === "library", open: () => nav.openTab("library") },
     { id: "gear", label: "Gear & volume", icon: "headphones", on: () => isMain("gear")() || nav.settings === "volume", open: main("gear") },
     { id: "preview", label: "Volume boost", icon: "chart-line", group: "Equalizer", on: isEq("preview"), open: eq("preview") },
     { id: "peq", label: "EQ bands", icon: "adjustments-horizontal", group: "Equalizer", on: isEq("peq"), open: eq("peq") },
     { id: "ear", label: "Set by ear", icon: "ear", group: "Equalizer", on: isEq("ear"), open: eq("ear") },
-    ...(isWeb ? [] : [{ id: "global", label: "All system sound", icon: "headphones" as const, bottom: true, on: isMain("global"), open: main("global") }]),
     { id: "advanced", label: "Advanced", icon: "tool", bottom: true, on: isMain("advanced"), open: main("advanced") },
     { id: "about", label: "About", icon: "info-circle", bottom: true, on: isMain("about"), open: main("about") },
   ];
@@ -64,7 +62,7 @@
   {/each}
   <div class="fill"></div>
   {#each bottom as e (e.id)}{@render item(e)}{/each}
-  {#if isWeb}<ModeMenu collapsed={rail} look="item" />{/if}
+  <ModeMenu collapsed={rail} look="item" />
 </nav>
 {#if rail && fly}<div class="elev fly" style:left="{fly.x}px" style:top="{fly.y}px">{fly.label}</div>{/if}
 <style>

@@ -1,5 +1,4 @@
-// `Dreepy --volume-helper`: serves only the system volume on localhost, for the web version (PWA) and the extension, which cannot read it.
-// No window, no library, no main server. Safety: the volume is set only on Windows, only by PUT /api/system-volume (the Gain feature).
+// The helper (`server/main.ts`): serves the system volume on localhost, for the web version (PWA) and the extension, which cannot read it. Safety: the volume is set only on Windows, only by PUT /api/system-volume (the Gain feature).
 import type { ServerMessage } from "../shared/types";
 import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalStatus } from "../shared/global";
 import { HELPER_PORT, helperOriginAllowed } from "../shared/helper";

@@ -14,7 +14,7 @@
   import { nav } from "../player/nav.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import GlobalRows from "./GlobalRows.svelte";
-  import { APO_URL, RELEASES, linux, where } from "./globalText";
+  import { APO_URL, RELEASES, helperFile, helperOpen, linux, where } from "./globalText";
   import WebVolume from "./WebVolume.svelte";
 
   const mode = $derived(currentMode());
@@ -77,10 +77,10 @@
       {#if helper.connected && !globalMode.old}
         <div class="t">Helper running{info ? `, version ${info.version}` : ""}<small>{helperLine}</small></div>
       {:else if helper.connected}
-        <div class="t">The helper needs an update<small>{needs.helper ? "Download the newest DreepyHelper.exe and open it." : NOT}</small></div>
+        <div class="t">The helper needs an update<small>{needs.helper ? `Download the newest ${helperFile} and ${helperOpen}.` : NOT}</small></div>
         <a class="btn" href={RELEASES} target="_blank" rel="noreferrer">Download</a>
       {:else}
-        <div class="t">Helper not connected<small>{needs.helper ? "For Music + browser tabs and Whole computer: a small program in the tray that reads your system volume. Download DreepyHelper.exe and open it once, then connect. Your browser may ask to allow local network access." : NOT}</small></div>
+        <div class="t">Helper not connected<small>{needs.helper ? `For Music + browser tabs and Whole computer: a small program that reads your system volume. Download ${helperFile} and ${helperOpen} once, then connect. Your browser may ask to allow local network access.` : NOT}</small></div>
         <a class="btn" href={RELEASES} target="_blank" rel="noreferrer">Download</a>
         <a class="btn" href={HELPER_LAUNCH_URL} onclick={useHelper}>Start</a>
         <button class="btn primary" onclick={useHelper}>Connect</button>
@@ -119,7 +119,7 @@
       {#if mode === "tabs"}
         <div class="lab set-row"><div class="t">System volume<small>{vol.available ? "Read by the helper. Dreepy's boost follows it." : "Not read: start the helper."}</small></div><span class="read">{vol.available ? `${Math.round(vol.scalar * 100)}%${vol.muted ? ", muted" : ""}` : "-"}</span></div>
       {/if}
-      {#if mode === "computer"}<GlobalRows master={false} />{/if}
+      {#if mode === "computer"}<GlobalRows />{/if}
       {#if (mode === "tabs" || mode === "computer") && info}
         <div class="lab set-row">
           <div class="t">Start with Windows<small>The helper starts when you sign in.</small></div>

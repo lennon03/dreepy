@@ -159,7 +159,7 @@ export function buildGlobalTable(settings: Settings): GlobalTable | string {
 /** What a client gets back from the helper's global routes: the status, or why not (no helper, an older one, or a refusal). */
 export type GlobalReply = { ok: true; status: GlobalStatus } | { ok: false; reason: "none" | "old" | "error"; message: string };
 
-/** Reads the helper's answer to one of the global routes; `http` 0 or 503 = nothing answered (the desktop app's "helper not running"). */
+/** Reads the helper's answer to one of the global routes; `http` 0 or 503 = nothing answered. */
 export function globalReply(http: number, body: unknown): GlobalReply {
   const b = body as { error?: unknown; supported?: unknown } | null;
   if (http === 0 || http === 503) return { ok: false, reason: "none", message: "The helper is not running." };

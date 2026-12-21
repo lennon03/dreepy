@@ -1,24 +1,19 @@
-// Typed wrappers for every route in ARCHITECTURE.md, through the backend (the server, or the browser in the web version).
+// Typed wrappers for every route in ARCHITECTURE.md, through the backend (the browser).
 // Folder and playlist calls also refresh `app`.
 import { backend } from "./backend";
-import { flushSettings, refreshCurves, refreshFolders, refreshLibrary, refreshPlaylists, refreshTracks } from "./store.svelte";
+import { refreshCurves, refreshFolders, refreshLibrary, refreshPlaylists, refreshTracks } from "./store.svelte";
 
 export const api = {
   getSettings: () => backend.getSettings(),
   putSettings: (s: Parameters<typeof backend.putSettings>[0]) => backend.putSettings(s),
 
   getFolders: () => backend.getFolders(),
-  async addFolder(path: string) {
-    const f = await backend.addFolder(path);
-    await refreshFolders();
-    return f;
-  },
   async pickFolder() {
     const f = await backend.pickFolder();
     if (f) await refreshFolders();
     return f;
   },
-  /** Web only: songs picked one by one. */
+  /** Songs picked one by one. */
   async pickFiles() {
     const f = await backend.pickFiles();
     if (f) await refreshFolders();
@@ -59,15 +54,6 @@ export const api = {
 
   setSystemVolume: (db: number) => backend.setSystemVolume(db),
   setSystemVolumeScalar: (scalar: number) => backend.setSystemVolumeScalar(scalar),
-  getUpdate: () => backend.getUpdate(),
-  setUpdate: (patch: { auto?: boolean; channel?: "release" | "commit" }) => backend.setUpdate(patch),
-  checkUpdate: () => backend.checkUpdate(),
-  installUpdate: () => backend.installUpdate(),
-  /** Saves the settings, restarts the app and reloads the page once the new build answers. */
-  async restartUpdate() {
-    await flushSettings();
-    await backend.restartUpdate();
-  },
 
   getCurves: () => backend.getCurves(),
   getCurve: (id: string) => backend.getCurve(id),

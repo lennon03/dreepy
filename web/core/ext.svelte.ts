@@ -3,7 +3,6 @@
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import type { ExtensionStatus } from "../../shared/extension";
 import { extensionRequest } from "./extension-link";
-import { isWeb } from "./platform";
 
 /** `status` null: not installed (or too old to answer). `asked`: the first answer is in. */
 export const ext = $state({ status: null as ExtensionStatus | null, asked: false });
@@ -16,7 +15,6 @@ function take(s: ExtensionStatus | null) {
 }
 
 export async function refreshExtension(): Promise<void> {
-  if (!isWeb) return;
   take(await extensionRequest({ type: "status" }));
 }
 
@@ -49,7 +47,7 @@ export function watchExtension(): () => void {
 let started = false;
 /** Once, at the page start: asks now and whenever the page gets focus again. */
 export function startExtensionWatch(): void {
-  if (started || !isWeb) return;
+  if (started) return;
   started = true;
   void refreshExtension();
   addEventListener("focus", () => void refreshExtension());

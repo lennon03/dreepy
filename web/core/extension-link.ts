@@ -3,7 +3,6 @@
 // messaging this does nothing; failures are ignored.
 import type { Mode } from "../../shared/mode";
 import { EXTENSION_ID, type ExtensionRequest, type ExtensionStatus, type PushSettings } from "../../shared/extension";
-import { isWeb } from "./platform";
 
 export interface Port {
   postMessage(msg: unknown): void;
@@ -18,7 +17,7 @@ type ChromeRuntime = {
 };
 /** Chrome gives a page this only when an installed extension lets the page's address in. */
 export const extensionRuntime = (): ChromeRuntime | undefined =>
-  isWeb && EXTENSION_ID ? (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime : undefined;
+  EXTENSION_ID ? (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime : undefined;
 
 function send(msg: PushSettings | ExtensionRequest): Promise<unknown> {
   return new Promise((resolve) => {

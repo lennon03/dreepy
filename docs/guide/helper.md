@@ -1,6 +1,6 @@
 # The helper and Whole computer
 
-The helper is a small Windows tray program, `DreepyHelper.exe` (about 64 KB). A web page cannot read your system volume or change what other programs play, so the helper does it for Dreepy. It is needed for **Music + browser tabs** (it reads the system volume) and **Whole computer** (it also needs Equalizer APO).
+The helper is a small program that runs on your computer: on Windows a tray program, `DreepyHelper.exe` (about 64 KB), and on Linux and macOS a command-line program, `DreepyHelper-<os>-<arch>`. A web page cannot read your system volume or change what other programs play, so the helper does it for Dreepy. It is needed for **Music + browser tabs** (it reads the system volume) and **Whole computer** (it also needs Equalizer APO).
 
 ## Install the helper (Windows)
 
@@ -48,12 +48,11 @@ The page also shows the gain applied and the loudest peak. A line in red says wh
 - Tray menu, **Quit**: the sound goes flat until the helper runs again.
 - Tray menu, **Uninstall**: removes the helper, and Dreepy's line and file from Equalizer APO.
 
-## Linux (untested)
+## Linux and macOS
 
-Linux support exists in the code, but it has not been tried on a real Linux PC.
+Download the file for your system from the [latest release](https://github.com/lennon03/dreepy/releases/latest): `DreepyHelper-linux-x64` or `DreepyHelper-linux-arm64`, `DreepyHelper-macos-arm64` (Apple silicon) or `DreepyHelper-macos-x64` (Intel). Run `chmod +x` on it, then start it in a terminal. On macOS it is not signed: run `xattr -d com.apple.quarantine <file>` first. It keeps running until you close it; `--allow-origin=<origin>` lets another page talk to it (see [the extension notes](../../extension/README.md) for starting it at login). Linux support has not been tried on a real Linux PC; macOS has a volume reader only, no Whole computer.
 
 - It works through [EasyEffects](https://github.com/wwmm/easyeffects) 8.2.8 or newer.
 - Add a second **Equalizer** effect at the end of its output effects. Dreepy controls only the last Equalizer, and only when there are two or more.
 - It needs `parec` or `pw-record` to listen to the sound.
-- The helper is the Dreepy desktop app started with `--volume-helper`. The desktop app starts it itself when you turn Whole computer on.
-- Volume reading and setting is the same kind of helper. macOS has a volume reader only: no Whole computer.
+- Start the Linux helper yourself (see above) before you choose Whole computer.

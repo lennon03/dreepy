@@ -131,7 +131,7 @@ function ask(req: Ask): Promise<Extract<BridgeMessage, { type: "reply" }> | null
 const put = (path: string, body: unknown) =>
   fetch(`http://${BASE}${path}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-/** Sets the Windows volume through the helper (the same body as the desktop's PUT /api/system-volume). */
+/** Sets the Windows volume through the helper (PUT /api/system-volume). */
 export async function helperPutVolume(body: { db: number } | { scalar: number }): Promise<void> {
   if (!helper.connected) throw new Error("the volume helper is not running");
   const ok = helper.via === "extension" ? (await ask({ type: "set", body }))?.ok : (await put("/api/system-volume", body)).ok;

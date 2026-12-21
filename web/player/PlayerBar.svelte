@@ -4,7 +4,7 @@
   import { dbToPos, posToDb } from "../../shared/taper";
   import { app, player } from "../core";
   import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
-  import { features, isWeb } from "../core/platform";
+  import { features } from "../core/platform";
   import { usesSystemVolume } from "../core/mode.svelte";
   import { gainState, systemDb } from "../eq/gain.svelte";
   import { fmtLevel, fmtPlayerVolume, foldCap } from "../eq/util";
@@ -51,7 +51,7 @@
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
 
-  // Gain modes (features.gainModes): the preamp as High / Mid / Low, or the custom value set under Gear & volume.
+  // Gain modes: the preamp as High / Mid / Low, or the custom value set under Gear & volume.
   const gainMode = $derived(gainModeOf(app.settings, systemDb()));
   const gainLabel = $derived(GAIN_MODES.find((m) => m.id === gainMode)?.label ?? `${app.settings.preampDb.toFixed(1)} dB`);
   const gains: Menu = $derived([
@@ -95,7 +95,7 @@
   <Handle panel="right" side="right" />
   <div class="panel right" style:width="{nav.ui.size.right + 110}px">
     <div class="in">
-      {#if features.gainModes}<button class="gain" data-tour="gain" disabled={gainState.measuring} onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>{/if}
+      <button class="gain" data-tour="gain" disabled={gainState.measuring} onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>
       <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
       <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
@@ -110,7 +110,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if !isWeb || usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

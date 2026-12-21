@@ -1,6 +1,6 @@
 // All system sound (docs/next/GLOBAL.md), the page's side: the helper's status (pushed, and asked for), the switches, and the table
 // built from the settings (shared/global.ts buildGlobalTable) which is pushed when the settings change and when the helper (re)connects.
-// Both versions use this: the backend decides whether the call goes to the app's server, the extension or the helper.
+// The call goes to the extension or the helper.
 import { buildGlobalTable, globalActive, type GlobalReply, type GlobalStatus } from "../../shared/global";
 import type { Settings } from "../../shared/types";
 import { backend } from "./backend";
@@ -74,7 +74,7 @@ export function startGlobal(get: () => Settings): void {
   void refreshGlobal().then(() => { if (globalMode.status) later(0); });
 }
 
-/** Asks for the status now and every 5 s (the desktop app's server asks for itself). Returns the stop; call it from an $effect that reads `helper.connected`. */
+/** Asks for the status now and every 5 s. Returns the stop; call it from an $effect that reads `helper.connected`. */
 export function pollGlobal(): () => void {
   void refreshGlobal();
   const t = setInterval(refreshGlobal, 5000);

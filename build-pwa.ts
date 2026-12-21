@@ -1,17 +1,37 @@
 // The web version (PWA): a static folder, dist/pwa, for any static host (vercel.json points Vercel at it).
-// The same web/ and shared/ code as the desktop app, built with the web flag; see web/core/platform.ts.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { buildWeb } from "./build-web";
+import { sveltePlugin } from "./svelte-plugin";
 import { BUILTIN_CURVES } from "./shared/curves";
 
 const root = import.meta.dir;
 const out = join(root, "dist", "pwa");
+
+/** Bundles web/main.ts (Svelte plugin) in memory. Returns the files keyed by URL path ("/app.js"). */
+async function buildWeb(): Promise<Map<string, { type: string; bytes: Uint8Array }>> {
+  const result = await Bun.build({
+    entrypoints: [join(root, "web", "main.ts")],
+    target: "browser",
+    format: "esm",
+    minify: true,
+    naming: { entry: "app.[ext]", chunk: "chunk-[hash].[ext]", asset: "asset-[hash].[ext]" },
+    plugins: [sveltePlugin(false)],
+    conditions: ["browser", "svelte"],
+  });
+  if (!result.success) throw new Error("web build failed:\n" + result.logs.map((l) => String(l.message ?? l)).join("\n"));
+  const files = new Map<string, { type: string; bytes: Uint8Array }>();
+  for (const o of result.outputs) files.set("/" + o.path.replace(/^\.\//, "").replace(/\\/g, "/"), { type: o.type, bytes: new Uint8Array(await o.arrayBuffer()) });
+  if (!files.has("/app.css")) files.set("/app.css", { type: "text/css", bytes: new Uint8Array() });
+  files.set("/icon.svg", { type: "image/svg+xml", bytes: new Uint8Array(await Bun.file(join(root, "web", "icon.svg")).arrayBuffer()) });
+  files.set("/", { type: "text/html;charset=utf-8", bytes: new Uint8Array(await Bun.file(join(root, "web", "index.html")).arrayBuffer()) });
+  return files;
+}
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 console.log("bundling web (PWA)...");
-const files = await buildWeb({ minify: true, web: true });
+const files = await buildWeb();
 const urls: string[] = [];
 const write = (url: string, bytes: Uint8Array | string) => {
   const p = join(out, url === "/" ? "index.html" : url.slice(1));

@@ -1,6 +1,5 @@
 // First-launch tour: a few steps, each pointing at one part of the app (an element with data-tour="<target>").
 // Shown once (a flag in localStorage); Settings > About starts it again. To change it, edit `steps`.
-import { features, isWeb } from "../core/platform";
 import { nav } from "../player/nav.svelte";
 
 export interface Step {
@@ -15,13 +14,13 @@ export interface Step {
 const KEY = "dreepy:tour-done";
 
 export const steps: Step[] = [
-  ...(isWeb ? [{
+  {
     warn: true,
     title: "First, set your volume once",
     text: "For the music you play here, turn your DAC or amp to 100%, and your system volume as high as it goes before it gets too loud. Then leave both where they are. "
       + "Dreepy cannot see them: if you change them later, your settings no longer fit and the sound is off. Turn music up and down in Dreepy instead. "
       + "Settings, Mode can follow your system volume, or the whole computer, instead.",
-  }] : []),
+  },
   {
     title: "Welcome to Dreepy",
     text: "Quiet music sounds thin, because ears hear less bass and treble at low volume. Dreepy follows your volume and gently raises both as you turn down. A short tour of where things are.",
@@ -29,17 +28,15 @@ export const steps: Step[] = [
   {
     target: "library",
     title: "Add your music",
-    text: isWeb
-      ? "Pick a folder or single songs here. They stay on this device and are never uploaded."
-      : "Add the folders with your music here. Dreepy never changes your files.",
+    text: "Pick a folder or single songs here. They stay on this device and are never uploaded.",
   },
   { target: "sidebar", title: "Your library", text: "Browse by album, artist or track, with your playlists and liked songs. Ctrl+K searches." },
   { target: "volume", title: "Player volume", text: "Turn it down and the equalizer adds bass and treble back, so quiet music still sounds full." },
-  ...(features.gainModes ? [{
+  {
     target: "gain",
     title: "Gain",
     text: "High, Mid or Low: how loud Dreepy plays at full volume. First do \"Make it loud\" under Gear & volume, so High fits your gear.",
-  }] : []),
+  },
   { target: "equalizer", title: "Equalizer", text: "See the curve at any volume, edit the EQ bands, or set the boost by ear." },
   {
     target: "settings",

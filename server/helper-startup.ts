@@ -1,4 +1,4 @@
-// `Dreepy --volume-helper --install-startup` / `--uninstall-startup`: start the volume helper when the user logs in (Windows only).
+// `--install-startup` / `--uninstall-startup` of the helper (server/main.ts): start the volume helper when the user logs in (Windows only).
 // One value under HKCU\Software\Microsoft\Windows\CurrentVersion\Run, so no admin rights; written with the built-in reg.exe.
 const KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const NAME = "DreepyVolumeHelper";

@@ -9,7 +9,6 @@
   import Seg from "../player/ui/Seg.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
-  import { features } from "../core/platform";
   import { tour } from "../tour/tour.svelte";
   import Gear from "./Gear.svelte";
   import GainCard from "./GainCard.svelte";
@@ -26,9 +25,7 @@
   import Preview from "./Preview.svelte";
   import SetByEar from "./SetByEar.svelte";
   import AbStrip from "./AbStrip.svelte";
-  import Updates from "./Updates.svelte";
   import Mode from "./Mode.svelte";
-  import GlobalSound from "./GlobalSound.svelte";
   import { install, installApp } from "../core/install.svelte";
   import Brir from "./Brir.svelte";
   import LoudnessLab from "./LoudnessLab.svelte";
@@ -74,7 +71,7 @@
 <svelte:window onkeydown={(e) => nav.escape(e)} />
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
   <PageTitle />
-  {#if part !== "advanced" && part !== "about" && part !== "mode" && part !== "global"}<div class="r">
+  {#if part !== "advanced" && part !== "about" && part !== "mode"}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
     <span class="now" use:tip={"Volume now: 0% is your quietest marker, 100% is full" + (Math.round(toPercent(app.live.levelDb)) > 100 ? ". Above 100% is louder than your loudest marker: nothing is boosted there." : "")}>{fmtLevel(app.live.levelDb)}</span>
     <span class="eqon">Equalizer<Switch label="Equalizer on" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
@@ -100,17 +97,14 @@
       {#if page === "main"}
         {#if has("gear")}
           {#if install.show}<section use:reveal class="set-sec"><div class="set-card"><div class="lab set-row"><div class="t">Install Dreepy<small>Get it as an app: its own window and taskbar icon, and it opens offline.</small></div><button class="btn primary" onclick={installApp}>Install</button></div></div></section>{/if}
-          {#if features.gainModes}<section use:reveal class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Gain</h3></div><GainCard /></section>{/if}
+          <section use:reveal class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Gain</h3></div><GainCard /></section>
           <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[0].title}</h3></div><Gear /></section>
           <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[1].title}</h3></div><p class="sec-sub">{mainSecs[1].sub}</p><Markers /></section>
-          {#if !features.gainModes}<section use:reveal class="set-sec"><Preamp /></section>{/if}
         {/if}
-        {#if has("global")}<GlobalSound />{/if}
         {#if has("mode")}<Mode />{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser<small>What moves at the bottom of the sidebar: the gain each group applies now, or a look that follows the music. The small gain bars in the player bar show when the gain bars are not here.</small></div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{mainSecs[2].title}</h3></div><LiveMath /></section>{/if}
-        {#if has("about") && features.updates}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Updates</h3></div><Updates /></section>{/if}
         {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Tour</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">Show the tour again<small>A short walk through the app, as on the first start.</small></div><button class="btn" onclick={() => tour.start()}>Start</button></div></div></div></section>{/if}
         {#if has("about")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Design switches</h3></div><div class="set-card"><div class="set-row"><div class="lab" style="flex: 1"><div class="t">A/B picker<small>Try the options of the UI review. Shortcut: Ctrl+Shift+V.</small></div><button class="btn" onclick={() => (variants.open = true)}>Open</button></div></div></div></section>{/if}
         {#if has("advanced")}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Experimental: loudness lab</h3></div><LoudnessLab /></section>{/if}

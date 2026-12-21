@@ -9,7 +9,6 @@
   import Visualizer from "./Visualizer.svelte";
   import GainBars from "./GainBars.svelte";
   import ModeMenu from "./ModeMenu.svelte";
-  import { isWeb } from "../core/platform";
   import Icon from "./ui/Icon.svelte";
   import Scroll from "./ui/Scroll.svelte";
   import { tip } from "./ui/tip.svelte";
@@ -46,7 +45,7 @@
   </Scroll>
   {#if !collapsed}{#if nav.bigGainBars}<GainBars />{:else if nav.ui.sidebarVis !== "gain"}<Visualizer mode={nav.ui.sidebarVis} />{/if}{/if}
   {#if install.show}<SidebarItem icon="download" label="Install app" {collapsed} onclick={installApp} />{/if}
-  {#if isWeb}<ModeMenu {collapsed} />{/if}
+  <ModeMenu {collapsed} />
   <div class="foot">
     <button class="nav-btn" style="width:36px;height:34px" onclick={() => (nav.ui.collapsed = !collapsed)} use:tip={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
       <Icon name={collapsed ? "layout-sidebar-inactive" : "layout-sidebar"} />

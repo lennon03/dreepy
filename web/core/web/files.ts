@@ -80,7 +80,7 @@ export async function walk(root: DirHandle): Promise<{ files: Found[]; covers: M
   return { files, covers: coversOf(all) };
 }
 
-/** The best cover picture of each folder (cover.jpg first, as on the desktop). */
+/** The best cover picture of each folder (cover.jpg first). */
 function coversOf(all: Found[]): Map<string, Found> {
   const out = new Map<string, Found>();
   const rank = (p: string) => {

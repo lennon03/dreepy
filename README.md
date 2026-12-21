@@ -6,13 +6,13 @@
 
 **A music player that still sounds full when you turn it down.**
 
-[Open the web version](https://dreepy-inky.vercel.app) · [Guide](docs/guide/README.md) · [Downloads](https://github.com/lennon03/dreepy/releases/latest)
+[Open the web version](https://dreepy-inky.vercel.app) · [Guide](docs/guide/README.md) · [Extension and helper downloads](https://github.com/lennon03/dreepy/releases/latest)
 
 </div>
 
 > [!IMPORTANT]
-> **THE DESKTOP APP IS LEGACY AND DISCONTINUED. DO NOT BUILD NEW FEATURES FOR IT.**
-> **THE CURRENT SETUP IS: THE PWA (WEB VERSION) + THE CHROME EXTENSION + THE HELPER.**
+> **THE DESKTOP APP (THE WINDOW APP, `Dreepy.exe` / AppImage) HAS BEEN REMOVED FROM THIS REPOSITORY. DO NOT BRING IT BACK AND DO NOT ADD DESKTOP-APP CODE.**
+> **THE PRODUCT IS: THE PWA (WEB VERSION) + THE CHROME EXTENSION + THE HELPER.**
 > **AGENTS AND CONTRIBUTORS: TARGET THE PWA, THE EXTENSION AND THE HELPER ONLY.**
 
 ![The album grid](docs/screenshots/albums.webp)
@@ -53,7 +53,7 @@ A mode that lacks something is greyed out and has a Set up button.
 | Addition | What it does | Get it |
 |---|---|---|
 | [Browser extension](docs/guide/extension.md) | Puts your profile and EQ on other tabs, such as YouTube | `dreepy-extension-<version>.zip` from the [latest release](https://github.com/lennon03/dreepy/releases/latest): unpack, then Load unpacked on `chrome://extensions` |
-| [Helper](docs/guide/helper.md) (Windows) | Reads your system volume, so the boost follows it. With [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) it puts your gain and EQ on everything the computer plays | `DreepyHelper.exe` from the same place: open it once |
+| [Helper](docs/guide/helper.md) | Reads your system volume, so the boost follows it. With [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) or EasyEffects (Linux) it puts your gain and EQ on everything the computer plays | From the same place: `DreepyHelper.exe` (Windows, open it once), `DreepyHelper-linux-x64` / `-arm64`, or `DreepyHelper-macos-arm64` / `-x64` (`chmod +x`, then run it) |
 
 With the helper and Equalizer APO, Whole computer has two choices: "Measure and even out", or "Already evened out" for music with ReplayGain. While it is on, the player and the extension do not apply their own EQ again.
 
@@ -61,29 +61,15 @@ With the helper and Equalizer APO, Whole computer has two choices: "Measure and 
 
 More: [troubleshooting](docs/guide/troubleshooting.md).
 
-## Desktop app (legacy)
-
-**LEGACY: NO LONGER DEVELOPED. USE THE WEB VERSION WITH THE EXTENSION AND HELPER INSTEAD.**
-
-The same player in its own window, with a small server on your computer. Get the file from the [latest release](https://github.com/lennon03/dreepy/releases/latest). There is no installer: keep it in a folder you can write to, so it can update itself.
-
-| System | File |
-|---|---|
-| Windows | `Dreepy.exe` |
-| Linux | `Dreepy-x86_64.AppImage`, or `Dreepy-aarch64.AppImage` for ARM |
-| macOS | `Dreepy-macos-arm64` for Apple silicon, `Dreepy-macos-x64` for Intel |
-
-It opens in its own window using Edge, Chrome, Chromium or Brave, or else in your default browser. On Linux, `chmod +x` the file and run it. On macOS the app is not signed: `chmod +x` it and run `xattr -d com.apple.quarantine <file>` first. On Windows, SmartScreen may warn you the first time. It is used on Windows; the Linux and macOS versions have had little testing.
-
 ## Build it yourself
 
 With [Bun](https://bun.sh):
 
 ```sh
 bun install
-bun run build           # the desktop app, in dist
+bun run build linux macos  # the helper for Linux and macOS, in dist (DreepyHelper-<os>-<arch>)
 bun run build:pwa       # the web version, in dist/pwa
-bun run build:helper    # dist/DreepyHelper.exe (Windows)
+bun run build:helper    # dist/DreepyHelper.exe (Windows, needs the C# compiler of Windows)
 bun run build:extension # extension/dist
 bun run zip:extension   # dist/dreepy-extension-<version>.zip
 bun scripts/screenshots.ts   # the guide's screenshots, with invented demo data

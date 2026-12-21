@@ -256,42 +256,36 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## AppImage runtime (https://github.com/AppImage/type2-runtime, release 20251108)
-
-The Linux AppImages start with this runtime, unchanged (MIT). It statically contains squashfuse (BSD-2-Clause), libfuse (LGPL-2.1), zstd and musl (MIT).
-
 ## Inter (web/assets/fonts, https://github.com/rsms/inter)
 
 Copyright 2016 The Inter Project Authors. Version 4.000. Licensed under the SIL Open Font License, Version 1.1: http://scripts.sil.org/OFL
 The font files are unmodified.
 
-## Loudness measuring and audio decoding (npm packages, built into the app)
+## Loudness measuring and audio decoding (npm packages, built into the web version)
 
-The app measures a song's loudness itself: it decodes the file and measures it with the ITU-R BS.1770 / ReplayGain 2.0 method. Nothing is written to the music files. These packages are bundled into the builds. Each one's own LICENSE file is in its package; the licences are those the packages declare.
+The web version measures a song's loudness itself: it decodes the file and measures it with the ITU-R BS.1770 / ReplayGain 2.0 method. Nothing is written to the music files. These packages are bundled into the web version's files (not into the helper). Each one's own LICENSE file is in its package; the licences are those the packages declare.
 
 | Package | Licence | Used for |
 |---|---|---|
 | @audio/loudness-replaygain, @audio/loudness-lufs, @audio/weighting-k, @audio/biquad | MIT | loudness and track gain |
 | @audio/decode-mp3 (with mpg123-decoder) | MIT | MP3 |
 | @audio/decode-flac (with @wasm-audio-decoders/flac) | MIT | FLAC |
-| @audio/decode-vorbis (with @wasm-audio-decoders/ogg-vorbis) | MIT | Ogg Vorbis |
 | @audio/decode-opus (bundled libopus: BSD 3-Clause) | MIT | Opus |
-| @audio/decode-wav | MIT | WAV |
-| @audio/decode-mp4, @audio/decode-webm | MIT | M4A and WebM containers |
+| @audio/decode-mp4 | MIT | M4A containers (Atmos songs) |
 | @audio/decode-aac | **GPL-2.0** | AAC and ALAC (the AAC decoder is FAAD2, compiled to WASM) |
-| codec-parser | **LGPL-3.0-or-later** | reads the frames of MP3, FLAC, Ogg and Opus (used by the FLAC, Vorbis and Opus decoders) |
-| audio-type, @wasm-audio-decoders/common, simple-yenc | MIT | format detection and decoder helpers |
+| codec-parser | **LGPL-3.0-or-later** | reads the frames of MP3, FLAC, Ogg and Opus (used by the FLAC and Opus decoders) |
+| @wasm-audio-decoders/common, simple-yenc | MIT | decoder helpers |
 | @eshaz/web-worker | Apache-2.0 | decoder helper |
 
-**Sharing a build means following the GPL.** The AAC decoder (@audio/decode-aac) is GPL-2.0 and is inside every build, so anyone who is given a build must also be given its source and the right to change and share it under the GPL-2.0. The codec-parser library is LGPL-3.0-or-later and is also inside the builds. For personal use nothing needs to be done. Before sharing a build, read both licences (in `node_modules/@audio/decode-aac/LICENSE` and `node_modules/codec-parser/LICENSE`) and decide how to follow them.
+**Sharing a build means following the GPL.** The AAC decoder (@audio/decode-aac) is GPL-2.0 and is inside the web version, so anyone who is given a build must also be given its source and the right to change and share it under the GPL-2.0. The codec-parser library is LGPL-3.0-or-later and is also inside the builds. For personal use nothing needs to be done. Before sharing a build, read both licences (in `node_modules/@audio/decode-aac/LICENSE` and `node_modules/codec-parser/LICENSE`) and decide how to follow them.
 
-The decoders for AC-3, DTS and AMR, which the MP4 and WebM decoders can load, are replaced by an empty stand-in (`stubs/no-decoder`, set in `overrides` in package.json), so the GPL and LGPL code for those formats is not shipped. A song in one of those codecs cannot be measured. The E-AC-3 decoder (@audio/decode-eac3) is replaced by `stubs/openjoc-eac3`, a few lines that hand the decoding to OpenJOC (next section), so the web version can measure and play Atmos songs; the desktop app and the helper never set it up, so there it just fails and the song is unmeasurable.
+The decoders for AC-3, DTS and AMR, which the MP4 decoder can load, are replaced by an empty stand-in (`stubs/no-decoder`, set in `overrides` in package.json), so the GPL and LGPL code for those formats is not shipped. A song in one of those codecs cannot be measured. The E-AC-3 decoder (@audio/decode-eac3) is replaced by `stubs/openjoc-eac3`, a few lines that hand the decoding to OpenJOC (next section), so the web version can measure and play Atmos songs; the desktop app and the helper never set it up, so there it just fails and the song is unmeasurable.
 
 Until this change the builds carried rsgain 3.8 (https://github.com/complexlogic/rsgain), whose FFmpeg included the non-free FDK AAC decoder. It is no longer used or shipped.
 
 ## OpenJOC (https://github.com/chyinan/OpenJOC, commit f83b8fac2d3953966fb987df13850bf15408d7b7)
 
-The decoder for E-AC-3 and E-AC-3 JOC (Dolby Atmos music): Rust compiled to WebAssembly, in `vendor/openjoc/openjoc.wasm` (built by `scripts/build-openjoc-wasm.ts`, recorded in `vendor/openjoc/BUILD.json`). Licensed under Apache 2.0 (the licence text is in the Hummingbird section above; the project's own is https://github.com/chyinan/OpenJOC/blob/f83b8fac2d3953966fb987df13850bf15408d7b7/LICENSE). It is shipped in the web version (PWA) only, not in the desktop exe or the helper. Only the build without a head model inside is shipped; `shared/openjoc.ts` wraps it. It measures and plays Atmos songs (stereo downmix or binaural render). Its own notices for what it contains are in OpenJOC's THIRD_PARTY_NOTICES.md.
+The decoder for E-AC-3 and E-AC-3 JOC (Dolby Atmos music): Rust compiled to WebAssembly, in `vendor/openjoc/openjoc.wasm` (built by `scripts/build-openjoc-wasm.ts`, recorded in `vendor/openjoc/BUILD.json`). Licensed under Apache 2.0 (the licence text is in the Hummingbird section above; the project's own is https://github.com/chyinan/OpenJOC/blob/f83b8fac2d3953966fb987df13850bf15408d7b7/LICENSE). It is shipped in the web version (PWA) only, not in the helper. Only the build without a head model inside is shipped; `shared/openjoc.ts` wraps it. It measures and plays Atmos songs (stereo downmix or binaural render). Its own notices for what it contains are in OpenJOC's THIRD_PARTY_NOTICES.md.
 
 ## SADIE II head models (University of York, https://www.york.ac.uk/sadie-project/database.html)
 

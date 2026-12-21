@@ -1,22 +1,19 @@
 // Web version: installing the app. Chrome and Edge make an offer, once and early, so it is caught here and kept for the Install
 // buttons (sidebar and Settings). Without an offer (Firefox, Safari, already installed) the buttons say how to do it by hand.
-import { isWeb } from "./platform";
 
 type InstallEvent = Event & { prompt(): Promise<unknown> };
 
 let offer: InstallEvent | null = null;
 
 export const install = $state({
-  /** Show the Install buttons: the web version, in a browser tab and not just installed. */
-  show: isWeb && !matchMedia("(display-mode: standalone)").matches && !(navigator as { standalone?: boolean }).standalone,
+  /** Show the Install buttons: in a browser tab and not just installed. */
+  show: !matchMedia("(display-mode: standalone)").matches && !(navigator as { standalone?: boolean }).standalone,
   /** The toast that says how to install by hand. */
   help: null as string | null,
 });
 
-if (isWeb) {
-  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e as InstallEvent; install.help = null; });
-  addEventListener("appinstalled", () => { offer = null; install.show = false; install.help = null; });
-}
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e as InstallEvent; install.help = null; });
+addEventListener("appinstalled", () => { offer = null; install.show = false; install.help = null; });
 
 function byHand(): string {
   const ua = navigator.userAgent;

@@ -146,7 +146,7 @@ function sendSystemVolume(db: number) {
   osTimer = setTimeout(run, Math.max(0, 50 - (Date.now() - osLast)));
 }
 
-/** Makes the level at the ear `db` by moving the real volume: the player volume (web) or the Windows volume (desktop, at most every ~50 ms). */
+/** Makes the level at the ear `db` by moving the real volume: the player volume, or the system volume through the helper (at most every ~50 ms). */
 export function setListeningLevel(db: number) {
   const delta = db - (app.live.levelDb - app.live.capCutDb); // 1 dB of volume is 1 dB of level
   if (features.systemVolume) {

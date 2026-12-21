@@ -47,10 +47,10 @@ It serves the system volume on `127.0.0.1:4478`. Without it no system volume can
 
 On Windows use the tray program, `bun run build:helper` -> `dist/DreepyHelper.exe` (`helper/DreepyHelper.cs`, built with the C# compiler that ships with Windows). Opening it once installs it to `%LOCALAPPDATA%\Dreepy` (it asks first), registers `dreepy-helper:` so the extension and the website can start it (the browser asks before it does), and optionally starts it with Windows. The tray menu has Start with Windows, Uninstall and Quit. It is not signed, so SmartScreen may warn. `--portable` runs it without installing.
 
-macOS and Linux keep `Dreepy --volume-helper` (ARCHITECTURE.md):
+macOS and Linux use the helper binary built by `bun run build linux macos` (`DreepyHelper-<os>-<arch>` in the release; ARCHITECTURE.md). It runs as the helper with no flag (`--volume-helper` still works):
 
-- macOS: `~/Library/LaunchAgents/dreepy.volume-helper.plist` with `Label` = `dreepy.volume-helper`, `ProgramArguments` = [`/path/to/Dreepy-macos-arm64`, `--volume-helper`], `RunAtLoad` = true; then `launchctl load` it.
-- Linux: `~/.config/autostart/dreepy-volume-helper.desktop` with `[Desktop Entry]`, `Type=Application`, `Name=Dreepy volume helper`, `Exec=/path/to/Dreepy-linux-x64 --volume-helper`.
+- macOS: `~/Library/LaunchAgents/dreepy.volume-helper.plist` with `Label` = `dreepy.volume-helper`, `ProgramArguments` = [`/path/to/DreepyHelper-macos-arm64`], `RunAtLoad` = true; then `launchctl load` it.
+- Linux: `~/.config/autostart/dreepy-volume-helper.desktop` with `[Desktop Entry]`, `Type=Application`, `Name=Dreepy volume helper`, `Exec=/path/to/DreepyHelper-linux-x64`.
 
 ## Known limits
 

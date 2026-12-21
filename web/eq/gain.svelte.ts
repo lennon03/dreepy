@@ -10,7 +10,7 @@ export const systemDb = () => (app.windowsVolume.available ? app.windowsVolume.d
 /** "Make it loud" was done: the gear is set up by ear with LOUD_DB as the loudest. */
 export const loudIsSet = () => app.settings.gear.unknown && app.settings.gear.referenceDb !== null && app.settings.gear.comfortDb === LOUD_DB;
 
-// ----- desktop: the gain is the system volume, as a share of the system volume warning (100% = exactly at the warning) -----
+// ----- system volume read (through the helper): the gain is the system volume, as a share of the system volume warning (100% = exactly at the warning) -----
 const warnScalar = () => Math.max(0.01, app.settings.volumeWarnPercent / 100);
 /** The gain in %: the system volume over the warning volume. null where the system volume cannot be read. */
 export const gainPct = (): number | null => (app.windowsVolume.available ? (app.windowsVolume.scalar / warnScalar()) * 100 : null);

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Gain: High, Mid, Low or a custom gain, all one value, the EQ preamp (shared/gain.ts).
-  // Desktop: the gain is the system volume as a share of the system volume warning, plus a dB preamp number.
-  // Web: no system volume to read, so just the preamp (as High / Mid / Low or a dB number); no "Make it loud".
+  // System volume read (through the helper): the gain is the system volume as a share of the system volume warning, plus a dB preamp number.
+  // Otherwise: no system volume to read, so just the preamp (as High / Mid / Low or a dB number); no "Make it loud".
   import { GAIN_MAX_DB, GAIN_MIN_DB, GAIN_MODES, gainModeOf, setGain, setGainMode, type GainMode } from "../../shared/gain";
   import { app } from "../core";
   import Seg from "../player/ui/Seg.svelte";
@@ -15,7 +15,7 @@
   const mode = $derived(gainModeOf(s, systemDb()));
   const options: { id: GainMode; label: string }[] = [...GAIN_MODES.map((m) => ({ id: m.id as GainMode, label: m.label })), { id: "custom", label: "Custom" }];
   const pickMode = (m: GainMode) => { if (m !== "custom") { foldCap(); setGainMode(s, m, systemDb()); } };
-  const desk = $derived(features.systemVolume); // follows the mode on the web
+  const desk = $derived(features.systemVolume); // follows the mode
   const measuring = $derived(gainState.measuring);
 </script>
 

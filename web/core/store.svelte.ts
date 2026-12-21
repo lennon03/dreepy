@@ -6,13 +6,12 @@ import { neutralLevel } from "../../shared/global";
 import { computeLevel, flatAt } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { syncGear as syncGearFor } from "../../shared/mode";
-import { isWeb } from "./platform";
 import { currentMode, usesSystemVolume } from "./mode.svelte";
 import { pushSettingsToExtension } from "./extension-link";
 import { startExtensionWatch } from "./ext.svelte";
 import { globalMode, globalTakesOver, onGlobalStatus, settingsChangedForGlobal, startGlobal } from "./global.svelte";
 import type {
-  CurveInfo, Folder, LoudnessProfile, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, UpdateStatus, WindowsVolume,
+  CurveInfo, Folder, LoudnessProfile, MathResult, Playlist, ScanStatus, ServerMessage, Settings, Track, WindowsVolume,
 } from "../../shared/types";
 import { Engine } from "./engine";
 import { backend, type GainResult } from "./backend";
@@ -76,18 +75,14 @@ class App {
   settings = $state<Settings>(structuredClone(DEFAULT_SETTINGS));
   /** The last volume message, as it came. The web version only counts it in the modes that follow the system volume. */
   private rawVolume = $state<WindowsVolume>(NO_VOLUME);
-  /** The system volume the app uses: the real one (desktop, or a mode that follows it), else "not available". Assignable (an optimistic value while dragging). */
-  get windowsVolume(): WindowsVolume { return !isWeb || usesSystemVolume() ? this.rawVolume : NO_VOLUME; }
+  /** The system volume the app uses: the real one (a mode that follows it), else "not available". Assignable (an optimistic value while dragging). */
+  get windowsVolume(): WindowsVolume { return usesSystemVolume() ? this.rawVolume : NO_VOLUME; }
   set windowsVolume(v: WindowsVolume) { this.rawVolume = v; }
   scan = $state<ScanStatus>({ running: false, done: 0, total: 0, error: null });
   folders = $state<Folder[]>([]);
   tracks = $state<Track[]>([]);
   playlists = $state<Playlist[]>([]);
   curves = $state<CurveInfo[]>([]);
-  /** The updater, pushed by the server; null until it has said. */
-  update = $state<UpdateStatus | null>(null);
-  /** The "installed, restart" toast was closed. */
-  updateToastClosed = $state(false);
   /** The profile the built-in one was just forked into (an edit of it), until the user switches by hand. */
   forked = $state<string | null>(null);
 
@@ -189,12 +184,12 @@ export function forgetExactGear(id: string): void {
 }
 /** Makes the gear estimated or exact for the current mode. Web only, after the settings are loaded. Call it before anything that builds a table from the gear. */
 export function syncGear(): void {
-  if (!isWeb || !settingsLoaded) return;
+  if (!settingsLoaded) return;
   const next = syncGearFor(currentMode(), app.settings, exactIds());
   if (next) try { localStorage.setItem(EXACT, JSON.stringify(next)); } catch {}
 }
 
-// ---------- Pushed messages (the server's WebSocket, or the web backend) ----------
+// ---------- Pushed messages (from the web backend) ----------
 function onMessage(m: ServerMessage) {
   if (m.type === "windowsVolume") app.windowsVolume = m.volume;
   else if (m.type === "global") onGlobalStatus(m.status);
@@ -203,7 +198,6 @@ function onMessage(m: ServerMessage) {
     app.scan = m.status;
     if (was && !m.status.running) void refreshLibrary();
   } else if (m.type === "curves") void refreshCurves().catch(() => {});
-  else if (m.type === "update") app.update = m.status;
 }
 function onReconnect() {
   if (app.ready) { void refreshLibrary(); void refreshCurves().catch(() => {}); startGlobal(() => app.settings); } // we may have missed changes
@@ -440,14 +434,14 @@ class Player {
     const lib = app.tracks.find((x) => x.id === t.id);
     for (const x of [t, lib]) {
       if (!x) continue;
-      if (isWeb && x.spatial && g.spatialRender) Object.assign(x, { trackGainDb: g.trackGainDb, loudnessLufs: g.loudnessLufs, spatialRender: g.spatialRender });
+      if (x.spatial && g.spatialRender) Object.assign(x, { trackGainDb: g.trackGainDb, loudnessLufs: g.loudnessLufs, spatialRender: g.spatialRender });
       else if (x.trackGainDb === null) { x.trackGainDb = g.trackGainDb; x.loudnessLufs = g.loudnessLufs; }
     }
   }
 
   /** The song still has to be measured: it has no gain, or (an Atmos song in the web version) none for the render that plays now. Not tried yet this session. */
   private wantsGain(t: Track): boolean {
-    if (isWeb && t.spatial) { const r = targetRender(); return needsSpatialGain(t, r) && !this.tried.has(`${t.id}:${r}`); }
+    if (t.spatial) { const r = targetRender(); return needsSpatialGain(t, r) && !this.tried.has(`${t.id}:${r}`); }
     return t.trackGainDb === null && !this.gainFailed.has(t.id);
   }
 
@@ -467,12 +461,12 @@ class Player {
 
   /** Measures the queue's songs without a gain in the background, one at a time. Run again when the queue or the song changes; it picks the next song from the queue as it is then. */
   async measureQueue() {
-    if (isWeb && this.current?.spatial) void this.measureSpatial(this.current); // the song that plays (after a change of the setting)
+    if (this.current?.spatial) void this.measureSpatial(this.current); // the song that plays (after a change of the setting)
     if (this.measureBusy) return;
     this.measureBusy = true;
     try {
       for (let t = this.nextToMeasure(); t; t = this.nextToMeasure()) {
-        if (isWeb && t.spatial) { await this.measureSpatial(t); continue; }
+        if (t.spatial) { await this.measureSpatial(t); continue; }
         const got = await backend.trackGain(t.id).catch(() => null);
         if (!got || got.trackGainDb === null) { this.gainFailed.add(t.id); continue; }
         // by id: the queue may have moved. The song that is playing keeps the gain it has.
@@ -516,7 +510,7 @@ class Player {
     this.recoveries = 0;
     let render: SpatialRender | undefined;
     this.spatialPlay = null;
-    if (isWeb && t.spatial) {
+    if (t.spatial) {
       // An Atmos song never waits for its measure: it plays at once with the gain it has for this render, or a provisional one
       render = targetRender();
       this.spatialPlay = { id: t.id, render, gainDb: spatialGain(t, render).gainDb };
@@ -539,7 +533,7 @@ class Player {
     if (token !== this.token) return;
     // An Atmos song in a binaural render is already for headphones: the BRIR convolution is skipped for it. The stream says which render it is.
     let binaural = false;
-    if (t.spatial && isWeb) {
+    if (t.spatial) {
       try { binaural = ((await renderOf(src, t.title)) ?? t.spatialRender ?? "stereo") !== "stereo"; }
       catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
       if (token !== this.token) return;
@@ -587,7 +581,7 @@ class Player {
    */
   private recover(): boolean {
     const t = this.current, el = engine.el;
-    if (!isWeb || !t?.spatial || t.id !== this.loadedId) return false;
+    if (!t?.spatial || t.id !== this.loadedId) return false;
     const now = Date.now();
     if (now - this.recoveredAt > 30_000) this.recoveries = 0; // it played on for a while since the last one
     if (this.recoveries >= 2) return false;
@@ -690,16 +684,14 @@ export async function init(): Promise<void> {
       player.index;
       untrack(() => void player.measureQueue());
     });
-    // web: how Atmos songs play (the setting, or a head model that arrived): the songs of the queue are measured for the render that plays
-    if (isWeb) {
-      onSpatialChange(() => { spatialTick++; });
-      void checkHrtf();
-      $effect(() => {
-        const mode = app.settings.spatialMode;
-        spatialTick;
-        untrack(() => { setSpatialMode(mode); spatialUi.render = targetRender(); void player.measureQueue(); });
-      });
-    }
+    // how Atmos songs play (the setting, or a head model that arrived): the songs of the queue are measured for the render that plays
+    onSpatialChange(() => { spatialTick++; });
+    void checkHrtf();
+    $effect(() => {
+      const mode = app.settings.spatialMode;
+      spatialTick;
+      untrack(() => { setSpatialMode(mode); spatialUi.render = targetRender(); void player.measureQueue(); });
+    });
     // loudness lab: the profile of the song at hand, when the lab is switched on
     $effect(() => {
       cleanLab(app.settings.loudnessLab)?.mode;
@@ -717,7 +709,7 @@ export async function init(): Promise<void> {
     $effect(() => {
       const s = app.settings;
       s.gearProfileId; s.gear.estimated; currentMode(); // watched
-      if (!isWeb || !settingsLoaded) return;
+      if (!settingsLoaded) return;
       untrack(syncGear);
     });
     // web: the Chrome extension gets the settings and the mode too (it does nothing without an extension id, shared/extension.ts)

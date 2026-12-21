@@ -6,10 +6,10 @@ Something it needs is missing. Press **Set up**, or choose the mode: Settings, *
 
 ## "Helper not connected"
 
-- Open `DreepyHelper.exe` once (see [the helper](helper.md)). Look for its icon in the tray.
+- Open `DreepyHelper.exe` (Windows) or start `DreepyHelper-<os>-<arch>` (Linux, macOS) once (see [the helper](helper.md)). On Windows, look for its icon in the tray.
 - In Settings, Mode, press **Start** or **Connect**.
 - Your browser may have asked to allow local network access. Allow it, then press **Connect**.
-- "The helper needs an update": download the newest `DreepyHelper.exe` and open it.
+- "The helper needs an update": download the newest helper file for your system (see [the helper](helper.md)) and start it.
 - The helper uses port 4478. If another helper uses it, close that one.
 
 ## "Extension not installed in this browser"

@@ -16,7 +16,7 @@ export type ExtensionRequest = { type: "status" } | { type: "live"; on: boolean 
 /** `webVolumeDb`: the tabs' own volume in Web volume mode (0 = 100%); an older extension has none. */
 export interface ExtensionStatus { ok: true; version: string; liveCorrection: boolean; tabs: number; webVolumeDb?: number }
 
-/** What the volume helper's GET /api/status answers (the tray helper; the older `Dreepy --volume-helper` has no such route). */
+/** What the volume helper's GET /api/status answers (the tray helper; the older helper of Linux and macOS has no such route). */
 export interface HelperStatus { version: string; autostart: boolean }
 
 export type GlobalPath = "/api/global" | "/api/global/table";

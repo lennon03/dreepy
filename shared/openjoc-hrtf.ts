@@ -11,7 +11,7 @@ export const HRTF_ASSETS: Record<HrtfId, { file: string; url: string; bytes: num
   kemar: { file: "sadie-ii-d2-kemar.ojhrtf", url: RAW + "sadie-ii-d2-kemar.ojhrtf", bytes: 18374724, sha256: "b2f42ca2ce9ef2dfa7e3eff263543c4f306d0ac95bd684cf5ca344c88d6bd461", index: 1 },
 };
 
-/** Where a downloaded asset is kept: a file under the data folder on the desktop, Cache Storage on the web. */
+/** Where a downloaded asset is kept: Cache Storage in the browser. */
 export interface HrtfCache {
   get(file: string): Promise<Uint8Array | null>;
   put(file: string, bytes: Uint8Array): Promise<void>;

@@ -2,7 +2,7 @@
   // The gear profile: what you listen on, the curves, and how the level at your ear is estimated.
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
   import { api, app, player } from "../core";
-  import { features, isWeb } from "../core/platform";
+  import { features } from "../core/platform";
   import { usesSystemVolume } from "../core/mode.svelte";
   import { forgetExactGear } from "../core/store.svelte";
   import { nav } from "../player/nav.svelte";
@@ -43,8 +43,8 @@
   const name = $derived(gearName(g.kind));
   const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
   // the volume cap lets go when the gear or scale changes: the cut is folded into the player volume first
-  // web: the exact specs count only in the modes that read the system volume (Music + browser tabs, Whole computer)
-  const exactUsed = $derived(!isWeb || usesSystemVolume());
+  // the exact specs count only in the modes that read the system volume (Music + browser tabs, Whole computer)
+  const exactUsed = $derived(usesSystemVolume());
   const estimated = $derived(!!g.estimated);
   const fromSpecs = $derived(!estimated && (g.maxFrom ?? "specs") === "specs");
   const sens = $derived(g.sensitivityDb ?? DEFAULT_GEAR.sensitivityDb!), vrms = $derived(g.ampVrms ?? DEFAULT_GEAR.ampVrms!);

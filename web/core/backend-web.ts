@@ -9,7 +9,7 @@ import { cleanSpatialMode, needsSpatialGain } from "../../shared/spatial/config"
 import { isGainCapped } from "../../shared/math";
 import { RAW_EAC3_EXTENSIONS, eac3Metadata, tagsOf } from "../../shared/tags";
 import { helperGlobal, helperPutVolume, startHelper } from "./helper.svelte";
-import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
+import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
@@ -247,7 +247,6 @@ async function builtinPoints(id: string, rel: string) {
 
 let audioUrl: string | null = null;
 let settingsRead = false;
-const noUpdates = (): Promise<never> => Promise.reject(new Error("The web version updates itself: reload the page."));
 
 // a restarted service worker asks for the file of the song it was rendering
 const played = new Map<number, SpatialRender>(); // the render each song was last handed over for
@@ -281,7 +280,6 @@ export const webBackend: Backend = {
   },
 
   getFolders: async () => { await load(); return [...folders.values()].map(publicFolder); },
-  addFolder: () => Promise.reject(new Error("Pick a folder instead")),
   async pickFolder() {
     await load();
     const got = await pickDirectory();
@@ -426,12 +424,6 @@ export const webBackend: Backend = {
   globalGet: () => helperGlobal("GET", "/api/global"),
   globalSet: (patch) => helperGlobal("PUT", "/api/global", patch),
   globalTable: (table) => helperGlobal("PUT", "/api/global/table", table),
-
-  getUpdate: async (): Promise<UpdateStatus> => ({
-    supported: false, reason: "The web version is always the latest: reload the page.", build: null, auto: false, channel: "release",
-    phase: "idle", progress: 0, available: null, checkedAt: null, error: null,
-  }),
-  setUpdate: noUpdates, checkUpdate: noUpdates, installUpdate: noUpdates, restartUpdate: noUpdates,
 
   listen(on) {
     push = on;
