@@ -96,7 +96,7 @@
 
 {#if !measuring}
   <div class="set-card">
-    <div class="set-row">The volume is capped by the system volume warning ({s.volumeWarnPercent}%). Now at {fmtLevel(live.levelDb)}.</div>
+    <div class="set-row">The volume is capped by your volume limit ({s.volumeWarnPercent}%). Now at {fmtLevel(live.levelDb)}.</div>
     {#each list as m (m.id)}
       {@const [lo, hi] = bounds(m.id)}
       <div class="set-row marker">

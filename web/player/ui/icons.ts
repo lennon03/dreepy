@@ -54,6 +54,11 @@ import i_adjustments_horizontal from "../../assets/icons/adjustments-horizontal.
 import i_chart_line from "../../assets/icons/chart-line.svg" with { type: "text" };
 import i_tool from "../../assets/icons/tool.svg" with { type: "text" };
 import i_puzzle from "../../assets/icons/puzzle.svg" with { type: "text" };
+import i_world from "../../assets/icons/world.svg" with { type: "text" };
+import i_device_desktop from "../../assets/icons/device-desktop.svg" with { type: "text" };
+import i_home from "../../assets/icons/home.svg" with { type: "text" };
+import i_cube from "../../assets/icons/cube.svg" with { type: "text" };
+import i_wave_sine from "../../assets/icons/wave-sine.svg" with { type: "text" };
 import i_plug from "../../assets/icons/plug.svg" with { type: "text" };
 import i_external_link from "../../assets/icons/external-link.svg" with { type: "text" };
 import i_book from "../../assets/icons/book.svg" with { type: "text" };
@@ -116,6 +121,11 @@ export const icons = {
   "chart-line": clean(i_chart_line),
   "tool": clean(i_tool),
   "puzzle": clean(i_puzzle),
+  "world": clean(i_world),
+  "device-desktop": clean(i_device_desktop),
+  "home": clean(i_home),
+  "cube": clean(i_cube),
+  "wave-sine": clean(i_wave_sine),
   "plug": clean(i_plug),
   "external-link": clean(i_external_link),
   "book": clean(i_book),

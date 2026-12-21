@@ -4,7 +4,6 @@
   import { untrack } from "svelte";
   import { app } from "../core";
   import { features } from "../core/platform";
-  import { usesSystemVolume } from "../core/mode.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
@@ -31,14 +30,14 @@
 </script>
 
 <div class="set-card pad">
-<div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Frequency response preview" }, { id: "volume", label: "Volume change preview" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
-{#if inexact}<p class="warn inexact">{preview.view === "response" ? "The volume in this graph is not accurate" : "The volume change in this preview is not accurate"}: {features.systemVolume ? "the exact sensitivity and amp output of your gear are not set (Gear settings)." : !usesSystemVolume() ? "your system volume is not read in this mode, so the levels are estimates." : "your system volume is not being read (start the volume helper), so the levels are estimates."}</p>{/if}
+<div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Frequencies" }, { id: "volume", label: "By volume" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
 <div class="graph">
   {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart target={shownEar} />{/if}
 </div>
 <LevelScale label="Preview level" value={level} min={range[0]} max={range[1]} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { if (preview.follow) setListeningLevel(v); else preview.slider = v; }} />
 <div class="ctl">
   <span class="read">{fmtLevel(level)}</span>
+  {#if inexact}<span class="est" use:tip={features.systemVolume ? "The exact sensitivity and amp output are not set (Headphones & volume). The boost works all the same." : "The system volume is not read, so Dreepy estimates how loud it is. The boost works all the same."}>Estimated level</span>{/if}
   {#if !marks.length}
     <button class="btn" onclick={onsetup}>Set markers</button>
   {/if}
@@ -58,13 +57,13 @@
       </label>
     {/if}
   {/if}
-  <span class="follow" class:off={tooLoud} use:tip={(tooLoud ? "Greyed out: the playing volume is above the highest level the slider can set. " : "") + "On: the preview follows your real volume and the playing song, and the Preview level slider changes the real volume" + (features.systemVolume ? " (your Windows volume)." : " (the player volume).") + " Off: the slider only previews, and nothing you hear changes."}>Sync with volume<Switch label="Sync with volume" disabled={tooLoud} checked={preview.follow} onchange={(v) => (preview.follow = v)} /></span>
+  <span class="follow" class:off={tooLoud} use:tip={(tooLoud ? "Greyed out: the playing volume is above the highest level the slider can set. " : "") + "On: the preview follows your real volume and the playing song, and the slider changes the real volume" + (features.systemVolume ? " (your Windows volume)." : " (the player volume).") + " Off: the slider only previews, and nothing you hear changes."}>Follow what plays<Switch label="Follow what plays" disabled={tooLoud} checked={preview.follow} onchange={(v) => (preview.follow = v)} /></span>
 </div>
 </div>
 
 <style>
-  .inexact { margin: 0 0 8px; font-size: 13px; }
-  .views { max-width: 420px; margin-bottom: 16px; }
+  .est { font-size: 12px; color: var(--text2); }
+  .views { max-width: 280px; margin-bottom: 16px; }
   .graph { min-width: 0; margin-bottom: 4px; }
   .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
   .read { min-width: 5em; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }

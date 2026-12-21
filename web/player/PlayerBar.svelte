@@ -6,7 +6,7 @@
   import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
   import { features } from "../core/platform";
   import { usesSystemVolume } from "../core/mode.svelte";
-  import { gainState, systemDb } from "../eq/gain.svelte";
+  import { systemDb } from "../eq/gain.svelte";
   import { fmtLevel, fmtPlayerVolume, foldCap } from "../eq/util";
   import { goArtist, toggleLike } from "./actions";
   import { albumKeyOf, lib } from "./library.svelte";
@@ -51,7 +51,7 @@
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
 
-  // Gain modes: the preamp as High / Mid / Low, or the custom value set under Gear & volume.
+  // Gain modes: the preamp as High / Mid / Low, or the custom value set under Headphones & volume.
   const gainMode = $derived(gainModeOf(app.settings, systemDb()));
   const gainLabel = $derived(GAIN_MODES.find((m) => m.id === gainMode)?.label ?? `${app.settings.preampDb.toFixed(1)} dB`);
   const gains: Menu = $derived([
@@ -95,14 +95,14 @@
   <Handle panel="right" side="right" />
   <div class="panel right" style:width="{nav.ui.size.right + 110}px">
     <div class="in">
-      <button class="gain" data-tour="gain" disabled={gainState.measuring} onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>
+      <button class="gain" data-tour="gain" onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>
       <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
       <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
       </div>
-      <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library settings"}><Icon name="books" size={16} /></button>
-      <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Equalizer"}><Icon name="adjustments" size={16} /></button>
-      <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Main settings"}><Icon name="settings" size={16} /></button>
+      <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library"}><Icon name="books" size={16} /></button>
+      <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
+      <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
       <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
       <GainGauges />

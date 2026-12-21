@@ -11,6 +11,7 @@ export interface MagicRun {
   result: MagicResult;
   was: Record<string, string>; // each group's values before, in words
   before: VolumeGroup[]; // the groups before
+  amount: number | undefined; // the boost amount before
   after: string; // the groups and fixed filters right after, to know whether anything changed since
   profileId: string; // the profile it was put in
   forkId: string | null; // the built-in profile was active: the new profile it made
@@ -38,12 +39,14 @@ export function runMagic(): string | null {
   const was = Object.fromEntries(result.groups.map((m) => [m.id, groupWords(before.find((g) => g.id === m.id)!)]));
   const fromBuiltin = s.profileId === BUILTIN_ID;
   applyMagic(s.groups, result);
+  const amount = s.boostAmount;
+  s.boostAmount = 1; // the values are exact, not a share of them
   let forkId: string | null = null;
   if (fromBuiltin) {
     const id = "p" + Date.now().toString(36);
     if (forkBuiltin(s, id)) { app.forked = id; forkId = id; }
   }
-  magic.last = { result, was, before, after: state(), profileId: s.profileId, forkId };
+  magic.last = { result, was, before, amount, after: state(), profileId: s.profileId, forkId };
   return null;
 }
 
@@ -55,6 +58,7 @@ export function undoMagic() {
   const run = magic.last, s = app.settings;
   if (!run || !canUndo()) return;
   s.groups = $state.snapshot(run.before) as VolumeGroup[];
+  s.boostAmount = run.amount;
   if (run.forkId) {
     const i = s.profiles.findIndex((p) => p.id === run.forkId);
     if (i >= 0) s.profiles.splice(i, 1);

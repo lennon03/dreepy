@@ -1,5 +1,6 @@
 // First-launch tour: a few steps, each pointing at one part of the app (an element with data-tour="<target>").
-// Shown once (a flag in localStorage); Settings > About starts it again. To change it, edit `steps`.
+// Shown once (a flag in localStorage); Settings > About starts it again. To change it, edit `all`.
+import { usesSystemVolume } from "../core/mode.svelte";
 import { nav } from "../player/nav.svelte";
 
 export interface Step {
@@ -9,21 +10,23 @@ export interface Step {
   text: string;
   /** A warning: red, and wider. */
   warn?: boolean;
+  /** Only while the system volume is not followed. */
+  ownVolume?: boolean;
 }
 
 const KEY = "dreepy:tour-done";
 
-export const steps: Step[] = [
+const all: Step[] = [
   {
-    warn: true,
-    title: "First, set your volume once",
-    text: "For the music you play here, turn your DAC or amp to 100%, and your system volume as high as it goes before it gets too loud. Then leave both where they are. "
-      + "Dreepy cannot see them: if you change them later, your settings no longer fit and the sound is off. Turn music up and down in Dreepy instead. "
-      + "Settings, Mode can follow your system volume, or the whole computer, instead.",
+    title: "Welcome to the player",
+    text: "Quiet music sounds thin, because ears hear less bass and treble at low volume. Dreepy adds both back as you turn down. Here is where things are.",
   },
   {
-    title: "Welcome to Dreepy",
-    text: "Quiet music sounds thin, because ears hear less bass and treble at low volume. Dreepy follows your volume and gently raises both as you turn down. A short tour of where things are.",
+    warn: true,
+    ownVolume: true,
+    title: "Set your system volume once",
+    text: "Set it to the loudest you would ever want, then leave it there and turn music up and down in Dreepy. Dreepy cannot see your system volume, so changing it later makes the boost fit less well. "
+      + "The helper removes this step: see Where it works in the settings.",
   },
   {
     target: "library",
@@ -31,30 +34,22 @@ export const steps: Step[] = [
     text: "Pick a folder or single songs here. They stay on this device and are never uploaded.",
   },
   { target: "sidebar", title: "Your library", text: "Browse by album, artist or track, with your playlists and liked songs. Ctrl+K searches." },
-  { target: "volume", title: "Player volume", text: "Turn it down and the equalizer adds bass and treble back, so quiet music still sounds full." },
-  {
-    target: "gain",
-    title: "Gain",
-    text: "High, Mid or Low: how loud Dreepy plays at full volume. First do \"Make it loud\" under Gear & volume, so High fits your gear.",
-  },
-  { target: "equalizer", title: "Equalizer", text: "See the curve at any volume, edit the EQ bands, or set the boost by ear." },
-  {
-    target: "settings",
-    title: "Settings",
-    text: "Your gear, the gain and \"Make it loud\", and the volume markers. Open it next.",
-  },
-  { title: "That's it", text: "Enjoy your music. You can take this tour again from Settings, About." },
+  { target: "volume", title: "Volume", text: "The boost follows this slider: the lower it is, the more bass and treble are added." },
+  { target: "gain", title: "Loudness", text: "High, Mid or Low: how loud Dreepy plays at full volume." },
+  { target: "equalizer", title: "Volume boost and equalizer", text: "See the curve at any volume, change the amount, or add your own bands." },
+  { target: "settings", title: "Sound settings", text: "Every effect with its switch, and where Dreepy works: this player, your browser or the whole computer." },
 ];
 
 class Tour {
+  steps = $state<Step[]>(all);
   open = $state(false);
   at = $state(0);
-  get step(): Step { return steps[this.at]!; }
+  get step(): Step { return this.steps[this.at]!; }
 
-  start() { this.at = 0; nav.settings = null; nav.menu = null; this.open = true; }
+  start() { this.steps = all.filter((s) => !s.ownVolume || !usesSystemVolume()); this.at = 0; nav.settings = null; nav.menu = null; this.open = true; }
   /** On the first launch only. */
   startOnce() { let done = true; try { done = !!localStorage.getItem(KEY); } catch {} if (!done) this.start(); }
-  next() { if (this.at < steps.length - 1) this.at++; else this.close(); }
+  next() { if (this.at < this.steps.length - 1) this.at++; else this.close(); }
   back() { if (this.at > 0) this.at--; }
   close() { this.open = false; try { localStorage.setItem(KEY, "1"); } catch {} }
 }

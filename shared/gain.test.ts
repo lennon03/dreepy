@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_SETTINGS } from "./defaults";
+import { KNOWN_GEAR as DEFAULT_SETTINGS } from "./test-settings";
 import { calibrateLoud, gainModeOf, LOUD_DB, loudLevelDb, modeGainDb, setGainMode } from "./gain";
 import { loudestDb } from "./math";
 

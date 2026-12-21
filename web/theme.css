@@ -50,6 +50,8 @@
   --danger-text: #e9d4d4;
   --error: #e54d4d;
   --warn: #d8ab2c;
+  --good: #63c58d; /* connected, ready, yes */
+  --link: #8fb4ea;
 
   --track: #302f35;
   --elev: #1a1a1b;

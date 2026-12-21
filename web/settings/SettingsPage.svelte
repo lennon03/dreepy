@@ -13,8 +13,9 @@
   import { settingsPath } from "../router";
 
   let { section }: { section: string | null } = $props();
-  const FIRST = "preview";
-  const open = (id: string) => (entries.find((e) => e.id === id && e.id !== "library" && e.id !== "ear") ?? entries.find((e) => e.id === FIRST)!).open();
+  const FIRST = "sound";
+  const OLD: Record<string, string> = { mode: "where" }; // addresses of older versions
+  const open = (id: string) => (entries.find((e) => e.id === (OLD[id] ?? id) && e.id !== "library" && e.id !== "ear") ?? entries.find((e) => e.id === FIRST)!).open();
 
   nav.enterStandalone();
   if (nav.eq.tab === "ear") nav.eq.tab = "preview";

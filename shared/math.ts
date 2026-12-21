@@ -142,6 +142,11 @@ export function isGainCapped(gainDb: number | null, peak: number | null): boolea
 }
 
 // ---------- Level ----------
+/** The most the boost amount can be: one and a half times the groups' own gains. */
+export const MAX_BOOST_AMOUNT = 1.5;
+/** The boost amount as a safe factor; anything unreadable counts as 1. */
+export const boostAmountOf = (s: { boostAmount?: number }): number => clamp(num(s.boostAmount, 1), 0, MAX_BOOST_AMOUNT);
+
 /** What the app calls the thing the user listens on. */
 export const GEAR_NAMES: Record<GearKind, string> = { iem: "IEM", headphones: "Headphones", speakers: "Speakers" };
 export const gearName = (kind: GearKind | undefined): string => GEAR_NAMES[kind ?? "iem"] ?? "IEM";
@@ -153,6 +158,11 @@ export const estimatedBaseDb = (warnPercent: number): number =>
 /** What the gear adds to the level: the reference when it is set up by ear, else the starting gain. */
 export const gearBaseDb = (gear: Gear, warnPercent = 60): number =>
   gear.estimated ? estimatedBaseDb(warnPercent) : gear.unknown && gear.referenceDb != null ? num(gear.referenceDb) : num(gear.startingGainDb);
+
+/** The system volume to count with while it cannot be read, dB. Estimated gear is anchored at the system volume warning, so it counts as
+ *  that: full player volume is then exactly the loudest level, and the whole slider does something. Exact gear: 0 dB, the loudest case. */
+export const unreadSystemDb = (s: { gear: Gear; volumeWarnPercent: number }): number =>
+  s.gear.estimated ? 20 * Math.log10(Math.max(1, num(s.volumeWarnPercent, 60)) / 100) : 0;
 
 /** The markers, quietest first. */
 export const sortedMarkers = (markers: Marker[]): Marker[] => [...markers].sort((a, b) => a.db - b.db);
@@ -247,14 +257,15 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
 
   // Groups
   const volumeOn = s.eqEnabled && s.volumeEqEnabled;
+  const amount = boostAmountOf(s); // an override (Set by ear) is what the user hears, so it is not scaled
   const groups: GroupResult[] = s.groups.map((g) => {
     const fullAt = fullAtDbOf(g, s);
     const u = belowFlatDb <= 0 ? 0 : fullAt > 0 ? clamp(belowFlatDb / fullAt, 0, 1) : 1;
     const power = num(g.power, 1);
     let shaped = curveShape(g.curve, power, u, g.params);
-    let boostFactor = shaped; // scale of the stored gains
+    let boostFactor = shaped * amount; // scale of the stored gains
     const largest = g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(num(f.gainDb)) > Math.abs(m) ? num(f.gainDb) : m), 0);
-    let boostDb = largest * shaped;
+    let boostDb = largest * shaped * amount;
 
     let explicit: number | null = null;
     if (boostOverride && Number.isFinite(boostOverride[g.id])) explicit = boostOverride[g.id];

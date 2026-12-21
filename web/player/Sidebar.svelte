@@ -8,7 +8,7 @@
   import SidebarItem from "./SidebarItem.svelte";
   import Visualizer from "./Visualizer.svelte";
   import GainBars from "./GainBars.svelte";
-  import ModeMenu from "./ModeMenu.svelte";
+  import PlaceMenu from "./PlaceMenu.svelte";
   import Icon from "./ui/Icon.svelte";
   import Scroll from "./ui/Scroll.svelte";
   import { tip } from "./ui/tip.svelte";
@@ -47,7 +47,7 @@
   <SidebarItem icon="book" label="Guide" {collapsed} onclick={() => location.assign("/docs")} />
   {#if install.show}<SidebarItem icon="layout-grid" label="Home" {collapsed} onclick={() => location.assign("/")} />{/if}
   {#if install.show}<SidebarItem icon="download" label="Install app" {collapsed} onclick={installApp} />{/if}
-  <ModeMenu {collapsed} />
+  <PlaceMenu {collapsed} />
   <div class="foot">
     <button class="nav-btn" style="width:36px;height:34px" onclick={() => (nav.ui.collapsed = !collapsed)} use:tip={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
       <Icon name={collapsed ? "layout-sidebar-inactive" : "layout-sidebar"} />

@@ -152,7 +152,7 @@ try {
   await until(`!!window.__el && window.__el.currentTime > 0.3 && !window.__el.paused`, 30000);
   timings.start = Date.now() - t0;
   let st = (await state())!;
-  check(st.src === "/spatial/1.wav", "the element plays /spatial/1.wav", st.src ?? "");
+  check(st.src?.split("?")[0] === "/spatial/1.wav", "the element plays /spatial/1.wav", st.src ?? "");
   const head = await page.evaluate(async () => { const r = await fetch("/spatial/1.wav", { method: "HEAD" }); return { status: r.status, len: Number(r.headers.get("content-length")), render: r.headers.get("x-spatial-render"), type: r.headers.get("content-type") }; });
   const expectDur = (head.len - 44) / 8 / 48000;
   check(head.status === 200 && head.type === "audio/wav", "HEAD answers 200 audio/wav", JSON.stringify(head));
@@ -218,6 +218,14 @@ try {
     { const r = await render(1), fed = await page.evaluate(() => (window as any).__brirFed()); check(r === BIN && fed === false, `setting ${HEAD_LABEL}: binaural again, BRIR bypassed`, `${r}, BRIR fed ${fed}`); }
   }
   // a head model that is not there (KEMAR): the download fails (blocked here), a plain message shows and stereo plays
+  // two heads picked one after the other: the second one's download starts while the first is still on its way
+  const asked: string[] = [], held: any[] = [];
+  await page.route("**/raw.githubusercontent.com/**", (r: any) => { asked.push(r.request().url()); held.push(r); });
+  for (const h of headId === "ku100" ? ["KEMAR"] : ["KU100", "KEMAR"]) await toSetting(`Headphones (${h} head)`);
+  check(asked.some((u) => u.includes("kemar")), "a head picked during another download is downloaded too", String(asked.length));
+  for (const r of held) await r.abort();
+  await page.unroute("**/raw.githubusercontent.com/**");
+  await toSetting("Stereo");
   await page.route("**/raw.githubusercontent.com/**", (r: any) => r.abort());
   await page.locator("footer [data-tour=settings]").click();
   await page.locator("nav[aria-label=Settings] .item", { hasText: /^Library$/ }).click();
@@ -304,7 +312,7 @@ try {
   // ---- no loop: errors again and again give up after two reloads, with the error the player shows today
   await playA();
   let loads = 0;
-  await page.evaluate(() => { const e = (window as any).__el; (window as any).__loads = 0; e.addEventListener("loadstart", () => { if (e.src.endsWith("/spatial/1.wav")) (window as any).__loads++; }); (window as any).__banner = false; setInterval(() => { if (/Cannot play/.test(document.body.innerText)) (window as any).__banner = true; }, 30); });
+  await page.evaluate(() => { const e = (window as any).__el; (window as any).__loads = 0; e.addEventListener("loadstart", () => { if (/\/spatial\/1\.wav/.test(e.src)) (window as any).__loads++; }); (window as any).__banner = false; setInterval(() => { if (/Cannot play/.test(document.body.innerText)) (window as any).__banner = true; }, 30); });
   for (let i = 0; i < 3; i++) { await page.evaluate(() => (window as any).__el.dispatchEvent(new Event("error"))); await sleep(900); }
   loads = await page.evaluate(() => (window as any).__loads);
   const banner = await page.evaluate(() => (window as any).__banner);

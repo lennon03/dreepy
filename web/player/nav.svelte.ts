@@ -5,10 +5,14 @@ import { persist } from "../core/persist.svelte";
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
-export type SettingsTab = "library" | "equalizer" | "main" | "volume";
-export type EqTab = "preview" | "peq" | "ear" | "graph";
-/** G0: the parts of Main settings, each its own entry in the settings nav. */
-export type MainPage = "gear" | "mode" | "advanced" | "about";
+export type SettingsTab = "library" | "equalizer" | "main";
+export type EqTab = "preview" | "peq" | "ear";
+/** The settings pages that are not the library or an equalizer tab, each its own entry in the settings nav. */
+export const MAIN_PAGES = ["sound", "where", "spatial", "gear", "advanced", "about"] as const;
+export type MainPage = (typeof MAIN_PAGES)[number];
+/** Page names an older version saved. */
+const OLD_PAGES: Record<string, MainPage> = { mode: "where", extension: "where", global: "where" };
+const mainPage = (x: unknown): MainPage => MAIN_PAGES.find((p) => p === x) ?? OLD_PAGES[String(x)] ?? "sound";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
 export type Menu = (MenuItem | "sep")[];
@@ -41,11 +45,9 @@ class Nav {
   settings = $state<SettingsTab | null>(null);
   /** Where the equalizer is, kept between visits. */
   eq = $state<{ tab: EqTab }>({ tab: "preview" });
-  /** G0: which part of Main settings shows (Gear & volume, Advanced, About). */
-  main = $state<{ page: MainPage }>({ page: "gear" });
-  /** Settings, Mode should scroll to this setup row when it shows (the mode menu's "Set up"); the page takes the flag. */
-  toSetup = $state<"extension" | "helper" | "apo" | null>(null);
-  /** Main settings should scroll to the volume markers when it shows; that page takes the flag. */
+  /** Which of the main pages shows. */
+  main = $state<{ page: MainPage }>({ page: "sound" });
+  /** Headphones & volume should scroll to the volume markers when it shows; that page takes the flag. */
   toRange = $state(false);
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
@@ -72,14 +74,14 @@ class Nav {
         if (v.view?.kind) this.view = v.view;
         if (Array.isArray(v.stack)) this.stack = v.stack;
         if (Array.isArray(v.ahead)) this.ahead = v.ahead;
-        this.settings = v.settings ?? null;
-        if (v.eqTab) this.eq.tab = v.eqTab;
-        if (v.mainPage) this.main.page = (v.mainPage as string === "extension" || v.mainPage as string === "global") ? "mode" : v.mainPage === ("extension" as string) ? "gear" : v.mainPage;
+        this.settings = v.settings === "library" || v.settings === "equalizer" || v.settings === "main" ? v.settings : null;
+        if (v.eqTab === "preview" || v.eqTab === "peq" || v.eqTab === "ear") this.eq.tab = v.eqTab;
+        this.main.page = mainPage(v.mainPage);
       });
     // the extension's Settings button opens the page here
     if (location.hash === "#extension") {
       this.settings = "main";
-      this.main.page = "mode";
+      this.main.page = "where";
       history.replaceState(null, "", location.pathname);
     }
   }
@@ -88,11 +90,11 @@ class Nav {
   /** Show a settings page in the Settings window, as it was left. */
   openTab(t: SettingsTab) { this.settings = t; }
   /** For the player bar buttons: open a settings page as it was left, or leave it when it is already shown.
-   *  Main settings means its Gear & volume entry. */
+   *  "main" means the Sound page. */
   toggleTab(t: SettingsTab) {
     const main = t === "main";
-    if (this.settings === t && (!main || this.main.page === "gear")) this.settings = null;
-    else { if (main) this.main.page = "gear"; this.openTab(t); }
+    if (this.settings === t && (!main || this.main.page === "sound")) this.settings = null;
+    else { if (main) this.main.page = "sound"; this.openTab(t); }
   }
   go(v: View) {
     this.menu = null;
@@ -119,7 +121,6 @@ class Nav {
     if ((e.target as HTMLElement).closest?.("select, textarea, input:not([type=range], [type=checkbox])")) return;
     e.preventDefault();
     if (this.stop) this.stop();
-    else if (this.settings === "volume") { this.main.page = "gear"; this.openTab("main"); } // a sub-page goes back to Gear & volume
     else if (!this.standalone) this.settings = null;
   }
   /** Lets Escape stop a flow while `on` is true; call it from an $effect: `$effect(() => nav.stopWith(running, cancel))`. */

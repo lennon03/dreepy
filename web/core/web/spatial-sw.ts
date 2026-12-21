@@ -4,7 +4,8 @@
 import type { SpatialRender } from "../../../shared/openjoc";
 import { SPATIAL_MODES, spatialError } from "../../../shared/spatial/config";
 
-export const spatialUrl = (id: number) => `/spatial/${id}.wav`;
+/** The render is in the address (the worker reads only the path), so the browser never plays on from another render's buffered stream. */
+export const spatialUrl = (id: number, render: SpatialRender) => `/spatial/${id}.wav?render=${render}`;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 

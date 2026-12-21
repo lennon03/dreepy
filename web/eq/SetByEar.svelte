@@ -32,7 +32,7 @@
   const untagged = $derived(cur !== null && cur.trackGainDb === null);
   const groups = $derived(earGroups());
   const list = $derived(marksOf(s.markers)); // quietest first, with colours
-  // any song can play while mapping (e.g. switching between the A/B songs); the draft keeps the song it started with as its label
+  // any song can play while mapping (e.g. switching between the songs you compare); the draft keeps the song it started with as its label
   const sameSong = $derived(!!cur && (!d || d.songId === null || d.songId === cur.id));
   const loopDiffers = $derived(sameSong && !!d?.loop && !!player.loop && (player.loop.startSec !== d.loop.startSec || player.loop.endSec !== d.loop.endSec));
   const isStep = $derived(active && !!ear.draft && d.confirmed && d.cur === "map");
@@ -246,7 +246,7 @@
       {@render volumeRow()}
       <p>Every marker is a step. Play a 10 second loop and set each marker to the right volume: move the volume until it feels right, then press Set.
         Use Quiet markers for your quietest normal volume and Loud ones for your loudest comfortable volume, not the maximum.</p>
-      <p class="muted">Song: {songLabel() || "none"}. ReplayGain is held on during this flow. Switching songs (e.g. the A/B songs) is fine.</p>
+      <p class="muted">Song: {songLabel() || "none"}. ReplayGain is held on during this flow. Switching songs (e.g. the songs you compare) is fine.</p>
       {@render loopRow()}
       <p class="muted small">Level now {fmtLevel(lvl)}. System volume also counts{app.windowsVolume.available ? ` (now ${Math.round(app.windowsVolume.scalar * 100)}%)` : ""}: change it if the slider runs out.</p>
       {#each list as m (m.id)}
@@ -294,7 +294,7 @@
     <div class="set-card pad">
       {@render volumeRow()}
       <p>Change the volume to a level you want to tune (the lines in the graph are your markers), set the boost of each group where it sounds right, then press Plot values to add the dots to the volume change graph. Repeat at other volumes.</p>
-      <p class="muted">Song: {songLabel() || "none"}. ReplayGain is held on during this flow. Switching songs (e.g. the A/B songs) is fine.</p>
+      <p class="muted">Song: {songLabel() || "none"}. ReplayGain is held on during this flow. Switching songs (e.g. the songs you compare) is fine.</p>
       {#if !eqOn}<p class="warn">The equalizer is switched off. Switch it on first.</p>{/if}
       {#if untagged}<p class="warn">The loudness of this song could not be measured, so it is only guessed. Pick another song.</p>{/if}
       {#if !player.loop}<p class="warn">No loop is set, so the passage may differ.</p>{:else if loopDiffers}

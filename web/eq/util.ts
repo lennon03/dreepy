@@ -250,8 +250,12 @@ export function sendEar(r: EarResult): number {
     n++;
   }
   player.boostOverride = null;
+  if (n) s.boostAmount = 1; // the result is what was heard, not a share of it
   return n;
 }
 
 /** What a Set by ear result is called: its name, else the date and the song. */
 export const earLabel = (r: { name?: string; at: number; song: string }) => r.name || `${new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}${r.song ? ` · ${r.song}` : ""}`;
+
+/** The boost amount in words, with the share: the slider's text. */
+export const amountWord = (a: number) => (a < 0.025 ? "Off" : `${Math.round(a * 100)}%`);

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_SETTINGS } from "./defaults";
+import { KNOWN_GEAR as DEFAULT_SETTINGS } from "./test-settings";
 import { calibrate, setComfort, setUnknown, shiftLevels } from "./gear";
 import { loudestDb, computeLevel, gearBaseDb } from "./math";
 import type { Settings } from "./types";

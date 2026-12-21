@@ -3,7 +3,7 @@
 // user's settings and the system volume, which the volume helper (`Dreepy --volume-helper`) sends over a localhost WebSocket.
 import { HELPER_PORT } from "../shared/helper";
 import { globalActive, neutralLevel } from "../shared/global";
-import { computeLevel } from "../shared/math";
+import { computeLevel, unreadSystemDb } from "../shared/math";
 import { setEstimated } from "../shared/gear";
 import type { Mode } from "../shared/mode";
 import type { MathResult, ServerMessage, Settings, WindowsVolume } from "../shared/types";
@@ -51,7 +51,7 @@ function levelFor(engine: Engine): MathResult {
   const pct = Math.round(volume.scalar * 100);
   const r = computeLevel({
     settings: web ? webSettings() : settings, // the system source: the tab keeps its own volume (playerVolumeDb 0)
-    windowsVolumeDb: web ? 0 : volume.db,
+    windowsVolumeDb: web ? unreadSystemDb(webSettings()) : volume.db,
     track: engine.liveTrack(),
     sampleRate: engine.sampleRate,
     silent: !web && !volume.muted && pct > settings.volumeWarnPercent, // over the system volume warning: the sound is cut

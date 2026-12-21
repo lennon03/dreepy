@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { DEFAULT_SETTINGS } from "./defaults";
+import { KNOWN_GEAR as DEFAULT_SETTINGS } from "./test-settings";
 import type { Settings } from "./types";
 import {
   combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,

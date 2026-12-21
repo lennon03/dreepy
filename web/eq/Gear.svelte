@@ -43,7 +43,7 @@
   const name = $derived(gearName(g.kind));
   const kinds: { id: GearKind; label: string }[] = [{ id: "iem", label: "IEM" }, { id: "headphones", label: "Headphones" }, { id: "speakers", label: "Speakers" }];
   // the volume cap lets go when the gear or scale changes: the cut is folded into the player volume first
-  // the exact specs count only in the modes that read the system volume (Music + browser tabs, Whole computer)
+  // the exact specs count only while the system volume is followed
   const exactUsed = $derived(usesSystemVolume());
   const estimated = $derived(!!g.estimated);
   const fromSpecs = $derived(!estimated && (g.maxFrom ?? "specs") === "specs");
@@ -83,14 +83,14 @@
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
   {#if !exactUsed}
-    <div class="lab set-row"><div class="t">Max volume<small>Not used in this mode: levels are estimates (about {ESTIMATED_WARN_DB} dB at your loudest). Music + browser tabs and Whole computer use your exact gear (Settings, Mode).</small></div></div>
+    <div class="lab set-row"><div class="t">Max volume<small>Used once Dreepy follows your system volume. Until then the level is estimated.</small></div></div>
   {:else}
   <div class="lab set-row"><div class="t">Max volume<small>The loudest your gear can play, in dB SPL: from the sensitivity and the amp output, or typed in.</small></div>
     <Seg label="Max volume from" value={estimated ? "none" : (g.maxFrom ?? "specs")} options={maxOptions} onpick={(v) => pickMax(v as "specs" | "db" | "none")} /></div>
   {/if}
   {#if exactUsed}
   {#if estimated}
-    <div class="lab set-row"><div class="t">Not exact<small>Levels are estimates: {ESTIMATED_WARN_DB} dB when the system volume is at the warning ({app.settings.volumeWarnPercent}%).</small></div></div>
+    <div class="lab set-row"><div class="t">Not exact<small>Levels are estimates: {ESTIMATED_WARN_DB} dB when the system volume is at your limit ({app.settings.volumeWarnPercent}%).</small></div></div>
   {:else if fromSpecs}
     <NumRow title={`${name} sensitivity`} sub="dB/Vrms, from the spec sheet (Kasier: 121)." value={sens} min={0} max={200} step={0.5} onchange={(v) => setSpecs(v, vrms)} />
     <NumRow title="Amp output" sub="Vrms at full volume (Dawn Pro 2, 4.4 mm: 4.1). Max volume = sensitivity + 20 log10(Vrms)." value={vrms} min={0.01} max={100} step={0.1} onchange={(v) => setSpecs(sens, v)} />

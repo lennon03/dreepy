@@ -1,8 +1,9 @@
 <script lang="ts">
-  // A/B songs: a short list of songs (about 5 is good) to switch between with one click while configuring.
-  // The list is app.settings.abIds, saved with the other settings. "Edit" reorders and removes; "Add song" searches the library, "Add current song" takes the playing one, "Add songs from queue" the play queue, "Add playlist" a playlist (up to 12 songs in all).
+  // Compare songs: a short list of songs to switch between with one click while tuning. Hidden until a song is put in it (right click a song).
+  // The list is app.settings.abIds, saved with the other settings, up to 12 songs.
   import { app, player } from "../core";
   import { addToAb } from "../player/actions";
+  import { nav, type Menu } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Art from "../player/ui/Art.svelte";
   import Palette, { type PaletteGroup } from "../player/ui/Palette.svelte";
@@ -29,12 +30,19 @@
     const same = player.queue.length === tracks.length && player.queue.every((q, k) => q.id === tracks[k]!.id);
     if (same) player.jumpTo(i); else player.playTracks(tracks, i);
   }
+  const addMenu = (): Menu => [
+    ...(player.current && !app.settings.abIds.includes(player.current.id) ? [{ label: "The song that plays", run: () => { addToAb([player.current!]); } }] : []),
+    { label: "A song…", run: () => { adding = "song"; } },
+    ...(player.queue.length ? [{ label: "The play queue", run: () => { addToAb(player.queue); } }] : []),
+    ...(app.playlists.length ? [{ label: "A playlist…", run: () => { adding = "playlist"; } }] : []),
+  ];
   const remove = (id: number) => { const a = app.settings.abIds; a.splice(a.indexOf(id), 1); };
   function move(i: number, d: number) { const a = app.settings.abIds; if (i + d >= 0 && i + d < a.length) [a[i], a[i + d]] = [a[i + d]!, a[i]!]; }
 </script>
 
+{#if tracks.length}
 <div class="ab panel">
-  <span class="lab">A/B songs</span>
+  <span class="lab">Compare songs</span>
   <div class="items">
     {#each tracks as t, i (t.id)}
       {@const on = player.current?.id === t.id}
@@ -46,25 +54,20 @@
           <button class="mini" aria-label="Remove" onclick={() => remove(t.id)}><Icon name="x" size={14} /></button>
         {/if}
       </div>
-    {:else}
-      <span class="hint">Pick about 5 songs to switch between while you listen. Right click a song for "Add to A/B songs".</span>
     {/each}
   </div>
   {#if app.settings.abIds.length < 12}
-    <button class="btn" onclick={() => (adding = "song")}>Add song</button>
-    <button class="btn" disabled={!player.current || app.settings.abIds.includes(player.current.id)} onclick={() => player.current && addToAb([player.current])}>Add current song</button>
-    <button class="btn" disabled={!player.queue.length} onclick={() => addToAb(player.queue)} title="Add the songs of the play queue (up to 12 in all)">Add songs from queue</button>
-    <button class="btn" disabled={!app.playlists.length} onclick={() => (adding = "playlist")}>Add playlist</button>
+    <button class="btn" aria-haspopup="menu" onclick={(e) => nav.openMenuAt(e, addMenu())}><Icon name="plus" size={14} />Add</button>
   {/if}
-  {#if tracks.length}<button class="btn" class:on={edit} onclick={() => (edit = !edit)}>{edit ? "Done" : "Edit"}</button>{/if}
+  <button class="btn" class:on={edit} onclick={() => (edit = !edit)}>{edit ? "Done" : "Edit"}</button>
 </div>
-{#if adding}<Palette bind:query placeholder={adding === "playlist" ? "Add a playlist's songs to A/B" : "Add a song to A/B"} {groups} empty={adding === "playlist" ? "No playlists found." : "No songs found."} onclose={() => { adding = false; query = ""; }} />{/if}
+{/if}
+{#if adding}<Palette bind:query placeholder={adding === "playlist" ? "Add a playlist to compare" : "Add a song to compare"} {groups} empty={adding === "playlist" ? "No playlists found." : "No songs found."} onclose={() => { adding = false; query = ""; }} />{/if}
 
 <style>
   .ab { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 40px; }
   .lab { flex: none; font-size: 13px; font-weight: 700; color: var(--text2); }
   .items { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  .hint { font-size: 13px; color: var(--text2); white-space: nowrap; }
   .chip { flex: none; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; max-width: 220px; }
   .chip.on { border-color: var(--accent, currentColor); background: var(--palette-hover); }
   .pick { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px 3px 4px; font-size: 13px; }

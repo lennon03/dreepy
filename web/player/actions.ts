@@ -67,7 +67,7 @@ export function addToAb(tracks: Track[]) {
   const ids = app.settings.abIds;
   for (const t of tracks) if (!ids.includes(t.id) && ids.length < 12) ids.push(t.id);
 }
-const abItem = (tracks: Track[]) => ({ label: "Add to A/B songs", icon: "plus" as const, run: () => addToAb(tracks) });
+const abItem = (tracks: Track[]) => ({ label: "Compare while tuning", icon: "plus" as const, run: () => addToAb(tracks) });
 const likeItem = (tracks: Track[]) => {
   const on = allLiked(idsOf(tracks));
   return { label: on ? "Unlike" : "Like", icon: on ? ("star-filled" as const) : ("star" as const), run: () => toggleLike(idsOf(tracks)) };

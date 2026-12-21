@@ -111,6 +111,8 @@ export interface Settings {
   eqEnabled: boolean; // master switch
   fixedEnabled: boolean;
   volumeEqEnabled: boolean;
+  /** One knob over all volume groups: their boost times this, 0..MAX_BOOST_AMOUNT. Absent = 1. */
+  boostAmount?: number;
   profiles: EqProfile[]; // the active one's saved entry may be behind; groups etc. below are what is used
   profileId: string;
   groups: VolumeGroup[];

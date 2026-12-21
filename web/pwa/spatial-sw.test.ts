@@ -141,6 +141,15 @@ describe("spatial service worker handler (stereo)", () => {
 });
 
 (existsSync(ASSET) ? describe : describe.skip)("spatial service worker handler (binaural)", () => {
+  test("a head model that arrives later plays without restarting the worker", async () => {
+    let there = false;
+    const { h } = make({ hrtf: async () => (there ? new Uint8Array(readFileSync(DREEPY)) : null) });
+    h.add({ id: 7, file: fixture("joc.lifecycle.ec3"), render: "binaural-dreepy" });
+    expect((await h.handle(req(7, { method: "HEAD" }), "c1"))!.headers.get("x-spatial-render")).toBe("stereo");
+    there = true;
+    expect((await h.handle(req(7, { method: "HEAD" }), "c1"))!.headers.get("x-spatial-render")).toBe("binaural-dreepy");
+  });
+
   test("the cached head model gives the binaural render", async () => {
     const asset = new Uint8Array(readFileSync(ASSET));
     const file = fixture("joc.lifecycle.ec3");

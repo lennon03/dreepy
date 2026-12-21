@@ -402,7 +402,7 @@ export const webBackend: Backend = {
       const want = render ?? targetRender();
       played.set(id, want);
       await handOver(id, file, want);
-      return spatialUrl(id);
+      return spatialUrl(id, want);
     }
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(file);

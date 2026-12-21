@@ -1,35 +1,47 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_SETTINGS } from "./defaults";
 import { computeLevel } from "./math";
-import { isMode, syncGear, usesSystem } from "./mode";
+import { fromMode, isMode, isPlace, modeOf, syncGear, type Mode } from "./mode";
+import { KNOWN_GEAR } from "./test-settings";
 
-const fresh = () => structuredClone(DEFAULT_SETTINGS);
+const fresh = () => structuredClone(KNOWN_GEAR);
 const lvl = (s: ReturnType<typeof fresh>) => computeLevel({ settings: s, windowsVolumeDb: -20, track: { trackGainDb: -6, loudnessLufs: null }, sampleRate: 48000, noCap: true }).levelDb;
 
-test("which modes use the system volume", () => {
-  expect(["music", "tabs", "web", "computer"].map((m) => usesSystem(m as never))).toEqual([false, true, false, true]);
-  expect(isMode("web") && !isMode("global")).toBe(true);
+test("the mode the extension is told follows from the place and whether the system volume is read", () => {
+  expect([modeOf("player", true), modeOf("player", false)]).toEqual(["music", "music"]);
+  expect([modeOf("browser", true), modeOf("browser", false)]).toEqual(["tabs", "web"]);
+  expect(modeOf("computer", false)).toBe("computer");
+  expect(isMode("web") && !isMode("global") && isPlace("browser") && !isPlace("web")).toBe(true);
 });
 
-test("music and web make the gear estimated and remember it; tabs and computer give it back", () => {
+test("a mode saved by an older version keeps its meaning", () => {
+  for (const m of ["tabs", "web", "computer", "music"] as Mode[]) { const { place, follow } = fromMode(m); expect(modeOf(place, follow)).toBe(m); }
+  expect(fromMode("web").follow).toBe(false); // the one that ignored the system volume on purpose
+});
+
+test("the gear is estimated while the system volume is not read, and gets its exact specs back", () => {
   const s = fresh();
-  s.gear.estimated = false;
   const at = lvl(s) - s.markers[0]!.db;
-  const ids = syncGear("music", s, []);
+  const ids = syncGear(false, s, []);
   expect(s.gear.estimated).toBe(true);
   expect(ids).toEqual([s.gearProfileId]);
   expect(lvl(s) - s.markers[0]!.db).toBeCloseTo(at, 1); // the level keeps its place among the markers
-  expect(syncGear("web", s, ids!)).toBeNull(); // already estimated
-  const back = syncGear("tabs", s, ids!);
+  expect(syncGear(false, s, ids!)).toBeNull(); // already estimated
+  expect(syncGear(true, s, ids!)).toEqual([]);
   expect(s.gear.estimated).toBe(false);
-  expect(back).toEqual([]);
-  expect(syncGear("computer", s, back!)).toBeNull();
+  expect(syncGear(true, s, [])).toBeNull();
 });
 
-test("a gear the user made estimated themselves stays so in tabs and computer", () => {
+test("the helper coming and going many times does not move the markers", () => {
+  const s = fresh(), before = structuredClone(s.markers);
+  let ids: string[] = [];
+  for (let i = 0; i < 200; i++) { ids = syncGear(false, s, ids) ?? ids; ids = syncGear(true, s, ids) ?? ids; }
+  expect(s.markers).toEqual(before);
+});
+
+test("a gear the user made estimated themselves stays so", () => {
   const s = fresh();
   s.gear.estimated = true;
-  expect(syncGear("tabs", s, [])).toBeNull();
-  expect(syncGear("computer", s, ["other"])).toBeNull();
+  expect(syncGear(true, s, [])).toBeNull();
+  expect(syncGear(true, s, ["other"])).toBeNull();
   expect(s.gear.estimated).toBe(true);
 });

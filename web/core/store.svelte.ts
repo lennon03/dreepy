@@ -3,7 +3,7 @@ import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
 import { cleanLab } from "../../shared/loudness/config";
 import { neutralLevel } from "../../shared/global";
-import { computeLevel, flatAt } from "../../shared/math";
+import { computeLevel, flatAt, unreadSystemDb } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { syncGear as syncGearFor } from "../../shared/mode";
 import { currentMode, usesSystemVolume } from "./mode.svelte";
@@ -42,6 +42,7 @@ function startEngine() {
 function normaliseSettings(s: Partial<Settings> | null | undefined): Settings {
   const d = structuredClone(DEFAULT_SETTINGS);
   const out: Settings = { ...d, ...(s ?? {}), gear: { ...d.gear, ...(s?.gear ?? {}) } };
+  if (s?.gear && s.gear.estimated === undefined) out.gear.estimated = false; // saved before the default gear was estimated
   if (!Number.isFinite(out.playerVolumeDb)) out.playerVolumeDb = DEFAULT_SETTINGS.playerVolumeDb;
   out.spatialMode = cleanSpatialMode(out.spatialMode);
   out.playerVolumeDb = Math.min(0, Math.max(PLAYER_MIN_DB, out.playerVolumeDb));
@@ -73,9 +74,9 @@ class App {
   ready = $state(false);
   error = $state<string | null>(null);
   settings = $state<Settings>(structuredClone(DEFAULT_SETTINGS));
-  /** The last volume message, as it came. The web version only counts it in the modes that follow the system volume. */
+  /** The last volume message, as it came. It only counts while the system volume is followed (mode.svelte.ts). */
   private rawVolume = $state<WindowsVolume>(NO_VOLUME);
-  /** The system volume the app uses: the real one (a mode that follows it), else "not available". Assignable (an optimistic value while dragging). */
+  /** The system volume the app uses: the real one (while it is followed), else "not available". Assignable (an optimistic value while dragging). */
   get windowsVolume(): WindowsVolume { return usesSystemVolume() ? this.rawVolume : NO_VOLUME; }
   set windowsVolume(v: WindowsVolume) { this.rawVolume = v; }
   scan = $state<ScanStatus>({ running: false, done: 0, total: 0, error: null });
@@ -101,8 +102,7 @@ class App {
         settings: cleanLab(this.settings.loudnessLab)?.mode === "hybrid" && !!player.labProfile && player.labProfile.id === player.current?.id ? { ...this.settings, volumeEqEnabled: false } : this.settings,
         noCap: player.measuring,
         silent: this.overWarning !== null,
-        // never-known or unreadable volume counts as 0 dB; the last known value is kept while the socket is down
-        windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : 0,
+        windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : unreadSystemDb(this.settings),
         track: player.testing ? TEST_TRACK : labTrack(spatialTrack(player.current)),
         sampleRate,
       },
@@ -172,20 +172,20 @@ async function loadSettings(): Promise<boolean> {
   }
 }
 
-// ---------- Gear and the mode (web) ----------
-// Exact gear specs need the system volume. In music and web the gear is "estimated"; the gear profiles switched over are remembered
-// here, so tabs and computer give their exact specs back (shared/mode.ts syncGear).
+// ---------- Gear and the system volume ----------
+// Exact gear specs need the system volume. While it is not read the gear is "estimated"; the gear profiles switched over are remembered
+// here, so they get their exact specs back when it is read again (shared/mode.ts syncGear).
 const EXACT = "dreepy.exactGear";
 const exactIds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(EXACT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
-/** A gear profile's id the user chose "Don't know" for themself (in tabs or computer) must not be given exact specs: forget it. */
+/** A gear profile's id the user chose "Don't know" for themself must not be given exact specs: forget it. */
 export function forgetExactGear(id: string): void {
   const ids = exactIds();
   if (ids.includes(id)) try { localStorage.setItem(EXACT, JSON.stringify(ids.filter((x) => x !== id))); } catch {}
 }
-/** Makes the gear estimated or exact for the current mode. Web only, after the settings are loaded. Call it before anything that builds a table from the gear. */
+/** Makes the gear estimated or exact, by whether the system volume is read now. After the settings are loaded. Call it before anything that builds a table from the gear. */
 export function syncGear(): void {
   if (!settingsLoaded) return;
-  const next = syncGearFor(currentMode(), app.settings, exactIds());
+  const next = syncGearFor(usesSystemVolume(), app.settings, exactIds());
   if (next) try { localStorage.setItem(EXACT, JSON.stringify(next)); } catch {}
 }
 
@@ -744,10 +744,10 @@ export async function init(): Promise<void> {
       if (!settingsLoaded) return;
       untrack(() => { const id = "p" + Date.now().toString(36); if (forkBuiltin(s, id)) app.forked = id; });
     });
-    // web: the gear is exact only in the modes that read the system volume (see syncGear)
+    // web: the gear is exact only while the system volume is read (see syncGear)
     $effect(() => {
       const s = app.settings;
-      s.gearProfileId; s.gear.estimated; currentMode(); // watched
+      s.gearProfileId; s.gear.estimated; usesSystemVolume(); // watched
       if (!settingsLoaded) return;
       untrack(syncGear);
     });

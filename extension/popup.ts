@@ -3,7 +3,7 @@
 import { DEFAULT_PROFILE_NAME, PLAYER_MIN_DB } from "../shared/defaults";
 import { HELPER_LAUNCH_URL } from "../shared/extension";
 import { globalActive } from "../shared/global";
-import { modeTitle, type Mode } from "../shared/mode";
+import type { Mode } from "../shared/mode";
 import { dbToPos, posToDb } from "../shared/taper";
 import type { WindowsVolume } from "../shared/types";
 import { watchVolume } from "./helper-link";
@@ -26,7 +26,8 @@ function showMessage(text: string) {
 
 function setOn(on: boolean) {
   $<HTMLInputElement>("power").checked = on;
-  $("powerLabel").textContent = on ? "On this tab" : "Off";
+  $("powerLabel").textContent = on ? "On for this tab" : "Off on this tab";
+  $("powerHint").textContent = on ? "Your effects are applied to its sound." : "Turn on to improve this tab's sound.";
   if (timer) { clearInterval(timer); timer = null; }
   if (on) { timer = setInterval(poll, 250); poll(); }
   else { for (const id of READINGS) $(id).textContent = "-"; $("held").hidden = true; }
@@ -60,11 +61,9 @@ function showWeb() {
   r.setAttribute("aria-valuetext", webText(webDb));
   $("webText").textContent = webText(webDb);
 }
-/** The tab follows the web volume in Web volume mode, and when no system volume is read; then there is no System volume row. */
+/** The tab follows its own volume where the system volume is not followed (mode "web"), and when no system volume is read; then there is no System volume row. */
 function render() {
   const web = mode === "web" || !vol?.available;
-  $("modeRow").hidden = mode === null;
-  if (mode) $("mode").textContent = modeTitle(mode);
   $("webRow").hidden = !web || glob; // Whole computer applying: this tab is left alone
   $("globalNote").hidden = !glob;
   $("sysRow").hidden = web;
@@ -88,7 +87,7 @@ function showHelper() {
     vol = v;
     render();
     $("start").hidden = v !== null;
-    $("helper").textContent = !v ? "The volume helper is not running." : v.available ? "Read by the volume helper" : "The helper cannot read this output.";
+    $("helper").textContent = !v ? "Not running. With it the boost follows your volume keys." : v.available ? "Connected" : "Connected, but it cannot read this output.";
     $("sysvol").textContent = v?.available ? `${Math.round(v.scalar * 100)}%${v.muted ? ", muted" : ""}` : "-";
     $("helperLog").textContent = v ? `Helper: ${db(v.db)}, update ${++updates} at ${new Date().toLocaleTimeString()}` : "No answer on 127.0.0.1:4478.";
   }, 3000, (status) => { glob = globalActive(status); render(); });

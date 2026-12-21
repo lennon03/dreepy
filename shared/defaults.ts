@@ -26,25 +26,27 @@ export const DEFAULT_FIXED: Filter[] = [
   { freq: 7000, q: 1.5, gainDb: -3 },
 ];
 
+// The defaults are for someone whose gear we know nothing about: estimated gear, where full volume (the system volume warning) counts
+// as ESTIMATED_WARN_DB. The loudest marker sits there, so the boost starts as soon as the volume is turned down.
 /** The quietest level you can barely hear: the graphs start here. A guess until measured. */
-export const ZERO_MARKER: Marker = { id: "zero", name: "Absolute zero", db: 40 };
+export const ZERO_MARKER: Marker = { id: "zero", name: "Barely audible", db: 50 };
 
 export const DEFAULT_MARKERS: Marker[] = [
   ZERO_MARKER,
-  { id: "low", name: "Low", db: 54 },
-  { id: "high", name: "High", db: 62 },
-  { id: "max", name: "Dangerously high", db: 67 },
+  { id: "low", name: "Quiet", db: 68 },
+  { id: "high", name: "Normal", db: 80 },
+  { id: "max", name: "Loudest", db: ESTIMATED_WARN_DB },
 ];
 
 export const DEFAULT_GEAR: Gear = {
   kind: "iem",
   iemCurveId: "kasier",
   targetCurveId: "iem-df-tilt-0.4-bass-8",
-  startingGainDb: 133.3, // Kasier (121 dB/Vrms) on a Dawn 2 (4.1 Vrms): 121 + 20 log10(4.1)
-  estimated: false,
+  startingGainDb: 112, // a starting point for typing in exact specs: 112 dB/Vrms on a 1 Vrms output, about what the estimate assumes
+  estimated: true,
   maxFrom: "specs",
-  sensitivityDb: 121,
-  ampVrms: 4.1,
+  sensitivityDb: 112,
+  ampVrms: 1,
   flatAtDb: 80,
   flatAtMarker: "max",
   unknown: false,
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eqEnabled: true,
   fixedEnabled: true,
   volumeEqEnabled: true,
+  boostAmount: 1,
   profiles: [{ id: BUILTIN_ID, name: DEFAULT_PROFILE_NAME, groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED) }],
   profileId: BUILTIN_ID,
   groups: structuredClone(DEFAULT_GROUPS),

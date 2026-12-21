@@ -1,24 +1,36 @@
-// The web version's mode (shared/mode.ts), the state only. No imports from the platform, the backend or global mode (they import this).
-// `picked` is the user's choice, kept in this browser. `computerOn` mirrors the helper's global switch: what the helper really does wins,
-// so the page never claims another mode while all system sound is on.
-import { isMode, usesSystem, type Mode } from "../../shared/mode";
+// Where Dreepy works (shared/mode.ts), the state only. No imports from the platform, the backend or global mode (they import this).
+// `picked` and `follow` are the user's, kept in this browser. `computerOn` mirrors the helper's global switch: what the helper really does
+// wins, so the page never claims another place while the whole computer is on.
+import { fromMode, isMode, isPlace, modeOf, type Mode, type Place } from "../../shared/mode";
 
-const KEY = "dreepy.mode";
-function stored(): Mode {
-  try {
-    const m = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    if (isMode(m)) return m;
-    return localStorage.getItem("dreepy.helperSeen") === "1" ? "tabs" : "music"; // not stored until the user picks
-  } catch { return "music"; }
+const PLACE = "dreepy.place", FOLLOW = "dreepy.follow", OLD = "dreepy.mode";
+const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
+const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+function stored(): { place: Place; follow: boolean } {
+  const place = read(PLACE), follow = read(FOLLOW), old = read(OLD);
+  const was = isMode(old) ? fromMode(old) : { place: "player" as Place, follow: true };
+  return { place: isPlace(place) ? place : was.place, follow: typeof follow === "boolean" ? follow : was.follow };
 }
+const first = stored();
+const seenBefore = (() => { try { return localStorage.getItem("dreepy.helperSeen") === "1"; } catch { return false; } })();
 
-export const modeState = $state({ picked: stored(), computerOn: false });
+// `systemUp`: the system volume can be read. True from the start where the helper was seen before, so the levels do not jump while it is found.
+export const modeState = $state({ picked: first.place, follow: first.follow, computerOn: false, systemUp: seenBefore });
 
-export const currentMode = (): Mode => (modeState.computerOn ? "computer" : modeState.picked);
-/** The current mode follows the system volume (tabs, computer). */
-export const usesSystemVolume = (): boolean => usesSystem(currentMode());
-
-export function storePicked(m: Mode): void {
-  modeState.picked = m;
-  try { localStorage.setItem(KEY, JSON.stringify(m)); } catch {}
+let gone: ReturnType<typeof setTimeout> | null = null;
+/** The helper's link says whether the system volume is there. A short gap (it restarts, the page has just loaded) does not count. */
+export function systemVolumeSeen(up: boolean): void {
+  if (up) { if (gone) clearTimeout(gone); gone = null; modeState.systemUp = true; }
+  else if (modeState.systemUp && !gone) gone = setTimeout(() => { gone = null; modeState.systemUp = false; }, 6000);
 }
+if (seenBefore) systemVolumeSeen(false); // seen before, but not here yet: it has the same few seconds
+
+export const currentPlace = (): Place => (modeState.computerOn ? "computer" : modeState.picked);
+/** The system volume is followed now: it can be read, and the user did not switch that off. The whole computer always follows it. */
+export const usesSystemVolume = (): boolean => modeState.computerOn || (modeState.systemUp && (modeState.follow || modeState.picked === "computer"));
+/** What the extension is told. */
+export const currentMode = (): Mode => modeOf(currentPlace(), usesSystemVolume());
+
+export function storePlace(p: Place): void { modeState.picked = p; write(PLACE, p); }
+export function storeFollow(on: boolean): void { modeState.follow = on; write(FOLLOW, on); }

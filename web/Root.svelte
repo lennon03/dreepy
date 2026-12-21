@@ -13,6 +13,8 @@
   {#await import("./App.svelte") then m}<m.default />{/await}
 {:else if r.view === "settings"}
   {#await import("./settings/SettingsPage.svelte") then m}<m.default section={r.section} />{/await}
+{:else if r.view === "start"}
+  {#await import("./start/Start.svelte") then m}<m.default />{/await}
 {:else if r.view === "docs"}
   {#await import("./docs/Docs.svelte") then m}<m.default page={r.page} />{/await}
 {:else}

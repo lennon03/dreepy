@@ -1,7 +1,7 @@
 <script lang="ts">
   // The tour's overlay: the page dims, the step's element stays lit, and a card with Back / Next / Skip sits next to it.
   import Icon from "../player/ui/Icon.svelte";
-  import { steps, tour } from "./tour.svelte";
+  import { tour } from "./tour.svelte";
 
   const step = $derived(tour.step);
   let box = $state<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -45,10 +45,10 @@
   <div class="hd">{#if step.warn}<Icon name="alert-triangle" size={20} />{/if}<div class="sec-title" id="tour-title">{step.title}</div></div>
   <p id="tour-text">{step.text}</p>
   <div class="ft">
-    <span class="n">{tour.at + 1} / {steps.length}</span>
-    {#if tour.at < steps.length - 1}<button class="btn minimal" onclick={() => tour.close()}>Skip</button>{/if}
+    <span class="n">{tour.at + 1} / {tour.steps.length}</span>
+    {#if tour.at < tour.steps.length - 1}<button class="btn minimal" onclick={() => tour.close()}>Skip</button>{/if}
     {#if tour.at > 0}<button class="btn" onclick={() => tour.back()}>Back</button>{/if}
-    {#key tour.at}<button class="btn primary" use:focus onclick={() => tour.next()}>{step.warn ? "I have set it" : tour.at < steps.length - 1 ? "Next" : "Done"}</button>{/key}
+    {#key tour.at}<button class="btn primary" use:focus onclick={() => tour.next()}>{step.warn ? "I have set it" : tour.at < tour.steps.length - 1 ? "Next" : "Done"}</button>{/key}
   </div>
 </div>
 <style>

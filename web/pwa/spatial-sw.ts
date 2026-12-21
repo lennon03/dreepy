@@ -62,6 +62,8 @@ export function spatialHandler(deps: SpatialDeps) {
         joc ??= deps.wasm().then(loadOpenJoc);
         const hrtf: HrtfId = hrtfOf(want ?? DEFAULT_SPATIAL_MODE) ?? "dreepy"; // no wanted render: the default head model
         const [m, bytes] = await Promise.all([joc.catch((x) => { joc = null; throw x; }), want === "stereo" ? null : deps.hrtf(hrtf)]);
+        // a head model that is not there yet: the stereo engine, for this request only. Kept, the head would stay stereo until the worker restarts.
+        if (!bytes && want !== "stereo") { engines.delete(key); return engine("stereo"); }
         const render: SpatialRender = bytes ? (want ?? DEFAULT_SPATIAL_MODE) : "stereo";
         const make = () => m.create(bytes ? { renderer: "binaural", hrtf, hrtfAsset: bytes } : { renderer: "stereo" });
         const pool = new DecoderPool(make);

@@ -7,6 +7,7 @@ import { globalReply, type GlobalReply } from "../../shared/global";
 import { HELPER_PORT } from "../../shared/helper";
 import type { ServerMessage, WindowsVolume } from "../../shared/types";
 import { extensionRuntime, type Port } from "./extension-link";
+import { systemVolumeSeen } from "./mode.svelte";
 
 /** `connected` is reactive: `features.systemVolume` follows it on the web. */
 export const helper = $state({ connected: false, via: null as "extension" | "direct" | null });
@@ -21,7 +22,7 @@ export const helperSeen = (): boolean => { try { return localStorage.getItem("dr
 const WANTED = "dreepy.helperWanted";
 const directAllowed = (): boolean => { try { return helperSeen() || localStorage.getItem(WANTED) === "1"; } catch { return false; } };
 
-/** The user asked for the helper (Settings, Mode): connect now, and on later visits. */
+/** The user asked for the helper (Where it works): connect now, and on later visits. */
 export function useHelper(): void {
   try { localStorage.setItem(WANTED, "1"); } catch {}
   delay = FAST;
@@ -42,12 +43,14 @@ function got(volume: WindowsVolume, via: "extension" | "direct") {
   helper.via = via;
   delay = FAST;
   try { localStorage.setItem("dreepy.helperSeen", "1"); } catch {}
+  systemVolumeSeen(volume.available);
   emit({ type: "windowsVolume", volume });
 }
 function lost() {
   if (!helper.connected) return;
   helper.connected = false;
   helper.via = null;
+  systemVolumeSeen(false);
   emit({ type: "windowsVolume", volume: GONE });
   emit({ type: "global", status: null });
 }

@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  // G0: one Settings window with a left nav, like T3's settings. Each entry mounts the existing page
-  // (LibraryPage, EqSettings, FindVolume); only the frame is new.
+  // One settings window with a left nav. Each entry mounts a page
+  // (LibraryPage, EqSettings).
   import { nav, type EqTab, type MainPage } from "../player/nav.svelte";
   import type { IconName } from "../player/ui/icons";
 
@@ -10,28 +10,29 @@
   const isMain = (page: MainPage) => () => nav.settings === "main" && nav.main.page === page;
   const isEq = (tab: EqTab) => () => nav.settings === "equalizer" && nav.eq.tab === tab;
   export const entries: Entry[] = [
-    // the one mode choice: the extension, the helper and all system sound live here
-    { id: "mode", label: "Mode", icon: "layout-grid", on: isMain("mode"), open: main("mode") },
+    { id: "sound", label: "Sound", icon: "home", on: isMain("sound"), open: main("sound") },
+    { id: "where", label: "Where it works", icon: "layout-grid", on: isMain("where"), open: main("where") },
+    { id: "gear", label: "Headphones & volume", icon: "headphones", on: isMain("gear"), open: main("gear") },
     { id: "library", label: "Library", icon: "books", on: () => nav.settings === "library", open: () => nav.openTab("library") },
-    { id: "gear", label: "Gear & volume", icon: "headphones", on: () => isMain("gear")() || nav.settings === "volume", open: main("gear") },
-    { id: "preview", label: "Volume boost", icon: "chart-line", group: "Equalizer", on: isEq("preview"), open: eq("preview") },
-    { id: "peq", label: "EQ bands", icon: "adjustments-horizontal", group: "Equalizer", on: isEq("peq"), open: eq("peq") },
-    { id: "ear", label: "Set by ear", icon: "ear", group: "Equalizer", on: isEq("ear"), open: eq("ear") },
+    { id: "preview", label: "Volume boost", icon: "chart-line", group: "Effects", on: isEq("preview"), open: eq("preview") },
+    { id: "peq", label: "Equalizer", icon: "adjustments-horizontal", group: "Effects", on: isEq("peq"), open: eq("peq") },
+    { id: "spatial", label: "Spatial & convolution", icon: "cube", group: "Effects", on: isMain("spatial"), open: main("spatial") },
+    { id: "ear", label: "Set by ear", icon: "ear", group: "Effects", on: isEq("ear"), open: eq("ear") },
     { id: "advanced", label: "Advanced", icon: "tool", bottom: true, on: isMain("advanced"), open: main("advanced") },
     { id: "about", label: "About", icon: "info-circle", bottom: true, on: isMain("about"), open: main("about") },
   ];
+  /** Opens a page by its id (an address, a link on another page). */
+  export const openEntry = (id: string) => entries.find((e) => e.id === id)?.open();
   /** What needs the player or the library: not on the page of its own (/settings). */
   const NEEDS_PLAYER = ["library", "ear"];
   /** The breadcrumb after "Settings": its parents (with a way back) and the page. */
   export function crumbs(): { parents: { label: string; open?: () => void }[]; page: string } {
-    if (nav.settings === "volume") return { parents: [{ label: "Gear & volume", open: main("gear") }], page: "Find my volume" };
     const e = entries.find((x) => x.on());
     return { parents: e?.group ? [{ label: e.group }] : [], page: e?.label ?? "" };
   }
 </script>
 <script lang="ts">
   import Icon from "../player/ui/Icon.svelte";
-  import ModeMenu from "../player/ModeMenu.svelte";
 
   let width = $state(innerWidth);
   const rail = $derived(width < 1000); // at 800 px the column needs the room: icons only, names in tooltips
@@ -73,7 +74,6 @@
   {/each}
   <div class="fill"></div>
   {#each bottom as e (e.id)}{@render item(e)}{/each}
-  <ModeMenu collapsed={rail} look="item" />
 </nav>
 {#if rail && fly}<div class="elev fly" style:left="{fly.x}px" style:top="{fly.y}px">{fly.label}</div>{/if}
 <style>

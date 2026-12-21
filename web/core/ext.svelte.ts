@@ -1,5 +1,5 @@
 // The Chrome extension as the page sees it (web only): whether it is there, its version and its web volume. One store for the mode menu
-// and Settings, Mode. Asked at start, on focus, and every 2 s only while something shows it (`watchExtension`).
+// and Where it works. Asked at start, on focus, and every 2 s only while something shows it (`watchExtension`).
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import type { ExtensionStatus } from "../../shared/extension";
 import { extensionRequest } from "./extension-link";

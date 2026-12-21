@@ -1,11 +1,14 @@
-// Bits for Settings, Mode (All system sound).
+// What to download for this computer, and how it is called.
 export const RELEASES = "https://github.com/lennon03/dreepy/releases";
 export const APO_URL = "https://sourceforge.net/projects/equalizerapo/";
-export const linux = typeof navigator !== "undefined" && /Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
-const mac = typeof navigator !== "undefined" && /Macintosh|Mac OS X/.test(navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent);
-/** The helper file to download for this computer (the Windows tray program, or the helper binary of Linux / macOS). */
-export const helperFile = linux ? "DreepyHelper-linux-x64 (DreepyHelper-linux-arm64 on ARM)" : mac ? "DreepyHelper-macos-arm64 (DreepyHelper-macos-x64 on an Intel Mac)" : "DreepyHelper.exe";
-/** How the helper is opened once. */
-export const helperOpen = linux || mac ? "run it in a terminal (chmod +x first)" : "open it";
+const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+export const linux = /Linux|X11/.test(ua) && !/Android/.test(ua);
+export const mac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua);
+export const windows = /Windows/.test(ua);
+/** The extension can be loaded: Chrome, Edge and the like on a computer. */
+export const canExtend = /Chrome\//.test(ua) && !/Android|Mobile/.test(ua);
+/** The helper for this computer, straight from the newest release. ARM and Intel variants are on the releases page. */
+export const helperFile = linux ? "DreepyHelper-linux-x64" : mac ? "DreepyHelper-macos-arm64" : "DreepyHelper.exe";
+export const helperUrl = `${RELEASES}/latest/download/${helperFile}`;
 /** The EQ software the helper writes to. */
 export const where = linux ? "EasyEffects" : "Equalizer APO";

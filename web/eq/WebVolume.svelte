@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The volume of browser tabs in Web volume mode (kept by the extension), in % like the player's slider: one control for the mode menu
-  // (compact) and Settings, Mode.
+  // The volume of browser tabs that do not follow the system volume (kept by the extension), in % like the player's slider: one control for the place menu
+  // (compact) and Where it works.
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { dbToPos, posToDb } from "../../shared/taper";
   import { ext, setWebVolume } from "../core/ext.svelte";
@@ -14,11 +14,11 @@
 </script>
 
 {#if db === undefined}
-  <p class="sec-sub note">{ext.status ? "Update the browser extension to set the web volume." : "The web volume needs the browser extension."}</p>
+  <p class="sec-sub note">{ext.status ? "Update the browser extension to set the tab volume." : "The tab volume needs the browser extension."}</p>
 {:else if compact}
-  <Slider label="Web volume" text={fmtPlayerVolume(db)} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={set} />
+  <Slider label="Tab volume" text={fmtPlayerVolume(db)} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={set} />
 {:else}
-  <LevelSlider label="Web volume" text={fmtPlayerVolume(db)} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={set} />
+  <LevelSlider label="Tab volume" text={fmtPlayerVolume(db)} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={set} />
 {/if}
 
 <style>

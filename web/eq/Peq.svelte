@@ -113,7 +113,7 @@
   // Worked out from the song, the boosts and the player volume; 0 while the player volume leaves enough room.
   const room = $derived(-(app.live.peakBoostDb + app.live.replayGainDb + app.live.playerVolumeDb));
   const preTip = "The cut applied now. It only starts when the boosts could clip, because the player volume is near full.";
-  const preNote = $derived(!s.eqEnabled ? "equalizer is off" : !s.fixedEnabled ? "EQ bands are off" : app.live.clipCutDb === 0 ? `boosts +${fmt(app.live.peakBoostDb, 1)} dB, ${fmt(room, 1)} dB of room left` : `boosts +${fmt(app.live.peakBoostDb, 1)} dB`);
+  const preNote = $derived(!s.eqEnabled ? "all effects are off" : !s.fixedEnabled ? "the equalizer is off" : app.live.clipCutDb === 0 ? `boosts +${fmt(app.live.peakBoostDb, 1)} dB, ${fmt(room, 1)} dB of room left` : `boosts +${fmt(app.live.peakBoostDb, 1)} dB`);
 
   // ----- reset (a blank EQ), files -----
   function reset() {

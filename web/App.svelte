@@ -5,7 +5,6 @@
   import { tour } from "./tour/tour.svelte";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
-  import FindVolume from "./eq/FindVolume.svelte";
   import SettingsNav from "./eq/SettingsNav.svelte";
   import AlbumView from "./player/AlbumView.svelte";
   import ArtistView from "./player/ArtistView.svelte";
@@ -20,7 +19,6 @@
   import Handle from "./player/ui/Handle.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
   import Toasts from "./player/ui/Toasts.svelte";
-  import VariantPanel from "./dev/VariantPanel.svelte";
   import { enter, pressFeedback } from "./motion";
 
   void init();
@@ -51,7 +49,7 @@
 <div class="app">
   <!-- G0: one Settings window with a left nav -->
   <!-- The settings are whole pages of their own; the player bar stays. -->
-  {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else if nav.settings === "volume"}<FindVolume />{:else}<LibraryPage />{/if}{/snippet}
+  {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else}<LibraryPage />{/if}{/snippet}
   {#if nav.settings}
   <div class="frame"><SettingsNav /><div class="tabpage" use:enter>{@render page()}</div></div>
   {:else}
@@ -79,7 +77,6 @@
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
 <Toasts />
 <Overlays />
-<VariantPanel />
 {#if tour.open}<TourOverlay />{/if}
 <style>
   .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
