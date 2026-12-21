@@ -4,7 +4,8 @@ import { persist } from "../core/persist.svelte";
 
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
-  | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number };
+  | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number }
+  | { kind: "spatial" };
 export type SettingsTab = "library" | "equalizer" | "main";
 export type EqTab = "preview" | "peq" | "ear";
 /** The settings pages that are not the library or an equalizer tab, each its own entry in the settings nav. */
@@ -116,6 +117,13 @@ class Nav {
     const v = this.stack.pop();
     if (v) { this.ahead.push(this.view); this.view = v; }
   }
+  /** The Spatial audio view: the badge in the player bar opens it, and closes it when it shows. */
+  toggleSpatial() {
+    if (this.view.kind !== "spatial") this.go({ kind: "spatial" });
+    else if (this.settings) this.settings = null;
+    else this.closeSpatial();
+  }
+  closeSpatial() { if (this.stack.length) this.back(); else this.view = { kind: "albums" }; }
   forward() {
     const v = this.ahead.pop();
     if (v) { this.stack.push(this.view); this.view = v; }

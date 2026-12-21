@@ -295,6 +295,34 @@ The binaural render of Atmos songs uses two head-related impulse response sets o
 
 The default head model of the binaural render is the project owner's own head: an Apple personalised spatial audio profile, converted to a SOFA file (SimpleFreeFieldHRIR) with apple-personalized-audio-to-sofa (https://github.com/computablee/apple-personalized-audio-to-sofa), a tool used for the conversion, not code shipped with the app. It is published here with the owner's consent and has no licence (its `License` attribute says so). Dreepy trimmed it to 175 taps (the removed taps are at most -75 dB, the output differs by at most -110 dBFS) and stored it as float32 (2,773,919 bytes, SHA-256 `3b7eaf4edc10a019adbcfda7c9144e4ad20a907c1e362b7e735af22d5e309ae7`). It is served by the app itself and loaded through OpenJOC's custom SOFA path (`shared/openjoc-hrtf.ts`), kept in Cache Storage after the first download.
 
+## three.js 0.188.0 (https://github.com/mrdoob/three.js)
+
+Draws the Spatial audio view of the web version. Licensed under MIT:
+
+```
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ## RawAccel (https://github.com/RawAccelOfficial/rawaccel)
 
 The boost curve types in shared/boostcurves.ts (Linear, Classic, Power with an output offset, Natural, Synchronous, Jump, Look up table) are named after and modelled on the acceleration styles described in RawAccel's guide (doc/Guide.md). Only the ideas and formulas were used, written anew for this domain; no RawAccel code was copied.

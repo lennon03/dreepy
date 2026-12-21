@@ -1,0 +1,75 @@
+// The worker behind the Spatial audio view (built to /spatial-levels.js): decodes the song that plays a second time, in 7.1.4, some
+// seconds ahead of the page's clock (shared/spatial/level-job.ts). It sleeps while the page holds it: the decode that plays comes first.
+import { loadOpenJoc, type JocDecoder } from "../../../shared/openjoc";
+import { frameCount, LevelJob } from "../../../shared/spatial/level-job";
+import { FRAME_BYTES, HOP } from "../../../shared/spatial/levels";
+import { AU_SAMPLES, auTable } from "../../../shared/spatial/units";
+
+export type LevelsRequest =
+  | { type: "song"; job: number; file: File; /** Frames the page has already. */ have: Uint8Array | null }
+  | { type: "clock"; /** Seconds. */ at: number; hold: boolean };
+export type LevelsReply =
+  | { type: "song"; job: number; samples: number; sampleRate: number; units: number }
+  | { type: "data"; job: number; first: number; frames: Uint8Array; positions: { au: number; records: Float64Array }[] }
+  | { type: "error"; job: number; message: string };
+
+const LEAD = 20; // seconds ahead of the clock
+const BATCH = 8; // access units per message (a quarter of a second)
+const scope = self as unknown as { onmessage: ((e: MessageEvent<LevelsRequest>) => void) | null; postMessage(m: LevelsReply, t?: Transferable[]): void };
+
+let decoder: Promise<JocDecoder> | null = null;
+const getDecoder = () => (decoder ??= (async () => {
+  const res = await fetch("/openjoc.wasm");
+  if (!res.ok) throw new Error("could not load the decoder");
+  const d = (await loadOpenJoc(await res.arrayBuffer())).create({ renderer: "speaker", layout: "7.1.4" });
+  d.enablePositions();
+  return d;
+})());
+
+let running: Promise<void> = Promise.resolve();
+let clock = 0, hold = true, job = 0;
+let wake: (() => void) | null = null;
+const sleep = () => new Promise<void>((r) => { wake = r; });
+const tick = new MessageChannel(); // lets messages in between two steps, without a timer's delay
+const breathe = () => new Promise<void>((r) => { tick.port1.onmessage = () => r(); tick.port2.postMessage(0); });
+
+scope.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === "clock") { clock = m.at; hold = m.hold; }
+  else { job = m.job; running = running.then(() => run(m)).catch((x) => scope.postMessage({ type: "error", job: m.job, message: x instanceof Error ? x.message : String(x) })); }
+  wake?.();
+  wake = null;
+};
+
+async function run(m: Extract<LevelsRequest, { type: "song" }>): Promise<void> {
+  if (m.job !== job) return;
+  const read = async (o: number, n: number) => new Uint8Array(await m.file.slice(o, o + n).arrayBuffer());
+  const [units, d] = await Promise.all([auTable(read), getDecoder()]);
+  if (m.job !== job) return;
+  const frames = new Uint8Array(64 * FRAME_BYTES);
+  let first = -1, count = 0, positions: { au: number; records: Float64Array }[] = [];
+  const flush = () => {
+    if (!count && !positions.length) return;
+    const bytes = frames.slice(0, count * FRAME_BYTES);
+    scope.postMessage({ type: "data", job: m.job, first, frames: bytes, positions }, [bytes.buffer, ...positions.map((p) => p.records.buffer as ArrayBuffer)]);
+    first = -1; count = 0; positions = [];
+  };
+  const total = frameCount(units.totalSamples);
+  const have = m.have?.length === total ? m.have : new Uint8Array(total);
+  const j = new LevelJob(units, read, d, have, {
+    frame(i, bytes) {
+      if (count && (i !== first + count || count === 64)) flush();
+      if (!count) first = i;
+      frames.set(bytes, count++ * FRAME_BYTES);
+    },
+    positions(au, records) { positions.push({ au, records }); },
+  });
+  scope.postMessage({ type: "song", job: m.job, samples: units.totalSamples, sampleRate: units.sampleRate, units: units.count });
+  for (let n = 0; m.job === job;) {
+    const at = clock * units.sampleRate;
+    if (hold || !(await j.step(at, at + LEAD * units.sampleRate))) { flush(); await sleep(); continue; }
+    // soon after a start or a seek the picture waits for it: sent at once
+    if (++n % BATCH === 0 || (first >= 0 && first * HOP < at + AU_SAMPLES * 16)) flush();
+    await breathe();
+  }
+}

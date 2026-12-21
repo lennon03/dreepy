@@ -136,6 +136,27 @@ export class Engine {
     if (this.ctx.state === "suspended") void this.ctx.resume();
   }
 
+  /** How long after `el.currentTime` a sample is heard, in seconds. */
+  get outputLatency(): number { return this.ctx ? fin(this.ctx.baseLatency, 0) + fin(this.ctx.outputLatency, 0) : 0; }
+
+  /** Two analysers (left, right) on the song itself, before any gain or filter, for the Spatial audio view. Null before start(). stop() takes them off again. */
+  tapSong(fftSize: number): { left: AnalyserNode; right: AnalyserNode; stop(): void } | null {
+    const { ctx, src } = this;
+    if (!ctx || !src) return null;
+    const wide = ctx.createGain(), split = ctx.createChannelSplitter(2);
+    wide.channelCount = 2;
+    wide.channelCountMode = "explicit"; // a mono song is on both sides
+    src.connect(wide).connect(split);
+    const [left, right] = [0, 1].map((i) => {
+      const a = ctx.createAnalyser();
+      a.fftSize = fftSize;
+      a.smoothingTimeConstant = 0;
+      split.connect(a, i);
+      return a;
+    });
+    return { left: left!, right: right!, stop() { src.disconnect(wide); wide.disconnect(); split.disconnect(); } };
+  }
+
   /** Loop `samples` through the same chain as songs. Call after start(). */
   playTest(samples: Float32Array<ArrayBuffer>): void {
     if (!this.ctx) return;

@@ -1,0 +1,274 @@
+// `bun run build:pwa && bun scripts/e2e-spatial-view.ts [--shots <dir>]`
+// Checks the Spatial audio view in Chromium against the built PWA (dist/pwa), with the OpenJOC fixture as the song and a made WAV as the
+// stereo one: it opens and closes from the badge, loads three.js only then, follows play, pause, seeks, render switches and song changes,
+// and leaves nothing running behind. Needs `playwright` and Chrome like scripts/e2e-spatial.ts (BROWSER=<path>).
+// --shots writes pictures instead. The fixture is nearly silent on every speaker but one, so there the server hands out a stand-in for the
+// levels worker that sends MADE-UP levels, shaped like the measured songs in docs/next/VISUALISER.md. Nothing of it is in the app.
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { cover, FRAME } from "../web/player/spatial/layout";
+
+const ROOT = join(import.meta.dir, ".."), PWA = join(ROOT, "dist", "pwa");
+const args = process.argv.slice(2), at = args.indexOf("--shots"), shots = at >= 0 ? args[at + 1]! : null;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const req = createRequire(import.meta.url);
+let chromium: any;
+for (const p of [undefined, "/opt/node-tools/node_modules", "/opt/node22/lib/node_modules"]) { try { chromium = req(p ? req.resolve("playwright", { paths: [p] }) : "playwright").chromium; break; } catch {} }
+if (!chromium) throw new Error("playwright is not installed");
+if (!existsSync(join(PWA, "sw.js"))) throw new Error("run `bun run build:pwa` first");
+
+/** The stand-in worker (sent as text). `song`: "money" or "pit". */
+function standIn(song: string) {
+  // dB of each speaker's share, and of each band in it
+  const LEVEL = song === "money" ? [-4.7, -4.7, -21.5, -30, -8.9, -8.9, -20, -20, -23, -23, -23, -23] : [-5.3, -5.3, -4.7, -14.3, -21, -21, -22, -22, -26, -26, -44, -44];
+  const LOW = [-9, -3, -5, -15, -20], WIDE = [-14, -7, -3, -9, -14], AIRY = [-26, -14, -8, -6, -4.5];
+  const TILT = [LOW, LOW, WIDE, [0, -90, -90, -90, -90], WIDE, WIDE, song === "pit" ? AIRY : WIDE, song === "pit" ? AIRY : WIDE, AIRY, AIRY, AIRY, AIRY];
+  const secs = 120, HOP = 768, SR = 48000, n = Math.floor((secs * SR) / HOP) + 1, units = Math.ceil((secs * SR) / 1536);
+  const frames = new Uint8Array(n * 60);
+  for (let f = 0; f < n; f++) {
+    const t = (f * HOP) / SR;
+    for (let c = 0; c < 12; c++) for (let b = 0; b < 5; b++) {
+      const beat = (t * (b < 2 ? 2 : 4) + c * 0.13 * (c > 3 ? 1 : 0)) % 1, hit = 5 - 11 * beat, slow = 2.5 * Math.sin(t * (0.5 + 0.13 * b) + c * 1.7), grain = 2 * Math.sin(f * 1.3 + c * 5 + b * 11);
+      frames[f * 60 + c * 5 + b] = Math.max(0, Math.min(255, Math.round((LEVEL[c]! + TILT[c]![b]! + hit + slow + grain - 33 + 100) / 0.4)));
+    }
+  }
+  const P = [[0, 0, 0], [1, 0, 0], [0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 0.5, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1], [0.25, 0.5, 0.63], [0.62, 0.62, 0.38]];
+  self.onmessage = (e: MessageEvent) => {
+    if (e.data.type !== "song") return;
+    const job = e.data.job, positions: { au: number; records: Float64Array }[] = [];
+    for (let au = 0; au < units; au++) {
+      const r: number[] = [];
+      if (au % 8 === 0) P.forEach((p, s) => r.push(s, au * 1536, 0, ...p, 1));
+      // one of them goes round now and then, as in the one measured song with motion
+      if (song === "pit" && au % 8 === 0) { const a = (au * 0.032) * 0.9; r.splice(13 * 7, 7, 13, au * 1536, 8 * 1536, 0.5 + 0.38 * Math.cos(a), 0.5 + 0.38 * Math.sin(a), 0.63, 1); }
+      positions.push({ au, records: new Float64Array(r) });
+    }
+    (self as any).postMessage({ type: "song", job, samples: secs * SR, sampleRate: SR, units });
+    (self as any).postMessage({ type: "data", job, first: 0, frames, positions });
+  };
+}
+const three = "/" + readdirSync(PWA).find((f) => /^chunk-.*js$/.test(f) && readFileSync(join(PWA, f), "utf8").includes("THREE.WebGLRenderer"));
+let song = "money", noThree = false;
+const server = Bun.serve({
+  port: 0, hostname: "127.0.0.1",
+  fetch(r) {
+    const p = new URL(r.url).pathname;
+    if (shots && p === "/spatial-levels.js") return new Response(`(${standIn})(${JSON.stringify(song)})`, { headers: { "content-type": "text/javascript", "cache-control": "no-store" } });
+    if (noThree && p === three) return new Response("not found", { status: 404 });
+    const f = Bun.file(join(PWA, p === "/" || !/\.\w+$/.test(p) ? "index.html" : p.slice(1)));
+    return f.size ? new Response(f, { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
+  },
+});
+const base = `http://127.0.0.1:${server.port}`;
+let failed = 0;
+const check = (ok: boolean, what: string, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}${extra ? "  " + extra : ""}`); if (!ok) failed++; };
+const exe = process.env.BROWSER ?? ["/usr/bin/google-chrome", "/opt/pw-browsers/chromium"].find((p) => existsSync(p));
+const browser = await chromium.launch({ executablePath: exe, args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--no-sandbox"] });
+
+/** A page with two spatial songs and a stereo one, the Tracks list open. */
+async function open(width: number, height: number) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? 2 : 1 });
+  const page = await ctx.newPage(), errors: string[] = [], asked: string[] = [];
+  page.on("pageerror", (e: Error) => { errors.push(e.message); console.log("pageerror:", e.message); });
+  page.on("console", (m: any) => { if (m.type() === "error" && !/404|ERR_/.test(m.text())) { errors.push(m.text()); console.log("console:", m.text()); } });
+  ctx.on("request", (r: any) => asked.push(new URL(r.url()).pathname));
+  await page.addInitScript(() => {
+    const w = window as any, A = window.Audio;
+    w.Audio = function (...a: unknown[]) { const el = new (A as any)(...a); w.__el = el; w.__stalls = 0; el.addEventListener("waiting", () => w.__stalls++); return el; };
+    // what the view leaves behind: running level workers, live WebGL contexts, drawn frames
+    w.__workers = 0; w.__clocks = 0;
+    const W = window.Worker;
+    w.Worker = class extends W {
+      private mine: boolean;
+      constructor(u: string | URL, o?: WorkerOptions) { super(u, o); this.mine = String(u).includes("spatial-levels"); if (this.mine) { w.__workers++; this.addEventListener("message", (e) => { if (e.data.type === "data") w.__data = (w.__data ?? 0) + 1; }); } }
+      override terminate() { if (this.mine) w.__workers--; super.terminate(); }
+    };
+    const get = HTMLCanvasElement.prototype.getContext;
+    w.__gl = [];
+    (HTMLCanvasElement.prototype as any).getContext = function (this: HTMLCanvasElement, kind: string, ...r: unknown[]) {
+      const g = (get as any).call(this, kind, ...r);
+      if (g && kind === "webgl2" && !w.__gl.includes(g)) { w.__gl.push(g); w.__draws ??= 0; const c = g.clear; g.clear = function (...a: unknown[]) { w.__draws++; return c.apply(g, a); }; }
+      return g;
+    };
+  });
+  await page.goto(base + "/player");
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
+  const one = readFileSync(join(ROOT, "shared", "fixtures", "openjoc", "joc.lifecycle.ec3")), ec3 = Buffer.concat(Array.from({ length: 24 }, () => one));
+  await page.evaluate(() => { const i = document.createElement("input"); i.type = "file"; i.id = "e2e-in"; document.body.append(i); });
+  await page.setInputFiles("#e2e-in", { name: "song.ec3", buffer: ec3, mimeType: "application/octet-stream" });
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const put = async (name: string, data: Blob | ArrayBuffer) => { const h = await root.getFileHandle(name, { create: true }), w = await h.createWritable(); await w.write(data); await w.close(); return h; };
+    const ec3 = await put("song.ec3", (document.getElementById("e2e-in") as HTMLInputElement).files![0]!);
+    // 30 s of stereo: 120 Hz on the left, 9 kHz and quieter on the right
+    const n = 48000 * 30, b = new ArrayBuffer(44 + n * 4), v = new DataView(b), s = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    s(0, "RIFF"); v.setUint32(4, 36 + n * 4, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, n * 4, true);
+    for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, 9000 * Math.sin((2 * Math.PI * 120 * i) / 48000), true); v.setInt16(46 + i * 4, 2000 * Math.sin((2 * Math.PI * 9000 * i) / 48000), true); }
+    const wav = await put("song.wav", b);
+    const db: IDBDatabase = await new Promise((res, rej) => { const r = indexedDB.open("dreepy"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const tx = db.transaction(["folders", "tracks"], "readwrite");
+    tx.objectStore("folders").put({ id: 1, path: "Demo", handle: root });
+    const rec = (id: number, title: string, spatial: boolean) => ({
+      id, folderId: 1, path: spatial ? "song.ec3" : "song.wav", size: 1, mtime: 0, title, artist: "Demo", albumArtist: "Demo", album: "Demo", trackNo: id, discNo: 1, year: 0, genre: "",
+      durationSec: 0, spatial, ...(spatial ? { spatialRender: "binaural-dreepy" } : {}), trackGainDb: -3, albumGainDb: null, trackPeak: null, hasArt: false, art: null, format: spatial ? "ec3" : "wav", addedAt: id, loudnessLufs: -18, measured: true, handle: spatial ? ec3 : wav,
+    });
+    tx.objectStore("tracks").put(rec(1, "First song", true));
+    tx.objectStore("tracks").put(rec(2, "Stereo song", false));
+    tx.objectStore("tracks").put(rec(3, "Third song", true));
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    db.close();
+  });
+  await page.reload();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.getByRole("button", { name: "Skip" }).click({ timeout: 8000 }).catch(() => {});
+  await page.getByText("Tracks", { exact: true }).first().click();
+  const row = page.locator(".row", { hasText: "First song" }).first();
+  await row.waitFor({ timeout: 15000 });
+  await page.waitForFunction(async () => !!(await (await caches.open("openjoc-hrtf")).match("/dreepy-default.sofa")), null, { timeout: 30000, polling: 100 });
+  return { ctx, page, errors, asked, row };
+}
+const playing = (page: any, path: string, from = 0.3) => page.waitForFunction(([p, t]: any) => { const e = (window as any).__el; return e && e.currentTime > t && !e.paused && e.src.includes(p); }, [path, from], { timeout: 30000, polling: 30 });
+const badge = (page: any) => page.locator("footer button.spatial");
+const v = (page: any, x: string) => page.evaluate((x: string) => (window as any)[x], x);
+
+try {
+  if (shots) {
+    mkdirSync(shots, { recursive: true });
+    for (const [name, which, w, h] of [["money-1280", "money", 1280, 800], ["pit-1280", "pit", 1280, 800], ["pit-900", "pit", 900, 700], ["money-480", "money", 480, 800]] as const) {
+      song = which;
+      const { ctx, page, row } = await open(Math.max(w, 900), h);
+      await row.dblclick();
+      await playing(page, "/spatial/1");
+      await badge(page).click();
+      if (w < 900) { // room for the view: the queue closed, the sidebar small
+        await page.locator("footer button[aria-label=Queue]").click();
+        await page.locator("nav .foot button").click();
+        await page.setViewportSize({ width: w, height: h });
+      }
+      await page.waitForFunction(() => (window as any).__draws > 20, null, { timeout: 15000 });
+      await sleep(2500);
+      await page.screenshot({ path: join(shots, `${name}.png`) });
+      if (name === "pit-1280") {
+        await page.locator(".room .nav-btn[aria-label='Full screen']").click();
+        await sleep(1200);
+        await page.screenshot({ path: join(shots, "pit-full.png") });
+      }
+      await ctx.close();
+      console.log("wrote", name);
+    }
+  } else {
+    const { ctx, page, errors, asked, row } = await open(1280, 800);
+    const draws = () => v(page, "__draws"), stage = page.locator(".room .stage");
+    /** How much colour a speaker's bars show, 0..255: 0 for grey. */
+    const colour = async (c: number) => {
+      const box = (await stage.boundingBox())!, side = Math.min(36, box.width * 0.03), b = cover(c);
+      const k = Math.max((FRAME.right - FRAME.left) / (box.width - side * 2), (FRAME.top - FRAME.bottom) / (box.height - side * 2));
+      const x = (r: number) => box.x + box.width / 2 + (r - (FRAME.left + FRAME.right) / 2) / k, y = (r: number) => box.y + box.height / 2 - (r - (FRAME.top + FRAME.bottom) / 2) / k;
+      const png = await page.screenshot({ clip: { x: x(b.left), y: y(b.top), width: x(b.right) - x(b.left), height: (b.top - b.bottom - 0.25) / k } });
+      return page.evaluate(async (d: string) => {
+        const img = await createImageBitmap(await (await fetch(d)).blob()), g = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
+        g.drawImage(img, 0, 0);
+        const p = g.getImageData(0, 0, img.width, img.height).data;
+        let most = 0;
+        for (let i = 0; i < p.length; i += 4) most = Math.max(most, Math.max(p[i]!, p[i + 1]!, p[i + 2]!) - Math.min(p[i]!, p[i + 1]!, p[i + 2]!));
+        return most;
+      }, "data:image/png;base64," + png.toString("base64"));
+    };
+    const FL = 0, FR = 1, LFE = 3, LB = 4;
+    const drawn = (more: number, ms = 15000) => page.evaluate(() => (window as any).__draws ?? 0).then((n: number) => page.waitForFunction((n: number) => (window as any).__draws > n, n + more, { timeout: ms }));
+
+    await row.dblclick();
+    await playing(page, "/spatial/1");
+    check(!asked.includes(three) && (await v(page, "__workers")) === 0, "closed: three.js is not fetched and no levels worker runs", three);
+    // the view, while the song plays
+    const t0 = Date.now();
+    await badge(page).click();
+    await page.waitForFunction(() => (window as any).__data > 0 && (window as any).__draws > 5, null, { timeout: 15000 });
+    check(asked.includes(three), "the badge opens the view, which loads three.js then", `${Date.now() - t0} ms to the first picture`);
+    await page.waitForFunction(() => { const e = (window as any).__el; return e.buffered.length && e.buffered.end(e.buffered.length - 1) - e.currentTime > 5; }, null, { timeout: 20000 });
+    const stalls = await v(page, "__stalls"), from = await page.evaluate(() => (window as any).__el.currentTime), n0 = await draws();
+    await sleep(6000);
+    const played = (await page.evaluate(() => (window as any).__el.currentTime)) - from;
+    check((await v(page, "__stalls")) === stalls && played > 5.7, "playback goes on without a stall", `${played.toFixed(2)} s in 6 s, ${(((await draws()) - n0) / 6).toFixed(0)} pictures a second`);
+    const lfe = await colour(LFE), fl = await colour(FL);
+    check(lfe > 60 && fl < 30, "the fixture lights its one loud speaker (LFE) and no other", `LFE ${lfe}, FL ${fl}`);
+    check(!(await stage.evaluate((e: Element) => e.classList.contains("waiting"))), "the levels keep up");
+    // seek far ahead
+    const s0 = Date.now();
+    await page.evaluate(() => { (window as any).__el.currentTime = 70; });
+    await playing(page, "/spatial/1", 70.2);
+    await page.waitForFunction(() => !document.querySelector(".room .stage.waiting"), null, { timeout: 10000 });
+    await drawn(3);
+    check((await colour(LFE)) > 60, "a seek: the picture follows", `${Date.now() - s0} ms`);
+    // paused: it rests, a seek wakes it, and it rests again
+    await page.locator("button.pb[aria-label=Pause]").click();
+    await sleep(5000); // (an object that moved fades for a few seconds)
+    const p1 = await draws();
+    await sleep(1000);
+    check((await draws()) === p1, "paused: nothing is drawn once it has settled");
+    await page.evaluate(() => { (window as any).__el.currentTime = 40; });
+    await drawn(2);
+    await sleep(4500);
+    const p2 = await draws();
+    await sleep(1000);
+    check((await draws()) === p2 && p2 > p1 && !(await stage.evaluate((e: Element) => e.classList.contains("waiting"))), "a seek while paused draws the new place, then rests");
+    await page.locator("button.pb[aria-label=Play]").click();
+    // full screen
+    await page.locator(".room .nav-btn[aria-label='Full screen']").click();
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    await page.locator(".room .leave button").click();
+    await page.waitForFunction(() => !document.fullscreenElement);
+    check(await page.locator(".room header").isVisible(), "full screen opens and closes");
+    // the settings take its place: nothing runs behind them; the render is switched there
+    await page.locator("footer [data-tour=settings]").click();
+    await page.locator("nav[aria-label=Settings] .item", { hasText: "Spatial & convolution" }).click();
+    check((await v(page, "__workers")) === 0 && (await page.evaluate(() => (window as any).__gl.every((g: any) => g.isContextLost()))), "the settings page: the worker is stopped and the WebGL context freed");
+    await page.getByRole("radio", { name: "Stereo", exact: true }).click();
+    await sleep(300);
+    await badge(page).click();
+    await playing(page, "render=stereo");
+    await drawn(5);
+    await sleep(500);
+    check((await colour(LFE)) > 60, "another render: the view goes on");
+    // another spatial song, then a stereo one
+    await page.locator("button.pb[aria-label='Next Track']").click();
+    await playing(page, "blob:");
+    await sleep(2500);
+    const l = await colour(FL), r = await colour(FR), b = await colour(LB);
+    check(l > 50 && r > 50 && b < 30 && (await badge(page).count()) === 0, "a stereo song: only left and right are lit, and the badge is gone", `FL ${l}, FR ${r}, Lb ${b}`);
+    await page.locator("button.pb[aria-label='Next Track']").click();
+    await playing(page, "/spatial/3");
+    await sleep(2000);
+    check((await colour(LFE)) > 60 && (await colour(FL)) < 30, "the next spatial song: its own levels");
+    // closing
+    await badge(page).click();
+    await page.locator(".room").waitFor({ state: "detached" });
+    await sleep(200);
+    const d0 = await draws();
+    await sleep(500);
+    check((await v(page, "__workers")) === 0 && (await draws()) === d0 && (await page.evaluate(() => (window as any).__gl.every((g: any) => g.isContextLost()))), "the badge closes it: no worker, no drawing, no WebGL context left");
+    check(!(await page.evaluate(() => { const e = (window as any).__el; return e.paused; })), "and the song plays on");
+    await badge(page).click();
+    await drawn(3);
+    await page.keyboard.press("Escape");
+    await page.locator(".room").waitFor({ state: "detached" });
+    check(await page.locator(".row").first().isVisible(), "Escape goes back to the page before");
+    check(await page.evaluate(async (u: string) => !!(await caches.match(u)), three), "three.js is kept for next time");
+    check(!errors.length, "no errors in the page", errors.join(" | "));
+    await ctx.close();
+    // three.js can not be fetched
+    noThree = true;
+    const two = await open(1280, 800);
+    await two.row.dblclick();
+    await playing(two.page, "/spatial/1");
+    await badge(two.page).click();
+    await two.page.getByText("Could not load this view.").waitFor({ timeout: 10000 });
+    check(true, "without a connection at the first opening it says so");
+    await two.ctx.close();
+  }
+} finally {
+  await browser.close();
+  server.stop(true);
+}
+if (!shots) { console.log(failed ? `${failed} check(s) FAILED` : "all checks passed"); process.exit(failed ? 1 : 0); }

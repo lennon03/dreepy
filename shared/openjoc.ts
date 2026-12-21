@@ -191,6 +191,20 @@ export class JocDecoder {
     return out.pcm(this);
   }
 
+  /** Speaker mode: also keep the objects' positions. Take them after every call with takePositions(). */
+  enablePositions(): void {
+    this.live();
+    if (this.call("enable_object_positions") !== 0) this.fail();
+  }
+  /** The position records since the last call, 7 numbers each: object, start (samples since the last reset), ramp (samples), x, y, z, active. */
+  takePositions(): Float64Array {
+    this.live();
+    const len = this.call("object_positions_len");
+    const out = len ? new Float64Array(this.api.memory.buffer, this.call("object_positions_ptr"), len).slice() : new Float64Array(0);
+    this.call("clear_object_positions");
+    return out;
+  }
+
   /** Back to a fresh stream, keeping the renderer and the head model. */
   reset(): void {
     this.live();

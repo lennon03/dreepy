@@ -27,6 +27,19 @@ The heads are for headphones. On speakers, choose **Stereo**.
 
 A song that is already mixed for headphones is not run through the room sound (BRIR) again.
 
+## Seeing it
+
+Click **Spatial** next to the song's name in the player bar. Click it again, or press Escape, to close.
+
+![The Spatial audio view, with example levels](../screenshots/spatial-view.webp)
+
+- You look into a room from behind the listener. The front is at the top.
+- Each group of bars is a speaker. The bars go from low to high sound, and longer is louder. T is for the speakers on the ceiling.
+- Each diamond is a group of sounds the song places in the room. Its line goes down to the floor, so you see how high it is. One that moves leaves a trail.
+- A stereo song lights only the left and right speakers.
+
+The song is decoded a second time for this, so it uses more power while it is open. The first opening needs a connection.
+
 ## The head model download
 
 A head needs a head model file (2.8 MB for the Dreepy head, 18 MB for KU100 and KEMAR). Dreepy downloads it once, the first time you choose it, and keeps it in your browser. You see the progress on its card.

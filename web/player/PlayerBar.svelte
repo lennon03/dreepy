@@ -72,7 +72,7 @@
   <div class="panel left" style:width="{nav.ui.size.left}px">
     {#if t}
       <button class="cover" aria-label="Go to album" onclick={() => nav.go({ kind: "album", key: albumKeyOf(t) })} onpointerenter={() => (preview = t.hasArt)} onpointerleave={() => (preview = false)}><Art id={t.hasArt ? t.id : null} size={36} radius={4} /></button>
-      <div class="tx"><div class="title-line"><div class="ellipsis b">{t.title}</div>{#if t.spatial}<SpatialBadge />{/if}</div>{#if player.gaining}<span class="ellipsis ar">Measuring loudness…</span>{:else}<button class="ellipsis ar" onclick={() => goArtist(t)}>{t.artist}</button>{/if}</div>
+      <div class="tx"><div class="title-line"><div class="ellipsis b">{t.title}</div>{#if t.spatial}<SpatialBadge on={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} />{/if}</div>{#if player.gaining}<span class="ellipsis ar">Measuring loudness…</span>{:else}<button class="ellipsis ar" onclick={() => goArtist(t)}>{t.artist}</button>{/if}</div>
       <button class="star" class:liked onclick={() => toggleLike([t.id])} use:tip={liked ? "Unlike" : "Like"}><Icon name={liked ? "star-filled" : "star"} size={14} /></button>
     {/if}
   </div>

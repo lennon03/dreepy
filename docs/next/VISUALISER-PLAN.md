@@ -1,6 +1,10 @@
 # Spatial audio visualiser: plan
 
-Builds on `VISUALISER.md` (the facts). three.js, 2.5D. Nothing here is built yet. Numbers marked (m) were measured with throwaway code on a 4-core 2.1 GHz Xeon, Chromium 159 headless; (e) are estimates.
+Builds on `VISUALISER.md` (the facts). three.js, 2.5D. Built; where the build differs from the first plan, the text below is updated. Numbers marked (m) were measured with throwaway code on a 4-core 2.1 GHz Xeon, Chromium 159 headless; (e) are estimates.
+
+## What comes from the image
+
+The user compared the reference image with the sketch and preferred the sketch, so the sketch is the design. Taken from the image: a deeper and taller room than the sketch had (more height between floor and ceiling), a trail behind a moving object, and light pools a little stronger. Not taken: the corner view, walls and slab, speaker cabinets, segmented meters, orbs, the seated figure, the channel list, the radar, and everything the data cannot support (labels and bands on objects, Gain and Size, an active count).
 
 ## 1. What is shown
 
@@ -23,12 +27,12 @@ Tried and dropped: concentric rings per speaker (levels cannot be compared), a r
 | Silent C / LFE / any | Below the scale for 3 s: bars and name fade to 25%, and return at once with signal. The place stays, so the layout never shifts. |
 | Stereo song while open | The view stays. Only L and R are lit, from two real analysers on the song's source; no objects. |
 | Paused | Holds the exact frame of the paused position. Rendering stops once it has settled. |
-| Seeking | Holds the last frame, dimmed, until data for the new position is there, then eases to it (150 ms). |
-| Reduced motion | No path trails, no camera drift, levels averaged over 1 s. |
+| Seeking | Holds the last frame, dimmed after 250 ms, until data for the new position is there, then eases to it. |
+| Reduced motion | No path trails, levels averaged over 1 s. |
 | Hidden tab | No drawing (rAF) and no decoding. |
-| Narrow window | The camera moves back until the room fits; below 480 px width names go first, then the band bars merge into one bar per speaker. |
+| Narrow window | The whole picture scales to fit, and names get a little smaller. Readable down to about 360 px for the view itself. |
 
-Camera: 22 degree perspective, 36 degrees up. Speaker groups face the camera and are scaled by their distance, so bar lengths compare across the room. Speaker places are slightly schematic (ceiling pairs moved inwards) so no two groups overlap; checked in a sketch at 900 x 560. A test will assert it for the supported sizes.
+Camera: 22 degree perspective, 36 degrees up. The distance is fixed and a window only scales the picture. Speaker groups face the camera and have one size at any distance, so bar lengths compare across the room. Speaker places are slightly schematic (ceiling pairs moved inwards) so no two groups overlap (a unit test).
 
 No camera drift at first: it adds motion that means nothing.
 
@@ -72,23 +76,23 @@ Worker memory 3.5 MB (m). First second of data 95 ms after the worker starts (m,
 
 - Different thread, and Chromium buffers the spatial stream 14 to 16 s ahead (m).
 - One core for the whole browser, binaural playback and **three** level decoders (about one real song's load): no stall beyond the start and seek ones that occur without them (m). But the buffer fell from 8.1 s to 1.6 s, and a real song's binaural decode is about twice as heavy as the fixture's (e, 42% of a core).
-- So the page holds the worker while the element has little buffered: with a 4 s limit the buffer stayed at 4 s and over in the same test (m), and each level decoder still ran at about 1.4x realtime. The limit is tuned in the build, lower right after a seek. If data falls behind, the picture holds; audio always wins.
+- So the page holds the worker while the element has little buffered: with a 4 s limit the buffer stayed at 4 s and over in the same test (m), and each level decoder still ran at about 1.4x realtime. The build uses 4 s, and 1 s for the 3 s after a start or a seek. If data falls behind, the picture holds; audio always wins.
 
 Not chosen: decoding in the service worker (shares the playback thread), extending OpenJOC to report levels (a fork to maintain), analysing the whole song before showing it (a minute of waiting).
 
 ## 4. Scene
 
-- `web/player/spatial/`: `SpatialView.svelte` (shell, states), `scene.ts` (all three.js, loaded with `import()`), `frames.ts` (buffer, clock lookup, ramps; pure). `web/core/web/spatial-levels.ts` (worker) and `shared/spatial/levels.ts` (FFT, bands; pure).
-- Draw calls: bars (1 instanced mesh, 56), pools (1), object diamonds (1), floor rings (1), trails (1 line buffer), room lines (1), names (1 atlas), head (1): about 8. The sketch, not instanced, used 33 and took 6 ms per frame at 900 x 560 in **software** WebGL (m).
-- Per frame: write into fixed typed arrays, no allocation, no Svelte state. Device pixel ratio capped at 2.
+- `web/player/spatial/`: `SpatialView.svelte` (shell, frame loop), `feed.ts` (worker, clock, guard), `timeline.ts`, `display.ts`, `layout.ts` (pure), `scene.ts` (all three.js, loaded with `import()`). `web/core/web/spatial-levels.ts` (worker), `shared/spatial/level-job.ts` and `levels.ts` (pure).
+- Draw calls: bars (1 instanced mesh, 56), pools (1), object diamonds (1), floor rings (1), object lines (1), trails (1), room lines (1), names (1 atlas), head (2): 10. The sketch, not instanced, used 33 and took 6 ms per frame at 900 x 560 in **software** WebGL (m).
+- Per frame: write into fixed typed arrays, no allocation, no Svelte state. Device pixel ratio capped at 2. 60 pictures a second in software WebGL at 1280 x 800 (m).
 - **No bloom.** The pools are a radial shader on a quad. Bloom adds full-screen passes and blurs the bar ends, which carry the data.
 - Attack about 30 ms, release about 250 ms.
 - WebGL missing or context lost: one plain line in the view; a restored context rebuilds the scene.
 
 ### Size
 
-- three 0.188.0, only what is used, in its own chunk: 545 KB, **134 KB gzip** (m, through `build-pwa.ts` in a copy). `app.js` unchanged but for the import. With the bloom classes: 5 KB gzip more (m).
-- `build-pwa.ts` already splits on `import()`, **but puts every chunk in the service worker's precache**, so three would download at install for everyone. The build leaves that chunk out; `sw.js` keeps it in the versioned cache the first time it is used. Without a connection the first opening then fails with a plain line.
+- three 0.188.0, only what is used, in its own chunk with the scene: 562 KB, **140 KB gzip** (m). With the bloom classes: 5 KB gzip more (m).
+- `build-pwa.ts` already splits on `import()`, **but puts every chunk in the service worker's precache**, so three would download at install for everyone. That chunk is left out; `sw.js` keeps it in the versioned cache the first time it is used. Without a connection the first opening then fails with a plain line.
 - `three` as a dependency, `@types/three` as a dev one; the MIT notice in `THIRD_PARTY.md`.
 
 ## 5. Tests
@@ -99,7 +103,6 @@ WebGL works in the installed headless Chromium with no extra flags (SwiftShader)
 - **Fixture through the real worker code:** 128 access units, 640 events, sample alignment, a mid-song start equals a continuous decode.
 - **Browser (built on `e2e-spatial.ts`):** badge opens and closes; three's chunk is requested only then; pause, seek, head switch, song change, stereo song; no extra `waiting` events; no drawing while hidden or settled.
 - **Look:** the fixture cannot show it. It has one object that jumps five times per access unit, and every speaker but LFE is near -90 dB (m). For screenshots the script answers the worker's URL with one that sends made-up frames shaped like the three songs in the brief; nothing for this ships in the app.
-- **Not testable here:** a real song. Someone with one should check the look, the sync by ear and the CPU load.
 
 ## 6. Risks, and what goes first
 
@@ -108,11 +111,12 @@ WebGL works in the installed headless Chromium with no extra flags (SwiftShader)
 | A real song costs more in a browser than estimated | The buffer guard; then 32 ms frames; then a smaller lead |
 | Weak laptops: a third of a core more battery use while the view is open | Works only while visible and playing |
 | Bluetooth delay reported wrongly | Visible offset; no fix from the page beyond the browser's figure |
-| Fifteen objects on speaker spots look crowded | Objects are drawn inside the room, speakers at its walls; if still busy, dim them until they move |
+| Fifteen objects on speaker spots look crowded | Objects are drawn inside the room, speakers at its walls |
+| The LFE filter remembers longer than the 3 access units decoded before a seek | Up to 2.4 dB off, only far below its level (m); not visible |
 | The scale rises after a loud part arrives | Eased; 20 s of lead hides most of it |
 
-Cut in this order: full screen, names fading by width, object trails, the stereo-song state (the view would close instead). Never cut: the bars, the buffer guard, sync.
+Nothing had to be cut except merging the bars in very small windows, which was not needed.
 
-## Build order
+## Not verified
 
-1. `levels.ts`, `frames.ts` and their tests. 2. Worker, backend call, guard. 3. Scene with made-up frames, screenshots. 4. View, badge, states. 5. Build, precache, notice, guide page, browser test.
+No real song was available: the CPU load with 15 or 16 objects, sync by ear, and the look with real levels still need one.

@@ -1,0 +1,59 @@
+// The room of the Spatial audio view, in its own units: x to the right, y up, z to the back, seen from behind and above the listener.
+// The camera never moves: a window only scales the picture. Bars and names have one size wherever they stand, so equal levels are
+// equally long. The places are the 7.1.4 ones moved slightly, so that no two speakers cover each other. Pure.
+import { CHANNELS, LFE, NB, NCH } from "../../../shared/spatial/levels";
+
+export const ROOM = { w: 6, d: 4.1, h: 1.9 };
+const PITCH = (36 * Math.PI) / 180, LOOK_AT = 0.7;
+/** From the camera to the middle of the room. */
+export const DISTANCE = 13;
+export const TOP = 8; // first ceiling channel
+
+// share of the room: from the left, from the front
+const PLACE: readonly (readonly [number, number])[] = [
+  [0.05, 0], [0.95, 0], [0.5, 0], [0.38, 0], [0.05, 1], [0.95, 1], [0, 0.55], [1, 0.55], [0.27, 0.22], [0.73, 0.22], [0.27, 0.92], [0.73, 0.92],
+];
+export type P3 = [number, number, number];
+/** Where each speaker's bars stand. */
+export const SPEAKERS: readonly P3[] = PLACE.map(([x, z], c) => [(x - 0.5) * ROOM.w, c >= TOP ? ROOM.h : 0, (z - 0.5) * ROOM.d]);
+export const NAMES: readonly string[] = CHANNELS;
+/** Bars per speaker: LFE carries only its lowest band. */
+export const barsOf = (c: number): number => (c === LFE ? 1 : NB);
+
+// on the picture, in room units at the middle of the room
+export const METER = { h: 0.72, bar: 0.076, step: 0.1 };
+/** The name's middle, below the bars' foot, and the room it takes. */
+export const LABEL = { y: -0.13, w: 0.36, h: 0.2 };
+
+/** Objects are placed a little inside the speakers. A room box position (x right, y back, z up) to the room's units. */
+const INSIDE_X = 0.8, INSIDE_Z = 0.64;
+export function objectPlace(x: number, y: number, z: number, out: Float32Array, at: number): void {
+  out[at] = (x - 0.5) * ROOM.w * INSIDE_X;
+  out[at + 1] = z * ROOM.h;
+  out[at + 2] = (y - 0.5) * ROOM.d * INSIDE_Z;
+}
+
+const cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+export const EYE: P3 = [0, LOOK_AT + sp * DISTANCE, cp * DISTANCE];
+export const TARGET: P3 = [0, LOOK_AT, 0];
+/** Where a point falls on the picture. */
+export function project([x, y, z]: P3): [number, number] {
+  const up = (y - LOOK_AT) * cp - z * sp, k = DISTANCE / (DISTANCE - (y - LOOK_AT) * sp - z * cp);
+  return [x * k, up * k];
+}
+
+export type Box = { left: number; right: number; bottom: number; top: number };
+/** What a speaker's bars and name cover on the picture. */
+export function cover(c: number): Box {
+  const [x, y] = project(SPEAKERS[c]!), half = Math.max((barsOf(c) * METER.step) / 2, LABEL.w / 2);
+  return { left: x - half, right: x + half, bottom: y + LABEL.y - LABEL.h / 2, top: y + METER.h };
+}
+/** What the picture must show: the room and every speaker. */
+export const FRAME: Box = (() => {
+  const all = Array.from({ length: NCH }, (_, c) => cover(c));
+  for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, ROOM.h]) {
+    const [px, py] = project([(x * ROOM.w) / 2, y, (z * ROOM.d) / 2]);
+    all.push({ left: px, right: px, bottom: py, top: py });
+  }
+  return { left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)), bottom: Math.min(...all.map((b) => b.bottom)), top: Math.max(...all.map((b) => b.top)) };
+})();

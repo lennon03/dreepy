@@ -401,6 +401,7 @@ export const webBackend: Backend = {
   getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
   trackGain: async (id) => { await load(); return measureTrack(id); },
   loudnessProfile: async (id) => { await load(); return trackProfile(id); },
+  songFile: async (id) => { await load(); return fileOf(id, false); },
   async audioSrc(id, render) {
     await load();
     const file = await fileOf(id, true);

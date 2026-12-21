@@ -37,6 +37,7 @@ mkdirSync(out, { recursive: true });
 console.log("bundling web (PWA)...");
 const files = await buildWeb();
 const urls: string[] = [];
+let lateChunks = 0;
 /** Writes a file; `keep` false leaves it out of the service worker's precache (fetched when used). */
 const write = (url: string, bytes: Uint8Array | string, keep = true) => {
   const p = join(out, url === "/" ? "index.html" : url.slice(1));
@@ -45,12 +46,15 @@ const write = (url: string, bytes: Uint8Array | string, keep = true) => {
   if (keep) urls.push(url);
 };
 for (const [url, f] of files) {
-  if (url !== "/") { write(url, f.bytes); continue; }
+  // three.js is only for the Spatial audio view: not fetched before it opens, then kept (sw.js)
+  const late = url.endsWith(".js") && new TextDecoder().decode(f.bytes).includes("THREE.WebGLRenderer");
+  if (url !== "/") { write(url, f.bytes, !late); if (late) lateChunks++; continue; }
   // the page links the manifest and gets a theme colour; main.ts registers the service worker
   const html = new TextDecoder().decode(f.bytes).replace("</head>",
     `<link rel="manifest" href="/manifest.webmanifest">\n<meta name="theme-color" content="#010102">\n<link rel="apple-touch-icon" href="/icon-192.png">\n</head>`);
   write("/", html);
 }
+if (lateChunks !== 1) throw new Error(`three.js should be in one chunk of its own, it is in ${lateChunks}`);
 for (const name of ["manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"]) write("/" + name, readFileSync(join(root, "web", "pwa", name)));
 // OpenJOC's wasm module, read by the measuring worker and the service worker for E-AC-3 songs (the head model is downloaded when used, not part of the app)
 write("/openjoc.wasm", readFileSync(join(root, "vendor", "openjoc", "openjoc.wasm")));
@@ -64,6 +68,10 @@ write("/sw-spatial.js", new Uint8Array(await spatial.outputs[0]!.arrayBuffer()))
 const worker = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-worker.ts")], target: "browser", format: "esm", minify: true });
 if (!worker.success) throw new Error("measuring worker build failed:\n" + worker.logs.map((l) => String(l.message ?? l)).join("\n"));
 write("/spatial-worker.js", new Uint8Array(await worker.outputs[0]!.arrayBuffer()));
+// the worker that decodes the speakers' levels for the Spatial audio view (web/core/web/spatial-levels.ts), a module worker
+const levels = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-levels.ts")], target: "browser", format: "esm", minify: true });
+if (!levels.success) throw new Error("levels worker build failed:\n" + levels.logs.map((l) => String(l.message ?? l)).join("\n"));
+write("/spatial-levels.js", new Uint8Array(await levels.outputs[0]!.arrayBuffer()));
 // the guide (docs/guide/*.md, the source of truth) as JSON pages loaded on demand by /docs: { title, html }, and the list of pages;
 // README.md is the index. Its screenshots are copied to /docs-img/ and fetched when a page shows them (not precached).
 {

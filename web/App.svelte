@@ -14,6 +14,7 @@
   import PlaylistView from "./player/PlaylistView.svelte";
   import LyricsPanel from "./player/LyricsPanel.svelte";
   import QueuePanel from "./player/QueuePanel.svelte";
+  import SpatialView from "./player/spatial/SpatialView.svelte";
   import Search from "./player/Search.svelte";
   import LibraryPage from "./player/LibraryPage.svelte";
   import Sidebar from "./player/Sidebar.svelte";
@@ -65,6 +66,7 @@
           {:else if v.kind === "artist"}<ArtistView name={v.name} />
           {:else if v.kind === "playlist"}<PlaylistView id={v.id} />
           {:else if v.kind === "liked"}<PlaylistView id={null} />
+          {:else if v.kind === "spatial"}<SpatialView />
           {:else}<Pages kind={v.kind} />{/if}
         </div>
       {/key}

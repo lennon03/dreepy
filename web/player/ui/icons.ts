@@ -25,6 +25,8 @@ import i_layout_list from "../../assets/icons/layout-list.svg" with { type: "tex
 import i_layout_sidebar_inactive from "../../assets/icons/layout-sidebar-inactive.svg" with { type: "text" };
 import i_layout_sidebar from "../../assets/icons/layout-sidebar.svg" with { type: "text" };
 import i_microphone_2 from "../../assets/icons/microphone-2.svg" with { type: "text" };
+import i_maximize from "../../assets/icons/maximize.svg" with { type: "text" };
+import i_minimize from "../../assets/icons/minimize.svg" with { type: "text" };
 import i_menu_2 from "../../assets/icons/menu-2.svg" with { type: "text" };
 import i_music from "../../assets/icons/music.svg" with { type: "text" };
 import i_pencil from "../../assets/icons/pencil.svg" with { type: "text" };
@@ -131,6 +133,8 @@ export const icons = {
   "plug": clean(i_plug),
   "external-link": clean(i_external_link),
   "book": clean(i_book),
+  "maximize": clean(i_maximize),
+  "minimize": clean(i_minimize),
   "x": clean(i_x),
 };
 export type IconName = keyof typeof icons;

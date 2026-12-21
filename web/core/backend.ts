@@ -30,6 +30,8 @@ export interface Backend {
   loudnessProfile(id: number): Promise<LoudnessProfile>;
   /** What the audio element plays. `render`: web only, the render an Atmos song is wanted in (default: the one the setting gives). */
   audioSrc(id: number, render?: SpatialRender): Promise<string>;
+  /** The song's file for reading it, without asking for access: throws when that is needed first (after a reload, until it plays). */
+  songFile(id: number): Promise<File>;
   /** The cover; "" when there is none. */
   artUrl(id: number, size: number, retry?: boolean): string;
   /** A small copy of the cover for a tile of `size` css px, only when it is ready now ("" when it has to be made first, see artThumbLoad). */

@@ -19,5 +19,9 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/spatial/")) return;
   const key = req.mode === "navigate" ? "/" : req; // one page for every path (/, /player, /docs/...): the page reads its own address
-  e.respondWith(caches.match(key, { ignoreSearch: true }).then((hit) => hit || fetch(req)));
+  e.respondWith(caches.match(key, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
+    // a chunk that is not in FILES (three.js): kept from its first use on
+    if (res.ok && /^\/chunk-\w+\.js$/.test(url.pathname)) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {})); }
+    return res;
+  })));
 });
