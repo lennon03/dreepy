@@ -127,11 +127,10 @@
   .star:hover { background: var(--nav-hover); }
   .star.liked { color: var(--primary); }
 
-  .mid { flex: 1 0 330px; min-width: 0; padding: 0 13px; font-size: 15px; line-height: 16px; font-weight: 600; }
+  .mid { flex: 1 0 330px; min-width: 0; padding: 0 13px; font-size: 15px; line-height: 16px; font-weight: 600; container-type: inline-size; }
   .times { position: relative; display: flex; align-items: center; height: 30px; margin: 6px 0; }
   .pos { margin-right: 6px; }
   .dur { padding-left: 6px; border-left: 2px solid #4b5563; color: #cbd5e1; }
-  @media (max-width: 1150px) { .dur { display: none; } }
   @media (max-width: 900px) { .mid { flex-basis: 250px; } .right { min-width: 410px; } } /* the right buttons need their room at 800 px: the middle gives it */
   .rem { margin-left: auto; }
   .ctl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2px; pointer-events: none; }
@@ -139,6 +138,9 @@
   .sm { width: 28px; height: 28px; margin: 0 4px; border-radius: 6px; }
   .sm:first-child { margin-left: 0; } .sm:last-child { margin-right: 0; }
   .pb { height: 28px; border-radius: 6px; border: 1px solid transparent; }
+  /* the buttons sit over the times: what no longer fits beside them goes */
+  @container (max-width: 400px) { .dur { display: none; } }
+  @container (max-width: 300px) { .rem { display: none; } .ctl { justify-content: flex-end; } }
   .sm:hover, .pb:hover, .sq:hover { background: var(--nav-hover); }
   .sm:active, .pb:active, .sq:active { background: var(--pb-active); }
   .pb:disabled { background: none; }

@@ -26,6 +26,7 @@ Asked on 2026-12-21.
 - [x] Last.fm scrobbling from the player. It needs `LASTFM_API_KEY` and `LASTFM_API_SECRET` in Vercel (docs/guide/lyrics-lastfm.md).
 - [x] Lyrics panel on the right side of the player.
 - [x] Click a lyrics line to jump to that part of the song (needs lyrics with timestamps).
+- [x] Spatial audio view, opened from the "Spatial" badge (plan: VISUALISER-PLAN.md). Still to check with a real spatial song: look, sync, CPU load.
 
 ## Queue
 - [x] 1. (Opus, `claude/pwa`) Web version (PWA, hosted on Vercel; add the Vercel config), plus a first-launch interactive walkthrough
