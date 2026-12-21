@@ -18,7 +18,7 @@ Dreepy cannot load your own SOFA file yet. For now the file is for other tools, 
 
 ## Room sound for stereo music
 
-[dsp.kamikami.eu](https://dsp.kamikami.eu/) is a browser tool that builds a 4-channel impulse response (a BRIR) from a SOFA head model and room settings. Make one there, for example from the SOFA file above. Then load it in Dreepy: Settings, **Volume boost** (the Equalizer box on the start page opens it), **Stereo convolution**, **Load file**, and turn **Convolution** on. The WAV needs 4 channels in the order LL, LR, RL, RR.
+[dsp.kamikami.eu](https://dsp.kamikami.eu/) is a browser tool that builds a 4-channel impulse response (a BRIR) from a SOFA head model and room settings. Make one there, for example from the SOFA file above. Then load it in Dreepy: Settings, **Spatial & convolution**, **Load file**, and turn **Convolution** on. The WAV needs 4 channels in the order LL, LR, RL, RR.
 
 It applies to normal stereo music only. Spatial (Atmos) songs are already mixed for headphones by [OpenJOC](https://github.com/chyinan/OpenJOC), and Dreepy does not run them through the BRIR. See [Spatial audio](spatial-audio.md).
 

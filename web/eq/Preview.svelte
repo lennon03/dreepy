@@ -30,7 +30,7 @@
 </script>
 
 <div class="set-card pad">
-<div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "response", label: "Frequencies" }, { id: "volume", label: "By volume" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
+<div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "volume", label: "By volume" }, { id: "response", label: "Frequencies" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
 <div class="graph">
   {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart target={shownEar} />{/if}
 </div>

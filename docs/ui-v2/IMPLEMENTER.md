@@ -8,15 +8,11 @@ main, never open a PR). The design bar is `lennon03/t3-visual-design`, cloned at
 (open `light/settings-*.html` and `light/style-demo.html` in Playwright to see it). Section 0 of the findings
 file sums up its design language.
 
-1. Read `ARCHITECTURE.md`, your finding in `ui_findingsV2.txt`, `docs/ui-v2/AB.md` and the recent `git log`
+1. Read `ARCHITECTURE.md`, your finding in `ui_findingsV2.txt` and the recent `git log`
    (earlier findings may already have changed the code you touch; build on them, do not undo them).
 2. Fix it. Stay inside the finding's scope: the settings pages, Library settings, Equalizer and Find my
    volume, never the player. Fix related findings only when they cannot be separated, and say so.
-3. Several options: when the finding lists options marked A/B/..., or when the right fix is a matter of taste,
-   build each option and register it in the A/B picker (`web/dev/`, see `docs/ui-v2/AB.md`), recommended
-   option first. Add a row to the table in AB.md. Keep every option's code easy to delete: one `variant("ID")`
-   branch per place, no copied components unless they cannot be avoided. When the fix is obvious, build it
-   directly with no switch.
+3. When a finding lists several options, build the best one directly. The A/B picker of design variants is gone.
 4. Check:
    - `bun run check` and `bun test` pass.
    - The dev server is at http://127.0.0.1:4477

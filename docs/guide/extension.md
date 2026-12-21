@@ -1,48 +1,47 @@
 # The browser extension
 
-The extension puts your Dreepy profile and EQ on other tabs, such as YouTube. It works in Chrome and Edge (version 116 or newer). It is needed for the modes Music + browser tabs and Web volume.
+The extension puts your Dreepy profile and EQ on other tabs, such as YouTube. It works in Chrome and Edge (version 116 or newer). It is needed for **Browser** under [Where it works](modes.md).
 
 ## Install
 
-1. Download `dreepy-extension-<version>.zip` from the [latest release](https://github.com/lennon03/dreepy/releases/latest).
+1. In Dreepy, open the setup or Settings, **Where it works**, choose **Browser** and press **Download the extension**.
 2. Unpack it into a folder you keep.
 3. Open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the folder.
 4. Open Dreepy's web version once, so it can send your profile and settings to the extension.
 
-To update, unpack the new zip over the old folder and reload the extension on the extensions page. Settings, Mode says "update it" when the extension is too old for the web volume.
+To update, unpack the new zip over the old folder and reload the extension on the extensions page. Where it works says "Needs an update" when it is too old.
 
-![Settings, Mode, with the extension installed](../screenshots/mode-tabs.webp)
+![Where it works, everything connected](../screenshots/where-tabs.webp)
 
 ## Turn it on for a tab
 
-Open a tab that plays sound, click the Dreepy icon, and switch **On this tab**. Switch it off in the popup, or close the tab, to stop. The extension captures the tab and plays it back through Dreepy's chain, so the tab's own volume still counts.
+Open a tab that plays sound, click the Dreepy icon, and turn on the switch. Switch it off in the popup, or close the tab, to stop. The extension captures the tab and plays it back through Dreepy's chain, so the tab's own volume still counts.
 
 ## The popup
 
 | Row | What it shows |
 |---|---|
-| Profile | The active profile. Without one, open the web version once to sync yours |
-| Mode | The mode you picked in the web version |
-| Web volume | A slider in %. Shown in Web volume mode, and when no system volume can be read |
-| Track loudness, Correction | What live correction measures and applies |
-| Live correction | A switch (also in Settings, Mode) |
-| System volume | Read by the helper, with a **Start** button. Hidden when the tab follows the web volume |
-| Details | The value the tab uses, the last 10 seconds, the limiter |
+| The switch at the top | Dreepy on or off for this tab |
+| Volume | A slider in %. The boost follows it. Shown when the system volume is not followed |
+| System volume | Shown instead when the helper reads it: the boost follows your volume keys |
+| Even loudness | Brings each track to the level of your own songs |
+| Profile | The active profile. Open Sound settings once to use yours |
+| Details | What was measured and applied, the limiter, and the helper with a **Start** button |
 
-**Settings** opens Settings, Mode in the web version. If Whole computer is on, the popup says the tab is not changed again.
+**Sound settings** opens Dreepy. If Whole computer is on, the popup says the tab is already covered.
 
-![The popup in Web volume mode](../screenshots/popup-web.webp)
+![The popup with its own volume](../screenshots/popup-web.webp)
 ![The popup with the system volume from the helper](../screenshots/popup-system.webp)
 
-## Web volume
+## The tab volume
 
-In Web volume mode the tabs follow a volume you set in Dreepy (Settings, Mode, or the mode menu) or in the popup, and the system volume is ignored. It is the same % scale as the player's slider. The web volume is also used when the helper is not running, since the system volume cannot be read then.
+Without the helper, or with **Follow the system volume** switched off, tabs have a volume of their own. Set it in the popup or under Where it works. It is the same % scale as the player's slider.
 
-![Settings, Mode, Web volume](../screenshots/mode-web.webp)
+![Where it works, with the tab volume](../screenshots/where-web.webp)
 
-## Live correction
+## Even loudness
 
-Tabs cannot be measured first like your own songs. With live correction on, the extension estimates each track's loudness as it plays and brings it to the level of your own songs.
+Tabs cannot be measured first like your own songs. With even loudness on, the extension estimates each track's loudness as it plays and brings it to the level of your own songs.
 
 ## Limits
 

@@ -21,6 +21,12 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
     `claude/keen-mayer-foogd6` once task 6 is done).
 - Never push to main, never open a PR. Tick each task here when it's committed and pushed.
 
+## Up next (the user wants these real soon)
+Asked on 2026-12-21.
+- [ ] Last.fm scrobbling from the player.
+- [ ] Lyrics panel on the right side of the player.
+- [ ] Click a lyrics line to jump to that part of the song (needs lyrics with timestamps).
+
 ## Queue
 - [x] 1. (Opus, `claude/pwa`) Web version (PWA, hosted on Vercel; add the Vercel config), plus a first-launch interactive walkthrough
   of the app (both desktop and web).

@@ -1,5 +1,6 @@
-// Builds the extension and zips it for the Chrome Web Store: `bun run zip:extension` -> dist/dreepy-extension-<version>.zip.
-// The manifest's `key` (pins the id for unpacked loads) is removed: the store assigns its own id. Needs `zip` (or Windows' tar).
+// Builds the extension and zips it: `bun run zip:extension` -> dist/dreepy-extension-<version>.zip, the one people unpack and load.
+// The manifest's `key` stays in it: it pins the id, and the web version only finds the extension under that id (EXTENSION_ID).
+// `--store` removes it, for an upload to the Chrome Web Store, which assigns its own id. Needs `zip` (or Windows' tar).
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,7 +12,7 @@ cpSync(src, stage, { recursive: true });
 
 const manifestPath = join(stage, "manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-delete manifest.key;
+if (process.argv.includes("--store")) delete manifest.key;
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
 
 const zip = join(root, "dist", `dreepy-extension-${manifest.version}.zip`);

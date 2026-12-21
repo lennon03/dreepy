@@ -38,24 +38,21 @@
   <div class="set-card" class:alloff={!s.eqEnabled}>
     <div class="fx">
       <div class="hd"><Icon name="chart-line" size={20} /><div class="t"><b>Volume boost</b><small>Adds bass and treble as you turn down, so quiet music still sounds full.</small></div>
-        <Switch label="Volume boost" checked={s.volumeEqEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} /></div>
+        {@render link("preview", "Open")}<Switch label="Volume boost" checked={s.volumeEqEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} /></div>
       <div class="ctl" class:dim={!s.volumeEqEnabled}>
         <span class="lb">Amount</span><div class="grow"><Range label="Boost amount" value={amount} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(amount)} oninput={(v) => (s.boostAmount = v)} /></div>
-        <output>{amountWord(amount)}</output>{@render link("preview", "Open")}</div>
+        <output>{amountWord(amount)}</output></div>
     </div>
     <div class="fx">
       <div class="hd"><Icon name="adjustments-horizontal" size={20} /><div class="t"><b>Equalizer</b><small>{bands ? `${bands} ${bands === 1 ? "band" : "bands"}, the same at every volume.` : "Your own bands or a headphone preset. None yet."}</small></div>
-        <Switch label="Equalizer" checked={s.fixedEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
-      <div class="ctl">{@render link("peq", "Open")}</div>
+        {@render link("peq", "Open")}<Switch label="Equalizer" checked={s.fixedEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
     </div>
     <div class="fx">
-      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>Atmos files play as: {RENDER_NAMES[cleanSpatialMode(s.spatialMode)]}.</small></div></div>
-      <div class="ctl">{@render link("spatial", "Open")}</div>
+      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>Atmos files play as: {RENDER_NAMES[cleanSpatialMode(s.spatialMode)]}.</small></div>{@render link("spatial", "Open")}</div>
     </div>
     <div class="fx">
       <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution<i>Player only</i></b><small>{brir.name ?? "Plays music through a recorded room or headphone. No file yet."}</small></div>
-        {#if brir.name}<Switch label="Convolution" checked={brir.enabled} onchange={(v) => void setBrir({ enabled: v }).catch(report)} />{/if}</div>
-      <div class="ctl">{@render link("spatial", brir.name ? "Open" : "Add a file")}</div>
+        {@render link("spatial", brir.name ? "Open" : "Add a file")}{#if brir.name}<Switch label="Convolution" checked={brir.enabled} onchange={(v) => void setBrir({ enabled: v }).catch(report)} />{/if}</div>
     </div>
   </div>
 </section>
@@ -78,13 +75,13 @@
   .bad { color: var(--error); }
   .fx { padding: 16px; }
   .fx + .fx { border-top: 1px solid var(--line); }
-  .hd { display: flex; align-items: flex-start; gap: 16px; }
+  .hd { display: flex; align-items: center; gap: 16px; }
   .hd > :global(.icon) { color: var(--text2); }
-  .ctl { display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding-left: 36px; }
+  .ctl { display: flex; align-items: center; gap: 16px; margin-top: 12px; padding-left: 36px; }
   .grow { flex: 1; min-width: 60px; }
   .lb { color: var(--text2); }
-  output { min-width: 5.5em; font-weight: 500; }
-  .dim > :not(.go), .alloff .hd, .alloff .ctl > :not(.go) { opacity: .55; }
+  output { min-width: 3em; text-align: right; font-weight: 500; }
+  .dim > :not(.go), .alloff .hd > :not(.go), .alloff .ctl > * { opacity: .55; }
   .go { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 28px; font-size: 14px; color: var(--text2); }
   .go:hover { color: var(--text); }
   @media (max-width: 640px) { .ctl { padding-left: 0; gap: 10px; } }

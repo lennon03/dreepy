@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { sveltePlugin } from "./svelte-plugin";
 import { BUILTIN_CURVES } from "./shared/curves";
 import { renderMarkdown } from "./shared/markdown";
+import { zip } from "./shared/zip";
 import { docImage, docLink, DOCS_INDEX } from "./web/router";
 
 const root = import.meta.dir;
@@ -84,6 +85,15 @@ write("/spatial-worker.js", new Uint8Array(await worker.outputs[0]!.arrayBuffer(
 }
 // the built-in curves, read by the web backend
 for (const c of BUILTIN_CURVES) write(`/data/${c.rel}`, readFileSync(join(root, "data", c.rel)));
+
+// the extension, for the setup to download: always the version that fits this page (a folder inside a zip, with the manifest's key: see extension/zip.ts)
+{
+  const r = Bun.spawnSync(["bun", join(root, "extension", "build.ts")], { stdout: "ignore", stderr: "inherit" });
+  if (r.exitCode !== 0) throw new Error("extension build failed");
+  const dir = join(root, "extension", "dist");
+  const entries = (readdirSync(dir, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
+  write("/dreepy-extension.zip", zip(entries.map((f) => ({ name: "dreepy-extension/" + f.slice(dir.length + 1).replace(/\\/g, "/"), bytes: readFileSync(f) }))), false);
+}
 
 // the service worker caches every file above; its version changes with their contents
 const hash = new Bun.CryptoHasher("sha256");

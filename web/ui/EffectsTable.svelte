@@ -28,9 +28,11 @@
   tbody th { padding: 12px 8px 12px 0; }
   tbody tr { border-top: 1px solid var(--line); }
   small { display: block; font-size: 13px; font-weight: 400; color: var(--text2); }
-  td { width: 19%; padding: 8px; text-align: center; }
-  .yes { display: inline-flex; color: var(--good); }
-  .no { display: inline-block; width: 10px; height: 2px; border-radius: 1px; background: var(--control-border); }
+  thead td { width: 43%; }
+  tbody td { width: 19%; }
+  td { padding: 8px; text-align: center; }
+  .yes { display: inline-flex; vertical-align: middle; color: var(--good); }
+  .no { display: inline-block; vertical-align: middle; width: 10px; height: 2px; border-radius: 1px; background: var(--control-border); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  @media (max-width: 560px) { small { display: none; } td { width: 22%; } thead th { font-size: 12px; line-height: 16px; } }
+  @media (max-width: 560px) { small { display: none; } thead td { width: 34%; } tbody td { width: 22%; } thead th { font-size: 12px; line-height: 16px; } }
 </style>

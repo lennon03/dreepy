@@ -8,8 +8,8 @@
 
   const TEXT: Record<SpatialRender, { name: string; line: string; size?: string }> = {
     "binaural-dreepy": { name: "Dreepy head", line: "A measured head most listeners find natural. Start here.", size: "2.8 MB" },
-    "binaural-ku100": { name: "KU100 head", line: "The studio dummy head, drier and more direct.", size: "14 MB" },
-    "binaural-kemar": { name: "KEMAR head", line: "The lab dummy head. Try it if the others sound off.", size: "14 MB" },
+    "binaural-ku100": { name: "KU100 head", line: "The studio dummy head, drier and more direct.", size: "18 MB" },
+    "binaural-kemar": { name: "KEMAR head", line: "The lab dummy head. Try it if the others sound off.", size: "18 MB" },
     stereo: { name: "Stereo", line: "A plain mix. For speakers, or no 3D." },
   };
   const mode = $derived(cleanSpatialMode(app.settings.spatialMode));

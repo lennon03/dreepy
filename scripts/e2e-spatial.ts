@@ -19,7 +19,7 @@ const opt = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i +
 const songPath = opt("--song"), wantBinaural = opt("--render") !== "stereo", repeat = Number(opt("--repeat") ?? 20);
 const headId = opt("--head") === "ku100" ? "ku100" : "dreepy"; // the head model whose render is expected
 const HRTF = join(ROOT, "vendor", "openjoc", "sadie-ii-d1-ku100.ojhrtf");
-const BIN = `binaural-${headId}`, HEAD_LABEL = headId === "ku100" ? "Headphones (KU100 head)" : "Headphones (Dreepy head)";
+const BIN = `binaural-${headId}`, HEAD_LABEL = headId === "ku100" ? "KU100 head" : "Dreepy head";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const req = createRequire(import.meta.url);
@@ -129,8 +129,8 @@ try {
 
   const toSetting = async (name: string) => {
     await page.locator("footer [data-tour=settings]").click();
-    await page.locator("nav[aria-label=Settings] .item", { hasText: /^Library$/ }).click();
-    await page.getByRole("button", { name, exact: true }).click();
+    await page.locator("nav[aria-label=Settings] .item", { hasText: "Spatial & convolution" }).click();
+    await page.getByRole("radio", { name, exact: true }).click();
     await sleep(500);
     await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();
     await sleep(300);
@@ -221,15 +221,15 @@ try {
   // two heads picked one after the other: the second one's download starts while the first is still on its way
   const asked: string[] = [], held: any[] = [];
   await page.route("**/raw.githubusercontent.com/**", (r: any) => { asked.push(r.request().url()); held.push(r); });
-  for (const h of headId === "ku100" ? ["KEMAR"] : ["KU100", "KEMAR"]) await toSetting(`Headphones (${h} head)`);
+  for (const h of headId === "ku100" ? ["KEMAR"] : ["KU100", "KEMAR"]) await toSetting(`${h} head`);
   check(asked.some((u) => u.includes("kemar")), "a head picked during another download is downloaded too", String(asked.length));
   for (const r of held) await r.abort();
   await page.unroute("**/raw.githubusercontent.com/**");
   await toSetting("Stereo");
   await page.route("**/raw.githubusercontent.com/**", (r: any) => r.abort());
   await page.locator("footer [data-tour=settings]").click();
-  await page.locator("nav[aria-label=Settings] .item", { hasText: /^Library$/ }).click();
-  await page.getByRole("button", { name: "Headphones (KEMAR head)", exact: true }).click();
+  await page.locator("nav[aria-label=Settings] .item", { hasText: "Spatial & convolution" }).click();
+  await page.getByRole("radio", { name: "KEMAR head", exact: true }).click();
   await page.getByText("Could not download the head model").waitFor({ timeout: 30000 });
   check(true, "a failed head model download says so");
   await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();

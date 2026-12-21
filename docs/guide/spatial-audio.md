@@ -12,24 +12,26 @@ This is experimental. It works with the streams that were tried, and some others
 
 ## How they play
 
-Settings, **Library**, section **Spatial audio (E-AC-3 JOC)**. It shows when your library has such songs.
+Settings, **Spatial & convolution**. Switch while a song plays: it goes on at the same place with the new head.
+
+![Spatial & convolution](../screenshots/spatial.webp)
 
 | Choice | What you hear |
 |---|---|
-| **Headphones (Dreepy head)** | The song is mixed down for two ears with a real measured head, which most listeners find natural. The default. |
-| **Headphones (KU100 head)** | The same with the Neumann KU100 dummy head. |
-| **Headphones (KEMAR head)** | The same with the KEMAR dummy head. Try it if the others sound odd. |
+| **Dreepy head** | The song is mixed down for two ears with a real measured head, which most listeners find natural. The default. |
+| **KU100 head** | The same with the Neumann KU100 dummy head. |
+| **KEMAR head** | The same with the KEMAR dummy head. Try it if the others sound odd. |
 | **Stereo** | A plain stereo mix, with no head model. |
 
-The headphone choices are for headphones. On speakers, choose **Stereo**.
+The heads are for headphones. On speakers, choose **Stereo**.
 
 A song that is already mixed for headphones is not run through the room sound (BRIR) again.
 
 ## The head model download
 
-A headphones choice needs a head model file (2.8 MB for the Dreepy head, about 14 MB for KU100 and KEMAR). Dreepy downloads it once, the first time you choose it, and keeps it in your browser. You see the progress in the same place.
+A head needs a head model file (2.8 MB for the Dreepy head, 18 MB for KU100 and KEMAR). Dreepy downloads it once, the first time you choose it, and keeps it in your browser. You see the progress on its card.
 
-If the download fails, Dreepy says so and plays in stereo until it works. Choose the option again to retry.
+If the download fails, Dreepy says so and plays in stereo until it works. Press **Try again** to retry.
 
 ## Loudness
 

@@ -1,47 +1,36 @@
-# Modes
+# Where it works
 
-A mode says what Dreepy changes the sound of, and which volume it follows. You pick it with the button at the bottom left of the sidebar (also at the bottom of the Settings list).
+Dreepy can improve the sound in three places. You pick one in the [setup](https://dreepy-inky.vercel.app/start), later under Settings, **Where it works**, or with the button at the bottom left of the player.
 
-![The mode menu](../screenshots/mode-menu-ready.webp)
+![The menu in the player](../screenshots/place-menu-ready.webp)
 
-| Mode | What it changes | Which volume it follows | What it needs |
+| Place | What it changes | What it needs |
+|---|---|---|
+| Dreepy player | The music files you play in Dreepy | Nothing to install |
+| Browser | Browser tabs such as YouTube, and the Dreepy player | The [extension](extension.md) |
+| Whole computer | Everything the computer plays | The [helper](helper.md) and Equalizer APO (Linux: EasyEffects) |
+
+If a place lacks something, picking it opens **Where it works**, which lists the missing part with the steps to get it. Each part turns green by itself once it is there. If a part goes away later (you quit the helper, say), the button in the player shows a red dot.
+
+![A part is missing](../screenshots/where-missing.webp)
+
+## Which volume the boost follows
+
+You do not have to choose. If the helper is connected, the boost follows your **system volume**, so your volume keys work as always. If it is not, the boost follows Dreepy's own slider: the one in the player, or the **Volume** slider in the extension for browser tabs. Then set the system volume once to the loudest you would want, and leave it there.
+
+To keep Dreepy's own slider while the helper runs, switch off **Follow the system volume**. Whole computer always follows the system volume.
+
+## Which effects work where
+
+| Effect | Player | Browser | Whole computer |
 |---|---|---|---|
-| Music | Only the music you play in Dreepy | The player's slider | Nothing to install |
-| Music + browser tabs | Dreepy and your browser tabs | Your system volume, read by the helper | The extension and the helper |
-| Web volume | Browser tabs like YouTube, and Dreepy | Tabs: a web volume you set in Dreepy or the extension. Dreepy: its own slider. The system volume is ignored: leave it where it is | The extension |
-| Whole computer | Everything the computer plays | Your system volume | The helper and Equalizer APO (Linux: EasyEffects) |
+| Volume boost, equalizer, even loudness | Yes | Yes | Yes |
+| Spatial audio, convolution | Yes | No | No |
 
-The first time, the mode is Music. If the helper has been seen in this browser before, it is Music + browser tabs.
+## Exact gear
 
-## Greyed modes and Set up
-
-A mode that needs something that is missing is greyed out. It says what is missing, and has a **Set up** button. Clicking the greyed mode or Set up changes nothing: it opens Settings, **Mode**, at the row that needs something.
-
-![A greyed menu](../screenshots/mode-menu.webp)
-
-On that page, a **Setup** list shows the extension, the helper and Equalizer APO. Rows the current mode needs come first, rows it does not need say so. Below it are the settings of the current mode only.
-
-![Settings, Mode, with a missing helper](../screenshots/mode-setup.webp)
-
-If something the current mode needs goes away (you quit the helper, say), the Mode button shows a red dot.
-
-## Which one to pick
-
-- Only listening to your own music: **Music**.
-- Your music and videos in the browser, with the volume on your keyboard or in Windows: **Music + browser tabs**.
-- Videos in the browser, and you do not want to depend on the system volume (or have no helper): **Web volume**.
-- Games, other players, everything: **Whole computer**.
-
-## Exact gear and the system volume
-
-The boost needs the real level at your ear, and that depends on the system volume. Only Music + browser tabs and Whole computer read it. In Music and Web volume your gear specs are treated as estimated. Dreepy remembers which gear profiles it switched, and gives their exact specs back when you return to a mode that reads the system volume. A profile you set to "Don't know" yourself stays so.
+The exact numbers of your gear (Headphones & volume) only count while the system volume is followed. Without it, Dreepy estimates how loud it is. It gives your exact numbers back when the system volume is followed again.
 
 ## Nothing is applied twice
 
-While Whole computer is on, the player and the extension do not apply their own EQ and gain. The helper does it once, for everything. Leaving Whole computer turns it off at the helper first.
-
-## The web volume
-
-In Web volume mode the menu has a **Web volume** slider (also in Settings, Mode and in the extension's popup). It is in %, like the player's slider, and the extension keeps it.
-
-![The mode menu in Web volume](../screenshots/mode-menu-web.webp)
+While Whole computer is on, the player and the extension do not apply their own effects. The helper does it once, for everything. Leaving Whole computer turns it off at the helper first.

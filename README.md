@@ -27,24 +27,23 @@ Quiet music sounds thin, because ears hear less bass and treble at low volume. D
 - **A parametric EQ**, with import and export in the Equalizer APO format, and profiles for your gear.
 - **Atmos songs.** Songs with spatial audio (E-AC-3 JOC) play too, in a headphones mix or in stereo (experimental). [Spatial audio](docs/guide/spatial-audio.md)
 - **Even loudness.** Every song plays at the same loudness, and your files are never changed.
-- **One mode menu** to also change browser tabs or the whole computer.
+- **One choice of place**: the player, the browser or the whole computer.
 
-## The four modes
+## Where it works
 
-The Mode button is at the bottom left. [All the details](docs/guide/modes.md)
+The setup asks for it, and Settings, Where it works changes it. [All the details](docs/guide/modes.md)
 
-| Mode | What it changes | Which volume it follows | What it needs |
-|---|---|---|---|
-| Music | Only the music you play in Dreepy | The player's slider | Nothing to install |
-| Music + browser tabs | Dreepy and your browser tabs | The system volume | Extension and helper |
-| Web volume | Browser tabs, with a volume you set in Dreepy or the extension | The web volume (system volume ignored) | Extension |
-| Whole computer | Everything the computer plays | The system volume | Helper and Equalizer APO |
+| Place | What it changes | What it needs |
+|---|---|---|
+| Dreepy player | The music files you play in Dreepy | Nothing to install |
+| Browser | Browser tabs such as YouTube, and the player | Extension |
+| Whole computer | Everything the computer plays | Helper and Equalizer APO (Linux: EasyEffects) |
 
-A mode that lacks something is greyed out and has a Set up button.
+With the helper connected, the boost follows your system volume. Without it, it follows Dreepy's own slider.
 
 ## Start in 3 steps
 
-1. Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. The home page has a box each for the player, the extension, the helper and installing the app (also at [/docs](https://dreepy-inky.vercel.app/docs): this guide, inside the app). Choose **Music player**.
+1. Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. Press **Set up Dreepy**, or **Open the player** to just play music. The guide is also in the app, at [/docs](https://dreepy-inky.vercel.app/docs).
 2. Add music: Settings, Library, Add Folders.
 3. Play a song and use the player volume. Details: [Getting started](docs/guide/getting-started.md).
 

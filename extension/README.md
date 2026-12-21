@@ -4,7 +4,7 @@ User guide: `docs/guide/extension.md`.
 
 Dreepy's equalizer on the audio of the current tab: the same audio chain as the player (`web/core/engine.ts`: preamp, fixed filters,
 volume groups, shelves, clip cut) with the same level function (`computeLevel` in `shared/math.ts`). The settings come from the web
-version (PWA). A tab follows the system volume (from the volume helper) or, in Web volume mode, a web volume kept here. The PWA also pushes its mode (`shared/mode.ts`). Plan: `docs/next/EXTENSION.md`.
+version (PWA). A tab follows the system volume (from the volume helper) or, where that is not followed, a volume of its own kept here. The PWA also pushes its mode (`shared/mode.ts`). Plan: `docs/next/EXTENSION.md`.
 
 ## Build and load
 
@@ -27,15 +27,15 @@ The private key is not kept (not needed). The Chrome Web Store assigns its own i
 bun run zip:extension        # builds, then writes dist/dreepy-extension-<version>.zip
 ```
 
-The zipped manifest has no `key` (the store refuses it). Needs `zip` (or `tar` on Windows). Nothing is uploaded by the script. Bump `version` in `manifest.json` for each upload.
+The zip keeps the manifest's `key`, so an unpacked load has the id the web version looks for. For the Chrome Web Store run `bun extension/zip.ts --store`: that one has no `key` (the store refuses it). The web version also offers the extension itself, as `/dreepy-extension.zip` (made by `build-pwa.ts`). Needs `zip` (or `tar` on Windows). Nothing is uploaded by the script. Bump `version` in `manifest.json` for each upload.
 
 ## How it works
 
 - `background.ts` (service worker): on "start" gets the tab's one-time stream id (`tabCapture`) and creates the offscreen document. Receives the PWA's settings (`onMessageExternal`), checks their shape (`cleanSettings` in `settings.ts`), keeps a copy in `chrome.storage.local` (also the mode and the web volume) and forwards them; answers the PWA's `status`, `live` (live correction) and `webVolume` requests. It is also the PWA's way to the volume helper (a port named `volume`, the PWA's production origin only: read and set the system volume, start-with-Windows), so the browser asks no local-network question for the page.
 - `helper-link.ts`: the WebSocket and HTTP routes of the helper.
-- `offscreen.ts`: one `Engine` per captured tab (stream -> preamp -> live correction -> limiter -> EQ -> speakers; capture mutes the tab, so the processed audio is played back). Opens `ws://127.0.0.1:4478/ws` (the volume helper), turns settings + volume into the level with `computeLevel`, and updates the engines on every change. A tab follows the web volume (as `playerVolumeDb`, with the gear counted as estimated) in Web volume mode or when no system volume is read; otherwise the system volume, and the tab keeps its own volume (`playerVolumeDb` is 0). Over the system volume warning the sound is cut. The loudness lab stays off.
+- `offscreen.ts`: one `Engine` per captured tab (stream -> preamp -> live correction -> limiter -> EQ -> speakers; capture mutes the tab, so the processed audio is played back). Opens `ws://127.0.0.1:4478/ws` (the volume helper), turns settings + volume into the level with `computeLevel`, and updates the engines on every change. A tab follows the web volume (as `playerVolumeDb`, with the gear counted as estimated) where the system volume is not followed or not read; otherwise the system volume, and the tab keeps its own volume (`playerVolumeDb` is 0). Over the system volume warning the sound is cut. The loudness lab stays off.
 - `live-worklet.ts`: the loudness tap of the live correction (K-weighted, gated, `shared/liveCorrection.ts`).
-- `popup.ts` / `popup.css` (the app's look): power for the tab, the active profile, the mode, the **Web volume** slider (in %, shown in Web volume mode and when no system volume is read), track loudness, correction, the live-correction switch (also on the website), the helper's system volume with a **Start** button (hidden while the tab follows the web volume), details (value the capture uses, last 10 s, limiter, helper link), and **Settings**, which opens the web version's Settings, Mode (`#extension`).
+- `popup.ts` / `popup.css` (the app's look): power for the tab, the active profile, the **Volume** slider (in %, shown while the system volume is not followed and when no system volume is read), track loudness, correction, the live-correction switch (also on the website), the helper's system volume with a **Start** button (hidden while the tab follows the web volume), details (value the capture uses, last 10 s, limiter, helper link), and **Settings**, which opens Where it works in the web version (`#extension`).
 
 ## Whole computer (global mode)
 
@@ -56,7 +56,7 @@ macOS and Linux use the helper binary built by `bun run build linux macos` (`Dre
 
 - Not tested in a real Chrome yet (nothing here runs a browser): the capture and offscreen flow, the PWA -> extension messaging, the helper link from the offscreen page and the `numberOfOutputs: 0` loudness tap are untested.
 - The BRIR convolution is off (the extension has no BRIR file); the loudness lab is off.
-- Settings are on the website (Settings, Mode). Stereo only.
+- Settings are on the website (Settings, Where it works). Stereo only.
 - Not tried yet: installing the tray helper, starting it from a link, and the website reaching the volume through the extension.
 - Live correction (`shared/liveCorrection.ts`) estimates each track's loudness as it plays. A new track is noticed only after 1.5 s of silence, so gapless albums and crossfades count as one. The site's own volume slider acts before the capture and looks like a quieter or louder track.
 - Chrome may close an offscreen document that has played no audio for 30 s (reason AUDIO_PLAYBACK): a paused tab for a long time can end the capture; switch it on again.

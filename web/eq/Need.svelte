@@ -8,7 +8,7 @@
   import { helper, useHelper } from "../core/helper.svelte";
   import { needState } from "../core/places.svelte";
   import Icon from "../player/ui/Icon.svelte";
-  import { APO_URL, RELEASES, canExtend, helperFile, helperUrl, linux, mac, where, windows } from "./globalText";
+  import { APO_URL, EXTENSION_ZIP, RELEASES, canExtend, helperFile, helperUrl, linux, mac, where, windows } from "./globalText";
 
   let { need, optional = false }: { need: Need; optional?: boolean } = $props();
   const have = $derived(needState(need));
@@ -33,16 +33,16 @@
       {#if !canExtend}<p class="note">This browser cannot load it. Open Dreepy in Chrome or Edge on a computer.</p>
       {:else}
         <ol>
-          <li><a class="btn primary" href="{RELEASES}/latest" target="_blank" rel="noopener"><Icon name="download" size={14} />Download the extension zip</a> and unpack it{have === "old" ? " over the old folder" : ""}.</li>
+          <li><a class="btn primary" href={EXTENSION_ZIP} download><Icon name="download" size={14} />Download the extension</a> and unpack it{have === "old" ? " over the old folder" : ""}.</li>
           <li>Open <code>chrome://extensions</code> <button class="btn sm" onclick={copy}>{copied ? "Copied" : "Copy address"}</button> and {have === "old" ? "press the reload button on Dreepy." : "turn on Developer mode, top right."}</li>
           {#if have !== "old"}<li>Choose <b>Load unpacked</b> and pick the unpacked folder.</li>{/if}
         </ol>
       {/if}
     {:else if need === "helper" && !ok}
       <ol>
-        <li><a class="btn" class:primary={!optional} href={helperUrl} rel="noopener"><Icon name="download" size={14} />Download {helperFile}</a>{#if !windows} <a href="{RELEASES}/latest" target="_blank" rel="noopener">other builds</a>{/if}</li>
+        <li><a class="btn" class:primary={!optional} href={helperUrl} rel="noopener"><Icon name="download" size={14} />Download {helperFile}</a><a class="alt" href={RELEASES} target="_blank" rel="noopener">all downloads</a></li>
         <li>{#if linux || mac}Make it executable with <code>chmod +x</code> and run it in a terminal.{:else}Open it once. It stays in the tray.{/if}</li>
-        <li><button class="btn" onclick={connect}>Connect</button>{#if windows} or <a href={HELPER_LAUNCH_URL} onclick={connect}>start it again</a>{/if}. {asked ? "Looking for it. If your browser asks about the local network, allow it." : "Your browser may ask about the local network: allow it."}</li>
+        <li><button class="btn" onclick={connect}>Connect</button>{#if windows} or <a href={HELPER_LAUNCH_URL} onclick={connect}>start it again</a>{/if}<span class="alt">{asked ? "Looking for it. If your browser asks about the local network, allow it." : "Your browser may ask about the local network: allow it."}</span></li>
       </ol>
     {:else if need === "apo" && !ok && helper.connected}
       {#if mac}<p class="note">Whole computer is not available on macOS yet. Browser works.</p>
@@ -77,5 +77,6 @@
   a.btn { text-decoration: none; }
   li .btn { margin-block: -4px; vertical-align: baseline; }
   a:not(.btn) { color: var(--link); }
+  .alt { margin-left: 8px; }
   code { font-size: 13px; }
 </style>

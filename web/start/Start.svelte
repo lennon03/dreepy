@@ -68,7 +68,7 @@
           {/each}
         </div>
       {:else if step === 1}
-        <h1 tabindex="-1" use:heading>{place === "player" ? "Follow your system volume?" : missing ? `Connect ${placeInfo(place).title.toLowerCase()}` : `${placeInfo(place).title} is ready`}</h1>
+        <h1 tabindex="-1" use:heading>{place === "player" ? "Follow your system volume?" : missing ? place === "browser" ? "Connect your browser" : "Connect your computer" : `${placeInfo(place).title} is ready`}</h1>
         <p class="lead">{place === "player" ? "The player works without installing anything. With the helper, the boost also follows your volume keys." : missing ? "Each part shows up here by itself once it is there." : "Everything it needs is connected."}</p>
         <div class="needs">
           {#each placeInfo(place).needs as n (n)}<Need need={n} />{/each}

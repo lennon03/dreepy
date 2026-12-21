@@ -87,8 +87,8 @@
           <div class="lab set-row"><div class="t">Guide<small>What every effect does and how to set it.</small></div><a class="btn" href="/docs">Open guide</a></div>
         </div></section>
       {:else if tab === "preview"}
-        <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
         <section use:reveal class="set-sec"><div class="set-card"><div class="set-row amount"><b>Amount</b><div><Range label="Boost amount" value={boostAmountOf(s)} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(boostAmountOf(s))} oninput={(v) => (s.boostAmount = v)} /></div><output>{amountWord(boostAmountOf(s))}</output><Switch label="Volume boost" checked={s.volumeEqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} /></div></div></section>
+        <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
         <details><summary><Icon name="chevron-right" size={16} />Fine-tune the boost<small>Frequencies, curves and an automatic fit</small></summary>
           <div class="fine">
             <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Bands</h3></div><p class="sec-sub">Each group has its own filters and curve. The amount above scales all of them.</p><Groups /></section>

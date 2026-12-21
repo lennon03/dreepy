@@ -7,6 +7,8 @@ export const mac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua);
 export const windows = /Windows/.test(ua);
 /** The extension can be loaded: Chrome, Edge and the like on a computer. */
 export const canExtend = /Chrome\//.test(ua) && !/Android|Mobile/.test(ua);
+/** The extension as a zip with a folder in it, made with this very page (build-pwa.ts), so the two always fit. */
+export const EXTENSION_ZIP = "/dreepy-extension.zip";
 /** The helper for this computer, straight from the newest release. ARM and Intel variants are on the releases page. */
 export const helperFile = linux ? "DreepyHelper-linux-x64" : mac ? "DreepyHelper-macos-arm64" : "DreepyHelper.exe";
 export const helperUrl = `${RELEASES}/latest/download/${helperFile}`;

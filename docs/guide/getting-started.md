@@ -2,9 +2,9 @@
 
 ## 1. Open it and install it
 
-Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge, then choose **Music player**. The home page also has a box each for the extension, the helper and installing the app. Your music is read in the browser and stays on your device.
+Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge, then press **Set up Dreepy**. It asks where you want better sound, what you listen on and how much boost you like, and installs only what that needs. To just play music, choose **Open the player**. Your music is read in the browser and stays on your device.
 
-To install it as an app, click **Install app** on the home page or in the sidebar (or use the install button in the address bar). Other browsers show a note on how to install by hand.
+To install it as an app, click **Install as an app** at the bottom of the home page, or in the sidebar (or use the install button in the address bar). Other browsers show a note on how to install by hand.
 
 ![The album grid](../screenshots/albums.webp)
 
@@ -32,8 +32,10 @@ The **Gain** button next to the slider picks how loud the music is at full playe
 
 ![The Gain menu](../screenshots/gain-menu.webp)
 
-Gain and the system volume warning are also set under Settings, **Gear & volume**. If the system volume goes above the warning (60% by default) and Dreepy can read it, the sound is cut.
+It is also under Settings, **Headphones & volume**. When Dreepy follows your system volume, that page has a **Volume limit** too (60% by default): above it the sound is cut.
 
 ## Next
 
-By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Modes](modes.md).
+By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Where it works](modes.md). All effects are on one page: Settings, **Sound**.
+
+![Settings, Sound](../screenshots/sound.webp)

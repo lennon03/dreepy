@@ -21,7 +21,7 @@ export async function refreshExtension(): Promise<void> {
 export async function setLiveCorrection(on: boolean): Promise<void> { take(await extensionRequest({ type: "live", on })); }
 
 let timer: ReturnType<typeof setTimeout> | null = null, pending: number | null = null;
-/** The tabs' own volume (Web volume mode): shown at once, sent at most every ~50 ms. */
+/** The tabs' own volume (where the system volume is not followed): shown at once, sent at most every ~50 ms. */
 export function setWebVolume(db: number): void {
   db = Math.min(0, Math.max(PLAYER_MIN_DB, db));
   lastSet = Date.now();

@@ -1,32 +1,33 @@
 # Troubleshooting
 
-## A mode is greyed out in the menu
+## "Something is missing. Finish the setup."
 
-Something it needs is missing. Press **Set up**, or choose the mode: Settings, **Mode** opens at the row that needs something. See [Modes](modes.md).
+A part that the place needs is not connected. Settings, **Where it works** lists it with the steps. See [Where it works](modes.md).
 
-## "Helper not connected"
+## The helper is not found
 
 - Open `DreepyHelper.exe` (Windows) or start `DreepyHelper-<os>-<arch>` (Linux, macOS) once (see [the helper](helper.md)). On Windows, look for its icon in the tray.
-- In Settings, Mode, press **Start** or **Connect**.
+- Under Settings, Where it works, press **Connect**.
 - Your browser may have asked to allow local network access. Allow it, then press **Connect**.
-- "The helper needs an update": download the newest helper file for your system (see [the helper](helper.md)) and start it.
+- "Needs an update": download the newest helper file for your system (see [the helper](helper.md)) and start it.
 - The helper uses port 4478. If another helper uses it, close that one.
 
-## "Extension not installed in this browser"
+## The extension is not found
 
-Load it as in [the extension page](extension.md): Developer mode, **Load unpacked**, the unpacked folder. It must be Chrome or Edge, in the same browser you use for Dreepy. If it says "update it", download the newest zip, unpack it over the old folder and reload it on the extensions page.
+Load it as in [the extension page](extension.md): Developer mode, **Load unpacked**, the unpacked folder. It must be Chrome or Edge, in the same browser you use for Dreepy. If it says "Needs an update", download the newest zip, unpack it over the old folder and reload it on the extensions page.
 
 ## No boost
 
-- Is the **Equalizer** switch on (top right of Settings)?
+- Is **All effects** on (top right of the settings), and **Volume boost** on the Sound page?
 - At 100% and above there is no boost. If your header number is above 100%, turn the volume down.
-- In Music + browser tabs and Whole computer, the system volume must be read. Without a connected helper it counts as full volume, so there is no boost.
+- Raise the **Amount** on the Sound page.
+- Settings from before the setup existed can have markers that never fit your gear. Settings, Advanced, **Reset to defaults** gives you the new ones.
 - Check the markers and the groups under Volume boost.
 - While Whole computer is on, the player and the extension add nothing of their own: the helper does it all.
 
 ## The sound is cut
 
-The system volume is above the system volume warning (60% by default, under Gear & volume) and Dreepy can read it. Lower the system volume, or raise the warning if you know it is safe for you.
+The system volume is above your volume limit (60% by default, under Headphones & volume). Lower the system volume, or raise the limit if you know it is safe for you.
 
 ## Double EQ (too much bass, or a doubled sound)
 

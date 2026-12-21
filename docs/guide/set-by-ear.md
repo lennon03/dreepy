@@ -2,7 +2,7 @@
 
 Set by ear tunes the boost by listening. You pick a few volumes, set how much bass and treble sounds right at each, and Dreepy works out the curve between them. Only the differences between levels matter, so errors in your gear specs cancel out.
 
-Open Settings, **Set by ear**. You need a song loaded in the player (queue it, then pause) and the Equalizer switched on. The volume only changes when you press a button that says so.
+Open Settings, **Set by ear**. You need a song loaded in the player (queue it, then pause) and **All effects** switched on. The volume only changes when you press a button that says so.
 
 ![Set by ear, start](../screenshots/ear-start.webp)
 
@@ -37,7 +37,7 @@ Press **Save result**. It goes in the list under **Result** (up to 30, newest fi
 
 ## Send it to the profile
 
-The saved result has a fit (Power, by default) and a button **Calculate power function** (it names the picked curve). It puts the curve, max gain and Full at into the profile's groups. See them under Volume boost, Profile.
+The saved result has a fit (Power, by default) and a button **Calculate power function** (it names the picked curve). It puts the curve, max gain and Full at into the profile's groups. See them under Volume boost.
 
 ![A saved result](../screenshots/ear-saved.webp)
 

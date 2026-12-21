@@ -41,6 +41,6 @@ describe("router", () => {
     expect(docLink("https://example.com")).toEqual({ href: "https://example.com", external: true });
   });
   test("guide images", () => {
-    expect(docImage("../screenshots/mode-tabs.webp")).toBe("/docs-img/mode-tabs.webp");
+    expect(docImage("../screenshots/where-tabs.webp")).toBe("/docs-img/where-tabs.webp");
   });
 });
