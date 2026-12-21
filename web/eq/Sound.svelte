@@ -59,7 +59,7 @@
 
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div>
-  <div class="set-card"><div class="set-row"><EqProfileBar /></div></div>
+  <div class="set-card"><div class="set-row"><EqProfileBar bare /></div></div>
 </section>
 
 <style>
@@ -84,5 +84,5 @@
   .dim > :not(.go), .alloff .hd > :not(.go), .alloff .ctl > * { opacity: .55; }
   .go { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 28px; font-size: 14px; color: var(--text2); }
   .go:hover { color: var(--text); }
-  @media (max-width: 640px) { .ctl { padding-left: 0; gap: 10px; } }
+  @media (max-width: 640px) { .hd { gap: 12px; } .hd i { display: block; margin: 0; } .ctl { padding-left: 0; gap: 10px; } }
 </style>

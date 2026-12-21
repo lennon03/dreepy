@@ -1,6 +1,7 @@
 <script lang="ts">
   // The page at `/`: what Dreepy is for in one line, six boxes (player, sound settings, install, extension, helper, better binaural sound), then two outside tools.
   import { HELPER_LAUNCH_URL } from "../../shared/extension";
+  import { mobile } from "../core/mobile";
   import { ext, watchExtension } from "../core/ext.svelte";
   import { helper, startHelper, useHelper } from "../core/helper.svelte";
   import { install, installApp } from "../core/install.svelte";
@@ -61,10 +62,10 @@
       <section class="box">
         <span class="ic"><Icon name="puzzle" size={22} /></span>
         <h2>Extension</h2>
-        <p class="status" class:ok={!!x} role="status">{x ? "Connected" : ext.asked ? "Not found" : "Checking"}</p>
-        {#if !x}<p class="note">Load unpacked in <code>chrome://extensions</code>.</p>{/if}
+        <p class="status" class:ok={!!x} role="status">{x ? "Connected" : mobile ? "Needs a computer" : ext.asked ? "Not found" : "Checking"}</p>
+        {#if !x && !mobile}<p class="note">Load unpacked in <code>chrome://extensions</code>.</p>{/if}
         <span class="act">
-          {#if !x}<a class="btn primary" href={EXTENSION_ZIP} download><Icon name="download" /> Download</a>{/if}
+          {#if !x && !mobile}<a class="btn primary" href={EXTENSION_ZIP} download><Icon name="download" /> Download</a>{/if}
           <a class="btn" href="/docs/extension">Steps</a>
         </span>
       </section>
@@ -72,9 +73,9 @@
       <section class="box">
         <span class="ic"><Icon name="plug" size={22} /></span>
         <h2>Helper</h2>
-        <p class="status" class:ok={helper.connected} role="status">{helper.connected ? "Connected" : "Not running"}</p>
+        <p class="status" class:ok={helper.connected} role="status">{helper.connected ? "Connected" : mobile ? "Needs a computer" : "Not running"}</p>
         <span class="act">
-          {#if !helper.connected}
+          {#if !helper.connected && !mobile}
             <a class="btn primary" href="{LATEST}/download/{file}" rel="noopener"><Icon name="download" /> Download</a>
             <button class="btn" onclick={useHelper}>Detect</button>
             {#if win}<a class="btn" href={HELPER_LAUNCH_URL} onclick={useHelper}>Start</a>{/if}
@@ -104,7 +105,7 @@
 </div>
 
 <style>
-  .page { height: 100vh; overflow-y: auto; padding: 24px; user-select: text; }
+  .page { height: 100vh; height: 100dvh; overflow-y: auto; padding: 24px; user-select: text; }
   .col { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
   header { display: flex; align-items: center; gap: 16px; padding-block: 8px; }
   header h1 { flex: 1; font-size: 24px; font-weight: 600; line-height: 32px; }

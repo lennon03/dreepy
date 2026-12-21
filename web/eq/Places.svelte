@@ -1,13 +1,14 @@
 <script lang="ts">
   // Where it works: the one choice of a place, what that place needs, and the settings that only count there.
   import type { HelperStatus } from "../../shared/extension";
-  import { PLACES, placeInfo, type Place } from "../../shared/mode";
+  import { placeInfo, type Place } from "../../shared/mode";
   import { app } from "../core";
   import { ext, setLiveCorrection, watchExtension } from "../core/ext.svelte";
   import { pollGlobal } from "../core/global.svelte";
   import { helper, helperAutostart, helperInfo } from "../core/helper.svelte";
   import { currentMode, currentPlace, modeState } from "../core/mode.svelte";
-  import { PLACE_ICON, lacks, setFollow, setPlace } from "../core/places.svelte";
+  import { mobile } from "../core/mobile";
+  import { PLACE_ICON, lacks, places, setFollow, setPlace } from "../core/places.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import EffectsTable from "../ui/EffectsTable.svelte";
@@ -38,14 +39,16 @@
 
 <section class="set-sec">
   <div class="places" role="radiogroup" aria-label="Where Dreepy works">
-    {#each PLACES as p (p.id)}
+    {#each places as p (p.id)}
       <button role="radio" aria-checked={place === p.id} aria-label={p.title} class:on={place === p.id} data-place={p.id} onclick={() => pick(p.id)}>
         <Icon name={PLACE_ICON[p.id]} size={22} /><b>{p.title}</b><span>{p.line}</span>
         <small class:ok={lacks(p.id) === null}>{lacks(p.id) === null ? "Ready" : "Needs a setup"}</small></button>
     {/each}
   </div>
+  {#if mobile}<p class="sec-sub">Browser and Whole computer need a computer.</p>{/if}
 </section>
 
+{#if !mobile}
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">{missing ? "Finish the setup" : "Connected parts"}</h3></div>
   <div class="set-card needs">
@@ -77,6 +80,7 @@
     {/if}
   </div>
 </section>
+{/if}
 
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">What works where</h3></div>

@@ -71,6 +71,7 @@
   .lab { flex: none; font-size: 13px; font-weight: 700; color: var(--text2); }
   .items { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .hint { font-size: 13px; color: var(--text2); white-space: nowrap; }
+  @media (max-width: 700px) { .hint { display: none; } }
   .chip { flex: none; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; max-width: 220px; }
   .chip.on { border-color: var(--accent, currentColor); background: var(--palette-hover); }
   .pick { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px 3px 4px; font-size: 13px; }

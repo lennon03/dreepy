@@ -1,14 +1,18 @@
 // The places Dreepy can work in (shared/mode.ts): what each needs, whether that is there, and the switch between them.
 // The state is in mode.svelte.ts; the gear follows it in store.svelte.ts (syncGear).
 import { PLAYER_MIN_DB } from "../../shared/defaults";
-import { placeInfo, type Need, type Place } from "../../shared/mode";
+import { PLACES, placeInfo, type Need, type Place } from "../../shared/mode";
 import type { IconName } from "../player/ui/icons";
 import { nav } from "../player/nav.svelte";
 import { ext } from "./ext.svelte";
 import { globalMode, setGlobal } from "./global.svelte";
 import { helper, useHelper } from "./helper.svelte";
 import { currentPlace, modeState, storeFollow, storePlace } from "./mode.svelte";
+import { mobile } from "./mobile";
 import { app, syncGear } from "./store.svelte";
+
+/** The places this device can use. */
+export const places = mobile ? PLACES.filter((p) => p.id === "player") : PLACES;
 
 export const PLACE_ICON: Record<Place, IconName> = { player: "music", browser: "world", computer: "device-desktop" };
 

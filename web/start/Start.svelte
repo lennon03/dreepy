@@ -8,6 +8,7 @@
   import { globalMode, pollGlobal } from "../core/global.svelte";
   import { helper } from "../core/helper.svelte";
   import { currentPlace, usesSystemVolume } from "../core/mode.svelte";
+  import { mobile } from "../core/mobile";
   import { PLACE_ICON, lacks, setPlace } from "../core/places.svelte";
   import { linux } from "../eq/globalText";
   import Need from "../eq/Need.svelte";
@@ -25,7 +26,8 @@
   $effect(() => { document.title = "Set up Dreepy"; return () => { document.title = "Dreepy"; }; });
 
   const STEPS = ["Where", "Connect", "Listening", "Boost"];
-  let step = $state(0), busy = $state(false);
+  const FIRST = mobile ? 2 : 0; // a phone has only the player: nothing to choose or to connect
+  let step = $state(FIRST), busy = $state(false);
   let place = $state<Place>(currentPlace());
   const missing = $derived(lacks(place));
   const s = $derived(app.settings);
@@ -46,12 +48,12 @@
     } finally { busy = false; }
   }
   const nextLabel = $derived(step === 1 ? (missing ? "Continue without it" : place === "computer" && !globalMode.status?.enabled ? "Turn on Whole computer" : "Continue") : step === 3 ? "Finish" : "Continue");
-  const heading = (n: HTMLElement) => { if (step) n.focus(); };
+  const heading = (n: HTMLElement) => { if (step > FIRST) n.focus(); };
 </script>
 
 <div class="page">
   <header><a class="brand" href="/"><img src="/icon.svg" alt="" width="24" height="24">Dreepy</a>
-    {#if step < 4}<ol aria-label="Steps">{#each STEPS as t, i (t)}<li class:on={i === step} class:past={i < step} aria-current={i === step ? "step" : null}>{t}</li>{/each}</ol>
+    {#if step < 4}<ol aria-label="Steps">{#each STEPS as t, i (t)}{#if i >= FIRST}<li class:on={i === step} class:past={i < step} aria-current={i === step ? "step" : null}>{t}</li>{/if}{/each}</ol>
     <a class="skip" href="/player">Skip setup</a>{/if}</header>
 
   <main>
@@ -107,7 +109,7 @@
       {/if}
       {#if step < 4}<div class="act">
         <button class="btn xl" class:primary={!(step === 1 && missing)} disabled={busy || !app.ready} onclick={next}>{nextLabel}</button>
-        {#if step}<button class="btn minimal xl" onclick={() => step--}>Back</button>{/if}
+        {#if step > FIRST}<button class="btn minimal xl" onclick={() => step--}>Back</button>{/if}
       </div>{/if}
     </div>{/key}
   </main>
@@ -116,7 +118,7 @@
 <Overlays />
 
 <style>
-  .page { height: 100vh; overflow-y: auto; background: var(--bg1); user-select: text; }
+  .page { height: 100vh; height: 100dvh; overflow-y: auto; background: var(--bg1); user-select: text; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: 960px; margin: 0 auto; padding: 24px 32px 0; font-size: 14px; }
   .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; color: var(--text); text-decoration: none; }
   header ol { display: flex; gap: 24px; margin: 0; padding: 0; list-style: none; color: var(--text-off); }

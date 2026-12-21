@@ -2,7 +2,7 @@
   // queue.rs: click selects, double click plays, drag moves
   import { player } from "../core";
   import { queueMenu } from "./actions";
-  import { fmtTime, nav } from "./nav.svelte";
+  import { fmtTime, nav, touch } from "./nav.svelte";
   import Art from "./ui/Art.svelte";
   import Icon from "./ui/Icon.svelte";
   import { tip } from "./ui/tip.svelte";
@@ -32,11 +32,11 @@
   <VirtualList bind:this={list} items={player.queue} rowHeight={60}>
     {#snippet row(t, i)}
       <div class="it" class:alt={i % 2 === 1} class:cur={i === player.index} class:sel={i === picked} class:drag={i === from}
-        class:up={over?.i === i && !over.below} class:dn={over?.i === i && over.below} role="button" tabindex="0" draggable="true"
+        class:up={over?.i === i && !over.below} class:dn={over?.i === i && over.below} role="button" tabindex="0" draggable={!touch()}
         ondragstart={(e) => { from = i; e.dataTransfer?.setData(TYPE, String(i)); }}
         ondragover={(e) => { if (from < 0) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); over = { i, below: e.clientY - r.top > 30 }; }}
         ondrop={(e) => drop(e, i)} ondragend={() => { from = -1; over = null; }}
-        onclick={() => (picked = i)} ondblclick={() => player.jumpTo(i)}
+        onclick={() => { if (touch()) player.jumpTo(i); else picked = i; }} ondblclick={() => { if (!touch()) player.jumpTo(i); }}
         onkeydown={(e) => { if (e.key === "Enter") player.jumpTo(i); else if (e.key === "Delete") player.removeAt(i); }}
         oncontextmenu={(e) => { picked = i; nav.openMenu(e, queueMenu(t, i)); }}>
         <Art id={t.hasArt ? t.id : null} size={36} radius={4} />
@@ -50,6 +50,7 @@
 </aside>
 <style>
   aside { flex: none; display: flex; flex-direction: column; }
+  @media (max-width: 700px) { aside { width: 100% !important; } }
   .it { position: relative; display: flex; gap: 11px; height: 60px; padding: 12px 14px; cursor: pointer; }
   .alt { background: var(--row-alt); }
   .cur { background: var(--row-current); }

@@ -1,23 +1,24 @@
 <script lang="ts" module>
-  export interface Col<T> { id: string; label: string; width: number; text: (r: T) => string; by: (r: T) => string | number }
+  export interface Col<T> { id: string; label: string; width: number; /** Its width on a phone, where columns without one are left out. */ phone?: number; text: (r: T) => string; by: (r: T) => string | number }
 </script>
 <script lang="ts" generics="T">
   // table.rs: sortable, resizable columns over rows of 36 px.
-  import { nav } from "./nav.svelte";
+  import { nav, touch } from "./nav.svelte";
   import Art from "./ui/Art.svelte";
   import Icon from "./ui/Icon.svelte";
   import VirtualList from "./ui/VirtualList.svelte";
-  let { id, cols, rows, sort, art, current, onopen, ondbl, onmenu }: {
+  let { id, cols: all, rows, sort, art, current, onopen, ondbl, onmenu }: {
     id: string; cols: Col<T>[]; rows: T[]; sort: string; art?: (r: T) => number | null; current?: (r: T) => boolean;
     onopen?: (r: T) => void; ondbl?: (sorted: T[], i: number) => void; onmenu: (e: MouseEvent, r: T, sorted: T[], i: number) => void;
   } = $props();
   const s = $derived(nav.ui.sort[id] ?? { col: sort, desc: false });
-  const wOf = (c: Col<T>) => nav.ui.cols[id]?.[c.id] ?? c.width;
+  const cols = $derived(nav.phone ? all.filter((c) => c.phone) : all);
+  const wOf = (c: Col<T>) => (nav.phone && c.phone) || (nav.ui.cols[id]?.[c.id] ?? c.width);
   const IMG = 43;
   const total = $derived((art ? IMG : 0) + cols.reduce((a, c) => a + wOf(c), 0));
   const coll = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
   const sorted = $derived.by(() => {
-    const c = cols.find((x) => x.id === s.col);
+    const c = all.find((x) => x.id === s.col);
     if (!c) return rows;
     const d = s.desc ? -1 : 1;
     return rows.map((r) => [c.by(r), r] as const)
@@ -45,18 +46,18 @@
           <span class="ellipsis">{c.label}</span>
           <span class="si" class:off={s.col !== c.id}><Icon size={14} name={s.col !== c.id ? "selector" : s.desc ? "chevron-down" : "chevron-up"} /></span>
         </button>
-        {#if i < cols.length - 1}<div class="rs" role="presentation" onpointerdown={(e) => resize(e, c)} ondblclick={() => reset(c)}></div>{/if}
+        {#if i < cols.length - 1 && !nav.phone}<div class="rs" role="presentation" onpointerdown={(e) => resize(e, c)} ondblclick={() => reset(c)}></div>{/if}
       {/each}
     </div>
   </div>
   <VirtualList items={sorted} rowHeight={36} memo={id} x width={total} bind:left>
     {#snippet row(r, i)}
       <div class="row" class:alt={i % 2 === 1} class:cur={current?.(r)} class:sel={picked === r} role="button" tabindex="0"
-        onclick={() => { if (onopen) onopen(r); else picked = r; }} ondblclick={() => ondbl?.(sorted, i)}
+        onclick={() => { if (onopen) onopen(r); else if (touch()) ondbl?.(sorted, i); else picked = r; }} ondblclick={() => ondbl?.(sorted, i)}
         onkeydown={(e) => { if (e.key === "Enter") { if (onopen) onopen(r); else ondbl?.(sorted, i); } }}
         oncontextmenu={(e) => onmenu(e, r, sorted, i)}>
         {#if art}<div class="img"><Art id={art(r)} size={22} radius={3} /></div>{/if}
-        {#each cols as c, j (c.id)}<div class="c ellipsis" class:a={art && j === 0} class:p={j === (cols[0].label === "#" ? 1 : 0)} style={cell(j, c)}>{c.text(r)}</div>{/each}
+        {#each cols as c, j (c.id)}<div class="c ellipsis" class:a={art && j === 0} class:p={j === (cols[0]?.label === "#" ? 1 : 0)} style={cell(j, c)}>{c.text(r)}</div>{/each}
       </div>
     {/snippet}
   </VirtualList>

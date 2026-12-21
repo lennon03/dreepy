@@ -74,6 +74,7 @@
 </aside>
 <style>
   aside { flex: none; display: flex; flex-direction: column; }
+  @media (max-width: 700px) { aside { width: 100% !important; } }
   .body { flex: 1; min-height: 0; display: flex; }
   .list { position: relative; padding: 16px 8px 40px; }
   .line { display: block; width: 100%; margin: 0; padding: 6px 8px; border-radius: 6px; font-size: 16px; line-height: 24px; font-weight: 600; text-align: left; color: var(--text); overflow-wrap: anywhere; }

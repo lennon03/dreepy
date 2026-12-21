@@ -4,8 +4,8 @@
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
 
-  let { label, profiles, activeId, onpick, onadd, onremove, onrename, locked = false, full, canEmpty = false, addTip = "New one, copied from this one" }: {
-    label: string; profiles: { id: string; name: string }[]; activeId: string;
+  let { label, bare = false, profiles, activeId, onpick, onadd, onremove, onrename, locked = false, full, canEmpty = false, addTip = "New one, copied from this one" }: {
+    label: string; /** The section's title says it already. */ bare?: boolean; profiles: { id: string; name: string }[]; activeId: string;
     onpick: (id: string) => void; onadd: () => void; onremove: () => void; onrename: (name: string) => void;
     locked?: boolean; // the active one is built in: no rename, no delete
     full?: boolean; // no more New; by default when the list holds the most
@@ -27,7 +27,7 @@
 </script>
 
 <div class="profile">
-  <span class="lb">{label}</span>
+  {#if !bare}<span class="lb">{label}</span>{/if}
   {#if renaming}
     <input use:focus class="input name" aria-label={`${label} name`} maxlength="100" value={active?.name ?? ""} onblur={(e) => rename(e.currentTarget.value)}
       onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") { e.preventDefault(); renaming = false; } }} />
@@ -44,5 +44,5 @@
 <style>
   .profile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
   .lb { font-weight: 500; } /* a row title (G4) */
-  .name { width: 270px; }
+  .name { width: 270px; max-width: 100%; }
 </style>

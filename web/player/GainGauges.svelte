@@ -24,6 +24,7 @@
 {/if}
 <style>
   .gauges { flex: none; display: flex; gap: 3px; height: 22px; }
+  @media (max-width: 400px) { .gauges { display: none; } }
   .g { position: relative; width: 6px; border-radius: 2px; background: var(--bg3, rgba(255, 255, 255, .1)); overflow: hidden; }
   .g.off { opacity: .4; }
   .g i { position: absolute; left: 0; right: 0; min-height: 2px; }

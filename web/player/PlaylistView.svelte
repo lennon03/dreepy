@@ -55,5 +55,6 @@
   h1 { margin-bottom: 11px; font-size: 40px; line-height: 48px; font-weight: 800; }
   .ctl { display: flex; align-items: center; gap: 10px; }
   .sum { margin-left: auto; font-size: 14px; color: var(--text2); white-space: nowrap; }
+  @media (max-width: 700px) { .box { display: none; } .info { margin: 0; } h1 { font-size: 26px; line-height: 32px; } }
   .none { padding: 24px; text-align: center; font-size: 14px; color: var(--text2); }
 </style>

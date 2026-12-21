@@ -186,6 +186,8 @@ async function addFolder(f: Omit<WebFolder, "id">): Promise<WebFolder> {
 }
 
 // ---------- reading a song ----------
+/** The song is fine, but the browser does not let the page read it now: the player stays on it instead of trying the next one. */
+const noAccess = (message: string) => Object.assign(new Error(message), { name: "NoAccess" });
 /** The file of a song. Asks for access to its remembered folder when `ask` (needs a click). */
 async function fileOf(id: number, ask: boolean): Promise<File> {
   const got = picked.get(id);
@@ -194,10 +196,10 @@ async function fileOf(id: number, ask: boolean): Promise<File> {
   const folder = t ? folders.get(t.folderId) : undefined;
   if (!t || !folder) throw new Error("song not found");
   if (t.handle && folder.handle) {
-    if (!(await allowed(folder.handle, ask))) throw new Error(`Dreepy needs access to "${folder.path}" again. Press play once more and allow it.`);
+    if (!(await allowed(folder.handle, ask))) throw noAccess(`Dreepy needs access to "${folder.path}" again. Press play once more and allow it.`);
     return t.handle.getFile();
   }
-  throw new Error(`Pick "${folder.path}" again in Library settings: this browser forgets picked files when the page reloads.`);
+  throw noAccess(`Pick "${folder.path}" again in Library settings: this browser forgets picked files when the page reloads.`);
 }
 
 /** Songs OpenJOC decodes (E-AC-3) are measured in a worker, in the render that will play; the rest are decoded by the browser. `render` is set for the first only. */

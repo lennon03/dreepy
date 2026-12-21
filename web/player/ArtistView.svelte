@@ -39,6 +39,7 @@
   .gone { margin: auto; font-size: 14px; color: var(--text2); }
   .head { padding: 12px; }
   h1 { padding-bottom: 10px; font-size: 40px; line-height: 54px; font-weight: 800; }
+  @media (max-width: 700px) { h1 { font-size: 26px; line-height: 32px; } }
   .ctl { display: flex; gap: 10px; }
   .sec { padding: 10px 12px 5px; font-size: 18px; font-weight: 700; border-top: 1px solid var(--border); }
   .list { padding-bottom: 13px; border-bottom: 1px solid var(--border); }

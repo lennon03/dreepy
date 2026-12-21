@@ -42,6 +42,7 @@
   function onkey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "f")) { e.preventDefault(); nav.searchOpen = true; }
     else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target) && !pressing(e.target)) { e.preventDefault(); if (!e.repeat) player.toggle(); }
+    else if (e.key === "Escape" && nav.drawer) nav.drawer = false;
     else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); nav.back(); }
     else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); nav.forward(); }
   }
@@ -56,9 +57,8 @@
   <div class="frame"><SettingsNav /><div class="tabpage" use:enter>{@render page()}</div></div>
   {:else}
   <div class="main" use:enter>
-    <Sidebar />
-    {#if nav.ui.collapsed}<div class="gap"></div>{:else}<Handle panel="sidebar" side="left" />{/if}
-    <main class="panel">
+    {#if !nav.phone}<Sidebar />{#if nav.ui.collapsed}<div class="gap"></div>{:else}<Handle panel="sidebar" side="left" />{/if}{/if}
+    {#if !nav.phone || !nav.panel}<main class="panel">
       {#key v}
         <!-- Motion: each view fades and rises in when it opens -->
         <div class="view" use:enter={{ y: 6, duration: 0.2 }}>
@@ -70,20 +70,25 @@
           {:else}<Pages kind={v.kind} />{/if}
         </div>
       {/key}
-    </main>
-    {#if nav.ui.queueOpen}<Handle panel="queue" side="right" /><QueuePanel />
-    {:else if nav.ui.lyricsOpen}<Handle panel="queue" side="right" /><LyricsPanel />{/if}
+    </main>{/if}
+    {#if nav.panel}{#if !nav.phone}<Handle panel="queue" side="right" />{/if}{#if nav.panel === "queue"}<QueuePanel />{:else}<LyricsPanel />{/if}{/if}
   </div>
   {/if}
   <PlayerBar />
 </div>
+{#if nav.phone && nav.drawer}
+  <button class="shade" aria-label="Close menu" onclick={() => (nav.drawer = false)}></button>
+  <div class="drawer"><Sidebar /></div>
+{/if}
 {#if nav.searchOpen}<Search />{/if}
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
 <Toasts />
 <Overlays />
 {#if tour.open}<TourOverlay />{/if}
 <style>
-  .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .app { height: 100vh; height: 100dvh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .shade { position: fixed; inset: 0; z-index: 60; background: #0000009e; }
+  .drawer { position: fixed; inset: 6px auto 6px 6px; z-index: 61; display: flex; max-width: calc(100vw - 60px); }
   .main { flex: 1; min-height: 0; display: flex; }
   .gap { flex: none; width: 6px; }
   .tabpage { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }

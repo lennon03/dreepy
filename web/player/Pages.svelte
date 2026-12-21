@@ -13,22 +13,22 @@
   let { kind }: { kind: "albums" | "artists" | "tracks" } = $props();
 
   const albumCols: Col<Album>[] = [
-    { id: "title", label: "Title", width: 300, text: (a) => a.title, by: (a) => a.title },
-    { id: "artist", label: "Artist", width: 200, text: (a) => a.artist, by: (a) => a.artist },
+    { id: "title", label: "Title", width: 300, phone: 190, text: (a) => a.title, by: (a) => a.title },
+    { id: "artist", label: "Artist", width: 200, phone: 110, text: (a) => a.artist, by: (a) => a.artist },
     { id: "date", label: "Date", width: 125, text: (a) => (a.year ? String(a.year) : ""), by: (a) => a.year ?? 0 },
     { id: "count", label: "Tracks", width: 100, text: (a) => String(a.tracks.length), by: (a) => a.tracks.length },
     { id: "length", label: "Length", width: 100, text: (a) => fmtTime(a.seconds), by: (a) => a.seconds },
   ];
   const artistCols: Col<Artist>[] = [
-    { id: "name", label: "Name", width: 400, text: (a) => a.name, by: (a) => a.name },
+    { id: "name", label: "Name", width: 400, phone: 240, text: (a) => a.name, by: (a) => a.name },
     { id: "albums", label: "# of Albums", width: 150, text: (a) => String(a.albums.length), by: (a) => a.albums.length },
-    { id: "tracks", label: "# of Tracks", width: 150, text: (a) => String(a.trackCount), by: (a) => a.trackCount },
+    { id: "tracks", label: "# of Tracks", width: 150, phone: 100, text: (a) => String(a.trackCount), by: (a) => a.trackCount },
   ];
   const trackCols: Col<Track>[] = [
     { id: "no", label: "#", width: 75, text: (t) => (t.trackNo ? String(t.trackNo) : ""), by: (t) => (t.discNo ?? 1) * 1000 + (t.trackNo ?? 0) },
-    { id: "title", label: "Title", width: 350, text: (t) => t.title + (t.spatial ? "  (Spatial)" : "") + (t.capped ? "  (capped)" : ""), by: (t) => t.title },
+    { id: "title", label: "Title", width: 350, phone: 190, text: (t) => t.title + (t.spatial ? "  (Spatial)" : "") + (t.capped ? "  (capped)" : ""), by: (t) => t.title },
     { id: "album", label: "Album", width: 250, text: (t) => t.album, by: (t) => t.album },
-    { id: "artist", label: "Artist", width: 225, text: (t) => t.artist, by: (t) => t.artist },
+    { id: "artist", label: "Artist", width: 225, phone: 110, text: (t) => t.artist, by: (t) => t.artist },
     { id: "length", label: "Length", width: 100, text: (t) => fmtTime(t.durationSec), by: (t) => t.durationSec },
   ];
   const grid = $derived(nav.ui.albumGrid);

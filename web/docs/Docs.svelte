@@ -54,7 +54,7 @@
 </div>
 
 <style>
-  .page { height: 100vh; overflow-y: auto; padding: 24px; user-select: text; }
+  .page { height: 100vh; height: 100dvh; overflow-y: auto; padding: 24px; user-select: text; }
   .col { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
   .top { display: flex; gap: 8px; }
   a.btn { text-decoration: none; }

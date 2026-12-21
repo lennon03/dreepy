@@ -104,8 +104,8 @@
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
       <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
-      <button class="sq" class:on={nav.ui.lyricsOpen} aria-pressed={nav.ui.lyricsOpen} onclick={() => nav.togglePanel("lyrics")} use:tip={"Lyrics"}><Icon name="microphone-2" size={16} /></button>
-      <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => nav.togglePanel("queue")} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
+      <button class="sq" class:on={nav.panel === "lyrics"} aria-pressed={nav.panel === "lyrics"} onclick={() => nav.togglePanel("lyrics")} use:tip={"Lyrics"}><Icon name="microphone-2" size={16} /></button>
+      <button class="sq" class:on={nav.panel === "queue"} aria-pressed={nav.panel === "queue"} onclick={() => nav.togglePanel("queue")} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
       <GainGauges />
     </div>
   </div>
@@ -156,4 +156,15 @@
   .div { flex: none; width: 1px; height: 24px; background: var(--border); }
   .vt { position: fixed; bottom: 48px; z-index: 80; transform: translateX(-50%); max-width: none; text-align: center; line-height: 20px; white-space: nowrap; }
   .big { position: fixed; left: 12px; bottom: 72px; z-index: 80; pointer-events: none; border-radius: 10px; box-shadow: var(--shadow-md); }
+  /* a phone: the three parts under each other */
+  @media (max-width: 700px) {
+    footer { flex-direction: column; height: auto; border-radius: 8px; background: var(--bg1); }
+    footer > :global(.h) { display: none; }
+    footer > .panel { flex: none; width: 100% !important; min-width: 0; }
+    .left:empty { display: none; }
+    .left { padding: 10px 12px 0; }
+    .mid { padding-bottom: 4px; }
+    .right { height: 44px; }
+    .in { gap: 6px; }
+  }
 </style>

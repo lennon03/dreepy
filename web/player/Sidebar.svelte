@@ -13,7 +13,7 @@
   import Scroll from "./ui/Scroll.svelte";
   import { tip } from "./ui/tip.svelte";
 
-  const collapsed = $derived(nav.ui.collapsed);
+  const collapsed = $derived(nav.ui.collapsed && !nav.phone);
   const v = $derived(nav.view);
   const playlists = $derived(app.playlists.filter((p) => p.id !== lib.likedPlaylist?.id));
   const go = (view: View) => () => nav.go(view);
@@ -27,7 +27,7 @@
   }
 </script>
 <nav class="panel" data-tour="sidebar" class:collapsed style:width="{collapsed ? 52 : nav.ui.size.sidebar}px" aria-label="Library">
-  <div class="search"><SidebarItem icon="search" label="Search" {collapsed} onclick={() => (nav.searchOpen = true)} /></div>
+  <div class="search"><SidebarItem icon="search" label="Search" {collapsed} onclick={() => { nav.drawer = false; nav.searchOpen = true; }} /></div>
   <SidebarItem icon="disc" label="Albums" {collapsed} active={v.kind === "albums" || v.kind === "album"} onclick={go({ kind: "albums" })} />
   <SidebarItem icon="users" label="Artists" {collapsed} active={v.kind === "artists" || v.kind === "artist"} onclick={go({ kind: "artists" })} />
   <SidebarItem icon="music" label="Tracks" {collapsed} active={v.kind === "tracks"} onclick={go({ kind: "tracks" })} />
@@ -49,7 +49,7 @@
   {#if install.show}<SidebarItem icon="download" label="Install app" {collapsed} onclick={installApp} />{/if}
   <PlaceMenu {collapsed} />
   <div class="foot">
-    <button class="nav-btn" style="width:36px;height:34px" onclick={() => (nav.ui.collapsed = !collapsed)} use:tip={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
+    <button class="nav-btn" style="width:36px;height:34px" onclick={() => { if (nav.phone) nav.drawer = false; else nav.ui.collapsed = !collapsed; }} use:tip={nav.phone ? "Close menu" : collapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
       <Icon name={collapsed ? "layout-sidebar-inactive" : "layout-sidebar"} />
     </button>
     {#if !collapsed}<span>{app.scan.running ? `Scanning ${app.scan.done} / ${app.scan.total || "?"}` : plural(app.tracks.length, "track")}</span>{/if}

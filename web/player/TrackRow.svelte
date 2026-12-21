@@ -4,7 +4,7 @@
   import type { Track } from "../../shared/types";
   import { toggleLike } from "./actions";
   import { lib } from "./library.svelte";
-  import { fmtTime } from "./nav.svelte";
+  import { fmtTime, touch } from "./nav.svelte";
   import Art from "./ui/Art.svelte";
   import Icon from "./ui/Icon.svelte";
   import SpatialBadge from "./ui/SpatialBadge.svelte";
@@ -17,7 +17,7 @@
   const TYPE = "text/x-sev-row";
 </script>
 <div class="row" class:alt={index % 2 === 1} class:cur={player.current?.id === t.id} class:up={over < 0} class:dn={over > 0} style:height="{height}px"
-  role="button" tabindex="0" draggable={!!move}
+  role="button" tabindex="0" draggable={!!move && !touch()}
   ondragstart={(e) => e.dataTransfer?.setData(TYPE, String(index))}
   ondragover={(e) => { if (!move || !e.dataTransfer?.types.includes(TYPE)) return; e.preventDefault(); over = e.offsetY < height / 2 ? -1 : 1; }}
   ondragleave={() => (over = 0)}
@@ -27,14 +27,14 @@
     over = 0;
     if (move && Number.isInteger(from)) { e.preventDefault(); move(from, to > from ? to - 1 : to); }
   }}
-  ondblclick={onplay} onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onplay(); }} oncontextmenu={onmenu}>
+  onclick={() => { if (touch()) onplay(); }} ondblclick={() => { if (!touch()) onplay(); }} onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onplay(); }} oncontextmenu={onmenu}>
   {#if number !== undefined}<span class="num" style:min-width="{numWidth}ch">{number}</span>{/if}
   {#if art}<span class="art"><Art id={t.hasArt ? t.id : null} size={22} radius={3} /></span>{/if}
   <span class="ellipsis title">{t.title}</span>
   {#if artist}<span class="ellipsis artist">{t.artist}</span>{/if}
   {#if t.spatial}<SpatialBadge />{/if}
   {#if t.capped}<span class="capped" title="Clipping protection held this song's gain back, so it plays quieter than the others">capped</span>{/if}
-  <button class="star" class:liked aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} onclick={() => toggleLike([t.id])} ondblclick={(e) => e.stopPropagation()}>
+  <button class="star" class:liked aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} onclick={(e) => { e.stopPropagation(); toggleLike([t.id]); }} ondblclick={(e) => e.stopPropagation()}>
     <Icon name={liked ? "star-filled" : "star"} size={14} />
   </button>
   <span class="time">{fmtTime(t.durationSec)}</span>

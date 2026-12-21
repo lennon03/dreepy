@@ -40,7 +40,7 @@
 <Toasts />
 <Overlays />
 <style>
-  .app { height: 100vh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .app { height: 100vh; height: 100dvh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .frame { flex: 1; min-height: 0; display: flex; gap: 6px; }
   .tabpage { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   :is(.tabpage, .frame) :global(b) { font-weight: 600; }

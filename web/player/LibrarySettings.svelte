@@ -45,7 +45,7 @@
     </div>
     {#if rg}
       <div class="lab set-row">
-        <div class="t">Loudness of every song<small>{rg.running ? `Measuring ${rg.done} / ${rg.total}` : rg.missing ? `${plural(rg.missing, "song")} not measured yet. They are when they play.` : "All measured"}</small></div>
+        <div class="t">Loudness of every song<small>{rg.running ? `Measuring ${rg.done} / ${rg.total}` : rg.missing ? `${plural(rg.missing, "song")} not measured yet. They are when they play.` : app.tracks.length ? "All measured" : "No songs yet"}</small></div>
         {#if rg.running}<button class="btn" onclick={stop}>Stop</button>
         {:else}<button class="btn" onclick={start} disabled={!rg.missing || s.running}>Measure</button>{/if}
       </div>

@@ -2,9 +2,9 @@
   // Bottom of the player's sidebar: where Dreepy works (shared/mode.ts) and a menu to change it. A place that lacks something says so and
   // opens Where it works, which has the steps.
   import { tick } from "svelte";
-  import { PLACES, placeInfo, type Place } from "../../shared/mode";
+  import { placeInfo, type Place } from "../../shared/mode";
   import { currentMode, currentPlace } from "../core/mode.svelte";
-  import { PLACE_ICON, lacks, needsSetup, openPlaces, setPlace } from "../core/places.svelte";
+  import { PLACE_ICON, lacks, needsSetup, openPlaces, places, setPlace } from "../core/places.svelte";
   import { watchExtension, ext } from "../core/ext.svelte";
   import WebVolume from "../eq/WebVolume.svelte";
   import { pop } from "../motion";
@@ -61,7 +61,7 @@
   <div class="elev menu" role="menu" tabindex="-1" aria-label="Where Dreepy works" bind:this={menuEl} onkeydown={keys} use:pop bind:offsetWidth={mw} bind:offsetHeight={mh}
     style:left="{Math.max(4, Math.min(at.left, innerWidth - mw - 4))}px" style:top="{Math.max(4, at.top - mh - 6)}px" style:max-height="{innerHeight - 8}px">
     <div class="cap">Where Dreepy works</div>
-    {#each PLACES as p (p.id)}
+    {#each places as p (p.id)}
       {@const ok = lacks(p.id) === null}
       <button class="item" role="menuitemradio" aria-checked={p.id === cur} data-nav onclick={() => choose(p.id)}>
         <span class="mi">{#if p.id === cur}<Icon name="check" size={18} />{/if}</span>

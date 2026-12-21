@@ -78,6 +78,12 @@
   .star:hover { background: var(--nav-hover); }
   .star.liked { color: var(--primary); }
   .sum { margin-left: auto; font-size: 14px; color: var(--text2); white-space: nowrap; }
+  @media (max-width: 700px) {
+    .head { flex-direction: column; }
+    .cover { align-self: flex-start; margin-bottom: 8px; }
+    .info { flex: none; padding: 0 12px 12px; }
+    h1 { font-size: 26px; line-height: 32px; }
+  }
   .disc { height: 39px; padding: 12px 12px; font-size: 14px; line-height: 14px; font-weight: 600; color: var(--text2); border-bottom: 1px solid var(--border); }
   .rel { margin: 0; padding: 11px 12px 12px; font-size: 14px; color: var(--text2); border-top: 1px solid var(--border); }
   .rel:empty { padding: 0; }

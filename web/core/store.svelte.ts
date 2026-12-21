@@ -574,6 +574,12 @@ class Player {
       this.playing = false;
       return;
     }
+    if (e && (e as Error).name === "NoAccess") { // the next songs would fail the same way: stay here for another try
+      app.error = message ?? (e as Error).message;
+      this.ownError = true;
+      this.playing = false;
+      return;
+    }
     app.error = message ?? (t ? `Cannot play "${t.title}"` : "Cannot play this file");
     this.ownError = true;
     this.fails++;

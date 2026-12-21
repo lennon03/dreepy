@@ -2,6 +2,9 @@
 import type { IconName } from "./ui/icons";
 import { persist } from "../core/persist.svelte";
 
+/** Fingers, no mouse: one tap opens or plays what takes a double click with a mouse. */
+export const touch = () => matchMedia("(hover: none)").matches;
+
 export type View =
   | { kind: "albums" } | { kind: "artists" } | { kind: "tracks" } | { kind: "liked" }
   | { kind: "album"; key: string } | { kind: "artist"; name: string } | { kind: "playlist"; id: number }
@@ -61,11 +64,21 @@ class Nav {
   ui = $state<Saved>(load());
   /** The settings shown as a page of their own (/settings): no player, no library, no Set by ear. */
   standalone = $state(false);
+  /** A phone's width: the sidebar is a drawer, and the queue or the lyrics take the main area while open. */
+  phone = $state(false);
+  drawer = $state(false);
+  /** On a phone only: what lies over the main area. Not kept between visits. */
+  private sheet = $state<"queue" | "lyrics" | null>(null);
+  /** The panel that shows: the queue or the lyrics, one at a time. */
+  get panel(): "queue" | "lyrics" | null { return this.phone ? this.sheet : this.ui.queueOpen ? "queue" : this.ui.lyricsOpen ? "lyrics" : null; }
   private kept: SettingsTab | null = null;
   /** The big gain bars are on screen (bottom of the sidebar, which settings pages replace with their own nav): the small ones in the player bar then stay hidden. */
-  get bigGainBars() { return !this.settings && !this.ui.collapsed && this.ui.sidebarVis === "gain"; }
+  get bigGainBars() { return !this.settings && !this.phone && !this.ui.collapsed && this.ui.sidebarVis === "gain"; }
 
   constructor() {
+    const narrow = matchMedia("(max-width: 700px)"); // the same width as in the styles
+    this.phone = narrow.matches;
+    narrow.addEventListener("change", () => { this.phone = narrow.matches; this.drawer = false; });
     $effect.root(() => {
       $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
     });
@@ -89,7 +102,7 @@ class Nav {
   /** /settings: the player keeps the page it was left on (this page does not save its own). */
   enterStandalone() { this.kept = this.settings; this.standalone = true; }
   /** Show a settings page in the Settings window, as it was left. */
-  openTab(t: SettingsTab) { this.settings = t; }
+  openTab(t: SettingsTab) { this.settings = t; this.drawer = false; }
   /** For the player bar buttons: open a settings page as it was left, or leave it when it is already shown.
    *  "main" means the Sound page. */
   toggleTab(t: SettingsTab) {
@@ -99,13 +112,16 @@ class Nav {
   }
   /** The panel on the right: the queue or the lyrics, one at a time. The button of the one that shows closes it. */
   togglePanel(p: "queue" | "lyrics") {
-    const open = !(p === "queue" ? this.ui.queueOpen : this.ui.lyricsOpen);
+    const open = this.panel !== p || (this.phone && !!this.settings);
+    if (this.phone) { this.sheet = open ? p : null; this.settings = null; this.drawer = false; return; }
     this.ui.queueOpen = open && p === "queue";
     this.ui.lyricsOpen = open && p === "lyrics";
   }
   go(v: View) {
     this.menu = null;
     this.settings = null; // leave the settings
+    this.sheet = null;
+    this.drawer = false;
     if (JSON.stringify(v) === JSON.stringify(this.view)) return;
     this.stack.push(this.view);
     if (this.stack.length > 50) this.stack.shift();

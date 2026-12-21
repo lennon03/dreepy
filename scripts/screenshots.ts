@@ -780,6 +780,19 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await sleep(200);
     check("(h) lyrics: the queue takes their place", await p.eval<boolean>(`!document.querySelector("aside[aria-label=Lyrics]")`));
   });
+  await site("(h) the player on a phone", { path: "/player", seed: true, width: 400, height: 800, ...MUSIC, ls: { ...MUSIC.ls, ...play } }, `__f("footer")`, async (p) => {
+    const on = (js: string) => p.eval<boolean>(js), click = async (label: string) => { await p.click(`button[aria-label='${label}']`); await sleep(250); };
+    check("(h) phone: everything fits, the library shows and not the queue", await on(`document.documentElement.scrollWidth <= innerWidth && !!document.querySelector("main") && !document.querySelector("aside") && [...document.querySelectorAll("footer button")].every((b) => b.getBoundingClientRect().right <= innerWidth)`));
+    await click("Menu");
+    check("(h) phone: the menu opens the library list", await on(`!!document.querySelector(".drawer nav")`));
+    await p.click(".drawer button", "Tracks");
+    await sleep(250);
+    check("(h) phone: a choice closes it", await on(`!document.querySelector(".drawer") && !!__f("main h1", "Tracks")`));
+    await click("Queue");
+    check("(h) phone: the queue takes the main area", await on(`!document.querySelector("main") && document.querySelector("aside").getBoundingClientRect().width > 380`));
+    await click("Queue");
+    check("(h) phone: and gives it back", await on(`!!document.querySelector("main") && !document.querySelector("aside")`));
+  });
   await site("(h) deep link into a guide page", { path: "/docs/spatial-audio" }, `__f(".doc h1")`, async (p) => {
     check("(h) deep link: the page is the one asked for", await p.eval<boolean>(`!!__f(".doc h1")?.textContent.includes("Spatial audio") && [...document.querySelectorAll(".doc a")].some((a) => a.href === "https://github.com/chyinan/OpenJOC" && a.target === "_blank" && /noopener/.test(a.rel))`));
   });

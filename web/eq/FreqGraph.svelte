@@ -24,6 +24,7 @@
   });
   const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
   const ticks = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
+  const narrow = $derived(W < 480); // fewer names on the axis, and the legend under the plot instead of on it
   const hz = (f: number) => (f >= 1000 ? `${+(f / 1000).toFixed(1)}kHz` : `${Math.round(f)}Hz`);
   const MINOR = [30, 40, 60, 70, 80, 90, 300, 400, 600, 700, 800, 900, 3000, 4000, 6000, 7000, 8000, 9000];
   let hover = $state<number | null>(null);
@@ -34,16 +35,16 @@
   }
 </script>
 
-<div class="plot" style:height="{H}px" bind:clientWidth={W}>
+<div class="plot" style:height="{H + (narrow ? 24 : 0)}px" bind:clientWidth={W}>
   <svg width={W} height={H} role="img" aria-label="Frequency response" onpointermove={move} onpointerleave={() => (hover = null)}>
     {#each ticks as v}
       <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class="grid dash" />
-      <text x={X0 - 8} y={y(v) + 4} text-anchor="end">+{+v.toFixed(1)}dB</text>
+      <text x={X0 - 8} y={y(v) + 4} text-anchor="end">{v < 0 ? "" : "+"}{+v.toFixed(1)}dB</text>
     {/each}
     {#each MINOR as f}<line x1={logX(f, X0, PW)} x2={logX(f, X0, PW)} y1={T} y2={T + PH} class="grid dash minor" />{/each}
     {#each [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000] as f}
       <line x1={logX(f, X0, PW)} x2={logX(f, X0, PW)} y1={T} y2={bottom} class="grid" />
-      <text x={logX(f, X0, PW)} y={bottom + 20} text-anchor="middle">{hz(f)}</text>
+      <text x={logX(f, X0, PW)} y={bottom + 20} text-anchor="middle">{narrow && ![20, 100, 1000, 10000].includes(f) ? "" : hz(f)}</text>
     {/each}
     {#each lines as l (l.key)}
       <path d={path(xs, l.ys.map(y))} class="line" stroke={l.color} stroke-dasharray={l.dash} />
@@ -53,7 +54,7 @@
       {#each lines as l (l.key)}<circle cx={xs[hover]} cy={y(l.ys[hover]!)} r="4" fill={l.color} />{/each}
     {/if}
   </svg>
-  <div class="elev legend" style:bottom="{H - T - PH + 8}px">
+  <div class="legend" class:elev={!narrow} class:row={narrow} style:bottom="{narrow ? 0 : H - T - PH + 8}px">
     {#each lines as l (l.key)}<span><i style:background={l.color}></i>{l.name}</span>{/each}
   </div>
   {#if hover !== null}
@@ -77,5 +78,6 @@
   .tipcard span, .legend span { display: flex; align-items: center; gap: 6px; }
   .tipcard em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
   .legend { position: absolute; left: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
+  .legend.row { left: 0; right: 0; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 0; }
   .legend i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
 </style>

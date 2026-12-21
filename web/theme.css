@@ -198,7 +198,7 @@ select option { background: var(--elev); color: var(--text); }
 .set-hd > .page-title { margin: 0; }
 .set-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .set-sec > :is(.set-card, .set-cards) + :is(.set-card, .set-cards, .set-after) { margin-top: 16px; } /* 24 between cards */
-.set-sec-hd { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-inline: 16px; }
+.set-sec-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; padding-inline: 16px; }
 .set-sec-hd > .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .set-sec > .sec-sub { padding-inline: 16px; margin: 0; }
 .set-sec-hd + .sec-sub { margin-top: -4px; } /* one line under the title, 4 closer */
@@ -210,4 +210,11 @@ select option { background: var(--elev); color: var(--text); }
 .set-rows > .set-row + .set-row { border-top: 1px solid var(--line); }
 .lab.set-row { gap: 16px; }
 .set-row > .t > small { margin-top: 4px; }
+/* a phone: narrower sides, and a control that does not fit beside its name goes under it */
+@media (max-width: 700px) {
+  .set-col, .set-hd { padding-inline: 12px; }
+  .lab.set-row { flex-wrap: wrap; gap: 8px 16px; }
+  .lab.set-row > .t { flex: 1 1 150px; }
+  .lab.set-row > :not(.t) { max-width: 100%; }
+}
 .set-cards { display: flex; flex-direction: column; gap: 16px; } /* a list of cards in one section (results) */
