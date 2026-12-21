@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { ServerMessage } from "../shared/types";
 import { DATA_DIR, DEV, HOST, NO_WINDOW, PORT } from "./config";
 import { build, embedded } from "./embedded.gen";
-import { fail, isLocalHost, isLocalOrigin, json, parseRange } from "./http-util";
+import { fail, isLocalHost, isLocalOrigin, json } from "./http-util";
 import { openWindow, pickFolder } from "./window";
 
 const URL_BASE = `http://${HOST}:${PORT}/`;
@@ -50,7 +50,8 @@ if (!UPDATED && await instanceRunning()) {
 // Heavy modules are loaded only now, so a second launch exits quickly and never opens the database.
 const { loadSettings, getSettings, putSettings, validateSettings, errorMessage } = await import("./settings");
 const { thumb } = await import("./thumbs");
-const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt, MIME } = await import("./library");
+const { addFolder, removeFolder, listFolders, listTracks, startScan, getScanStatus, onScanStatus, resolveTrackFile, getArt } = await import("./library");
+const { serveAudio } = await import("./serve-audio");
 const { listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } = await import("./playlists");
 const { listCurves, getCurve, addCurve } = await import("./curves");
 const { replayGainStatus, startMeasuring, cancelMeasuring, measureTrack, trackProfile } = await import("./measure");
@@ -97,24 +98,6 @@ async function body(req: Request): Promise<Record<string, unknown>> {
   return b as Record<string, unknown>;
 }
 class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
-
-async function serveAudio(req: Request, id: number): Promise<Response> {
-  const t = resolveTrackFile(id);
-  if (!t) return fail(404, "not found");
-  const file = Bun.file(t.path);
-  const size = file.size;
-  const type = MIME[t.format] ?? "application/octet-stream";
-  const base = { "content-type": type, "accept-ranges": "bytes", "cache-control": "no-store" };
-  const range = parseRange(req.headers.get("range"), size);
-  if (range === "invalid") return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
-  const head = req.method === "HEAD";
-  if (!range) return new Response(head ? null : file, { status: 200, headers: { ...base, "content-length": String(size) } });
-  const len = range.end - range.start + 1;
-  return new Response(head ? null : file.slice(range.start, range.end + 1), {
-    status: 206,
-    headers: { ...base, "content-length": String(len), "content-range": `bytes ${range.start}-${range.end}/${size}` },
-  });
-}
 
 async function route(req: Request, url: URL): Promise<Response> {
   const path = url.pathname;

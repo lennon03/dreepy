@@ -148,6 +148,12 @@ export function gainOf(id: number): { trackGainDb: number | null; loudnessLufs: 
   return r ? { trackGainDb: r.track_gain, loudnessLufs: r.loudness } : undefined;
 }
 
+/** Whether a song is spatial (E-AC-3, played as a rendered WAV), and how its gain was rendered. */
+export function spatialOf(id: number): { spatial: boolean; render: NonNullable<Track["spatialRender"]> | null } {
+  const r = db.query("SELECT spatial, spatial_render FROM tracks WHERE id = ?").get(id) as { spatial: number; spatial_render: Track["spatialRender"] | null } | null;
+  return { spatial: r?.spatial === 1, render: r?.spatial_render ?? null };
+}
+
 /** Keeps a measured gain, only while the song still has none (a re-read file may have one now). `render`: how a spatial song was rendered. */
 export const storeMeasured = (id: number, gain: number, loudness: number, render: Track["spatialRender"] | null = null): void => {
   db.query("UPDATE tracks SET track_gain = ?, loudness = ?, measured = 1, spatial_render = ? WHERE id = ? AND track_gain IS NULL").run(gain, loudness, render, id);

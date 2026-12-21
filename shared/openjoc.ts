@@ -1,7 +1,8 @@
 // A small wrapper around OpenJOC's WASM decoder (E-AC-3 JOC, Atmos). No Node-only APIs: it runs in Bun, a Worker and node.
 // The class has the shape of the `@audio/decode-*` decoders (decode / flush / free, planar Float32 out), so it can stand in for them.
 
-export type Pcm = { channelData: Float32Array[]; sampleRate: number; samplesDecoded: number };
+/** `ptsSamples`: only from decodePacket, the output position (in samples) of the first sample, as the stream's timestamps give it. */
+export type Pcm = { channelData: Float32Array[]; sampleRate: number; samplesDecoded: number; ptsSamples?: number };
 export type JocOptions = {
   renderer: "stereo" | "binaural" | "speaker";
   /** Binaural only: which built-in head model (SADIE II D1 KU100 or D2 KEMAR). */
@@ -111,6 +112,32 @@ export class JocDecoder {
     };
   }
 
+  /** The renderer's fixed output delay, in samples (stereo 609; binaural as the module reports it). */
+  get latencySamples(): number { this.live(); return this.call("latency_samples"); }
+
+  /**
+   * One whole access unit (one MP4 sample, or the frames of one raw AU), labelled `ptsSamples` (its position in the song, in
+   * samples). `discontinuity` starts a fresh stream state (a seek). The module ignores the preroll flag, so the caller drops
+   * preroll PCM itself. Binaural output lags one call behind (the first call can return nothing); the PCM carries its own position.
+   */
+  decodePacket(au: Uint8Array, ptsSamples: number, discontinuity = false): Pcm {
+    this.live();
+    const ptr = Number(this.api.openjoc_wasm_alloc!(au.length));
+    if (!ptr) throw new Error("OpenJOC: out of memory");
+    let status: number;
+    try {
+      new Uint8Array(this.api.memory.buffer, ptr, au.length).set(au);
+      const push = this.api.openjoc_wasm_decoder_push_packet as unknown as (h: number, p: number, n: number, pts: bigint, flags: number) => number;
+      status = Number(push(this.h, ptr, au.length, BigInt(ptsSamples), discontinuity ? 1 : 0));
+    } finally {
+      this.api.openjoc_wasm_dealloc!(ptr, au.length);
+    }
+    if (status < 0) this.fail();
+    const out = new Collector();
+    this.drain(out);
+    return out.pcm(this);
+  }
+
   /** Takes any amount of bytes (cut into small pushes) and returns all the PCM ready so far. */
   decode(bytes: Uint8Array): Pcm {
     this.live();
@@ -167,7 +194,7 @@ export class JocDecoder {
     for (let i = 0; i < 4096; i++) {
       if (this.call("receive_pcm") !== FRAME) return;
       const len = this.call("pcm_len"), samples = this.call("pcm_samples"), ptr = this.call("pcm_ptr");
-      out.add(new Float32Array(this.api.memory.buffer, ptr, len), samples, this.call("channel_count"), this.call("sample_rate"));
+      out.add(new Float32Array(this.api.memory.buffer, ptr, len), samples, this.call("channel_count"), this.call("sample_rate"), Number(this.api.openjoc_wasm_decoder_pcm_pts_samples!(this.h)));
       this.call("consume_pcm");
     }
   }
@@ -179,7 +206,9 @@ class Collector {
   private n = 0;
   private ch = 0;
   private rate = 0;
-  add(frame: Float32Array, samples: number, channels: number, rate: number): void {
+  private pts: number | undefined;
+  add(frame: Float32Array, samples: number, channels: number, rate: number, pts: number): void {
+    this.pts ??= pts;
     const planes = Array.from({ length: channels }, () => new Float32Array(samples));
     for (let c = 0; c < channels; c++) {
       const p = planes[c]!;
@@ -198,7 +227,7 @@ class Collector {
       for (let c = 0; c < this.ch; c++) channelData[c]!.set(planes[c]!, at);
       at += planes[0]!.length;
     }
-    return { channelData, sampleRate: this.rate, samplesDecoded: this.n };
+    return { channelData, sampleRate: this.rate, samplesDecoded: this.n, ...(this.pts !== undefined && this.pts >= 0 ? { ptsSamples: this.pts } : {}) };
   }
 }
 
