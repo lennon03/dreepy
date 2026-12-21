@@ -29,6 +29,10 @@ for (const [url, f] of files) {
 for (const name of ["manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"]) write("/" + name, readFileSync(join(root, "web", "pwa", name)));
 // OpenJOC's wasm module, read by web/core/web/spatial.ts for E-AC-3 songs (the head model is downloaded when used, not part of the app)
 write("/openjoc.wasm", readFileSync(join(root, "vendor", "openjoc", "openjoc.wasm")));
+// the service worker's spatial playback (E-AC-3 songs as a WAV), a classic script that sw.js loads with importScripts
+const spatial = await Bun.build({ entrypoints: [join(root, "web", "pwa", "spatial-sw-entry.ts")], target: "browser", format: "iife", minify: true });
+if (!spatial.success) throw new Error("service worker build failed:\n" + spatial.logs.map((l) => String(l.message ?? l)).join("\n"));
+write("/sw-spatial.js", new Uint8Array(await spatial.outputs[0]!.arrayBuffer()));
 // the built-in curves, read by the web backend
 for (const c of BUILTIN_CURVES) write(`/data/${c.rel}`, readFileSync(join(root, "data", c.rel)));
 

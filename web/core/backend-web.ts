@@ -11,6 +11,7 @@ import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
 import { decodeSpatial } from "./web/spatial";
+import { answerWorker, handOver, spatialUrl } from "./web/spatial-sw";
 
 interface WebFolder extends Folder { handle?: DirHandle; single?: boolean } // single: the songs picked one by one
 interface WebTrack extends Track {
@@ -253,6 +254,13 @@ let audioUrl: string | null = null;
 let settingsRead = false;
 const noUpdates = (): Promise<never> => Promise.reject(new Error("The web version updates itself: reload the page."));
 
+// a restarted service worker asks for the file of the song it was rendering
+answerWorker(async (id) => {
+  await load();
+  const t = tracks.get(id);
+  return t?.spatial ? { file: await fileOf(id, false), render: t.spatialRender ?? null } : null;
+});
+
 export const webBackend: Backend = {
   async getSettings() {
     let s: Settings;
@@ -348,6 +356,11 @@ export const webBackend: Backend = {
   async audioSrc(id) {
     await load();
     const file = await fileOf(id, true);
+    const t = tracks.get(id);
+    if (t?.spatial) { // an Atmos song is rendered by the service worker, which is given the file first
+      await handOver(id, file, t.spatialRender ?? null);
+      return spatialUrl(id);
+    }
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(file);
     return audioUrl;

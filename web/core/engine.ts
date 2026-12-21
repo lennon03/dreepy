@@ -64,6 +64,7 @@ export class Engine {
   private brirRaw: ArrayBuffer | null = null;
   private brirOn = false;
   private brirDb = 0;
+  private brirBypass = false;
   private brirSeq = 0;
   /** Taps the signal after the EQ and before the player volume, for the sidebar visualiser. Not connected to the speakers. */
   analyser: AnalyserNode | null = null;
@@ -399,12 +400,23 @@ export class Engine {
         this.brirWet = wet;
       }
     }
+    this.routeBrir();
+  }
+
+  /** True while the song is already rendered for headphones (an Atmos song in binaural): the convolution is skipped so it is not virtualised twice. */
+  setBrirBypass(on: boolean): void {
+    this.brirBypass = on;
+    if (this.ctx) this.routeBrir();
+  }
+  get brirBypassed(): boolean { return this.brirBypass; }
+
+  private routeBrir(): void {
     if (this.brirWet) {
       this.brirWet.gain.value = lin(this.brirDb);
       // off: nothing feeds the convolvers, so they cost nothing and the signal goes the plain way
       try { this.brirIn.disconnect(this.brirSplit!); } catch {}
       try { this.brirIn.disconnect(this.brirOut); } catch {}
-      if (this.brirOn) this.brirIn.connect(this.brirSplit!);
+      if (this.brirOn && !this.brirBypass) this.brirIn.connect(this.brirSplit!);
       else this.brirIn.connect(this.brirOut);
     } else {
       try { this.brirIn.disconnect(this.brirOut); } catch {}

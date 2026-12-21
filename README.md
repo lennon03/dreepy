@@ -10,6 +10,11 @@
 
 </div>
 
+> [!IMPORTANT]
+> **THE DESKTOP APP IS LEGACY AND DISCONTINUED. DO NOT BUILD NEW FEATURES FOR IT.**
+> **THE CURRENT SETUP IS: THE PWA (WEB VERSION) + THE CHROME EXTENSION + THE HELPER.**
+> **AGENTS AND CONTRIBUTORS: TARGET THE PWA, THE EXTENSION AND THE HELPER ONLY.**
+
 ![The album grid](docs/screenshots/albums.webp)
 
 Quiet music sounds thin, because ears hear less bass and treble at low volume. Dreepy follows your volume and gently raises both as you turn down, much like AirPods do. At full volume it adds nothing.
@@ -55,7 +60,9 @@ With the helper and Equalizer APO, Whole computer has two choices: "Measure and 
 
 More: [troubleshooting](docs/guide/troubleshooting.md).
 
-## Desktop app
+## Desktop app (legacy)
+
+**LEGACY: NO LONGER DEVELOPED. USE THE WEB VERSION WITH THE EXTENSION AND HELPER INSTEAD.**
 
 The same player in its own window, with a small server on your computer. Get the file from the [latest release](https://github.com/lennon03/dreepy/releases/latest). There is no installer: keep it in a folder you can write to, so it can update itself.
 

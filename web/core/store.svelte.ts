@@ -18,6 +18,7 @@ import { Engine } from "./engine";
 import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
+import { renderOf } from "./web/spatial-sw";
 
 export const engine = new Engine();
 const lab = new LabPlayback(engine);
@@ -218,6 +219,8 @@ class Player {
   private token = 0; // bumped on every load, to drop stale async work
   private fails = 0;
   private failedToken = -1;
+  private recoveries = 0; // a spatial stream that broke is reloaded at most twice
+  private recoveredAt = 0;
   private loadedId: number | null = null;
   private ownError = false;
   private measureBusy = false; // the background loop is running
@@ -473,6 +476,7 @@ class Player {
     this.timeSec = at;
     this.durationSec = t.durationSec;
     this.failedToken = -1;
+    this.recoveries = 0;
     if (t.trackGainDb === null) {
       // no gain yet: nothing is loaded until the server has measured the song (a failure plays it with the fallback gain)
       engine.el.removeAttribute("src");
@@ -489,6 +493,14 @@ class Player {
     try { src = await backend.audioSrc(t.id); }
     catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
     if (token !== this.token) return;
+    // An Atmos song in a binaural render is already for headphones: the BRIR convolution is skipped for it. The stream says which render it is.
+    let binaural = false;
+    if (t.spatial && isWeb) {
+      try { binaural = ((await renderOf(src)) ?? t.spatialRender ?? "stereo") !== "stereo"; }
+      catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
+      if (token !== this.token) return;
+    }
+    engine.setBrirBypass(binaural);
     lab.off(); // silent here
     if (cleanLab(app.settings.loudnessLab)) { // loudness lab on: the song's profile before it plays (cached after the first time)
       this.gaining = true;
@@ -525,6 +537,35 @@ class Player {
     this.advance(true, true);
   }
 
+  /**
+   * A spatial stream can break (the web version's service worker was stopped mid-stream, and the next seek fails): the source is loaded
+   * again, back at the same position and playing if it was. Twice at most, then the error is shown as for any song. True if it started.
+   */
+  private recover(): boolean {
+    const t = this.current, el = engine.el;
+    if (!isWeb || !t?.spatial || t.id !== this.loadedId) return false;
+    const now = Date.now();
+    if (now - this.recoveredAt > 30_000) this.recoveries = 0; // it played on for a while since the last one
+    if (this.recoveries >= 2) return false;
+    this.recoveries++;
+    this.recoveredAt = now;
+    const token = this.token, at = Number.isFinite(el.currentTime) ? el.currentTime : this.timeSec, resume = this.playing;
+    void (async () => {
+      try {
+        const src = await backend.audioSrc(t.id); // (the web version hands the file to the worker again)
+        if (token !== this.token) return;
+        el.src = src;
+        el.load();
+        el.addEventListener("loadedmetadata", () => {
+          if (token !== this.token) return;
+          el.currentTime = at;
+          if (resume) void el.play().catch(() => {});
+        }, { once: true });
+      } catch (e) { this.fail(token, e, (e as Error).message); }
+    })();
+    return true;
+  }
+
   syncMediaSession() {
     if (!("mediaSession" in navigator)) return;
     const t = this.current;
@@ -543,6 +584,7 @@ class Player {
     const el = engine.el;
     el.addEventListener("error", () => {
       if (!el.getAttribute("src")) return;
+      if (this.recover()) return;
       this.fail(this.token);
     });
     el.addEventListener("playing", () => {

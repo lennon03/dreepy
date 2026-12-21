@@ -1,0 +1,217 @@
+// `bun run build:pwa && bun scripts/e2e-spatial.ts [--song <file>] [--render stereo|binaural] [--repeat N]`
+// End-to-end check of Atmos playback in the web version: the built PWA (dist/pwa) is served by a small server, Chromium (muted,
+// own temp profile) opens it, a spatial song is put into the page's storage (an OPFS file plus the library records, no folder pick),
+// and the service worker's /spatial/<id>.wav is played, sought, ended and recovered after the worker was stopped (CDP).
+// Needs `playwright` (resolved as the NODE_PATH or /opt/node-tools has it) and Chrome (BROWSER=<path>, else /usr/bin/google-chrome).
+// Without --song it plays shared/fixtures/openjoc/joc.lifecycle.ec3, repeated (--repeat, default 20) so seeks leave the buffered part.
+// --song <path>: your own file (read only through this path, never copied into the repo). Exits 1 if a check fails.
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dir, "..");
+const PWA = join(ROOT, "dist", "pwa");
+const args = process.argv.slice(2);
+const opt = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+const songPath = opt("--song"), wantBinaural = opt("--render") !== "stereo", repeat = Number(opt("--repeat") ?? 20);
+const HRTF = join(ROOT, "vendor", "openjoc", "sadie-ii-d1-ku100.ojhrtf");
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const req = createRequire(import.meta.url);
+let chromium: any;
+for (const p of [undefined, "/opt/node-tools/node_modules"]) { try { chromium = req(p ? req.resolve("playwright", { paths: [p] }) : "playwright").chromium; break; } catch {} }
+if (!chromium) throw new Error("playwright is not installed");
+if (!existsSync(join(PWA, "sw.js"))) throw new Error("run `bun run build:pwa` first");
+
+// a static server for dist/pwa
+const server = Bun.serve({
+  port: 0, hostname: "127.0.0.1",
+  fetch(r) {
+    const p = new URL(r.url).pathname;
+    const f = Bun.file(join(PWA, p === "/" ? "index.html" : p.slice(1)));
+    return f.size ? new Response(f, { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
+  },
+});
+const base = `http://127.0.0.1:${server.port}`;
+
+let failed = 0;
+const check = (ok: boolean, what: string, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}${extra ? "  " + extra : ""}`); if (!ok) failed++; };
+const timings: Record<string, number> = {};
+
+const browser = await chromium.launch({
+  executablePath: process.env.BROWSER ?? (existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined),
+  args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--no-sandbox"],
+});
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e: Error) => console.log("pageerror:", e.message));
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("ServiceWorker.enable");
+  let version: string | null = null;
+  cdp.on("ServiceWorker.workerVersionUpdated", (e: any) => { for (const v of e.versions) if (v.runningStatus === "running" || !version) version = v.versionId; });
+
+  // hooks before the app starts: the audio element (muted), and which nodes feed the BRIR convolution (only it uses a channel splitter)
+  await page.addInitScript(() => {
+    const w = window as any;
+    const A = window.Audio;
+    w.Audio = function (...a: unknown[]) { const el = new (A as any)(...a); el.muted = true; w.__el = el; w.__errors = []; el.addEventListener("error", () => w.__errors.push(el.error?.message ?? "error")); return el; };
+    const edges = new Set<string>(); const ids = new WeakMap<object, number>(); let n = 0;
+    const id = (x: object) => { if (!ids.has(x)) ids.set(x, ++n); return ids.get(x); };
+    const c = AudioNode.prototype.connect, d = AudioNode.prototype.disconnect;
+    (AudioNode.prototype as any).connect = function (dest: any, ...r: any[]) { if (dest instanceof ChannelSplitterNode) edges.add(`${id(this)}>${id(dest)}`); return (c as any).call(this, dest, ...r); };
+    (AudioNode.prototype as any).disconnect = function (dest?: any, ...r: any[]) { if (dest instanceof ChannelSplitterNode) edges.delete(`${id(this)}>${id(dest)}`); else if (dest === undefined) for (const k of [...edges]) if (k.startsWith(`${id(this)}>`)) edges.delete(k); return (d as any).call(this, dest, ...r); };
+    w.__brirFed = () => edges.size > 0;
+  });
+  await page.goto(base + "/");
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
+  check(true, "the service worker controls the page");
+
+  // ---- the song: an OPFS file, a folder and track records (spatial, with a gain, so nothing is measured), a BRIR file, the head model
+  const song = songPath ? new Uint8Array(readFileSync(songPath)) : (() => {
+    const one = readFileSync(join(ROOT, "shared", "fixtures", "openjoc", "joc.lifecycle.ec3"));
+    const out = new Uint8Array(one.length * repeat);
+    for (let i = 0; i < repeat; i++) out.set(one, i * one.length);
+    return out;
+  })();
+  const name = songPath ? (songPath.endsWith(".m4a") ? "song.m4a" : "song.ec3") : "song.ec3";
+  const haveHrtf = existsSync(HRTF);
+  const useBinaural = wantBinaural && haveHrtf;
+  await page.evaluate(() => { const i = document.createElement("input"); i.type = "file"; i.id = "e2e-in"; i.multiple = true; document.body.append(i); });
+  const files = [{ name, buffer: Buffer.from(song), mimeType: "application/octet-stream" }, ...(haveHrtf ? [{ name: "hrtf.bin", buffer: readFileSync(HRTF), mimeType: "application/octet-stream" }] : [])];
+  await page.setInputFiles("#e2e-in", files);
+  await page.evaluate(async ({ name, binaural }) => {
+    const input = document.getElementById("e2e-in") as HTMLInputElement;
+    const [songFile, hrtf] = [...input.files!];
+    const root = await navigator.storage.getDirectory();
+    const w = await (await root.getFileHandle(name, { create: true })).createWritable();
+    await w.write(songFile!); await w.close();
+    const handle = await root.getFileHandle(name);
+    if (hrtf) await (await caches.open("openjoc-hrtf")).put("./sadie-ii-d1-ku100.ojhrtf", new Response(hrtf));
+    const db: IDBDatabase = await new Promise((res, rej) => { const r = indexedDB.open("dreepy", 2); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const tx = db.transaction(["folders", "tracks", "brir"], "readwrite");
+    tx.objectStore("folders").put({ id: 1, path: "E2E", handle: root });
+    const rec = (id: number, title: string, render: string) => ({
+      id, folderId: 1, path: name, size: songFile!.size, mtime: songFile!.lastModified, title, artist: "E2E", albumArtist: "E2E", album: "E2E", trackNo: id, discNo: 1, year: 0, genre: "",
+      durationSec: 0, spatial: true, spatialRender: render, trackGainDb: -3, albumGainDb: null, trackPeak: null, hasArt: false, art: null, format: name.split(".").pop(), addedAt: id, loudnessLufs: -18, measured: true, handle,
+    });
+    tx.objectStore("tracks").put(rec(1, "A binaural song", binaural ? "binaural-ku100" : "stereo"));
+    tx.objectStore("tracks").put(rec(2, "B stereo song", "stereo"));
+    // a 2 channel BRIR, an impulse each, switched on
+    const n = 64, b = new ArrayBuffer(44 + n * 4), v = new DataView(b), s = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    s(0, "RIFF"); v.setUint32(4, 36 + n * 4, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, n * 4, true);
+    v.setInt16(44, 20000, true); v.setInt16(46, 20000, true);
+    tx.objectStore("brir").put({ name: "impulse.wav", bytes: b }, "file");
+    tx.objectStore("brir").put({ enabled: true, gainDb: 0 }, "opts");
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    db.close();
+  }, { name, binaural: useBinaural });
+  await page.reload();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  console.log(`song ${songPath ? "(your file)" : `fixture x${repeat}`}, ${(song.length / 1e6).toFixed(1)} MB, head model ${haveHrtf ? "cached" : "missing: stereo only"}`);
+
+  // ---- helpers in the page
+  const row = (t: string) => page.locator(".row", { hasText: t }).first();
+  const state = () => page.evaluate(() => { const e = (window as any).__el; return e ? { t: e.currentTime, d: e.duration, paused: e.paused, ended: e.ended, src: e.getAttribute("src"), err: e.error?.message ?? null, errors: (window as any).__errors, rs: e.readyState } : null; });
+  const until = async (f: string, ms = 20000) => {
+    const t0 = Date.now();
+    try { await page.waitForFunction(f, null, { timeout: ms, polling: 20 }); } catch (e) { console.log("timed out; element:", JSON.stringify(await state()), "page text:", (await page.evaluate(() => document.body.innerText)).slice(0, 300).replace(/\n/g, " | ")); throw e; }
+    return Date.now() - t0;
+  };
+  const advanced = (to: number) => `(() => { const e = window.__el; return e && !e.error && !e.seeking && e.currentTime > ${to} && !e.paused; })()`;
+
+  // ---- play song A (the first-run tour is skipped, the Tracks list opened)
+  await page.getByRole("button", { name: "Skip" }).click({ timeout: 8000 }).catch(() => {});
+  await page.getByText("Tracks", { exact: true }).first().click();
+  await row("A binaural song").waitFor({ timeout: 15000 }).catch(async (e: Error) => { if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT }); throw e; });
+  const t0 = Date.now();
+  await row("A binaural song").dblclick();
+  await until(`!!window.__el && window.__el.currentTime > 0.3 && !window.__el.paused`, 30000);
+  timings.start = Date.now() - t0;
+  let st = (await state())!;
+  check(st.src === "/spatial/1.wav", "the element plays /spatial/1.wav", st.src ?? "");
+  const head = await page.evaluate(async () => { const r = await fetch("/spatial/1.wav", { method: "HEAD" }); return { status: r.status, len: Number(r.headers.get("content-length")), render: r.headers.get("x-spatial-render"), type: r.headers.get("content-type") }; });
+  const expectDur = (head.len - 44) / 8 / 48000;
+  check(head.status === 200 && head.type === "audio/wav", "HEAD answers 200 audio/wav", JSON.stringify(head));
+  check(Math.abs(st.d - expectDur) < 0.01, "the element's duration matches the WAV", `${st.d.toFixed(3)} s vs ${expectDur.toFixed(3)} s`);
+  check(head.render === (useBinaural ? "binaural-ku100" : "stereo"), "the render is as asked", head.render ?? "");
+  const r206 = await page.evaluate(async () => { const r = await fetch("/spatial/1.wav", { headers: { range: "bytes=44-1043" } }); const b = await r.arrayBuffer(); return { status: r.status, cr: r.headers.get("content-range"), n: b.byteLength }; });
+  check(r206.status === 206 && r206.n === 1000 && !!r206.cr, "a Range request is a 206", JSON.stringify(r206));
+  const r416 = await page.evaluate(async (len) => (await fetch("/spatial/1.wav", { headers: { range: `bytes=${len + 10}-` } })).status, head.len);
+  check(r416 === 416, "a Range past the end is a 416");
+  const before = st.t;
+  await sleep(1500);
+  st = (await state())!;
+  check(st.t > before + 1, "currentTime advances", `${before.toFixed(2)} -> ${st.t.toFixed(2)}`);
+  check(await page.evaluate(() => (window as any).__brirFed()) === !useBinaural, useBinaural ? "BRIR is bypassed for the binaural render" : "BRIR stays on for the stereo render");
+
+  // ---- seek
+  const dur = st.d, target = Math.min(dur * 0.6, dur - 6);
+  const s0 = Date.now();
+  await page.evaluate((t) => { (window as any).__el.currentTime = t; }, target);
+  await until(advanced(target + 0.2));
+  timings.seek = Date.now() - s0;
+  check(true, "a seek resumes playing", `${timings.seek} ms to ${target.toFixed(1)} s`);
+  const back = Math.max(0.5, dur * 0.2), s1 = Date.now();
+  await page.evaluate((t) => { (window as any).__el.currentTime = t; }, back);
+  await until(advanced(back + 0.2));
+  timings.seekBack = Date.now() - s1;
+  check(true, "a seek back resumes", `${timings.seekBack} ms`);
+
+  // ---- the stereo song after it: BRIR back on
+  await row("B stereo song").dblclick();
+  await until(`!!window.__el && window.__el.currentTime > 0.2 && !window.__el.paused && /spatial\\/2/.test(window.__el.src)`, 30000);
+  check(await page.evaluate(() => (window as any).__brirFed()) === true, "BRIR is back on for a stereo render");
+  if (useBinaural) {
+    await row("A binaural song").dblclick();
+    await until(`!!window.__el && window.__el.currentTime > 0.2 && !window.__el.paused && /spatial\\/1/.test(window.__el.src)`, 30000);
+    check(await page.evaluate(() => (window as any).__brirFed()) === false, "BRIR is bypassed again for the binaural song");
+  }
+
+  // ---- recovery after the service worker is stopped mid-stream
+  const rt = Math.min((await state())!.d * 0.8, (await state())!.d - 5);
+  await page.evaluate((t) => { (window as any).__el.currentTime = t - 20 < 0 ? 0.5 : t - 20; }, rt);
+  await sleep(1200);
+  await cdp.send("ServiceWorker.stopWorker", { versionId: version });
+  await sleep(1500);
+  const errs0 = (await state())!.errors.length;
+  const r0 = Date.now();
+  await page.evaluate((t) => { (window as any).__el.currentTime = t; }, rt);
+  await until(advanced(rt + 0.3), 30000);
+  timings.recovery = Date.now() - r0;
+  st = (await state())!;
+  const bannerError = await page.evaluate(() => /Cannot play|service worker/i.test(document.body.innerText));
+  check(st.t > rt && !st.err && !bannerError, "playback resumes after the worker was stopped", `${timings.recovery} ms, element errors during it: ${st.errors.length - errs0}, at ${st.t.toFixed(1)} s`);
+
+  // Chromium does not always fail after the stop (it can play on from what it holds), so the reload path is also driven by an error event
+  const pos = (await state())!.t, e1 = Date.now();
+  await page.evaluate(() => { const e = (window as any).__el; (window as any).__src0 = e.src; e.dispatchEvent(new Event("error")); });
+  await until(`window.__el.readyState >= 3 && window.__el.currentTime >= ${pos - 0.5} && !window.__el.paused && window.__el.currentTime > ${pos} + 0.3`, 30000);
+  timings.reload = Date.now() - e1;
+  st = (await state())!;
+  check(!st.err && !!st.src?.includes("/spatial/"), "an error event reloads the song at the saved position and plays on", `${timings.reload} ms, ${pos.toFixed(1)} -> ${st.t.toFixed(1)} s`);
+
+  // ---- ended
+  const endAt = Math.max(0, st.d - 3);
+  const e0 = Date.now();
+  await page.evaluate((t) => { (window as any).__el.currentTime = t; }, endAt);
+  await page.waitForFunction(() => { const e = (window as any).__el; return e.ended || e.currentTime >= e.duration - 0.05; }, null, { timeout: 40000, polling: 50 });
+  timings.ended = Date.now() - e0;
+  check(true, "the song plays to its end (ended)", `${timings.ended} ms from ${endAt.toFixed(1)} s`);
+
+  // ---- no loop: errors again and again give up after two reloads, with the error the player shows today
+  await row("A binaural song").dblclick();
+  await until(`window.__el.currentTime > 0.3 && !window.__el.paused && /spatial\\/1/.test(window.__el.src)`, 30000);
+  let loads = 0;
+  await page.evaluate(() => { const e = (window as any).__el; (window as any).__loads = 0; e.addEventListener("loadstart", () => { if (e.src.endsWith("/spatial/1.wav")) (window as any).__loads++; }); (window as any).__banner = false; setInterval(() => { if (/Cannot play/.test(document.body.innerText)) (window as any).__banner = true; }, 30); });
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => (window as any).__el.dispatchEvent(new Event("error"))); await sleep(900); }
+  loads = await page.evaluate(() => (window as any).__loads);
+  const banner = await page.evaluate(() => (window as any).__banner);
+  check(loads === 2 && banner, "it gives up after two reloads and shows the error", `reloads ${loads}, error shown ${banner}`);
+} finally {
+  await browser.close();
+  server.stop(true);
+}
+console.log("timings (ms):", JSON.stringify(timings));
+console.log(failed ? `${failed} check(s) FAILED` : "all checks passed");
+process.exit(failed ? 1 : 0);

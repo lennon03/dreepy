@@ -1,0 +1,110 @@
+// Spatial (E-AC-3 / Atmos) songs in the service worker: GET / HEAD /spatial/<trackId>.wav answers with the seekable float32 WAV of
+// shared/spatial/. Pure: what it needs from the browser (the song file, the wasm, the head model) is injected, so it is tested
+// as a plain function. spatial-sw-entry.ts wires it to the worker.
+import { loadOpenJoc, type OpenJoc, type SpatialRender } from "../../shared/openjoc";
+import type { HrtfId } from "../../shared/openjoc-hrtf";
+import { DecoderPool, parseRange, spatialWav, wavSize } from "../../shared/spatial/stream";
+import { auTable, type Units } from "../../shared/spatial/units";
+
+/** What the page hands over before it plays a song, and what it answers when the worker asks again. */
+export type SongOffer = { id: number; file: File; render: SpatialRender | null };
+
+export interface SpatialDeps {
+  /** Asks the page that made the request for a song the worker does not know (it was restarted). null: no answer. */
+  ask(clientId: string, id: number): Promise<SongOffer | null>;
+  wasm(): Promise<BufferSource>;
+  /** The cached head model, checked; null when it is not there (the worker never downloads it). */
+  hrtf(id: HrtfId): Promise<Uint8Array | null>;
+  /** How long to wait for the page's answer. Default 3000. */
+  askMs?: number;
+  /** Songs kept at once. Default 4. */
+  keep?: number;
+}
+
+type Song = { file: File; render: SpatialRender | null; key: string };
+type Engine = { render: SpatialRender; pool: DecoderPool };
+
+const PATH = /^\/spatial\/(\d+)\.wav$/;
+const text = (status: number, msg: string) => new Response(msg, { status, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
+
+export function spatialHandler(deps: SpatialDeps) {
+  const songs = new Map<number, Song>(); // oldest first
+  const tables = new Map<string, Promise<Units>>(); // by id + size + lastModified
+  const engines = new Map<string, Promise<Engine>>(); // by render
+  let joc: Promise<OpenJoc> | null = null;
+
+  function add(o: SongOffer): void {
+    const key = `${o.id}:${o.file.size}:${o.file.lastModified}`;
+    songs.delete(o.id);
+    songs.set(o.id, { file: o.file, render: o.render, key });
+    while (songs.size > (deps.keep ?? 4)) songs.delete(songs.keys().next().value!);
+    const live = new Set([...songs.values()].map((s) => s.key));
+    for (const k of tables.keys()) if (!live.has(k)) tables.delete(k);
+  }
+
+  const table = (s: Song): Promise<Units> => {
+    let t = tables.get(s.key);
+    if (!t) {
+      t = auTable(async (o, n) => new Uint8Array(await s.file.slice(o, o + n).arrayBuffer()));
+      t.catch(() => tables.delete(s.key));
+      tables.set(s.key, t);
+    }
+    return t;
+  };
+
+  // The wanted render, or by default the head model when it is cached, else stereo. One pool per render, one decoder made ahead.
+  function engine(want: SpatialRender | null): Promise<Engine> {
+    const key = want ?? "default";
+    let e = engines.get(key);
+    if (!e) {
+      e = (async () => {
+        joc ??= deps.wasm().then(loadOpenJoc);
+        const [m, bytes] = await Promise.all([joc.catch((x) => { joc = null; throw x; }), want === "stereo" ? null : deps.hrtf(want === "binaural-kemar" ? "kemar" : "ku100")]);
+        const hrtf: HrtfId = want === "binaural-kemar" ? "kemar" : "ku100";
+        const render: SpatialRender = bytes ? (hrtf === "kemar" ? "binaural-kemar" : "binaural-ku100") : "stereo";
+        const make = () => m.create(bytes ? { renderer: "binaural", hrtf, hrtfAsset: bytes } : { renderer: "stereo" });
+        const pool = new DecoderPool(make);
+        pool.release(make());
+        return { render, pool };
+      })();
+      e.catch(() => engines.delete(key));
+      engines.set(key, e);
+    }
+    return e;
+  }
+
+  /** The response for a request, or null when it is not a spatial one (the worker's other handlers go on). */
+  async function handle(req: Request, clientId: string): Promise<Response | null> {
+    const m = PATH.exec(new URL(req.url).pathname);
+    if (!m || (req.method !== "GET" && req.method !== "HEAD")) return null;
+    const id = Number(m[1]);
+    let song = songs.get(id);
+    if (!song) {
+      const offer = await Promise.race([
+        deps.ask(clientId, id).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), deps.askMs ?? 3000)),
+      ]);
+      if (offer && offer.id === id) add(offer);
+      song = songs.get(id);
+    }
+    if (!song) return text(404, "The page did not hand over this song");
+    const s = song;
+    let units: Units, eng: Engine;
+    try {
+      [units, eng] = await Promise.all([table(s), engine(s.render)]);
+    } catch (e) {
+      return text(500, e instanceof Error ? e.message : "cannot play this song");
+    }
+    const size = wavSize(units);
+    const range = parseRange(req.headers.get("range"), size);
+    const extra = { "x-spatial-render": eng.render };
+    if (range === "invalid") return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}`, "accept-ranges": "bytes", ...extra } });
+    const r = spatialWav({
+      units, pool: eng.pool, head: req.method === "HEAD", ...(range ?? {}),
+      read: async (o, n) => new Uint8Array(await s.file.slice(o, o + n).arrayBuffer()),
+    });
+    return new Response(r.body, { status: r.status, headers: { ...r.headers, ...extra } });
+  }
+
+  return { add, handle, has: (id: number) => songs.has(id), free: () => { for (const e of engines.values()) e.then((x) => x.pool.free(), () => {}); engines.clear(); } };
+}
