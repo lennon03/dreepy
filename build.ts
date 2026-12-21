@@ -61,15 +61,13 @@ for (const [id, p] of Object.entries(dataEntries)) {
   dataLines.push(`  ${JSON.stringify(id)}: d${n},`);
   n++;
 }
-// OpenJOC's wasm module (E-AC-3 / Atmos), read by the --measure child.
-imports.push(`import openjoc from ${JSON.stringify("../vendor/openjoc/openjoc.wasm")} with { type: "file" };`);
 // Which version this is, for the updater.
 const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: root }).stdout.toString().trim();
 const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version as string;
 const buildInfo = { version, commit: git("rev-parse", "HEAD"), time: Number(git("show", "-s", "--format=%ct", "HEAD")) };
 if (!/^[0-9a-f]{40}$/.test(buildInfo.commit) || !Number.isInteger(buildInfo.time)) throw new Error("the build needs a git checkout to know its commit");
 try {
-writeFileSync(genPath, `${imports.join("\n")}\nexport const embedded: { web: Record<string, { type: string; file: string }>; data: Record<string, string>; openjoc: string } | null = {\n web: {\n${webLines.join("\n")}\n },\n data: {\n${dataLines.join("\n")}\n },\n openjoc,\n};\nexport const build: { version: string; commit: string; time: number } | null = ${JSON.stringify(buildInfo)};\n`);
+writeFileSync(genPath, `${imports.join("\n")}\nexport const embedded: { web: Record<string, { type: string; file: string }>; data: Record<string, string> } | null = {\n web: {\n${webLines.join("\n")}\n },\n data: {\n${dataLines.join("\n")}\n },\n};\nexport const build: { version: string; commit: string; time: number } | null = ${JSON.stringify(buildInfo)};\n`);
   for (const { target, file } of wanted.flatMap((os) => TARGETS[os as Os])) {
     console.log(`compiling ${file}...`);
     // Bun can only set the exe icon when the build runs on Windows.

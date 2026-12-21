@@ -40,5 +40,3 @@ if (!columns().includes("track_peak")) {
 if (!columns().includes("profile")) db.exec("ALTER TABLE tracks ADD COLUMN profile TEXT");
 // Added later: 1 = the gain was measured by the app (not read from a tag). A re-read file starts at 0 again.
 if (!columns().includes("measured")) db.exec("ALTER TABLE tracks ADD COLUMN measured INTEGER NOT NULL DEFAULT 0");
-// Added later: 1 = the file is E-AC-3 (decoded by OpenJOC); spatial_render = how its measured gain was rendered ("binaural-ku100", "binaural-kemar" or "stereo").
-if (!columns().includes("spatial")) db.exec("ALTER TABLE tracks ADD COLUMN spatial INTEGER NOT NULL DEFAULT 0; ALTER TABLE tracks ADD COLUMN spatial_render TEXT; UPDATE tracks SET mtime = 0 WHERE track_gain IS NULL AND format IN ('m4a','webm');"); // songs with no gain in containers that may hold E-AC-3 are read again once

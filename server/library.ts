@@ -3,14 +3,14 @@ import { realpathSync, statSync, existsSync } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { parseFile } from "music-metadata";
 import { isGainCapped } from "../shared/math";
-import { AUDIO_EXTENSIONS, COVER_EXTS, COVER_NAMES, RAW_EAC3_EXTENSIONS, eac3Metadata, tagsOf } from "../shared/tags";
+import { AUDIO_EXTENSIONS, COVER_EXTS, COVER_NAMES, RAW_EAC3_EXTENSIONS, tagsOf } from "../shared/tags";
 import { PROFILE_VERSION } from "../shared/loudness";
 import type { Folder, LoudnessProfile, ScanStatus, Track } from "../shared/types";
 import { db } from "./db";
 
 export const MIME: Record<string, string> = {
   flac: "audio/flac", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg",
-  opus: "audio/ogg; codecs=opus", wav: "audio/wav", webm: "audio/webm", ec3: "audio/eac3", eac3: "audio/eac3",
+  opus: "audio/ogg; codecs=opus", wav: "audio/wav", webm: "audio/webm",
 };
 
 let status: ScanStatus = { running: false, done: 0, total: 0, error: null };
@@ -27,14 +27,13 @@ interface TrackRow {
   id: number; title: string; artist: string; album_artist: string; album: string;
   track_no: number | null; disc_no: number | null; year: number | null; genre: string | null;
   duration: number; track_gain: number | null; album_gain: number | null; has_art: number; format: string; added_at: number;
-  track_peak: number | null; loudness: number | null; measured: number; spatial: number; spatial_render: Track["spatialRender"] | null;
+  track_peak: number | null; loudness: number | null; measured: number;
 }
-const COLS = "id, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak, loudness, measured, spatial, spatial_render";
+const COLS = "id, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak, loudness, measured";
 const toTrack = (r: TrackRow): Track => ({
   id: r.id, title: r.title, artist: r.artist, albumArtist: r.album_artist, album: r.album,
   trackNo: r.track_no, discNo: r.disc_no, year: r.year, genre: r.genre, durationSec: r.duration,
   trackGainDb: r.track_gain, albumGainDb: r.album_gain, hasArt: r.has_art === 1, format: r.format, addedAt: r.added_at, loudnessLufs: r.loudness, capped: r.measured === 0 && isGainCapped(r.track_gain, r.track_peak),
-  ...(r.spatial ? { spatial: true, ...(r.spatial_render ? { spatialRender: r.spatial_render } : {}) } : {}),
 });
 export const listTracks = (): Track[] => (db.query(`SELECT ${COLS} FROM tracks ORDER BY id`).all() as TrackRow[]).map(toTrack);
 export const listFolders = (): Folder[] => db.query("SELECT id, path FROM folders ORDER BY id").all() as Folder[];
@@ -102,13 +101,16 @@ export async function getArt(id: number): Promise<{ bytes: Uint8Array | null; fi
 // ---------- scanning ----------
 interface Found { path: string; mtime: number; size: number }
 
+/** Raw E-AC-3 streams are for the web version only (shared/tags AUDIO_EXTENSIONS); the legacy app cannot play them. */
+const isPlayable = (ext: string) => AUDIO_EXTENSIONS.has(ext) && !RAW_EAC3_EXTENSIONS.has(ext);
+
 async function walk(root: string, out: Found[], failedDirs: string[]): Promise<void> {
   let entries;
   try { entries = await readdir(root, { withFileTypes: true }); } catch { failedDirs.push(root); return; }
   for (const e of entries) {
     const p = join(root, e.name);
     if (e.isDirectory()) await walk(p, out, failedDirs);
-    else if (e.isFile() && AUDIO_EXTENSIONS.has(extname(e.name).slice(1).toLowerCase())) {
+    else if (e.isFile() && isPlayable(extname(e.name).slice(1).toLowerCase())) {
       try {
         const s = await stat(p);
         out.push({ path: p, mtime: Math.floor(s.mtimeMs), size: s.size });
@@ -117,16 +119,16 @@ async function walk(root: string, out: Found[], failedDirs: string[]): Promise<v
   }
 }
 
-const UPSERT = `INSERT INTO tracks (folder_id, path, mtime, size, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak, spatial)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+const UPSERT = `INSERT INTO tracks (folder_id, path, mtime, size, title, artist, album_artist, album, track_no, disc_no, year, genre, duration, track_gain, album_gain, has_art, format, added_at, track_peak)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(path) DO UPDATE SET folder_id=excluded.folder_id, mtime=excluded.mtime, size=excluded.size, title=excluded.title, artist=excluded.artist,
  album_artist=excluded.album_artist, album=excluded.album, track_no=excluded.track_no, disc_no=excluded.disc_no, year=excluded.year, genre=excluded.genre,
- duration=excluded.duration, track_gain=excluded.track_gain, album_gain=excluded.album_gain, has_art=excluded.has_art, format=excluded.format, track_peak=excluded.track_peak, spatial=excluded.spatial, loudness=NULL, measured=0, spatial_render=NULL, profile=NULL`;
+ duration=excluded.duration, track_gain=excluded.track_gain, album_gain=excluded.album_gain, has_art=excluded.has_art, format=excluded.format, track_peak=excluded.track_peak, loudness=NULL, measured=0, profile=NULL`;
 
 async function indexFile(folderId: number, f: Found, coverDirs: Map<string, boolean>): Promise<void> {
+  const md = await parseFile(f.path, { duration: true });
+  const t = tagsOf(md, basename(f.path, extname(f.path)));
   const ext = extname(f.path).slice(1).toLowerCase();
-  const md = RAW_EAC3_EXTENSIONS.has(ext) ? eac3Metadata(new Uint8Array(await Bun.file(f.path).arrayBuffer())) : await parseFile(f.path, { duration: true });
-  const t = tagsOf(md, basename(f.path, extname(f.path)), ext);
   const dir = dirname(f.path);
   let dirCover = coverDirs.get(dir);
   if (dirCover === undefined) { dirCover = folderCover(dir) !== null; coverDirs.set(dir, dirCover); }
@@ -134,7 +136,7 @@ async function indexFile(folderId: number, f: Found, coverDirs: Map<string, bool
   db.query(UPSERT).run(
     folderId, f.path, f.mtime, f.size,
     t.title, t.artist, t.albumArtist, t.album, t.trackNo, t.discNo, t.year, t.genre,
-    t.durationSec, t.trackGainDb, t.albumGainDb, hasArt ? 1 : 0, ext, Date.now(), t.trackPeak, t.spatial ? 1 : 0,
+    t.durationSec, t.trackGainDb, t.albumGainDb, hasArt ? 1 : 0, ext, Date.now(), t.trackPeak,
   );
 }
 
@@ -148,15 +150,9 @@ export function gainOf(id: number): { trackGainDb: number | null; loudnessLufs: 
   return r ? { trackGainDb: r.track_gain, loudnessLufs: r.loudness } : undefined;
 }
 
-/** Whether a song is spatial (E-AC-3, played as a rendered WAV), and how its gain was rendered. */
-export function spatialOf(id: number): { spatial: boolean; render: NonNullable<Track["spatialRender"]> | null } {
-  const r = db.query("SELECT spatial, spatial_render FROM tracks WHERE id = ?").get(id) as { spatial: number; spatial_render: Track["spatialRender"] | null } | null;
-  return { spatial: r?.spatial === 1, render: r?.spatial_render ?? null };
-}
-
-/** Keeps a measured gain, only while the song still has none (a re-read file may have one now). `render`: how a spatial song was rendered. */
-export const storeMeasured = (id: number, gain: number, loudness: number, render: Track["spatialRender"] | null = null): void => {
-  db.query("UPDATE tracks SET track_gain = ?, loudness = ?, measured = 1, spatial_render = ? WHERE id = ? AND track_gain IS NULL").run(gain, loudness, render, id);
+/** Keeps a measured gain, only while the song still has none (a re-read file may have one now). */
+export const storeMeasured = (id: number, gain: number, loudness: number): void => {
+  db.query("UPDATE tracks SET track_gain = ?, loudness = ?, measured = 1 WHERE id = ? AND track_gain IS NULL").run(gain, loudness, id);
 };
 
 /** The cached loudness profile of a song, only if it is of the current analysis version. */
