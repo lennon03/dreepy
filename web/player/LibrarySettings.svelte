@@ -1,7 +1,7 @@
 <script lang="ts">
   // settings/library.rs
   import type { ReplayGainStatus } from "../../shared/types";
-  import { api, app, chooseSpatial, spatialUi } from "../core";
+  import { api, app, chooseSpatial, player, spatialUi } from "../core";
   import { RENDER_NAMES, SPATIAL_MODES, cleanSpatialMode, hrtfOf } from "../../shared/spatial/config";
   import { canKeepFolders } from "../core/web/files";
   import { report } from "./actions";
@@ -70,7 +70,7 @@
     <p class="sec-sub">Songs with 3D sound (Atmos). Headphones mixes them down for two ears with a head model; stereo is a plain mix. This is experimental and works with some files only.</p>
     <div class="set-card">
       <div class="lab set-row">
-        <div class="t">How they play<small>{spatialUi.busy ? `Downloading the head model… ${spatialUi.pct}%` : spatialUi.error || spatialNote(cleanSpatialMode(app.settings.spatialMode))}</small></div>
+        <div class="t">How they play<small>{spatialUi.busy ? `Downloading the head model… ${spatialUi.pct}%` : spatialUi.error || spatialNote(cleanSpatialMode(app.settings.spatialMode)) + (player.spatialPlay ? ` This song plays in: ${RENDER_NAMES[player.spatialPlay.render]}.` : "")}</small></div>
         <Seg label="Spatial audio" value={cleanSpatialMode(app.settings.spatialMode)} options={SPATIAL_MODES.map((id) => ({ id, label: RENDER_NAMES[id] }))} onpick={(m) => void chooseSpatial(app.settings, m)} />
       </div>
     </div>

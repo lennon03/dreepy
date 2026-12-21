@@ -18,9 +18,9 @@ import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 import { renderOf } from "./web/spatial-sw";
-import { ensureDefaultHead, spatialUi } from "./spatial-state.svelte";
+import { ensureDefaultHead, onSpatialPick, spatialUi } from "./spatial-state.svelte";
 import { checkHrtf, onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
-import { cleanSpatialMode, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
+import { cleanSpatialMode, needsRenderSwitch, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
 import type { SpatialRender } from "../../shared/openjoc";
 
 export const engine = new Engine();
@@ -233,6 +233,8 @@ class Player {
   private failedToken = -1;
   private recoveries = 0; // a spatial stream that broke is reloaded at most twice
   private recoveredAt = 0;
+  private switching: SpatialRender | null = null; // the render a pending user switch is loading
+  private switchSeq = 0; // the newest user switch of the render wins
   private loadedId: number | null = null;
   private ownError = false;
   private measureBusy = false; // the background loop is running
@@ -508,6 +510,7 @@ class Player {
     this.durationSec = t.durationSec;
     this.failedToken = -1;
     this.recoveries = 0;
+    this.switching = null;
     let render: SpatialRender | undefined;
     this.spatialPlay = null;
     if (t.spatial) {
@@ -587,21 +590,55 @@ class Player {
     if (this.recoveries >= 2) return false;
     this.recoveries++;
     this.recoveredAt = now;
-    const token = this.token, at = Number.isFinite(el.currentTime) ? el.currentTime : this.timeSec, resume = this.playing;
-    void (async () => {
-      try {
-        const src = await backend.audioSrc(t.id, this.spatialPlay?.id === t.id ? this.spatialPlay.render : undefined); // (the web version hands the file to the worker again)
-        if (token !== this.token) return;
-        el.src = src;
-        el.load();
-        el.addEventListener("loadedmetadata", () => {
-          if (token !== this.token) return;
-          el.currentTime = at;
-          if (resume) void el.play().catch(() => {});
-        }, { once: true });
-      } catch (e) { this.fail(token, e, (e as Error).message); }
-    })();
+    const token = this.token;
+    void this.reloadStream(t, this.spatialPlay?.id === t.id ? this.spatialPlay.render : undefined, token).catch((e) => this.fail(token, e, (e as Error).message));
     return true;
+  }
+
+  /**
+   * Loads a spatial song's stream again (in `render`), back at the position it had and playing if it was. `before` gets the new source
+   * first and can stop the reload by returning false. Both the recovery and the user's render switch use it. Stale work (a newer load) is dropped.
+   */
+  private async reloadStream(t: Track, render: SpatialRender | undefined, token: number, before?: (src: string) => Promise<boolean>): Promise<void> {
+    const el = engine.el;
+    const src = await backend.audioSrc(t.id, render); // (the web version hands the file to the worker again)
+    if (token !== this.token) return;
+    if (before && !(await before(src))) return;
+    if (token !== this.token) return;
+    const at = Number.isFinite(el.currentTime) ? el.currentTime : this.timeSec, resume = this.playing;
+    el.src = src;
+    el.load();
+    el.addEventListener("loadedmetadata", () => {
+      if (token !== this.token) return;
+      el.currentTime = at;
+      if (resume) void el.play().catch(() => {});
+    }, { once: true });
+  }
+
+  /**
+   * The user changed the Spatial audio setting: the Atmos song that plays (or is paused) is loaded again in the render that now plays,
+   * at the same position and in the same play state, with the gain for that render. Not an error recovery. The one case where a gain
+   * changes while its song plays.
+   */
+  switchSpatial() {
+    const t = this.current, sp = this.spatialPlay;
+    if (!t?.spatial || !sp || sp.id !== t.id || t.id !== this.loadedId) return;
+    const render = targetRender();
+    if (!needsRenderSwitch(this.switching ?? sp.render, render)) return; // (a switch still on its way counts as the render that plays)
+    const token = this.token, seq = ++this.switchSeq;
+    if (!needsRenderSwitch(sp.render, render)) { this.switching = null; return; } // back to the render that plays: the pending switch is dropped
+    this.switching = render;
+    void this.reloadStream(t, render, token, async (src) => {
+      let binaural: boolean;
+      try { binaural = ((await renderOf(src, t.title)) ?? "stereo") !== "stereo"; }
+      catch (e) { if (token === this.token && seq === this.switchSeq) { this.switching = null; this.fail(token, e, (e as Error).message); } return false; }
+      if (token !== this.token || seq !== this.switchSeq) return false;
+      engine.setBrirBypass(binaural);
+      this.spatialPlay = { id: t.id, render, gainDb: spatialGain(t, render).gainDb }; // (the engine follows through spatialTrack)
+      this.switching = null;
+      void this.measureSpatial(t);
+      return true;
+    }).catch((e) => { if (token === this.token && seq === this.switchSeq) this.switching = null; if (token === this.token && seq === this.switchSeq) this.fail(token, e, (e as Error).message); });
   }
 
   syncMediaSession() {
@@ -687,6 +724,7 @@ export async function init(): Promise<void> {
     // how Atmos songs play (the setting, or a head model that arrived): the songs of the queue are measured for the render that plays
     onSpatialChange(() => { spatialTick++; });
     void checkHrtf();
+    onSpatialPick(() => player.switchSpatial());
     $effect(() => {
       const mode = app.settings.spatialMode;
       const hasSpatial = app.tracks.some((t) => t.spatial);

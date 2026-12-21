@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_SETTINGS, FALLBACK_GAIN_DB } from "../defaults";
-import { BINAURAL_GUARD_DB, DREEPY_GUARD_DB, cleanSpatialMode, gainCounts, needsSpatialGain, playRender, spatialError, spatialGain } from "./config";
+import { BINAURAL_GUARD_DB, DREEPY_GUARD_DB, cleanSpatialMode, gainCounts, needsRenderSwitch, needsSpatialGain, playRender, spatialError, spatialGain } from "./config";
 
 test("the setting: absent or invalid is the default (Dreepy head); a saved KU100 or KEMAR stays", () => {
   expect(DEFAULT_SETTINGS.spatialMode).toBe("binaural-dreepy");
@@ -47,4 +47,13 @@ test("error texts are short and plain", () => {
   expect(spatialError("A", "no E-AC-3 track in the file")).toContain("not supported");
   expect(spatialError("A", "OpenJOC: bad stream")).toContain("copy-protected");
   expect(spatialError("A", "weird")).toBe('Cannot play "A"');
+});
+
+test("needsRenderSwitch: only when a render plays and differs from the target", () => {
+  {
+    expect(needsRenderSwitch("stereo", "binaural-dreepy")).toBe(true);
+    expect(needsRenderSwitch("binaural-dreepy", "binaural-dreepy")).toBe(false);
+    expect(needsRenderSwitch(null, "stereo")).toBe(false);
+    expect(needsRenderSwitch(undefined, "stereo")).toBe(false);
+  }
 });

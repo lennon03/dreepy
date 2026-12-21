@@ -230,6 +230,46 @@ try {
   await toSetting(HEAD_LABEL);
   if (useBinaural) await playA();
 
+  // ---- the setting changed while the song plays (and while it is paused): it reloads in the new render at about the same position
+  {
+    await toSetting(useBinaural ? HEAD_LABEL : "Stereo");
+    await playA();
+    const from = useBinaural ? BIN : "stereo";
+    const seekTo = Math.min((await state())!.d * 0.4, (await state())!.d - 8);
+    await page.evaluate((t) => { (window as any).__el.currentTime = t; }, seekTo);
+    await until(advanced(seekTo + 0.2), 30000);
+    await page.evaluate(() => { const e = (window as any).__el; (window as any).__sw = 0; e.addEventListener("loadstart", () => (window as any).__sw++); });
+    const pre = (await state())!;
+    check(await render(1) === from, "mid-song switch: starts in the render of the setting", from);
+    await toSetting("Stereo"); // (the other direction when already stereo is covered below, with the head model)
+    if (useBinaural) {
+      await until(`window.__sw >= 1 && !window.__el.paused && window.__el.currentTime > ${pre.t} + 0.3 && window.__el.readyState >= 3`, 30000);
+      const post = (await state())!, loadsA = await page.evaluate(() => (window as any).__sw);
+      check(await render(1) === "stereo", "mid-song switch to Stereo: the stream is now the stereo render");
+      check(post.t >= pre.t - 0.5 && post.t < pre.t + 8, "it continues at about the same position and keeps playing", `${pre.t.toFixed(1)} -> ${post.t.toFixed(1)} s, ${loadsA} reload(s)`);
+      check(await page.evaluate(() => (window as any).__brirFed()) === true, "mid-song switch to Stereo: BRIR is switched on");
+      // paused: the switch keeps it paused
+      await page.locator("button.pb[aria-label=Pause]").click();
+      await sleep(300);
+      await page.evaluate(() => { (window as any).__sw = 0; });
+      const pp = (await state())!.t;
+      await toSetting(HEAD_LABEL);
+      await until(`window.__sw >= 1 && window.__el.readyState >= 1`, 30000);
+      await sleep(800);
+      const pst = (await state())!;
+      check(pst.paused && Math.abs(pst.t - pp) < 1 && (await render(1)) === BIN, "while paused: reloads in the head render at the same position and stays paused", `${pp.toFixed(1)} -> ${pst.t.toFixed(1)} s, paused ${pst.paused}`);
+      check(await page.evaluate(() => (window as any).__brirFed()) === false, "while paused: BRIR is bypassed again");
+      await page.locator("button.pb[aria-label=Play]").click();
+      await until(advanced(pst.t + 0.2), 30000);
+      // rapid toggling ends in the last pick
+      await toSetting("Stereo"); await toSetting(HEAD_LABEL);
+      await sleep(2500);
+      check(await render(1) === BIN && await page.evaluate(() => (window as any).__brirFed()) === false, "rapid toggling ends in the last pick");
+    } else {
+      check(true, "mid-song switch needs a head model (skipped: stereo only run)");
+    }
+  }
+
   // ---- recovery after the service worker is stopped mid-stream
   const rt = Math.min((await state())!.d * 0.8, (await state())!.d - 5);
   await page.evaluate((t) => { (window as any).__el.currentTime = t - 20 < 0 ? 0.5 : t - 20; }, rt);

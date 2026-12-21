@@ -18,6 +18,9 @@ export const playRender = (mode: SpatialRender, ready: (id: HrtfId) => boolean):
   return id && !ready(id) ? "stereo" : mode;
 };
 
+/** True when the song that plays (in `playing`) has to be reloaded in `target` because the user changed the setting. */
+export const needsRenderSwitch = (playing: SpatialRender | null | undefined, target: SpatialRender): boolean => !!playing && playing !== target;
+
 /** A song's gain counts only when it was measured in the render that plays. */
 export const gainCounts = (measured: SpatialRender | undefined | null, play: SpatialRender): boolean => measured === play;
 
