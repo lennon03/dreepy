@@ -6,7 +6,7 @@
 
 **A music player that still sounds full when you turn it down.**
 
-[Open the web version](https://dreepy-inky.vercel.app) · [Guide](docs/guide/README.md) · [Extension and helper downloads](https://github.com/lennon03/dreepy/releases/latest)
+[Open the web version](https://dreepy-inky.vercel.app) · [Guide in the app](https://dreepy-inky.vercel.app/docs) · [Guide on GitHub](docs/guide/README.md) · [Extension and helper downloads](https://github.com/lennon03/dreepy/releases/latest)
 
 </div>
 
@@ -44,7 +44,7 @@ A mode that lacks something is greyed out and has a Set up button.
 
 ## Start in 3 steps
 
-1. Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. Install it from the address bar or the sidebar if you like.
+1. Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. The home page has a box each for the player, the extension, the helper and installing the app (also at [/docs](https://dreepy-inky.vercel.app/docs): this guide, inside the app). Choose **Music player**.
 2. Add music: Settings, Library, Add Folders.
 3. Play a song and use the player volume. Details: [Getting started](docs/guide/getting-started.md).
 

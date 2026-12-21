@@ -44,6 +44,8 @@
     </div>
   </Scroll>
   {#if !collapsed}{#if nav.bigGainBars}<GainBars />{:else if nav.ui.sidebarVis !== "gain"}<Visualizer mode={nav.ui.sidebarVis} />{/if}{/if}
+  <SidebarItem icon="book" label="Guide" {collapsed} onclick={() => location.assign("/docs")} />
+  {#if install.show}<SidebarItem icon="layout-grid" label="Home" {collapsed} onclick={() => location.assign("/")} />{/if}
   {#if install.show}<SidebarItem icon="download" label="Install app" {collapsed} onclick={installApp} />{/if}
   <ModeMenu {collapsed} />
   <div class="foot">

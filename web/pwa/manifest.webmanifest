@@ -2,7 +2,7 @@
   "name": "Dreepy",
   "short_name": "Dreepy",
   "description": "A music player that still sounds full when you turn it down.",
-  "start_url": "/",
+  "start_url": "/player",
   "scope": "/",
   "display": "standalone",
   "background_color": "#010102",

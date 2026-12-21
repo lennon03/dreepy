@@ -1,6 +1,6 @@
 # Spatial audio (E-AC-3 JOC)
 
-Some songs come with 3D sound (Dolby Atmos music). They are stored as E-AC-3 with object data, usually in `.m4a` files, and sometimes as bare `.ec3` or `.eac3` files. Browsers cannot play them, so Dreepy decodes them itself with a small program called OpenJOC, then plays the result like any other song.
+Some songs come with 3D sound (Dolby Atmos music). They are stored as E-AC-3 with object data, usually in `.m4a` files, and sometimes as bare `.ec3` or `.eac3` files. Browsers cannot play them, so Dreepy decodes them itself with a small program called [OpenJOC](https://github.com/chyinan/OpenJOC), then plays the result like any other song.
 
 This is experimental. It works with the streams that were tried, and some others may not play.
 

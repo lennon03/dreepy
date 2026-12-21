@@ -30,7 +30,7 @@ const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
   fetch(r) {
     const p = new URL(r.url).pathname;
-    const f = Bun.file(join(PWA, p === "/" ? "index.html" : p.slice(1)));
+    const f = Bun.file(join(PWA, p === "/" || !/\.\w+$/.test(p) ? "index.html" : p.slice(1))); // paths without a dot are the page (vercel.json rewrite)
     return f.size ? new Response(f, { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
   },
 });
@@ -66,7 +66,7 @@ try {
     (AudioNode.prototype as any).disconnect = function (dest?: any, ...r: any[]) { if (dest instanceof ChannelSplitterNode) edges.delete(`${id(this)}>${id(dest)}`); else if (dest === undefined) for (const k of [...edges]) if (k.startsWith(`${id(this)}>`)) edges.delete(k); return (d as any).call(this, dest, ...r); };
     w.__brirFed = () => edges.size > 0;
   });
-  await page.goto(base + "/");
+  await page.goto(base + "/player");
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
   check(true, "the service worker controls the page");
 

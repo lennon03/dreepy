@@ -53,6 +53,10 @@ import i_info_circle from "../../assets/icons/info-circle.svg" with { type: "tex
 import i_adjustments_horizontal from "../../assets/icons/adjustments-horizontal.svg" with { type: "text" };
 import i_chart_line from "../../assets/icons/chart-line.svg" with { type: "text" };
 import i_tool from "../../assets/icons/tool.svg" with { type: "text" };
+import i_puzzle from "../../assets/icons/puzzle.svg" with { type: "text" };
+import i_plug from "../../assets/icons/plug.svg" with { type: "text" };
+import i_external_link from "../../assets/icons/external-link.svg" with { type: "text" };
+import i_book from "../../assets/icons/book.svg" with { type: "text" };
 import i_x from "../../assets/icons/x.svg" with { type: "text" };
 
 const clean = (s: string) => s.replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -111,6 +115,10 @@ export const icons = {
   "adjustments-horizontal": clean(i_adjustments_horizontal),
   "chart-line": clean(i_chart_line),
   "tool": clean(i_tool),
+  "puzzle": clean(i_puzzle),
+  "plug": clean(i_plug),
+  "external-link": clean(i_external_link),
+  "book": clean(i_book),
   "x": clean(i_x),
 };
 export type IconName = keyof typeof icons;

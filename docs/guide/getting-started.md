@@ -2,9 +2,9 @@
 
 ## 1. Open it and install it
 
-Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. Your music is read in the browser and stays on your device.
+Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge, then choose **Music player**. The home page also has a box each for the extension, the helper and installing the app. Your music is read in the browser and stays on your device.
 
-To install it as an app, click **Install app** in the sidebar (or use the install button in the address bar). Other browsers show a note on how to install by hand.
+To install it as an app, click **Install app** on the home page or in the sidebar (or use the install button in the address bar). Other browsers show a note on how to install by hand.
 
 ![The album grid](../screenshots/albums.webp)
 

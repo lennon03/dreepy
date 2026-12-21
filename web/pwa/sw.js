@@ -18,6 +18,6 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/spatial/")) return;
-  const key = req.mode === "navigate" ? "/" : req; // the app is one page
+  const key = req.mode === "navigate" ? "/" : req; // one page for every path (/, /player, /docs/...): the page reads its own address
   e.respondWith(caches.match(key, { ignoreSearch: true }).then((hit) => hit || fetch(req)));
 });

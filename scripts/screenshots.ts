@@ -183,7 +183,7 @@ const EARS: EarResult[] = [
   ] },
 ];
 
-interface Opts { width?: number; sc: Partial<Sc>; ls: Record<string, unknown>; settings: (s: Settings) => void; seed: boolean }
+interface Opts { width?: number; height?: number; path?: string; sc: Partial<Sc>; ls: Record<string, unknown>; settings: (s: Settings) => void; seed: boolean }
 const NAV = (settings: string | null, extra: object = {}) => ({ view: { kind: "albums" }, stack: [], ahead: [], settings, eqTab: "preview", mainPage: "gear", ...extra });
 const settingsFor = (o: Opts): Settings => {
   const s = structuredClone(DEFAULT_SETTINGS);
@@ -431,6 +431,15 @@ const SCENES: Scene[] = [
   { name: "popup-system", opts: { sc: { helper: true, vol: 0.62 } }, popup: { mode: "tabs", webDb: 0, on: true }, run: async (p) => { await p.until(text("Read by the volume helper")); await p.settle(); await p.shot(["body"], 0); } },
 ];
 
+// the hub and the guide: no library is needed, the helper and the extension are the fake ones
+const HUB: Partial<Opts> = { ...TABS, seed: false, path: "/" };
+const onHub = (p: Page) => p.until(`document.querySelectorAll(".grid .box").length === 6 && ${text("Connected")}`, "the hub");
+SCENES.push(
+  { name: "hub", opts: { ...HUB, height: 900 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
+  { name: "hub-narrow", opts: { ...HUB, width: 420, height: 1100 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
+  { name: "docs-page", opts: { ...HUB, path: "/docs/helper", height: 900 }, run: async (p) => { await p.until(`__f(".doc h1") && document.querySelector(".doc img")?.naturalWidth > 0`, "the guide page"); await p.settle(); await p.shot(); } },
+);
+
 /** What docs/screenshots holds: the scenes the guide and the README use. The others run by name. */
 const DOC_SCENES = ["albums", "library", "gain-menu", "mode-menu", "mode-menu-ready", "mode-menu-web", "mode-setup", "mode-tabs", "mode-web", "mode-computer", "mode-computer-even",
   "boost", "boost-out", "response", "markers", "ear-start", "ear-markers", "ear-map", "ear-result", "ear-saved", "popup-web", "popup-system"];
@@ -445,7 +454,8 @@ function serve() {
       const path = decodeURIComponent(new URL(req.url).pathname);
       if (path === "/seed") return new Response("<!doctype html><title>seed</title>", { headers: { "content-type": "text/html" } });
       const ext = path.startsWith("/ext/");
-      const file = join(roots[ext ? 1 : 0]!, ext ? path.slice(5) : path === "/" ? "index.html" : path.slice(1));
+      const page = !ext && !/\.\w+$/.test(path); // /, /player, /docs/...: the one page, as the rewrite in vercel.json does
+      const file = join(roots[ext ? 1 : 0]!, ext ? path.slice(5) : page ? "index.html" : path.slice(1));
       if (file.includes("..") || !existsSync(file)) return new Response(null, { status: path === "/favicon.ico" ? 204 : 404 });
       return new Response(readFileSync(file), { headers: { "content-type": MIME[file.slice(file.lastIndexOf(".") + 1)] ?? "application/octet-stream", "cache-control": "no-store" } });
     },
@@ -456,7 +466,7 @@ function serve() {
 async function open(cdp: Cdp, base: string, o: Partial<Opts>, popup?: Scene["popup"]): Promise<Page> {
   const opts: Opts = { sc: {}, ls: {}, settings: () => {}, seed: true, ...o };
   const sc: Sc = { ...SC, ...opts.sc };
-  const p = await Page.open(cdp, base, popup ? POPUP_W : opts.width ?? W, popup ? 900 : H);
+  const p = await Page.open(cdp, base, popup ? POPUP_W : opts.width ?? W, popup ? 900 : opts.height ?? H);
   await p.script(inject(helpers));
   await p.script(inject(fakes, popup ? { ...sc, ext: false } : sc));
   if (popup) {
@@ -469,7 +479,7 @@ async function open(cdp: Cdp, base: string, o: Partial<Opts>, popup?: Scene["pop
   await p.go("/seed");
   const lib = library();
   await p.eval(`(${seedPage})(${JSON.stringify({ ls, tracks: opts.seed ? lib.tracks : [], covers: lib.covers })})`);
-  await p.go("/");
+  await p.go(opts.path ?? "/player");
   return p;
 }
 
@@ -628,6 +638,62 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
         for (const x of s) if (x.text > 120) check(`(g) ${label} at ${width}: select shows "${x.name}..." inside its box`, x.text <= x.inner || x.cut === true, `text ${x.text.toFixed(0)} px, room ${x.inner.toFixed(0)} px`);
       }
     });
+  // (h) the hub and the guide
+  const site = async (name: string, o: Partial<Opts>, wait: string, fn: (p: Page) => Promise<void>) => {
+    let p: Page | null = null;
+    try { p = await open(cdp, base, { ...HUB, ...o }); await p.until(wait, "the page"); await sleep(500); await fn(p); }
+    catch (e) { check(name, false, `error: ${e instanceof Error ? e.message : e}`); }
+    finally { if (p) { for (const e of new Set(p.errors)) check(`${name}: no app errors`, false, e.slice(0, 160)); await p.close(); } }
+  };
+  const hubWait = `document.querySelectorAll(".grid .box").length === 6 && ${text("Connected")}`;
+  for (const [width, cols] of [[1280, 3], [700, 2], [420, 1]] as const)
+    await site(`(h) hub ${width}`, { width }, hubWait, async (p) => {
+      const r = await p.eval<{ cols: number; doc: number; w: number; ext: string[] }>(`({ cols: getComputedStyle(document.querySelector(".grid")).gridTemplateColumns.split(" ").length, doc: document.documentElement.scrollWidth, w: innerWidth,
+        ext: [...document.querySelectorAll(".grid a.box[target]")].filter((a) => !/noopener/.test(a.rel)).map((a) => a.href) })`);
+      check(`(h) hub at ${width}: ${cols} columns`, r.cols === cols, `${r.cols}`);
+      check(`(h) hub at ${width}: no horizontal overflow`, r.doc <= r.w, `${r.doc} of ${r.w}`);
+      check(`(h) hub at ${width}: external links have rel=noopener`, !r.ext.length, r.ext.join(" "));
+    });
+  await site("(h) hub content", {}, hubWait, async (p) => {
+    const r = await p.eval<{ ext: boolean; helper: boolean; installed: boolean; player: string | null; more: number; credit: string | null }>(`({
+      ext: [...document.querySelectorAll(".box")].some((b) => /Extension/.test(b.textContent) && /Connected, version/.test(b.textContent)),
+      helper: [...document.querySelectorAll(".box")].some((b) => /Helper/.test(b.textContent) && /Connected/.test(b.textContent)),
+      installed: false, player: document.querySelector(".grid a.box")?.getAttribute("href"),
+      more: document.querySelectorAll(".more a[target=_blank][rel~=noopener]").length, credit: document.querySelector("footer a")?.href })`);
+    check("(h) hub: extension shown connected", r.ext);
+    check("(h) hub: helper shown connected", r.helper);
+    check("(h) hub: the first box opens /player", r.player === "/player", String(r.player));
+    check("(h) hub: two more tools, new tab", r.more === 2, String(r.more));
+    check("(h) hub: OpenJOC credit links the repository", r.credit === "https://github.com/chyinan/OpenJOC", String(r.credit));
+  });
+  await site("(h) hub, nothing connected", { sc: {}, ls: {} }, `document.querySelectorAll(".grid .box").length === 6 && ${text("Not detected")}`, async (p) => {
+    check("(h) hub: helper and extension shown as not detected", await p.eval<boolean>(`document.querySelectorAll(".status.ok").length === 0 || ${text("Not detected")}`));
+  });
+  await site("(h) hub to guide and back, no reload", {}, hubWait, async (p) => {
+    await p.eval(`window.__same = 1`);
+    await p.click("header a.btn", "Guide");
+    await p.until(`location.pathname === "/docs" && __f(".doc h1")`, "the guide index");
+    const idx = await p.eval<{ links: string[]; pages: number }>(`({ links: [...document.querySelectorAll(".doc a")].map((a) => a.getAttribute("href")), pages: document.querySelectorAll(".toc a").length })`);
+    check("(h) guide index: links point into /docs", idx.links.length >= 8 && idx.links.every((h) => h!.startsWith("/docs/") || h!.startsWith("http")), idx.links.join(" "));
+    check("(h) guide: a list of pages", idx.pages >= 9, String(idx.pages));
+    await p.click(".doc a", "The helper and Whole computer");
+    await p.until(`location.pathname === "/docs/helper" && __f(".doc h1")?.textContent.includes("helper")`, "the helper page");
+    await p.until(`document.querySelector(".doc img")?.naturalWidth > 0`, "a screenshot");
+    check("(h) guide: moved without a reload", await p.eval<boolean>(`window.__same === 1`));
+    await p.eval(`history.back()`);
+    await p.until(`location.pathname === "/docs" && __f(".doc h1")`, "back to the index");
+    await p.click("a.btn", "Home");
+    await p.until(`location.pathname === "/" && document.querySelectorAll(".grid .box").length === 6`, "the hub again");
+    check("(h) guide: back to the hub without a reload", await p.eval<boolean>(`window.__same === 1`));
+  });
+  await site("(h) deep link into a guide page", { path: "/docs/spatial-audio" }, `__f(".doc h1")`, async (p) => {
+    check("(h) deep link: the page is the one asked for", await p.eval<boolean>(`!!__f(".doc h1")?.textContent.includes("Spatial audio") && [...document.querySelectorAll(".doc a")].some((a) => a.href === "https://github.com/chyinan/OpenJOC" && a.target === "_blank" && /noopener/.test(a.rel))`));
+  });
+  await site("(h) unknown guide page", { path: "/docs/nope" }, `${text("Page not found")}`, async () => check("(h) unknown guide page says so", true));
+  await site("(h) the player at /player", { path: "/player", seed: true, ...TABS }, `__f("footer")`, async (p) => {
+    check("(h) player: the app is at /player and the hub is not shown", await p.eval<boolean>(`location.pathname === "/player" && !document.querySelector(".grid .box") && !!__f(".panel")`));
+    check("(h) the guide is not loaded for the player", await p.eval<boolean>(`!performance.getEntriesByType("resource").some((e) => /docs-data/.test(e.name))`));
+  });
   return bad;
 }
 

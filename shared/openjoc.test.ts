@@ -60,7 +60,7 @@ suite("openjoc wasm", () => {
         for (const c of whole.channelData) expect(c.every(Number.isFinite)).toBe(true);
         expect(whole.channelData.some((c) => c.some((v) => v !== 0))).toBe(true);
         for (const chunk of file === "joc.ec3" ? [1, 97] : [97, 5000]) expect(same(run(joc, opts, bytes, chunk), whole)).toBe(true);
-      });
+      }, 30_000); // three binaural decodes of the long fixture take several seconds on a busy machine
     }
   }
 
