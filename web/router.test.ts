@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { docImage, docLink, docsPath, parseRoute } from "./router";
+import { docImage, docLink, docsPath, fullLoad, parseRoute, settingsPath } from "./router";
 
 describe("router", () => {
   test("paths map to views", () => {
@@ -12,6 +12,19 @@ describe("router", () => {
     expect(parseRoute("/docs/")).toEqual({ view: "docs", page: "index" });
     expect(parseRoute("/docs/helper")).toEqual({ view: "docs", page: "helper" });
     expect(parseRoute("/docs/helper?x=1#a")).toEqual({ view: "docs", page: "helper" });
+  });
+  test("settings paths", () => {
+    expect(parseRoute("/settings")).toEqual({ view: "settings", section: null });
+    expect(parseRoute("/settings/")).toEqual({ view: "settings", section: null });
+    expect(parseRoute("/settings/peq?x=1")).toEqual({ view: "settings", section: "peq" });
+    expect(settingsPath(null)).toBe("/settings");
+    expect(parseRoute(settingsPath("gear"))).toEqual({ view: "settings", section: "gear" });
+  });
+  test("the player and the settings load whole", () => {
+    expect(fullLoad("/player")).toBe(true);
+    expect(fullLoad("/settings/mode")).toBe(true);
+    expect(fullLoad("/docs/helper")).toBe(false);
+    expect(fullLoad("/")).toBe(false);
   });
   test("docs paths", () => {
     expect(docsPath("index")).toBe("/docs");

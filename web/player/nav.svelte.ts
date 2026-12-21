@@ -56,6 +56,9 @@ class Nav {
   /** Stops the flow that is running on a settings page (a measurement, Set by ear). Escape calls it before it leaves the page. */
   stop = $state<(() => void) | null>(null);
   ui = $state<Saved>(load());
+  /** The settings shown as a page of their own (/settings): no player, no library, no Set by ear. */
+  standalone = $state(false);
+  private kept: SettingsTab | null = null;
   /** The big gain bars are on screen (bottom of the sidebar, which settings pages replace with their own nav): the small ones in the player bar then stay hidden. */
   get bigGainBars() { return !this.settings && !this.ui.collapsed && this.ui.sidebarVis === "gain"; }
 
@@ -64,7 +67,7 @@ class Nav {
       $effect(() => { const j = JSON.stringify(this.ui); try { localStorage.setItem(KEY, j); } catch {} });
     });
     // where the user was (page, history, settings page and tab) comes back after a reload
-    persist("dreepy.nav", () => ({ view: this.view, stack: this.stack, ahead: this.ahead, settings: this.settings, eqTab: this.eq.tab, mainPage: this.main.page }),
+    persist("dreepy.nav", () => ({ view: this.view, stack: this.stack, ahead: this.ahead, settings: this.standalone ? this.kept : this.settings, eqTab: this.eq.tab, mainPage: this.main.page }),
       (v) => {
         if (v.view?.kind) this.view = v.view;
         if (Array.isArray(v.stack)) this.stack = v.stack;
@@ -80,6 +83,8 @@ class Nav {
       history.replaceState(null, "", location.pathname);
     }
   }
+  /** /settings: the player keeps the page it was left on (this page does not save its own). */
+  enterStandalone() { this.kept = this.settings; this.standalone = true; }
   /** Show a settings page in the Settings window, as it was left. */
   openTab(t: SettingsTab) { this.settings = t; }
   /** For the player bar buttons: open a settings page as it was left, or leave it when it is already shown.
@@ -115,7 +120,7 @@ class Nav {
     e.preventDefault();
     if (this.stop) this.stop();
     else if (this.settings === "volume") { this.main.page = "gear"; this.openTab("main"); } // a sub-page goes back to Gear & volume
-    else this.settings = null;
+    else if (!this.standalone) this.settings = null;
   }
   /** Lets Escape stop a flow while `on` is true; call it from an $effect: `$effect(() => nav.stopWith(running, cancel))`. */
   stopWith(on: boolean, fn: () => void) {

@@ -437,6 +437,8 @@ const onHub = (p: Page) => p.until(`document.querySelectorAll(".grid .box").leng
 SCENES.push(
   { name: "hub", opts: { ...HUB, height: 900 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
   { name: "hub-narrow", opts: { ...HUB, width: 420, height: 1100 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
+  { name: "settings-page", opts: { ...HUB, path: "/settings", seed: false, height: 900 }, run: async (p) => { await p.until(`document.querySelector("nav[aria-label=Settings]") && ${text("Volume boost")}`, "the settings"); await p.settle(); await p.shot(); } },
+  { name: "docs-binaural", opts: { ...HUB, path: "/docs/better-binaural", height: 900 }, run: async (p) => { await p.until(`__f(".doc h1")?.textContent.includes("Better binaural")`, "the page"); await p.settle(); await p.shot(); } },
   { name: "docs-page", opts: { ...HUB, path: "/docs/helper", height: 900 }, run: async (p) => { await p.until(`__f(".doc h1") && document.querySelector(".doc img")?.naturalWidth > 0`, "the guide page"); await p.settle(); await p.shot(); } },
 );
 
@@ -655,19 +657,24 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
       check(`(h) hub at ${width}: external links have rel=noopener`, !r.ext.length, r.ext.join(" "));
     });
   await site("(h) hub content", {}, hubWait, async (p) => {
-    const r = await p.eval<{ ext: boolean; helper: boolean; installed: boolean; player: string | null; more: number; credit: string | null }>(`({
-      ext: [...document.querySelectorAll(".box")].some((b) => /Extension/.test(b.textContent) && /Connected, version/.test(b.textContent)),
+    const r = await p.eval<{ ext: boolean; helper: boolean; titles: string[]; hrefs: Record<string, string | null | undefined>; more: number; credit: string | null }>(`({
+      ext: [...document.querySelectorAll(".box")].some((b) => /Extension/.test(b.textContent) && /Connected/.test(b.textContent) && !/Not found/.test(b.textContent)),
       helper: [...document.querySelectorAll(".box")].some((b) => /Helper/.test(b.textContent) && /Connected/.test(b.textContent)),
-      installed: false, player: document.querySelector(".grid a.box")?.getAttribute("href"),
+      titles: [...document.querySelectorAll(".grid .box h2")].map((h) => h.textContent.trim()),
+      hrefs: Object.fromEntries([...document.querySelectorAll(".grid .box")].map((b) => [b.querySelector("h2").textContent.trim(), b.querySelector("a.btn.primary")?.getAttribute("href")])),
       more: document.querySelectorAll(".more a[target=_blank][rel~=noopener]").length, credit: document.querySelector("footer a")?.href })`);
     check("(h) hub: extension shown connected", r.ext);
     check("(h) hub: helper shown connected", r.helper);
-    check("(h) hub: the first box opens /player", r.player === "/player", String(r.player));
+    check("(h) hub: six boxes with the plain titles", r.titles.join("|") === "Music player|Equalizer|Install app|Extension|Helper|Better binaural sound", r.titles.join("|"));
+    check("(h) hub: Music player opens /player", r.hrefs["Music player"] === "/player", String(r.hrefs["Music player"]));
+    check("(h) hub: Equalizer opens /settings", r.hrefs["Equalizer"] === "/settings", String(r.hrefs["Equalizer"]));
+    check("(h) hub: Better binaural sound opens its guide page", r.hrefs["Better binaural sound"] === "/docs/better-binaural", String(r.hrefs["Better binaural sound"]));
+    check("(h) hub: no tagline or em dash", await p.eval<boolean>(`!document.body.innerText.includes("\u2014") && !document.querySelector("header p")`));
     check("(h) hub: two more tools, new tab", r.more === 2, String(r.more));
     check("(h) hub: OpenJOC credit links the repository", r.credit === "https://github.com/chyinan/OpenJOC", String(r.credit));
   });
-  await site("(h) hub, nothing connected", { sc: {}, ls: {} }, `document.querySelectorAll(".grid .box").length === 6 && ${text("Not detected")}`, async (p) => {
-    check("(h) hub: helper and extension shown as not detected", await p.eval<boolean>(`document.querySelectorAll(".status.ok").length === 0 || ${text("Not detected")}`));
+  await site("(h) hub, nothing connected", { sc: {}, ls: {} }, `document.querySelectorAll(".grid .box").length === 6 && ${text("Not running")}`, async (p) => {
+    check("(h) hub: helper and extension shown as not found", await p.eval<boolean>(`${text("Not found")} && ${text("Not running")}`));
   });
   await site("(h) hub to guide and back, no reload", {}, hubWait, async (p) => {
     await p.eval(`window.__same = 1`);
@@ -685,6 +692,27 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await p.click("a.btn", "Home");
     await p.until(`location.pathname === "/" && document.querySelectorAll(".grid .box").length === 6`, "the hub again");
     check("(h) guide: back to the hub without a reload", await p.eval<boolean>(`window.__same === 1`));
+  });
+  await site("(h) better binaural page", { path: "/docs/better-binaural" }, `__f(".doc h1")`, async (p) => {
+    const r = await p.eval<{ links: string[]; todo: boolean; listed: boolean }>(`({ links: [...document.querySelectorAll(".doc a")].map((a) => a.href), todo: document.querySelector(".doc").innerHTML.includes("TODO"), listed: [...document.querySelectorAll(".toc a")].some((a) => a.getAttribute("href") === "/docs/better-binaural") })`);
+    check("(h) better binaural: links both projects", r.links.includes("https://github.com/computablee/apple-personalized-audio-to-sofa") && r.links.includes("https://dsp.kamikami.eu/"), r.links.join(" "));
+    check("(h) better binaural: listed in the guide, no TODO shown", r.listed && !r.todo);
+  });
+  await site("(h) the Equalizer box opens /settings, without the player", { path: "/settings" }, `document.querySelector("nav[aria-label=Settings]") && ${text("Volume boost")}`, async (p) => {
+    const r = await p.eval<{ path: string; nav: string[]; home: string | null; player: string | null}>(`({ path: location.pathname, nav: [...document.querySelectorAll("nav[aria-label=Settings] .item")].map((i) => i.textContent.trim()),
+      home: document.querySelector("nav[aria-label=Settings] a[href='/']")?.getAttribute("href"), player: document.querySelector("nav[aria-label=Settings] a[href='/player']")?.getAttribute("href") })`);
+    check("(h) settings: the address follows the part shown", /^\/settings\/(preview|peq|mode|gear)$/.test(r.path), r.path);
+    check("(h) settings: links back to the hub and the player", r.home === "/" && r.player === "/player", `${r.home} ${r.player}`);
+    check("(h) settings: no Library or Set by ear", !r.nav.some((n) => /Library|Set by ear/.test(n)) && r.nav.some((n) => /EQ bands/.test(n)), r.nav.join("|"));
+    check("(h) settings: no player bar, no hub grid", await p.eval<boolean>(`!document.querySelector(".grid .box") && !document.querySelector("footer")`));
+    check("(h) settings: nothing plays", await p.eval<boolean>(`[...document.querySelectorAll("audio")].every((a) => a.paused)`));
+    // the store starts here as in the player, so the extension gets the settings
+    await p.click("nav[aria-label=Settings] .item", "Mode");
+    await p.until(`location.pathname === "/settings/mode"`, "the Mode part");
+    check("(h) settings: the extension got the settings", await p.eval<boolean>(`window.__ext.some((m) => m.type === "settings")`));
+  });
+  await site("(h) settings deep link", { path: "/settings/peq" }, `${text("EQ bands")}`, async (p) => {
+    check("(h) settings: /settings/peq shows the EQ bands part", await p.eval<boolean>(`document.querySelector("nav[aria-label=Settings] .item.on")?.textContent.includes("EQ bands") && location.pathname === "/settings/peq"`));
   });
   await site("(h) deep link into a guide page", { path: "/docs/spatial-audio" }, `__f(".doc h1")`, async (p) => {
     check("(h) deep link: the page is the one asked for", await p.eval<boolean>(`!!__f(".doc h1")?.textContent.includes("Spatial audio") && [...document.querySelectorAll(".doc a")].some((a) => a.href === "https://github.com/chyinan/OpenJOC" && a.target === "_blank" && /noopener/.test(a.rel))`));
