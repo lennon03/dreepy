@@ -4,7 +4,7 @@ import { flatAt, fullAtDbOf } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import type { VolumeGroup } from "../../shared/types";
 import { app } from "../core";
-import { chartRange, largestGain } from "./util";
+import { chartRange, fmtLevel, largestGain } from "./util";
 
 /** The last Magic value finder run, kept while the app is open, so it can be seen and undone. */
 export interface MagicRun {
@@ -24,7 +24,7 @@ export function groupWords(g: Pick<VolumeGroup, "curve" | "power" | "params" | "
   const s = app.settings, gain = largestGain(g as VolumeGroup), full = fullAtDbOf(g, s);
   const start = g.params?.outOffset ? `, Start ${r2(g.params.outOffset)}` : "";
   const curve = g.curve === "power" ? `Power ${r2(g.power)}${start}` : g.curve;
-  return `${gain > 0 ? "+" : ""}${r1(gain)} dB, ${curve}, full at ${r1(flatAt(s) - full)} dB (${r1(full)} below flat)`;
+  return `${gain > 0 ? "+" : ""}${r1(gain)} dB, ${curve}, full at ${fmtLevel(flatAt(s) - full)}`;
 }
 
 const state = () => JSON.stringify([app.settings.groups, app.settings.fixedFilters]);

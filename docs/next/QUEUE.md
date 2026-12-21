@@ -23,9 +23,9 @@ Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on af
 
 ## Up next (the user wants these real soon)
 Asked on 2026-12-21.
-- [ ] Last.fm scrobbling from the player.
-- [ ] Lyrics panel on the right side of the player.
-- [ ] Click a lyrics line to jump to that part of the song (needs lyrics with timestamps).
+- [x] Last.fm scrobbling from the player. It needs `LASTFM_API_KEY` and `LASTFM_API_SECRET` in Vercel (docs/guide/lyrics-lastfm.md).
+- [x] Lyrics panel on the right side of the player.
+- [x] Click a lyrics line to jump to that part of the song (needs lyrics with timestamps).
 
 ## Queue
 - [x] 1. (Opus, `claude/pwa`) Web version (PWA, hosted on Vercel; add the Vercel config), plus a first-launch interactive walkthrough

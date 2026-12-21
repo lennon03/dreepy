@@ -76,9 +76,9 @@
       {:else if part === "advanced"}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser</div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>
-        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Live math</h3></div><LiveMath /></section>
-        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Experimental: loudness lab</h3></div><LoudnessLab /></section>
-        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Backup and reset</h3></div><ExportReset /></section>
+                <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Loudness lab (experimental)</h3></div><LoudnessLab /></section>
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Export and reset</h3></div><ExportReset /></section>
+        <details><summary><Icon name="chevron-right" size={16} />Live math</summary><div class="fine"><LiveMath /></div></details>
       {:else if part === "about"}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Dreepy</h3></div><div class="set-card">
           <div class="lab set-row"><div class="t">Setup</div><a class="btn" href="/start">Open setup</a></div>

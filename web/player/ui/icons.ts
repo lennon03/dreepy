@@ -24,6 +24,7 @@ import i_layout_list_inactive from "../../assets/icons/layout-list-inactive.svg"
 import i_layout_list from "../../assets/icons/layout-list.svg" with { type: "text" };
 import i_layout_sidebar_inactive from "../../assets/icons/layout-sidebar-inactive.svg" with { type: "text" };
 import i_layout_sidebar from "../../assets/icons/layout-sidebar.svg" with { type: "text" };
+import i_microphone_2 from "../../assets/icons/microphone-2.svg" with { type: "text" };
 import i_menu_2 from "../../assets/icons/menu-2.svg" with { type: "text" };
 import i_music from "../../assets/icons/music.svg" with { type: "text" };
 import i_pencil from "../../assets/icons/pencil.svg" with { type: "text" };
@@ -92,6 +93,7 @@ export const icons = {
   "layout-sidebar-inactive": clean(i_layout_sidebar_inactive),
   "layout-sidebar": clean(i_layout_sidebar),
   "menu-2": clean(i_menu_2),
+  "microphone-2": clean(i_microphone_2),
   "music": clean(i_music),
   "pencil": clean(i_pencil),
   "player-pause": clean(i_player_pause),

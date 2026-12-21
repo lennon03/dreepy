@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyze, bassScaleOf, FILE_DEFAULTS, planGain, zeroPhaseSmooth } from "./index";
+import { activeLab, analyze, bassScaleOf, DEFAULT_LOUDNESS_LAB, FILE_DEFAULTS, planGain, zeroPhaseSmooth } from "./index";
 
 /** A sine at peak level dBFS, `sec` long. */
 function sine(freq: number, db: number, sec: number, sampleRate: number): Float32Array {
@@ -57,4 +57,12 @@ describe("playback plan", () => {
     expect(bassScaleOf(-6, cfg)).toBe(1);
     expect(bassScaleOf(12, cfg)).toBeCloseTo(cfg.minBassScale, 6);
   });
+});
+
+test("activeLab: off is off, and the effect switches count", () => {
+  const lab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" as const };
+  expect(activeLab({ loudnessLab: { ...lab, mode: "off" }, eqEnabled: true, volumeEqEnabled: true })).toBeUndefined();
+  expect(activeLab({ loudnessLab: lab, eqEnabled: false, volumeEqEnabled: true })).toBeUndefined();
+  expect(activeLab({ loudnessLab: lab, eqEnabled: true, volumeEqEnabled: false })?.mode).toBe("dynamic");
+  expect(activeLab({ loudnessLab: lab, eqEnabled: true, volumeEqEnabled: true })?.mode).toBe("hybrid");
 });

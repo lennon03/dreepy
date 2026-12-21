@@ -12,6 +12,7 @@
   import Pages from "./player/Pages.svelte";
   import PlayerBar from "./player/PlayerBar.svelte";
   import PlaylistView from "./player/PlaylistView.svelte";
+  import LyricsPanel from "./player/LyricsPanel.svelte";
   import QueuePanel from "./player/QueuePanel.svelte";
   import Search from "./player/Search.svelte";
   import LibraryPage from "./player/LibraryPage.svelte";
@@ -68,7 +69,8 @@
         </div>
       {/key}
     </main>
-    {#if nav.ui.queueOpen}<Handle panel="queue" side="right" /><QueuePanel />{/if}
+    {#if nav.ui.queueOpen}<Handle panel="queue" side="right" /><QueuePanel />
+    {:else if nav.ui.lyricsOpen}<Handle panel="queue" side="right" /><LyricsPanel />{/if}
   </div>
   {/if}
   <PlayerBar />

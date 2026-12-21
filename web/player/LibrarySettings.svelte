@@ -7,6 +7,9 @@
   import { nav, plural } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
   import { tip } from "./ui/tip.svelte";
+  import { lastfm } from "../core/lastfm.svelte";
+  import Switch from "./ui/Switch.svelte";
+  void lastfm.check();
   let busy = $state(false);
   async function pick() { busy = true; try { await api.pickFolder(); } catch (e) { report(e); } busy = false; }
   async function pickFiles() { busy = true; try { await api.pickFiles(); } catch (e) { report(e); } busy = false; }
@@ -28,12 +31,12 @@
   const stop = () => api.stopMeasuring().then((r) => { rg = r; }).catch(report);
 </script>
 <section class="set-sec">
-  <div class="set-sec-hd"><h3 class="sec-title">Scanning</h3><span class="end"><button class="btn" disabled={busy} onclick={pickFiles}><Icon name="music" size={14} />Add Songs</button><button class="btn primary" disabled={busy} onclick={pick}><Icon name="circle-plus" size={14} />Add Folders</button></span></div>
-  <p class="sec-sub">Folders and songs picked in this browser. They stay on this device and are never uploaded.{canKeepFolders ? "" : " This browser forgets them when the page reloads: pick the same folder again to play it."}</p>
+  <div class="set-sec-hd"><h3 class="sec-title">Folders</h3><span class="end"><button class="btn" disabled={busy} onclick={pickFiles}><Icon name="music" size={14} />Add Songs</button><button class="btn primary" disabled={busy} onclick={pick}><Icon name="circle-plus" size={14} />Add Folders</button></span></div>
+  <p class="sec-sub">Your files stay on this device.{canKeepFolders ? "" : " This browser forgets them when the page reloads: pick the folder again."}</p>
   <div class="set-card">
     {#each app.folders as f (f.id)}
       <div class="set-row folder"><Icon name="folder-search" /><span class="ellipsis">{f.path}</span><button class="btn minimal" onclick={() => remove(f.id, f.path)} use:tip={"Remove"}><Icon name="trash" size={14} /></button></div>
-    {:else}<div class="set-row none">No folders yet.</div>{/each}
+    {:else}<div class="set-row none">No folders yet</div>{/each}
   </div>
   <div class="set-card">
     <div class="lab set-row">
@@ -42,7 +45,7 @@
     </div>
     {#if rg}
       <div class="lab set-row">
-        <div class="t">Measure all songs<small>{rg.running ? `Measuring ${rg.done} / ${rg.total}` : rg.missing ? `${plural(rg.missing, "song")} without a gain. Songs are otherwise measured when they are played or queued.` : "Every song has a gain."}</small></div>
+        <div class="t">Loudness of every song<small>{rg.running ? `Measuring ${rg.done} / ${rg.total}` : rg.missing ? `${plural(rg.missing, "song")} not measured yet. They are when they play.` : "All measured"}</small></div>
         {#if rg.running}<button class="btn" onclick={stop}>Stop</button>
         {:else}<button class="btn" onclick={start} disabled={!rg.missing || s.running}>Measure</button>{/if}
       </div>
@@ -53,6 +56,25 @@
         </div>
       {/if}
     {/if}
+  </div>
+</section>
+<section class="set-sec">
+  <div class="set-sec-hd"><h3 class="sec-title">Last.fm</h3></div>
+  <div class="set-card">
+    {#if lastfm.name}
+      <div class="lab set-row"><div class="t">Scrobble as {lastfm.name}{#if lastfm.error || lastfm.waiting}<small>{lastfm.error || `${plural(lastfm.waiting, "play")} waiting to be sent`}</small>{/if}</div>
+        <button class="btn" onclick={() => lastfm.disconnect()}>Disconnect</button><Switch label="Scrobble" checked={lastfm.on} onchange={(v) => lastfm.setOn(v)} /></div>
+    {:else}
+      <div class="lab set-row"><div class="t">Scrobble what you play<small>{lastfm.error || (lastfm.key === null ? "Not set up on this site" : "Sends the title, artist and album of each song")}</small></div>
+        <button class="btn primary" disabled={!lastfm.key || lastfm.busy} onclick={() => lastfm.connect()}>Connect</button></div>
+    {/if}
+  </div>
+</section>
+<section class="set-sec">
+  <div class="set-sec-hd"><h3 class="sec-title">Lyrics</h3></div>
+  <div class="set-card">
+    <div class="lab set-row"><div class="t">Look up missing lyrics online<small>Sends the title, artist, album and length to lrclib.net</small></div>
+      <Switch label="Look up missing lyrics online" checked={nav.ui.lyricsWeb} onchange={(v) => (nav.ui.lyricsWeb = v)} /></div>
   </div>
 </section>
 <style>

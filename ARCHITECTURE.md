@@ -9,6 +9,8 @@
 | `shared/types.ts`, `shared/defaults.ts` | The contract. Do not change without asking the guide. |
 | `shared/math.ts` + test | All math, pure. The only copy. |
 | `shared/boostcurves.ts` + test | The volume boost curve types (after RawAccel's styles) and their least squares fit. |
+| `shared/lyrics.ts` + test, `web/core/web/lyrics.ts`, `web/player/LyricsPanel.svelte` | Lyrics: LRC parsing; the sources (file beside the song, tags, lrclib.net when asked for); the panel. |
+| `shared/scrobble.ts` + test, `web/core/lastfm.svelte.ts`, `api/lastfm.ts` | Last.fm: when a play counts; the session and the plays waiting to be sent; the Vercel function that signs the calls. |
 | `shared/magic.ts` + test | Magic value finder: ISO 226:2003 contours and the fit of the groups' curves to them (roadmap.txt). |
 | `server/` | The Linux / macOS helper (Bun). Entry `server/main.ts` (`--version`, `--install-startup` / `--uninstall-startup`, else the helper; `--volume-helper` is accepted and ignored); system volume behind `server/system-volume.ts`, one reader per OS (`windows-volume.ts` stays for running the helper from source on Windows, see Safety); `config.ts` (the data folder, `DREEPY_HELPER_DATA` / `SEV_DATA_DIR`); `build-info.ts` (stub that `build.ts` fills with the version and commit while compiling). |
 | `build.ts`, `build-pwa.ts`, `package.json`, `tsconfig.json` | `bun run build [linux] [macos]` compiles `server/main.ts` into plain helper binaries in `dist/` (`DreepyHelper-linux-x64`, `-linux-arm64`, `-macos-arm64`, `-macos-x64`; no AppImage, no embedded web files) and writes the version and commit into `server/build-info.ts` while it does, then restores the stub. `build-pwa.ts` builds the web version (below). The Windows helper: `scripts/build-helper.ts`. |

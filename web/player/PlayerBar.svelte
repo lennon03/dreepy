@@ -93,7 +93,7 @@
     <Slider label="Position" text={fmtTime(pos)} value={pos} max={dur || 1} step={0.1} disabled={!t} oninput={(v) => (scrub = v)} onrelease={release} />
   </div>
   <Handle panel="right" side="right" />
-  <div class="panel right" style:width="{nav.ui.size.right + 110}px">
+  <div class="panel right" style:width="{nav.ui.size.right + 140}px">
     <div class="in">
       <button class="gain" data-tour="gain" onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>
       <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
@@ -104,7 +104,8 @@
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
       <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
-      <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => (nav.ui.queueOpen = !nav.ui.queueOpen)} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
+      <button class="sq" class:on={nav.ui.lyricsOpen} aria-pressed={nav.ui.lyricsOpen} onclick={() => nav.togglePanel("lyrics")} use:tip={"Lyrics"}><Icon name="microphone-2" size={16} /></button>
+      <button class="sq" class:on={nav.ui.queueOpen} aria-pressed={nav.ui.queueOpen} onclick={() => nav.togglePanel("queue")} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
       <GainGauges />
     </div>
   </div>
@@ -131,7 +132,7 @@
   .pos { margin-right: 6px; }
   .dur { padding-left: 6px; border-left: 2px solid #4b5563; color: #cbd5e1; }
   @media (max-width: 1150px) { .dur { display: none; } }
-  @media (max-width: 900px) { .mid { flex-basis: 270px; } .right { min-width: 390px; } } /* the right buttons need their room at 800 px: the middle gives it */
+  @media (max-width: 900px) { .mid { flex-basis: 250px; } .right { min-width: 410px; } } /* the right buttons need their room at 800 px: the middle gives it */
   .rem { margin-left: auto; }
   .ctl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2px; pointer-events: none; }
   .ctl button { pointer-events: auto; display: flex; align-items: center; justify-content: center; }
@@ -144,7 +145,7 @@
   .on { color: var(--toggled); }
   .one { color: var(--repeat-one); }
 
-  .right { flex: 0 1 auto; min-width: 360px; display: flex; }
+  .right { flex: 0 1 auto; min-width: 390px; display: flex; }
   .in { display: flex; align-items: center; gap: 3px; width: 100%; padding: 0 12px; }
   .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; }
   .gain { flex: none; height: 28px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }

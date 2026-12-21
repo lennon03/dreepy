@@ -38,6 +38,8 @@ export const api = {
   artThumb: (id: number, size: number, retry = false) => backend.artThumb(id, size, retry),
   artThumbLoad: (id: number, size: number) => backend.artThumbLoad(id, size),
 
+  lyrics: (id: number, web: boolean) => backend.lyrics(id, web),
+
   getPlaylists: () => backend.getPlaylists(),
   async createPlaylist(name: string) {
     const p = await backend.createPlaylist(name);

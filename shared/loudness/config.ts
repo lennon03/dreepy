@@ -1,7 +1,7 @@
 // Settings of the adaptive ISO 226 loudness core (docs/specs/*handoff_spec.txt, section 5), with the spec defaults.
 // One config for both users: the app's scan-ahead playback (FILE_DEFAULTS) and the Chrome extension (LIVE_DEFAULTS).
 // Pure data, no I/O. Values the code does not use yet are marked TODO where they are read.
-import type { LoudnessLab } from "../types";
+import type { LoudnessLab, Settings } from "../types";
 
 export type GainStrategy = "static-loudness-gain" | "predictive-dynamic-gain" | "hybrid-gain-plus-adaptive-eq";
 export type SmoothingMode = "zero-phase-bidirectional" | "predictive-attack-ramp" | "causal-asymmetric";
@@ -135,6 +135,16 @@ export function cleanLab(x: unknown): LoudnessLab | undefined {
     spectralTilt: typeof o.spectralTilt === "boolean" ? o.spectralTilt : d.spectralTilt,
     minBassScale: num(o.minBassScale, d.minBassScale, 0, 1),
   };
+}
+
+/**
+ * The lab as it applies now, or undefined when it does nothing: its mode is off, or "All effects" is off.
+ * Hybrid's EQ stands in for the volume boost, so with the volume boost off only its gain is left (dynamic).
+ */
+export function activeLab(s: Pick<Settings, "loudnessLab" | "eqEnabled" | "volumeEqEnabled">): LoudnessLab | undefined {
+  const lab = cleanLab(s.loudnessLab);
+  if (!lab || lab.mode === "off" || !s.eqEnabled) return undefined;
+  return lab.mode === "hybrid" && !s.volumeEqEnabled ? { ...lab, mode: "dynamic" } : lab;
 }
 
 /** The app's few settings as a full core config. */

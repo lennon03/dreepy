@@ -10,6 +10,7 @@ Dreepy improves how music sounds: a boost that follows the volume, an equalizer,
 6. [Set by ear](set-by-ear.md): tune the boost by listening.
 7. [Spatial audio](spatial-audio.md): songs with Atmos sound (E-AC-3 JOC).
 8. [Better binaural sound](better-binaural.md): your own head model and room sound.
-9. [Troubleshooting](troubleshooting.md): problems and fixes.
+9. [Lyrics and Last.fm](lyrics-lastfm.md): lyrics beside the player, and scrobbling.
+10. [Troubleshooting](troubleshooting.md): problems and fixes.
 
 Back to the [README](../../README.md).

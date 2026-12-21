@@ -13,7 +13,7 @@
     try { await exportSettings(); } catch (err) { exportError = `Export failed: ${(err as Error).message}`; }
   }
 
-  const ask = () => (nav.confirm = { title: "Reset to defaults", message: `Go back to the built-in profile "${DEFAULT_PROFILE_NAME}", the normal boost amount, and the default gear, markers and gain? Your own profiles and Set by ear results stay.`, label: "Reset", run: reset });
+  const ask = () => (nav.confirm = { title: "Reset to defaults", message: `Go back to the built-in profile "${DEFAULT_PROFILE_NAME}", the normal boost amount, and the default gear, markers and gain, with the loudness lab off? Your own profiles and Set by ear results stay.`, label: "Reset", run: reset });
   function reset() {
     const d = structuredClone(DEFAULT_SETTINGS);
     const s = app.settings;
@@ -25,10 +25,11 @@
     s.markers = d.markers; s.levelUnit = d.levelUnit; s.volumeWarnPercent = d.volumeWarnPercent;
     s.gear = d.gear; // the active gear profile's content; the other profiles stay
     s.preampDb = d.preampDb;
+    delete s.loudnessLab;
   }
 </script>
 <div class="set-card">
-  <div class="lab set-row"><div class="t">Export all settings<small>{exportError || "One JSON file: EQ and gear profiles, gains, folders, imported curves and layout."}</small></div><button class="btn" onclick={save}>Export JSON</button></div>
+  <div class="lab set-row"><div class="t">Export all settings{#if exportError}<small>{exportError}</small>{/if}</div><button class="btn" onclick={save}>Export JSON</button></div>
   <div class="lab set-row"><div class="t">Defaults</div><button class="btn danger" onclick={ask}>Reset to defaults</button></div>
 </div>
 

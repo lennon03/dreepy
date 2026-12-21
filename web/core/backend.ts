@@ -1,4 +1,5 @@
 // The one place the UI talks to its storage and library: the browser itself (backend-web.ts: IndexedDB, picked files, localStorage).
+import type { Lyrics } from "../../shared/lyrics";
 import type { GlobalReply, GlobalTable } from "../../shared/global";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ServerMessage, Settings, Track } from "../../shared/types";
 import type { SpatialRender } from "../../shared/openjoc";
@@ -35,6 +36,9 @@ export interface Backend {
   artThumb(id: number, size: number, retry?: boolean): string;
   /** Makes (or reads) the small copy: a few at a time, `cancel` when the tile is gone. Null when artThumb already has it or there is no cover. */
   artThumbLoad(id: number, size: number): { done: Promise<string>; cancel(): void } | null;
+
+  /** The lyrics of a song: a file next to it or its tags, then (only with `web`) lrclib.net. Null when there are none. */
+  lyrics(id: number, web: boolean): Promise<Lyrics | null>;
 
   getPlaylists(): Promise<Playlist[]>;
   createPlaylist(name: string): Promise<Playlist>;

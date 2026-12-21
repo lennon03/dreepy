@@ -1,7 +1,7 @@
 // Reactive client state: `app` (settings, library, Windows volume, live math) and `player` (queue + audio).
 import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
-import { cleanLab } from "../../shared/loudness/config";
+import { activeLab } from "../../shared/loudness/config";
 import { neutralLevel } from "../../shared/global";
 import { computeLevel, flatAt, unreadSystemDb } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
@@ -54,7 +54,7 @@ function normaliseSettings(s: Partial<Settings> | null | undefined): Settings {
  * ISO 226-weighted loudness for the static gain instead of the measured one. The profile belongs to one song (by id).
  */
 function labTrack(t: Track | null): Track | null {
-  const mode = cleanLab(app.settings.loudnessLab)?.mode ?? "off", p = player.labProfile;
+  const mode = activeLab(app.settings)?.mode ?? "off", p = player.labProfile;
   if (!t || mode === "off" || !p || p.id !== t.id || !(p.profile.isoLufs > -70)) return t;
   return { ...t, trackGainDb: Math.round((REFERENCE_LUFS - p.profile.isoLufs) * 100) / 100, loudnessLufs: p.profile.isoLufs };
 }
@@ -99,7 +99,7 @@ class App {
       {
         // no cap while the range is measured, or it could never be raised
         // hybrid: the lab's adaptive EQ stands in for the volume groups while the song's profile is known
-        settings: cleanLab(this.settings.loudnessLab)?.mode === "hybrid" && !!player.labProfile && player.labProfile.id === player.current?.id ? { ...this.settings, volumeEqEnabled: false } : this.settings,
+        settings: activeLab(this.settings)?.mode === "hybrid" && !!player.labProfile && player.labProfile.id === player.current?.id ? { ...this.settings, volumeEqEnabled: false } : this.settings,
         noCap: player.measuring,
         silent: this.overWarning !== null,
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : unreadSystemDb(this.settings),
@@ -350,10 +350,11 @@ class Player {
   }
   seek(sec: number) {
     if (!this.current || !Number.isFinite(sec)) return;
-    const dur = Number.isFinite(engine.el.duration) ? engine.el.duration : this.current.durationSec;
+    const dur = this.loadedId === this.current.id && Number.isFinite(engine.el.duration) ? engine.el.duration : this.current.durationSec;
     const t = Math.min(Math.max(0, sec), dur > 0 ? dur : sec);
-    try { engine.el.currentTime = t; } catch {}
     this.timeSec = t;
+    if (this.loadedId !== this.current.id) { this.resumeAt = t; return; } // not loaded yet (after a reload, or still loading): it starts there
+    try { engine.el.currentTime = t; } catch {}
   }
 
   /** Pauses the queue and loops the test song. Call from a user gesture. */
@@ -481,7 +482,7 @@ class Player {
 
   /** Loudness lab: fetches the profile of a song (the backend caches it), and starts on the next one. Only while the lab is on. */
   async wantProfile(t: Track | null = this.current) {
-    const mode = cleanLab(app.settings.loudnessLab)?.mode ?? "off";
+    const mode = activeLab(app.settings)?.mode ?? "off";
     if (!t || mode === "off" || this.profileFailed.has(t.id)) return;
     if (this.labProfile?.id !== t.id) {
       try {
@@ -502,10 +503,11 @@ class Player {
     if (engine.ready) await engine.hold(); // the old song is silent before anything changes
     if (token !== this.token) return;
     engine.el.pause();
-    const at = i === this.index && this.resumeAt > 0 ? this.resumeAt : 0;
+    let at = i === this.index && this.resumeAt > 0 ? this.resumeAt : 0;
     this.resumeAt = 0;
     this.index = i;
     this.heard[i] = true;
+    this.loadedId = null;
     this.timeSec = at;
     this.durationSec = t.durationSec;
     this.failedToken = -1;
@@ -543,16 +545,18 @@ class Player {
     }
     engine.setBrirBypass(binaural);
     lab.off(); // silent here
-    if (cleanLab(app.settings.loudnessLab)) { // loudness lab on: the song's profile before it plays (cached after the first time)
+    if (activeLab(app.settings)) { // loudness lab on: the song's profile before it plays (cached after the first time)
       this.gaining = true;
       await this.wantProfile(t);
       if (token !== this.token) return;
       this.gaining = false;
     }
+    if (this.resumeAt > 0) { at = this.resumeAt; this.resumeAt = 0; } // moved while it was loading
+    const from = at;
     this.loadedId = t.id;
     engine.el.src = src;
     engine.el.load();
-    if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(at); }, { once: true });
+    if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(from); }, { once: true });
     // the new song's ReplayGain and clip cut are set while the output is still silent
     if (engine.ready) { engine.applyDirect(app.audio); labTick(true); }
     this.syncMediaSession();
@@ -671,7 +675,7 @@ class Player {
     });
     el.addEventListener("ended", () => { if (this.playing) this.advanceOrRepeat(); });
     setInterval(() => {
-      if (!this.current) return;
+      if (!this.current || this.loadedId !== this.current.id) return; // not loaded: the element says nothing about this song
       const t = el.currentTime;
       if (this.loop && loopOk(this.loop) && this.playing && t >= this.loop.endSec) {
         el.currentTime = this.loop.startSec;
@@ -733,7 +737,7 @@ export async function init(): Promise<void> {
     });
     // loudness lab: the profile of the song at hand, when the lab is switched on
     $effect(() => {
-      cleanLab(app.settings.loudnessLab)?.mode;
+      activeLab(app.settings)?.mode;
       player.current?.id;
       untrack(() => void player.wantProfile());
     });
@@ -784,6 +788,7 @@ export async function init(): Promise<void> {
   restorePlayback();
   startGlobal(() => app.settings);
   startExtensionWatch();
+  void import("./lastfm.svelte").then((m) => m.startLastfm());
   app.ready = true;
   if (app.error?.startsWith("Could not load")) app.error = null;
 }
@@ -808,7 +813,7 @@ function restorePlayback() {
 function labTick(direct = false) {
   const p = player.labProfile, cur = player.current;
   lab.tick({
-    lab: app.globalNeutral ? undefined : cleanLab(app.settings.loudnessLab), // global mode: the lab's stage goes back to unity
+    lab: app.globalNeutral ? undefined : activeLab(app.settings), // global mode: the lab's stage goes back to unity
     profile: p && cur && p.id === cur.id && !player.testing ? p.profile : null,
     timeSec: engine.el.currentTime,
     levelDb: app.live.levelDb,

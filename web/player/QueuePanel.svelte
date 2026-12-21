@@ -26,7 +26,7 @@
   <ViewHeader title="Queue" back={false}>
     {#snippet rights()}
       <div class="nav-group"><button class="btn lg minimal" onclick={() => player.clear()} disabled={!player.queue.length}><Icon name="trash" size={14} />Clear</button></div>
-      <div class="nav-group"><button class="nav-btn" onclick={() => (nav.ui.queueOpen = false)} use:tip={"Close"}><Icon name="x" /></button></div>
+      <div class="nav-group"><button class="nav-btn" onclick={() => nav.togglePanel("queue")} use:tip={"Close"}><Icon name="x" /></button></div>
     {/snippet}
   </ViewHeader>
   <VirtualList bind:this={list} items={player.queue} rowHeight={60}>

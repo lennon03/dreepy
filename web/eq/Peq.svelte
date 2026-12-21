@@ -13,7 +13,6 @@
   import { formatPeq, parsePeq } from "../../shared/peqtext";
   import type { CurveData, Filter, FilterType as FType } from "../../shared/types";
   import { app } from "../core";
-  import { tip } from "../player/ui/tip.svelte";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
@@ -50,7 +49,7 @@
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const nm = $derived(gearName(app.settings.gear.kind));
   const lines = $derived([
-    { key: "iem", name: nm, ys: iemY, color: "var(--warn)", dash: "" },
+    { key: "iem", name: nm, ys: iemY, color: "#d9a066", dash: "" },
     { key: "eq", name: `${nm} (equalized)`, ys: eqY, color: "var(--toggled)", dash: "" },
     ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
   ]);
@@ -110,11 +109,6 @@
     apply(next);
   }
 
-  // Worked out from the song, the boosts and the player volume; 0 while the player volume leaves enough room.
-  const room = $derived(-(app.live.peakBoostDb + app.live.replayGainDb + app.live.playerVolumeDb));
-  const preTip = "The cut applied now. It only starts when the boosts could clip, because the player volume is near full.";
-  const preNote = $derived(!s.eqEnabled ? "all effects are off" : !s.fixedEnabled ? "the equalizer is off" : app.live.clipCutDb === 0 ? `boosts +${fmt(app.live.peakBoostDb, 1)} dB, ${fmt(room, 1)} dB of room left` : `boosts +${fmt(app.live.peakBoostDb, 1)} dB`);
-
   // ----- reset (a blank EQ), files -----
   function reset() {
     nav.confirm = {
@@ -149,22 +143,21 @@
 
 <section class="panel peq"><Scroll memo="eq:peq"><div class="set-col wide">
   <div class="set-card">
+    <div class="set-block top"><EqProfileBar /><span class="grow"></span><Switch label="Equalizer" checked={s.fixedEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
+
+    <div class="set-block"><FreqGraph {freqs} {lines} plotHeight={240} /></div>
+
     <div class="set-block top">
-      <EqProfileBar />
-      <span class="grow"></span>
-      <span class="pre">Preamp</span>
+      <b>Preamp</b>
       <NumInput value={s.preampDb} min={-20} max={20} step={0.5} decimals={1} title="Preamp in dB, added to every song" onchange={(v) => (s.preampDb = v)} /><span class="muted">dB</span>
-      <span class="pre" use:tip={preTip}>Pre Gain (auto)</span>
-      <span class="ro">{fmt(app.live.clipCutDb, 1)}</span><span class="muted">dB</span>
-      <span class="muted hint">{preNote}</span>
-      <button class="btn" onclick={() => eqFile.click()}>Import</button>
-      <button class="btn" onclick={save}>Export</button>
-      <button class="btn" onclick={reset}>Reset</button>
+      {#if app.live.clipCutDb < -0.05}<span class="muted hint">{fmt(app.live.clipCutDb, 1)} dB more to avoid clipping</span>{/if}
+      <span class="grow"></span>
       <button class="ic" aria-label="Undo" disabled={!depth.undo} onclick={undo}><Icon name="arrow-back-up" size={18} /></button>
       <button class="ic" aria-label="Redo" disabled={!depth.redo} onclick={redo}><Icon name="arrow-forward-up" size={18} /></button>
+      <button class="btn" onclick={() => eqFile.click()}>Import</button>
+      <button class="btn" onclick={save}>Export</button>
+      <button class="btn" disabled={!bands.length} onclick={reset}>Reset</button>
     </div>
-
-    <div class="set-block"><FreqGraph {freqs} {lines} /></div>
 
     <div class="set-block editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
       <div class="labels"><span class="lo">On</span><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
@@ -199,7 +192,7 @@
   .peq { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 12px; }
   .grow { flex: 1; }
-  .ro { min-width: 4em; padding: 6px 8px; border-radius: 6px; background: var(--bg2); color: var(--text2); text-align: right; }
+  .top b { font-weight: 500; }
   .hint { font-size: 12px; }
   .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 4px; border-radius: 4px; color: var(--text2); }
   .ic:hover { background: var(--nav-hover); color: var(--text); }

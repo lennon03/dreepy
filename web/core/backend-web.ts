@@ -3,7 +3,7 @@
 import { BUILTIN_CURVES, curveId, parseCurve } from "../../shared/curves";
 import { DEFAULT_SETTINGS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { LoudnessAnalyzer, PROFILE_VERSION } from "../../shared/loudness";
-import { cleanLab } from "../../shared/loudness/config";
+import { activeLab } from "../../shared/loudness/config";
 import type { SpatialRender } from "../../shared/openjoc";
 import { cleanSpatialMode, needsSpatialGain } from "../../shared/spatial/config";
 import { isGainCapped } from "../../shared/math";
@@ -14,6 +14,8 @@ import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGai
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
+import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
+import { parseLyrics } from "../../shared/lyrics";
 import { measureSpatial } from "./web/spatial-client";
 import { setSpatialMode, targetRender } from "./web/spatial-mode";
 import { answerWorker, handOver, spatialUrl } from "./web/spatial-sw";
@@ -23,6 +25,7 @@ interface WebTrack extends Track {
   folderId: number; path: string; size: number; mtime: number;
   art: string | null; // key in the art store
   handle?: FileHandle; trackPeak: number | null; measured: boolean;
+  webLyrics?: string; // the text lrclib.net gave, kept with the song
   profile?: LoudnessProfile; // the loudness lab's analysis, kept with the song; a changed file is a new record without it
 }
 interface WebCurve { id: string; name: string; kind: "iem" | "target"; text: string }
@@ -41,6 +44,9 @@ const thumbUrls = new Map<string, string>();
 const thumbQueue = makeQueue<string>(2);
 /** Files picked during this visit (the <input> fallback): the browser does not keep them across a reload. */
 const picked = new Map<number, File>();
+/** Lyrics files of such a folder, by folder id and path without extension. */
+const pickedLyrics = new Map<string, File>();
+const stem = (path: string) => path.replace(/\.[^.]+$/, "");
 
 let loading: Promise<void> | null = null;
 const load = () => (loading ??= (async () => {
@@ -297,7 +303,7 @@ answerWorker(async (id) => {
 /** What the backend reads from the settings: how Atmos songs play, and whether the loudness lab is on. */
 function noteSettings(s: Settings) {
   setSpatialMode(s.spatialMode);
-  labOn = !!cleanLab(s.loudnessLab);
+  labOn = !!activeLab(s);
 }
 
 export const webBackend: Backend = {
@@ -329,6 +335,7 @@ export const webBackend: Backend = {
     }
     folder ??= await addFolder({ path: got.name, ...(got.handle ? { handle: got.handle } : {}) });
     const f = folder;
+    for (const e of [...LYRIC_EXTS].reverse()) for (const l of got.lyrics ?? []) if (ext(l.path) === e && l.file) pickedLyrics.set(`${f.id}:${stem(l.path)}`, l.file); // .lrc wins
     void runScan(async () => {
       const list = got.handle ? await walk(got.handle) : { files: got.files ?? [], covers: got.covers };
       await scanFolder(f, list.files, list.covers, true);
@@ -407,6 +414,27 @@ export const webBackend: Backend = {
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(file);
     return audioUrl;
+  },
+  async lyrics(id, web) {
+    await load();
+    const t = tracks.get(id), folder = t && folders.get(t.folderId);
+    if (!t || !folder) return null;
+    const beside = pickedLyrics.get(`${folder.id}:${stem(t.path)}`);
+    const local = (beside ? parseLyrics(await beside.text(), "file") : null)
+      ?? (folder.handle && (await allowed(folder.handle, false)) ? await besideSong(folder.handle, t.path) : null)
+      ?? (await fileOf(id, false).then((f) => insideSong(f, t.path)).catch(() => null)); // no access yet, or tags that cannot be read
+    if (local?.synced || !web) return local;
+    if (t.webLyrics === undefined) {
+      let text: string | null;
+      try { text = await searchLrclib(t); }
+      catch (e) { if (local) return local; throw new Error("Could not reach lrclib.net", { cause: e }); }
+      if (text === null) return local;
+      const now = tracks.get(id);
+      if (now) { now.webLyrics = text; await idb.put("tracks", now); }
+      t.webLyrics = text;
+    }
+    const found = parseLyrics(t.webLyrics, "web");
+    return local && !found?.synced ? local : found;
   },
   artUrl(id) {
     const key = tracks.get(id)?.art;

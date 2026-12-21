@@ -3,6 +3,7 @@
 // No dependencies: an in-process server for dist/pwa, an installed Edge or Chrome (headless, own temp profile, killed at the end,
 // BROWSER=<path> picks another) driven over the DevTools protocol. The page gets a fake helper and a fake extension (nothing reaches
 // 127.0.0.1:4478), and an invented demo library; no real artists or songs.
+import { DEFAULT_LOUDNESS_LAB } from "../shared/loudness/config";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -361,6 +362,9 @@ export class Page {
 
 
 // ---------- scenes ----------
+/** Made up for the demo song: a line every 6 seconds from 0:20. */
+const LYRICS = ["Streetlights hum along the bay", "Every window turning blue", "I have walked this road all day", "Every corner leads to you", "", "Hold the line, hold the night", "Let the radio play low", "We were never quite in time", "But we always seem to know", "", "Paper boats on silver rain", "Drifting slowly out of view", "Take the long way home again", "Every corner leads to you", "", "Hold the line, hold the night", "Let the radio play low"]
+  .map((l, i) => `[${String(Math.floor((20 + i * 6) / 60)).padStart(2, "0")}:${String((20 + i * 6) % 60).padStart(2, "0")}.00]${l}`).join("\n");
 interface Scene { name: string; opts: Partial<Opts>; run: (p: Page) => Promise<void>; popup?: { mode: string; webDb: number; on: boolean } }
 const nav = (settings: string | null, extra: object = {}) => ({ "dreepy.nav": NAV(settings, extra) });
 const play = { "dreepy.playback": { ids: [1, 2, 3, 4, 5, 6], index: 1, timeSec: 83, shuffle: false, repeat: "off", loop: null } };
@@ -413,6 +417,7 @@ const SCENES: Scene[] = [
   whole("where-web", modePage("web", { ...READY, helper: false, webDb: -8 }), "Tab volume"),
   whole("where-computer", modePage("computer", COMPUTER), "Gain applied"),
   whole("where-computer-even", modePage("computer", { ...COMPUTER, global: { ...COMPUTER.global, loudness: false, lufs: null, correctionDb: 0 } }), "Already evened out"),
+  { name: "lyrics", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { queueOpen: false, lyricsOpen: true, lyricsWeb: true } } }, run: async (p) => { await ready(p); await p.until(`document.querySelectorAll("button.line").length > 5`, "the lyrics"); await full(p); } },
   whole("spatial", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "spatial" }) } }, "KEMAR head"),
   whole("about", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "about" }) } }, "Open setup"),
   { name: "boost-fine", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
@@ -420,6 +425,9 @@ const SCENES: Scene[] = [
   { name: "boost-out", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await sleep(1500); await p.drag(LEVEL, -0.5); await sleep(2500); await p.top(); await sleep(300); await full(p); } },
   whole("response", eqPage("preview", { view: "response" })),
   whole("eq-bands", eqPage("peq")),
+  whole("advanced", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, "Live math"),
+  { name: "advanced-lab", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, run: async (p) => { await ready(p); await p.eval(`${sec("Export and reset")}?.scrollIntoView({ block: "end" })`); await full(p); } },
+  { name: "auto-fit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await p.click("button.btn", "Fit"); await sleep(600); await p.eval(`${sec("Automatic fit")}.scrollIntoView({ block: "center" })`); await full(p); } },
   whole("set-by-ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-a\"" } }),
   { name: "markers", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.eval(`${sec("Volume markers")}?.scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "long-names", opts: eqPage("preview", { view: "volume", earId: "ear-long" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.eval(`__f(".ear select").scrollIntoView({ block: "end" })`); await full(p); } },
@@ -462,7 +470,7 @@ SCENES.push(
 );
 
 /** What docs/screenshots holds: the scenes the guide and the README use. The others run by name. */
-const DOC_SCENES = ["albums", "library", "gain-menu", "place-menu", "place-menu-ready", "place-menu-web", "hub", "start-where", "sound", "where-missing", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine",
+const DOC_SCENES = ["albums", "lyrics", "library", "gain-menu", "place-menu", "place-menu-ready", "place-menu-web", "hub", "start-where", "sound", "where-missing", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine",
   "boost", "boost-out", "response", "markers", "ear-start", "ear-markers", "ear-map", "ear-result", "ear-saved", "popup-web", "popup-system"];
 
 // ---------- running ----------
@@ -499,6 +507,7 @@ async function open(cdp: Cdp, base: string, o: Partial<Opts>, popup?: Scene["pop
   for (const [k, v] of Object.entries(opts.ls)) if (v !== undefined) ls[k] = typeof v === "string" ? v : JSON.stringify(v);
   await p.go("/seed");
   const lib = library();
+  Object.assign(lib.tracks.find((t: any) => t.id === 2)!, { webLyrics: LYRICS });
   await p.eval(`(${seedPage})(${JSON.stringify({ ls, tracks: opts.seed ? lib.tracks : [], covers: lib.covers })})`);
   await p.go(opts.path ?? "/player");
   return p;
@@ -742,6 +751,15 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   await site("(h) an old /settings/mode link", { path: "/settings/mode" }, `location.pathname === "/settings/where"`, async () => check("(h) settings: /settings/mode opens Where it works", true));
   await site("(h) settings deep link", { path: "/settings/peq" }, `${text("Equalizer")}`, async (p) => {
     check("(h) settings: /settings/peq shows the Equalizer", await p.eval<boolean>(`document.querySelector("nav[aria-label=Settings] .item.on")?.textContent.includes("Equalizer") && location.pathname === "/settings/peq"`));
+  });
+  await site("(h) lyrics", { path: "/player", seed: true, ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { queueOpen: false, lyricsOpen: true, lyricsWeb: true } } }, `__f("button.line.now")`, async (p) => {
+    check("(h) lyrics: the line at 1:23 is lit", await p.eval<boolean>(`__f("button.line.now").textContent === "Paper boats on silver rain"`));
+    await p.click("button.line", "Take the long way home again");
+    await sleep(400);
+    check("(h) lyrics: a click on a line goes there", await p.eval<boolean>(`__f("button.line.now").textContent === "Take the long way home again" && document.querySelector("footer").innerText.includes("1:32")`));
+    await p.click("[aria-label='Queue']");
+    await sleep(200);
+    check("(h) lyrics: the queue takes their place", await p.eval<boolean>(`!document.querySelector("aside[aria-label=Lyrics]")`));
   });
   await site("(h) deep link into a guide page", { path: "/docs/spatial-audio" }, `__f(".doc h1")`, async (p) => {
     check("(h) deep link: the page is the one asked for", await p.eval<boolean>(`!!__f(".doc h1")?.textContent.includes("Spatial audio") && [...document.querySelectorAll(".doc a")].some((a) => a.href === "https://github.com/chyinan/OpenJOC" && a.target === "_blank" && /noopener/.test(a.rel))`));

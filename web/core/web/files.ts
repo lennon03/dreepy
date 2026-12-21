@@ -8,6 +8,8 @@ export interface DirHandle {
   values(): AsyncIterable<DirHandle | FileHandle>;
   queryPermission?(o: { mode: "read" }): Promise<PermissionState>;
   requestPermission?(o: { mode: "read" }): Promise<PermissionState>;
+  getDirectoryHandle(name: string): Promise<DirHandle>;
+  getFileHandle(name: string): Promise<FileHandle>;
   isSameEntry(other: DirHandle): Promise<boolean>;
 }
 export interface FileHandle { kind: "file"; name: string; getFile(): Promise<File> }
@@ -26,7 +28,7 @@ export const canKeepFolders = typeof window !== "undefined" && "showDirectoryPic
 const aborted = (e: unknown) => (e as Error)?.name === "AbortError";
 
 /** Opens the folder dialog. null if cancelled. */
-export async function pickDirectory(): Promise<{ name: string; handle?: DirHandle; files?: Found[]; covers: Map<string, Found> } | null> {
+export async function pickDirectory(): Promise<{ name: string; handle?: DirHandle; files?: Found[]; lyrics?: Found[]; covers: Map<string, Found> } | null> {
   if (canKeepFolders) {
     let handle: DirHandle;
     try { handle = await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({ id: "music", mode: "read" }); }
@@ -37,7 +39,7 @@ export async function pickDirectory(): Promise<{ name: string; handle?: DirHandl
   if (!files?.length) return null;
   const name = files[0]!.webkitRelativePath.split("/")[0] || "Music";
   const all = files.map((f) => ({ path: f.webkitRelativePath.split("/").slice(1).join("/") || f.name, file: f }));
-  return { name, files: all.filter((f) => isAudio(f.path)), covers: coversOf(all) };
+  return { name, files: all.filter((f) => isAudio(f.path)), lyrics: all.filter((f) => /\.(lrc|txt)$/i.test(f.path)), covers: coversOf(all) };
 }
 
 /** Opens the file dialog for single songs. null if cancelled. */

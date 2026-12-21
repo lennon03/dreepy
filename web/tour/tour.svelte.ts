@@ -19,14 +19,13 @@ const KEY = "dreepy:tour-done";
 const all: Step[] = [
   {
     title: "Welcome to the player",
-    text: "Quiet music sounds thin, because ears hear less bass and treble at low volume. Dreepy adds both back as you turn down. Here is where things are.",
+    text: "Dreepy adds bass and treble back as you turn down. Here is where things are.",
   },
   {
     warn: true,
     ownVolume: true,
     title: "Set your system volume once",
-    text: "Set it to the loudest you would ever want, then leave it there and turn music up and down in Dreepy. Dreepy cannot see your system volume, so changing it later makes the boost fit less well. "
-      + "The helper removes this step: see Where it works in the settings.",
+    text: "Set it to the loudest you would ever want, leave it there, and use the volume in Dreepy. Dreepy cannot see your system volume without the helper.",
   },
   {
     target: "library",

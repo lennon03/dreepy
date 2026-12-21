@@ -26,12 +26,12 @@ export const SIDEBAR_VIS = [["gain", "Gain bars"], ["bars", "Bars"], ["wave", "W
 export type SidebarVis = (typeof SIDEBAR_VIS)[number][0];
 type Panel = keyof typeof SIZES;
 interface Saved {
-  collapsed: boolean; queueOpen: boolean; albumGrid: boolean; sidebarVis: SidebarVis;
+  collapsed: boolean; queueOpen: boolean; /** Shown in the queue's place. */ lyricsOpen: boolean; /** Lyrics may be looked up on lrclib.net. */ lyricsWeb: boolean; albumGrid: boolean; sidebarVis: SidebarVis;
   size: Record<Panel, number>; sort: Record<string, Sort>; cols: Record<string, Record<string, number>>;
 }
 const KEY = "sev-ui";
 function load(): Saved {
-  const d: Saved = { collapsed: false, queueOpen: true, albumGrid: true, sidebarVis: "gain", size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
+  const d: Saved = { collapsed: false, queueOpen: true, lyricsOpen: false, lyricsWeb: false, albumGrid: true, sidebarVis: "gain", size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>;
     return { ...d, ...s, size: { ...d.size, ...s.size } };
@@ -95,6 +95,12 @@ class Nav {
     const main = t === "main";
     if (this.settings === t && (!main || this.main.page === "sound")) this.settings = null;
     else { if (main) this.main.page = "sound"; this.openTab(t); }
+  }
+  /** The panel on the right: the queue or the lyrics, one at a time. The button of the one that shows closes it. */
+  togglePanel(p: "queue" | "lyrics") {
+    const open = !(p === "queue" ? this.ui.queueOpen : this.ui.lyricsOpen);
+    this.ui.queueOpen = open && p === "queue";
+    this.ui.lyricsOpen = open && p === "lyrics";
   }
   go(v: View) {
     this.menu = null;
