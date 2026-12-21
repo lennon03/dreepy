@@ -31,6 +31,10 @@ export interface Backend {
   audioSrc(id: number, render?: SpatialRender): Promise<string>;
   /** The cover; "" when there is none. */
   artUrl(id: number, size: number, retry?: boolean): string;
+  /** A small copy of the cover for a tile of `size` css px, only when it is ready now ("" when it has to be made first, see artThumbLoad). */
+  artThumb(id: number, size: number, retry?: boolean): string;
+  /** Makes (or reads) the small copy: a few at a time, `cancel` when the tile is gone. Null when artThumb already has it or there is no cover. */
+  artThumbLoad(id: number, size: number): { done: Promise<string>; cancel(): void } | null;
 
   getPlaylists(): Promise<Playlist[]>;
   createPlaylist(name: string): Promise<Playlist>;

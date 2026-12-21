@@ -8,6 +8,7 @@ import type { SpatialRender } from "../../shared/openjoc";
 import { cleanSpatialMode, needsSpatialGain } from "../../shared/spatial/config";
 import { isGainCapped } from "../../shared/math";
 import { RAW_EAC3_EXTENSIONS, eac3Metadata, tagsOf } from "../../shared/tags";
+import { MIN_THUMB_BYTES, THUMB_SIZES, makeQueue, parseThumbKey, pickSize, thumbKey } from "./web/thumbs";
 import { helperGlobal, helperPutVolume, startHelper } from "./helper.svelte";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
@@ -35,6 +36,9 @@ const tracks = new Map<number, WebTrack>();
 const playlists = new Map<number, Playlist>();
 const art = new Map<string, Blob>();
 const artUrls = new Map<string, string>();
+/** Object URLs of the thumbnails made or read so far, by thumbKey. */
+const thumbUrls = new Map<string, string>();
+const thumbQueue = makeQueue<string>(2);
 /** Files picked during this visit (the <input> fallback): the browser does not keep them across a reload. */
 const picked = new Map<number, File>();
 
@@ -113,6 +117,39 @@ async function storeArt(folder: WebFolder, path: string, albumArtist: string, al
   return key;
 }
 
+/** Forgets a cover's object URLs and its thumbnails. */
+async function dropThumbs(artKey: string) {
+  const own = artUrls.get(artKey);
+  if (own) { URL.revokeObjectURL(own); artUrls.delete(artKey); }
+  for (const size of THUMB_SIZES) {
+    const k = thumbKey(artKey, size), u = thumbUrls.get(k);
+    if (u) { URL.revokeObjectURL(u); thumbUrls.delete(k); }
+    await idb.del("thumbs", k);
+  }
+}
+
+/** The thumbnail from the store, else made from the cover (decoded straight to the small size, saved as WebP) and stored. Null: show the cover itself. */
+async function makeThumb(artKey: string, blob: Blob, size: number): Promise<string> {
+  const k = thumbKey(artKey, size);
+  const have = thumbUrls.get(k);
+  if (have) return have;
+  let out = await idb.get<Blob>("thumbs", k).catch(() => undefined);
+  if (!out) {
+    const bmp = await createImageBitmap(blob, { resizeWidth: size, resizeQuality: "high" });
+    try {
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      c.getContext("2d")!.drawImage(bmp, 0, 0);
+      out = await c.convertToBlob({ type: "image/webp", quality: 0.85 });
+      if (out.type !== "image/webp") out = await c.convertToBlob({ type: "image/jpeg", quality: 0.85 }); // no WebP encoder
+    } finally { bmp.close(); }
+    idb.put("thumbs", out, k).catch(() => {}); // not saved: made again next time
+  }
+  if (!art.has(artKey)) return ""; // the cover was dropped meanwhile
+  const url = URL.createObjectURL(out);
+  thumbUrls.set(k, url);
+  return url;
+}
+
 async function dropTrack(id: number) {
   tracks.delete(id);
   picked.delete(id);
@@ -127,7 +164,8 @@ function runScan(job: () => Promise<void>): Promise<void> {
     try { await job(); } catch (e) { setScan({ error: e instanceof Error ? e.message : String(e) }); }
     // covers no song uses any more
     const used = new Set([...tracks.values()].map((t) => t.art));
-    for (const k of [...art.keys()]) if (!used.has(k)) { art.delete(k); await idb.del("art", k); }
+    for (const k of [...art.keys()]) if (!used.has(k)) { art.delete(k); await dropThumbs(k); await idb.del("art", k); }
+    for (const k of await idb.keys("thumbs")) { const p = parseThumbKey(String(k)); if (!p || !art.has(p.artKey)) await idb.del("thumbs", k); } // none left over
     setScan({ running: false });
   });
   return scanning;
@@ -377,6 +415,22 @@ export const webBackend: Backend = {
     let url = artUrls.get(key);
     if (!url) { url = URL.createObjectURL(blob); artUrls.set(key, url); }
     return url;
+  },
+
+  artThumb(id, size, retry) {
+    const key = tracks.get(id)?.art, blob = key ? art.get(key) : undefined;
+    if (!key || !blob) return "";
+    if (retry || blob.size < MIN_THUMB_BYTES || typeof OffscreenCanvas === "undefined") return webBackend.artUrl(id, size);
+    return thumbUrls.get(thumbKey(key, pickSize(size, devicePixelRatio))) ?? "";
+  },
+  artThumbLoad(id, size) {
+    const key = tracks.get(id)?.art, blob = key ? art.get(key) : undefined;
+    if (!key || !blob || blob.size < MIN_THUMB_BYTES || typeof OffscreenCanvas === "undefined") return null;
+    const want = pickSize(size, devicePixelRatio), k = thumbKey(key, want);
+    if (thumbUrls.has(k)) return null;
+    // a cover that cannot be decoded here is shown as it is (the img's own error handling takes over)
+    const job = thumbQueue.add(k, () => makeThumb(key, blob, want).catch(() => webBackend.artUrl(id, size)));
+    return job;
   },
 
   getPlaylists: async () => { await load(); return [...playlists.values()]; },

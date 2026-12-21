@@ -246,7 +246,7 @@ function findBrowser(): string {
 }
 
 type Ev = { method: string; params: any; sessionId?: string };
-class Cdp {
+export class Cdp {
   private n = 0;
   private waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
   private subs = new Set<(e: Ev) => void>();
@@ -268,9 +268,9 @@ class Cdp {
   close() { try { this.ws.close(); } catch {} }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-class Page {
+export class Page {
   errors: string[] = [];
   file = "";
   private constructor(private cdp: Cdp, private sid: string, private ctx: string, readonly base: string) {}
@@ -446,7 +446,7 @@ const DOC_SCENES = ["albums", "library", "gain-menu", "mode-menu", "mode-menu-re
 
 // ---------- running ----------
 const MIME: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", ttf: "font/ttf", otf: "font/otf", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
-function serve() {
+export function serve() {
   const roots = [join(ROOT, "dist", "pwa"), join(ROOT, "extension", "dist")];
   return Bun.serve({
     hostname: "127.0.0.1", port: 0,
@@ -483,7 +483,7 @@ async function open(cdp: Cdp, base: string, o: Partial<Opts>, popup?: Scene["pop
   return p;
 }
 
-async function launch(): Promise<{ cdp: Cdp; stop: () => Promise<void> }> {
+export async function launch(): Promise<{ cdp: Cdp; stop: () => Promise<void> }> {
   const dir = mkdtempSync(join(tmpdir(), "dreepy-shots-"));
   const proc = Bun.spawn([findBrowser(), "--headless=new", "--mute-audio", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions",
     "--lang=en-US", "--hide-scrollbars", "--force-color-profile=srgb", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"], { stdout: "ignore", stderr: "ignore" });
