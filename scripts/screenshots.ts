@@ -421,6 +421,7 @@ const SCENES: Scene[] = [
   whole("spatial", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "spatial" }) } }, "KEMAR head"),
   whole("about", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "about" }) } }, "Open setup"),
   { name: "boost-fine", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
+  { name: "boost-edit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.click('[aria-label="Edit Bass"]'); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "boost", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.top(); await full(p); } },
   { name: "boost-out", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await sleep(1500); await p.drag(LEVEL, -0.5); await sleep(2500); await p.top(); await sleep(300); await full(p); } },
   whole("response", eqPage("preview", { view: "response" })),
@@ -470,7 +471,7 @@ SCENES.push(
 );
 
 /** What docs/screenshots holds: the scenes the guide and the README use. The others run by name. */
-const DOC_SCENES = ["albums", "lyrics", "library", "gain-menu", "place-menu", "place-menu-ready", "place-menu-web", "hub", "start-where", "sound", "where-missing", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine",
+const DOC_SCENES = ["albums", "lyrics", "library", "gain-menu", "place-menu", "place-menu-ready", "place-menu-web", "hub", "start-where", "sound", "where-missing", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
   "boost", "boost-out", "response", "markers", "ear-start", "ear-markers", "ear-map", "ear-result", "ear-saved", "popup-web", "popup-system"];
 
 // ---------- running ----------
@@ -729,6 +730,24 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await p.click("a.btn", "Home");
     await p.until(`location.pathname === "/" && __f(".hub-grid")`, "the hub again");
     check("(h) guide: back to the hub without a reload", await p.eval<boolean>(`window.__same === 1`));
+  });
+  await site("(h) band slider", { ...eqPage("preview"), path: "/player", seed: true, settings: (x) => { x.groups[0]!.filters.push({ freq: 100, q: 1, gainDb: -3 }); } }, `__f("summary")`, async (p) => {
+    const bass = async () => (await saved(p)).groups[0]!.filters.map((f: { gainDb: number }) => f.gainDb);
+    const key = (k: string, n: number) => p.eval(`{ const e = document.querySelector('[aria-label="Bass boost"]'); for (let i = 0; i < ${n}; i++) e.dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", bubbles: true, cancelable: true })); }`);
+    await p.click("summary"); await sleep(300);
+    const from = await bass();
+    check("(h) band: closed cards have no filter boxes", await p.eval<boolean>(`!document.querySelector('[aria-label="Bass curve"]')`));
+    await key("PageDown", 1); await sleep(900);
+    const less = await bass();
+    check("(h) band: the filters keep their share", less[0]! < from[0]! && Math.abs(less[1]! / less[0]! - from[1]! / from[0]!) < 0.02, `${from} to ${less}`);
+    for (let i = 0; i < 3; i++) { await key("PageDown", 10); await sleep(100); }
+    await sleep(900);
+    check("(h) band: down to 0", (await bass()).every((v: number) => v === 0), String(await bass()));
+    await key("PageUp", 5); await sleep(900);
+    const back = await bass();
+    check("(h) band: back up from 0 with the same share", Math.abs(back[0]! - 10) < 0.05 && Math.abs(back[1]! / back[0]! - from[1]! / from[0]!) < 0.02, String(back));
+    await p.click('[aria-label="Edit Bass"]'); await sleep(200);
+    check("(h) band: Edit shows the curve and the filters", await p.eval<boolean>(`!!document.querySelector('[aria-label="Bass curve"]') && !!document.querySelector('[aria-label="Bass filter 2 Q"]')`));
   });
   await site("(h) better binaural page", { path: "/docs/better-binaural" }, `__f(".doc h1")`, async (p) => {
     const r = await p.eval<{ links: string[]; todo: boolean; listed: boolean }>(`({ links: [...document.querySelectorAll(".doc a")].map((a) => a.href), todo: document.querySelector(".doc").innerHTML.includes("TODO"), listed: [...document.querySelectorAll(".toc a")].some((a) => a.getAttribute("href") === "/docs/better-binaural") })`);

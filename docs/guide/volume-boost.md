@@ -56,9 +56,13 @@ Markers are levels at your ear that you name yourself. Set them under Settings, 
 
 ![Fine-tune](../screenshots/boost-fine.webp)
 
-The default profile has **Bass** and **Treble**. Each group has:
+The default profile has **Bass** and **Treble**. Each has a switch and one slider: the most it adds when you listen quietly.
 
-- an on switch, a name, and its filters (type, frequency, Q and max gain);
+**Edit** shows the rest. Set by ear and Automatic fit fill these in for you:
+
+![A group's details](../screenshots/boost-edit.webp)
+
+- its filters (type, frequency, Q and max gain);
 - a **Curve** (Power by default) and its **Power**: how fast the boost grows as you turn down;
 - **Full at**: the marker (or a custom level) where the group reaches its full boost. Below it the boost stays at its maximum, above it the boost shrinks to nothing at 100%.
 

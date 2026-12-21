@@ -8,7 +8,7 @@ import { type IsoEqTable, isoEqAt } from "./fit";
 import { NO_READING } from "./meter";
 import { causalSmooth, zeroPhaseSmooth } from "./smooth";
 
-export type PlanConfig = Pick<LoudnessConfig, "maxDynamicSwingDb" | "lookaheadSeconds" | "smoothingMode" | "attackMs" | "releaseMs" | "deadbandDb" | "ceilingDbtp" | "spectralTiltEnabled" | "tiltLowDb" | "tiltHighDb" | "minBassScale">;
+export type PlanConfig = Pick<LoudnessConfig, "maxDynamicSwingDb" | "lookaheadSeconds" | "smoothingMode" | "attackMs" | "releaseMs" | "deadbandDb" | "ceilingDbtp" | "windowSeconds" | "spectralTiltEnabled" | "tiltLowDb" | "tiltHighDb" | "minBassScale">;
 
 /** One value per profile frame. */
 export interface LoudnessPlan {
@@ -57,7 +57,10 @@ export function bassScaleOf(bassToMidDb: number, cfg: Pick<PlanConfig, "tiltLowD
  */
 export function planGain(p: LoudnessProfile, cfg: PlanConfig): LoudnessPlan {
   const hop = p.hopSec, n = p.frames.sliding.length;
-  const sliding = fill(p.frames.sliding);
+  // a reading covers the window BEFORE its frame. The song is known, so take the one whose window is centred on the frame: with the
+  // plain one the gain of a quiet part came seconds late and ran on into the loud part after it. Causal stays as it would be live.
+  const ahead = cfg.smoothingMode === "causal-asymmetric" ? 0 : Math.round(cfg.windowSeconds / 2 / hop);
+  const read = fill(p.frames.sliding), sliding = read && read.map((_, i) => read[Math.min(n - 1, i + ahead)]);
   const swing = Math.max(0, cfg.maxDynamicSwingDb);
   const radius = Math.round(cfg.lookaheadSeconds / hop);
   const headroomDb = erode(p.frames.peak.map((pk) => (pk > NO_READING ? Math.min(HEADROOM_MAX_DB, cfg.ceilingDbtp - pk) : HEADROOM_MAX_DB)), radius);

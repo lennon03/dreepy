@@ -122,7 +122,8 @@ const TABLE_STEP_DB = 1;
  * gain anywhere go first; if there are still too many a sentence says so instead of a table.
  */
 export function buildGlobalTable(settings: Settings): GlobalTable | string {
-  const input = { settings, windowsVolumeDb: 0, track: { trackGainDb: 0, loudnessLufs: 0 }, sampleRate: 48000 };
+  // the player's own volume is not part of it: it would count against every other app, and what the player puts out is measured anyway
+  const input = { settings: { ...settings, playerVolumeDb: 0 }, windowsVolumeDb: 0, track: { trackGainDb: 0, loudnessLufs: 0 }, sampleRate: 48000 };
   // from far below the quietest sound to well past the volume cap (past it the row only goes on falling, linearly)
   const capX = volumeCapDb(settings) - gearBaseDb(settings.gear, settings.volumeWarnPercent) - settings.preampDb;
   const maxDb = Math.min(TABLE_MIN_DB + (GLOBAL_MAX_ROWS - 1) * TABLE_STEP_DB, Math.max(20, Math.ceil(Number.isFinite(capX) ? capX : 0) + 10));

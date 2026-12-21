@@ -61,7 +61,7 @@ describe("buildGlobalTable", () => {
       expect(typeof parseGlobalTable(t)).toBe("object");
       for (const x of [-140.3, -90, -63.7, -48.2, -40, -33.3, -25.5, -18.1, -9.9, -3, 0, 7.5]) {
         const row = lookupRow(t, x);
-        const r = computeLevel({ settings: s, windowsVolumeDb: x, track: { trackGainDb: 0, loudnessLufs: 0 }, sampleRate: 48000 });
+        const r = computeLevel({ settings: { ...s, playerVolumeDb: 0 }, windowsVolumeDb: x, track: { trackGainDb: 0, loudnessLufs: 0 }, sampleRate: 48000 });
         expect(row.gainDb).toBeCloseTo(r.replayGainDb + r.capCutDb, 1);
         expect(row.responsePeakDb).toBeCloseTo(Math.max(0, r.peakBoostDb), 0);
         const want = [...s.fixedFilters.map((_, k) => r.fixed[k]?.gainDb ?? 0), ...r.groups.flatMap((g) => g.filters.map((f) => f.gainDb))];
@@ -76,6 +76,9 @@ describe("buildGlobalTable", () => {
     const t = built(s);
     // a quiet level (no cap): the row's gain is the preamp alone
     expect(lookupRow(t, -80).gainDb).toBeCloseTo(-6, 6);
+  });
+  test("the player's own volume does not change it: other apps do not go through the player", () => {
+    expect(built({ ...settings(), playerVolumeDb: -30 })).toEqual(built({ ...settings(), playerVolumeDb: 0 }));
   });
   test("a low preamp gives a gain below -30 that is still valid", () => {
     const t = built({ ...settings(), preampDb: -60 });
