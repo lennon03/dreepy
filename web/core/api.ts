@@ -35,6 +35,8 @@ export const api = {
   refreshTracks,
   /** The cover of a song; "" when it has none. */
   artUrl: (id: number, size = 512, retry = false) => backend.artUrl(id, size, retry),
+  artThumb: (id: number, size: number, retry = false) => backend.artThumb(id, size, retry),
+  artThumbLoad: (id: number, size: number) => backend.artThumbLoad(id, size),
 
   getPlaylists: () => backend.getPlaylists(),
   async createPlaylist(name: string) {

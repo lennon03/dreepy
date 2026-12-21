@@ -91,7 +91,7 @@ try {
     await w.write(songFile!); await w.close();
     const handle = await root.getFileHandle(name);
     if (hrtf) await (await caches.open("openjoc-hrtf")).put("./sadie-ii-d1-ku100.ojhrtf", new Response(hrtf));
-    const db: IDBDatabase = await new Promise((res, rej) => { const r = indexedDB.open("dreepy", 2); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const db: IDBDatabase = await new Promise((res, rej) => { const r = indexedDB.open("dreepy"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
     const tx = db.transaction(["folders", "tracks", "brir"], "readwrite");
     tx.objectStore("folders").put({ id: 1, path: "E2E", handle: root });
     const rec = (id: number, title: string, render: string) => ({
@@ -164,7 +164,7 @@ try {
 
   // ---- the setting. A song with no gain plays at once (no waiting for a measure, which takes a while in a binaural render)
   const gainOf = (id: number) => page.evaluate((id) => new Promise<{ g: number | null; r: string | null }>((res, rej) => {
-    const q = indexedDB.open("dreepy", 2);
+    const q = indexedDB.open("dreepy");
     q.onsuccess = () => { const g = q.result.transaction("tracks").objectStore("tracks").get(id); g.onsuccess = () => { q.result.close(); res({ g: g.result?.trackGainDb ?? null, r: g.result?.spatialRender ?? null }); }; g.onerror = () => rej(g.error); };
   }), id);
   const render = (id: number) => page.evaluate(async (id) => (await fetch(`/spatial/${id}.wav`, { method: "HEAD" })).headers.get("x-spatial-render"), id);
