@@ -3,7 +3,7 @@
 // and a decoder can hang on a bad file, so the child is killed after a time limit.
 import { extname } from "node:path";
 import { PROFILE_VERSION } from "../shared/loudness";
-import type { LoudnessProfile, ReplayGainStatus } from "../shared/types";
+import type { LoudnessProfile, ReplayGainStatus, Track } from "../shared/types";
 import { db } from "./db";
 import { embedded } from "./embedded.gen";
 import { gainOf, getScanStatus, profileOf, resolveTrackFile, storeMeasured, storeProfile, unmeasuredTrackIds } from "./library";
@@ -13,10 +13,11 @@ export interface Measured { trackGainDb: number | null; loudnessLufs: number | n
 const children = new Set<{ kill(): void }>();
 process.on("exit", () => { for (const c of children) try { c.kill(); } catch {} }); // never leave a decoder running
 
-/** Time allowed for one file. A long Opus-in-WebM file makes its decoder hang for ever, so .webm gets less. */
-const limitMs = (path: string, durationSec: number) => (extname(path).toLowerCase() === ".webm" ? 20_000 : 60_000 + durationSec * 100);
+/** Time allowed for one file. A long Opus-in-WebM file makes its decoder hang for ever, so .webm gets less. E-AC-3 (OpenJOC, binaural) runs at only 2 to 4 times real time, and may first download its head model. */
+const limitMs = (path: string, durationSec: number, spatial = false) =>
+  spatial ? 90_000 + durationSec * 1000 : extname(path).toLowerCase() === ".webm" ? 20_000 : 60_000 + durationSec * 100;
 
-async function measureFile(path: string, limit: number, withProfile = false): Promise<{ gain: number; lufs: number; profile?: LoudnessProfile }> {
+async function measureFile(path: string, limit: number, withProfile = false): Promise<{ gain: number; lufs: number; profile?: LoudnessProfile; render?: Track["spatialRender"] }> {
   const self = embedded ? [process.execPath] : [process.execPath, Bun.main];
   const proc = Bun.spawn([...self, "--measure", path, ...(withProfile ? ["--profile"] : [])], { stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true });
   children.add(proc);
@@ -27,10 +28,10 @@ async function measureFile(path: string, limit: number, withProfile = false): Pr
     const code = await proc.exited;
     if (late) throw new Error("took too long to measure");
     if (code !== 0) throw new Error(err.trim().split("\n").pop() || "could not be measured");
-    const r = JSON.parse(out.trim().split("\n").pop() ?? "") as { gain?: unknown; lufs?: unknown; profile?: LoudnessProfile };
+    const r = JSON.parse(out.trim().split("\n").pop() ?? "") as { gain?: unknown; lufs?: unknown; profile?: LoudnessProfile; render?: Track["spatialRender"] };
     if (typeof r.gain !== "number" || typeof r.lufs !== "number" || !Number.isFinite(r.gain) || !Number.isFinite(r.lufs)) throw new Error("could not be measured");
     if (withProfile && r.profile?.v !== PROFILE_VERSION) throw new Error("could not be analysed");
-    return { gain: r.gain, lufs: r.lufs, profile: r.profile };
+    return { gain: r.gain, lufs: r.lufs, profile: r.profile, render: r.render === "binaural-ku100" || r.render === "binaural-kemar" || r.render === "stereo" ? r.render : undefined };
   } finally {
     clearTimeout(timer);
     children.delete(proc);
@@ -42,10 +43,10 @@ const inflight = new Map<number, Promise<Measured>>(); // one run per song, shar
 async function measureNow(id: number): Promise<Measured> {
   const track = resolveTrackFile(id);
   if (!track) throw new Error("song not found");
-  const dur = db.query("SELECT duration FROM tracks WHERE id = ?").get(id) as { duration: number } | null;
-  const r = await measureFile(track.path, limitMs(track.path, dur?.duration ?? 0));
+  const dur = db.query("SELECT duration, spatial FROM tracks WHERE id = ?").get(id) as { duration: number; spatial: number } | null;
+  const r = await measureFile(track.path, limitMs(track.path, dur?.duration ?? 0, dur?.spatial === 1));
   const r2 = (x: number) => Math.round(x * 100) / 100;
-  storeMeasured(id, r2(r.gain), r2(r.lufs)); // does nothing if the file got a gain meanwhile
+  storeMeasured(id, r2(r.gain), r2(r.lufs), r.render); // does nothing if the file got a gain meanwhile
   return gainOf(id) ?? { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs) };
 }
 
@@ -77,10 +78,10 @@ export function trackProfile(id: number): Promise<LoudnessProfile> {
     p = (async () => {
       const track = resolveTrackFile(id);
       if (!track) throw new Error("song not found");
-      const dur = db.query("SELECT duration FROM tracks WHERE id = ?").get(id) as { duration: number } | null;
-      const r = await measureFile(track.path, limitMs(track.path, dur?.duration ?? 0) * 2, true);
+      const dur = db.query("SELECT duration, spatial FROM tracks WHERE id = ?").get(id) as { duration: number; spatial: number } | null;
+      const r = await measureFile(track.path, limitMs(track.path, dur?.duration ?? 0, dur?.spatial === 1) * 2, true);
       const r2 = (x: number) => Math.round(x * 100) / 100;
-      storeMeasured(id, r2(r.gain), r2(r.lufs)); // does nothing if the song has a gain
+      storeMeasured(id, r2(r.gain), r2(r.lufs), r.render); // does nothing if the song has a gain
       storeProfile(id, r.profile!);
       return r.profile!;
     })().finally(() => profiling.delete(id));

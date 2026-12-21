@@ -27,6 +27,8 @@ for (const [url, f] of files) {
   write("/", html);
 }
 for (const name of ["manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"]) write("/" + name, readFileSync(join(root, "web", "pwa", name)));
+// OpenJOC's wasm module, read by web/core/web/spatial.ts for E-AC-3 songs (the head model is downloaded when used, not part of the app)
+write("/openjoc.wasm", readFileSync(join(root, "vendor", "openjoc", "openjoc.wasm")));
 // the built-in curves, read by the web backend
 for (const c of BUILTIN_CURVES) write(`/data/${c.rel}`, readFileSync(join(root, "data", c.rel)));
 

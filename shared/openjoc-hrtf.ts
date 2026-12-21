@@ -1,0 +1,46 @@
+// The head models (HRTF) OpenJOC's binaural renderer needs. They are not in the app: one is downloaded the first time
+// it is used, checked against the size and SHA-256 below, and kept in a cache. No Node-only APIs (Bun, browser, Worker).
+
+export type HrtfId = "ku100" | "kemar";
+
+const COMMIT = "f83b8fac2d3953966fb987df13850bf15408d7b7"; // the OpenJOC commit the wasm module is built from
+const RAW = `https://raw.githubusercontent.com/chyinan/OpenJOC/${COMMIT}/crates/openjoc-sofa/assets/`;
+
+export const HRTF_ASSETS: Record<HrtfId, { file: string; url: string; bytes: number; sha256: string; index: number }> = {
+  ku100: { file: "sadie-ii-d1-ku100.ojhrtf", url: RAW + "sadie-ii-d1-ku100.ojhrtf", bytes: 18374724, sha256: "78d048a68f84d34051578c262e401e35baa0e718901f85349afe0232f985d4df", index: 0 },
+  kemar: { file: "sadie-ii-d2-kemar.ojhrtf", url: RAW + "sadie-ii-d2-kemar.ojhrtf", bytes: 18374724, sha256: "b2f42ca2ce9ef2dfa7e3eff263543c4f306d0ac95bd684cf5ca344c88d6bd461", index: 1 },
+};
+
+/** Where a downloaded asset is kept: a file under the data folder on the desktop, Cache Storage on the web. */
+export interface HrtfCache {
+  get(file: string): Promise<Uint8Array | null>;
+  put(file: string, bytes: Uint8Array): Promise<void>;
+}
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** True when the bytes are exactly the asset (size and SHA-256). */
+export async function hrtfValid(id: HrtfId, bytes: Uint8Array): Promise<boolean> {
+  const a = HRTF_ASSETS[id];
+  return bytes.length === a.bytes && hex(await crypto.subtle.digest("SHA-256", bytes as BufferSource)) === a.sha256;
+}
+
+/**
+ * The asset's bytes from the cache, else downloaded (and cached). Null when it cannot be had or is not the pinned file:
+ * the caller then renders in stereo. A bad cache entry is ignored, a bad download is never cached.
+ */
+export async function loadHrtf(id: HrtfId, o: { cache: HrtfCache; fetch: (url: string) => Promise<Response> }): Promise<Uint8Array | null> {
+  const a = HRTF_ASSETS[id];
+  try {
+    const hit = await o.cache.get(a.file).catch(() => null);
+    if (hit && (await hrtfValid(id, hit))) return hit;
+    const res = await o.fetch(a.url);
+    if (!res.ok) return null;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (!(await hrtfValid(id, bytes))) return null;
+    await o.cache.put(a.file, bytes).catch(() => {}); // not being able to keep it only means downloading it again next time
+    return bytes;
+  } catch {
+    return null;
+  }
+}

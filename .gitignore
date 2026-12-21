@@ -3,4 +3,8 @@ dist/
 *.sqlite*
 *.log
 .dev-data/
-vendor/
+vendor/*
+!vendor/openjoc/
+vendor/openjoc/*
+!vendor/openjoc/openjoc.wasm
+!vendor/openjoc/BUILD.json

@@ -1,0 +1,44 @@
+{
+  "openjocCommit": "f83b8fac2d3953966fb987df13850bf15408d7b7",
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+  "target": "wasm32-unknown-unknown",
+  "features": {
+    "embedded": "default (embedded-builtin-hrtf)",
+    "external": "external-builtin-hrtf-assets (no default features)"
+  },
+  "commands": [
+    "cargo build -p openjoc-wasm --release --locked --target wasm32-unknown-unknown",
+    "wasm-opt -O3 --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals vendor/openjoc/openjoc-embedded.wasm -o vendor/openjoc/openjoc-embedded.opt.wasm",
+    "cargo build -p openjoc-wasm --release --locked --target wasm32-unknown-unknown --no-default-features --features external-builtin-hrtf-assets",
+    "wasm-opt -O3 --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals vendor/openjoc/openjoc-external.wasm -o vendor/openjoc/openjoc-external.opt.wasm"
+  ],
+  "ships": "openjoc.wasm is the external build (the head models are downloaded at run time, see shared/openjoc-hrtf.ts)",
+  "hrtfAsset": "crates/openjoc-sofa/assets/sadie-ii-d1-ku100.ojhrtf (copied from the checkout; upstream ships it prebuilt)",
+  "wasmOpt": "wasm-opt version 132 (version_132)",
+  "files": {
+    "openjoc-embedded.wasm": {
+      "bytes": 39072806,
+      "gzip9": 28962278
+    },
+    "openjoc-embedded.opt.wasm": {
+      "bytes": 38402571,
+      "gzip9": 28990821
+    },
+    "openjoc-external.wasm": {
+      "bytes": 2322877,
+      "gzip9": 719794
+    },
+    "openjoc-external.opt.wasm": {
+      "bytes": 1704955,
+      "gzip9": 670178
+    },
+    "openjoc.wasm": {
+      "bytes": 1704955,
+      "gzip9": 670178
+    },
+    "sadie-ii-d1-ku100.ojhrtf": {
+      "bytes": 18374724,
+      "gzip9": 14151728
+    }
+  }
+}

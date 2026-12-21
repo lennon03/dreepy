@@ -25,6 +25,10 @@ export interface Track {
   loudnessLufs?: number | null;
   /** Clipping protection held this song's gain back, so it plays below the reference. */
   capped?: boolean;
+  /** The file is E-AC-3 (Atmos), so it is decoded by OpenJOC. */
+  spatial?: boolean;
+  /** How the gain of a spatial song was measured: binaural with a head model, or the stereo downmix. */
+  spatialRender?: "binaural-ku100" | "binaural-kemar" | "stereo";
 }
 export interface ReplayGainStatus {
   missing: number; // songs without a track gain

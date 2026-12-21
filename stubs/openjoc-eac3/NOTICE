@@ -1,0 +1,2 @@
+This package is a small bridge. The E-AC-3 decoder behind it is OpenJOC (https://github.com/chyinan/OpenJOC, Apache-2.0),
+compiled to WebAssembly: see THIRD_PARTY.md at the top of this repository.

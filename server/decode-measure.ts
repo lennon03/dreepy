@@ -1,9 +1,11 @@
 // Runs inside the child process (`--measure <file>`): decodes the whole file and prints one JSON line {gain, lufs, peak}.
 // With `--profile` it also runs the loudness lab's analysis on the same PCM and adds it as `profile` (shared/loudness).
+// E-AC-3 (Atmos) is decoded by OpenJOC, both raw (`eac3`) and inside MP4 / WebM (the @audio/decode-eac3 override, stubs/openjoc-eac3).
 // The decoders are the @audio/decode-* ones the `@audio/decode` package would pick, each loaded only when its format shows up.
 import replaygain from "@audio/loudness-replaygain";
 import getType from "audio-type";
 import { analyze } from "../shared/loudness";
+import { configureOpenJoc, spatialRender, type JocSetup } from "../shared/openjoc";
 
 interface Codec { decode(chunk: Uint8Array): unknown; flush?(): unknown; free?(): void; ready?: Promise<unknown> }
 interface Mod { decoder?: () => Promise<Codec>; default?: unknown }
@@ -21,6 +23,7 @@ const FORMATS: Record<string, { load: () => Promise<Mod>; dedupe: boolean }> = {
   aac: { load: () => loadMod(import("@audio/decode-aac")), dedupe: true },
   webm: { load: () => loadMod(import("@audio/decode-webm")), dedupe: false },
   mkv: { load: () => loadMod(import("@audio/decode-webm")), dedupe: true },
+  eac3: { load: () => loadMod(import("../shared/openjoc")), dedupe: false },
 };
 
 async function openCodec(mod: Mod): Promise<Codec> {
@@ -55,8 +58,10 @@ function join(parts: Float32Array[][]): Float32Array[] {
   });
 }
 
-export async function runMeasure(path: string, withProfile = false): Promise<number> {
+/** `setup`: how E-AC-3 is decoded (tests give their own); read only when a song in that codec shows up. */
+export async function runMeasure(path: string, withProfile = false, setup?: () => Promise<JocSetup>): Promise<number> {
   try {
+    configureOpenJoc(setup ?? (await import("./openjoc-setup")).openJocSetup());
     const bytes = new Uint8Array(await Bun.file(path).arrayBuffer());
     const type = getType(bytes);
     const format = type ? FORMATS[type] : undefined;
@@ -77,7 +82,8 @@ export async function runMeasure(path: string, withProfile = false): Promise<num
     if (format.dedupe) channels = collapse(channels);
     const r = replaygain(channels, { fs: sampleRate });
     if (!r) throw new Error("the song is silent");
-    console.log(JSON.stringify(withProfile ? { ...r, profile: analyze(channels, sampleRate) } : r));
+    const render = spatialRender(); // set only when OpenJOC decoded the song
+    console.log(JSON.stringify({ ...r, ...(render ? { render } : {}), ...(withProfile ? { profile: analyze(channels, sampleRate) } : {}) }));
     return 0;
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));

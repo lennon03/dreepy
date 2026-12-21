@@ -36,7 +36,7 @@
   },
   "overrides": {
     "@audio/decode-ac3": "file:./stubs/no-decoder",
-    "@audio/decode-eac3": "file:./stubs/no-decoder",
+    "@audio/decode-eac3": "file:./stubs/openjoc-eac3",
     "@audio/decode-dts": "file:./stubs/no-decoder",
     "@audio/decode-amr": "file:./stubs/no-decoder"
   }

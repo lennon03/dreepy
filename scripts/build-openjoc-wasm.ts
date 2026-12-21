@@ -1,4 +1,5 @@
 // `bun scripts/build-openjoc-wasm.ts [path-to-openjoc-checkout]`: builds OpenJOC's wasm bridge (HRTF embedded and external) into vendor/openjoc/.
+// Only vendor/openjoc/openjoc.wasm (the external build) and BUILD.json are committed; the rest is ignored by git.
 // With no path it clones the pinned commit into a temp dir. Needs git, cargo and the wasm32-unknown-unknown rust target; wasm-opt is used if it is on PATH.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -59,6 +60,9 @@ for (const b of builds) {
     record(`openjoc-${b.name}.opt.wasm`);
   }
 }
+// The one file the app ships (and git keeps): the external-HRTF module, optimised when wasm-opt is there.
+copyFileSync(join(out, hasOpt ? "openjoc-external.opt.wasm" : "openjoc-external.wasm"), join(out, "openjoc.wasm"));
+record("openjoc.wasm");
 copyFileSync(join(src, ASSET), join(out, "sadie-ii-d1-ku100.ojhrtf"));
 record("sadie-ii-d1-ku100.ojhrtf");
 
@@ -68,6 +72,7 @@ writeFileSync(join(out, "BUILD.json"), JSON.stringify({
   target: "wasm32-unknown-unknown",
   features: Object.fromEntries(builds.map((b) => [b.name, b.features])),
   commands,
+  ships: "openjoc.wasm is the external build (the head models are downloaded at run time, see shared/openjoc-hrtf.ts)",
   hrtfAsset: `${ASSET} (copied from the checkout; upstream ships it prebuilt)`,
   wasmOpt: hasOpt ? run(["wasm-opt", "--version"]) : "not used",
   files,

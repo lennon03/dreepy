@@ -6,6 +6,8 @@ export type JocOptions = {
   renderer: "stereo" | "binaural" | "speaker";
   /** Binaural only: which built-in head model (SADIE II D1 KU100 or D2 KEMAR). */
   hrtf?: "ku100" | "kemar";
+  /** Binaural only: the head model's bytes (shared/openjoc-hrtf.ts), for the module built without one inside. */
+  hrtfAsset?: Uint8Array;
   /** Speaker only: a preset layout name, "7.1.4" by default. */
   layout?: string;
 };
@@ -46,7 +48,21 @@ export class OpenJoc {
       if (code < 0) throw new Error(`unknown speaker layout ${opts.layout}`);
       handle = Number(a.openjoc_wasm_decoder_create_with_speaker_layout(0, code));
     } else if (opts.renderer === "binaural") {
-      handle = Number(a.openjoc_wasm_decoder_create_with_renderer_and_hrtf(0, 1, opts.hrtf === "kemar" ? 1 : 0));
+      const index = opts.hrtf === "kemar" ? 1 : 0;
+      if (opts.hrtfAsset) {
+        // the module only borrows the asset during the create call, so its copy is freed right after
+        const len = opts.hrtfAsset.length;
+        const ptr = Number(a.openjoc_wasm_hrtf_asset_alloc!(len));
+        if (!ptr) throw new Error("OpenJOC: out of memory for the head model");
+        try {
+          new Uint8Array(a.memory.buffer, ptr, len).set(opts.hrtfAsset);
+          handle = Number(a.openjoc_wasm_decoder_create_with_renderer_and_hrtf_asset!(0, 1, index, ptr, len));
+        } finally {
+          a.openjoc_wasm_dealloc!(ptr, len);
+        }
+      } else {
+        handle = Number(a.openjoc_wasm_decoder_create_with_renderer_and_hrtf(0, 1, index));
+      }
     } else {
       handle = Number(a.openjoc_wasm_decoder_create_with_renderer(0, 0));
     }
@@ -184,4 +200,45 @@ class Collector {
     }
     return { channelData, sampleRate: this.rate, samplesDecoded: this.n };
   }
+}
+
+// ---------- the link to @audio/decode-eac3 ----------
+// stubs/openjoc-eac3 stands in for that package (package.json overrides). Its decoder() asks this hook, which the app sets
+// with configureOpenJoc() before decoding. The setup runs (and the wasm is read) only when an E-AC-3 song is decoded.
+const HOOK = Symbol.for("dreepy.openjoc");
+
+export type JocSetup = {
+  wasm: BufferSource | WebAssembly.Module;
+  renderer: "stereo" | "binaural";
+  hrtf?: "ku100" | "kemar";
+  hrtfAsset?: Uint8Array;
+};
+export type SpatialRender = "binaural-ku100" | "binaural-kemar" | "stereo";
+type Hook = { make: () => Promise<JocDecoder> };
+let used: SpatialRender | null = null;
+
+/** How the E-AC-3 decoders made since configureOpenJoc render (null until one was made). */
+export const spatialRender = (): SpatialRender | null => used;
+
+/** Sets how E-AC-3 is decoded. `setup` is called once, at the first E-AC-3 decoder. */
+export function configureOpenJoc(setup: () => Promise<JocSetup>): void {
+  let ready: Promise<{ joc: OpenJoc; cfg: JocSetup }> | null = null;
+  used = null;
+  const hook: Hook = {
+    make: async () => {
+      ready ??= setup().then(async (cfg) => ({ cfg, joc: await loadOpenJoc(cfg.wasm) }));
+      const { joc, cfg } = await ready.catch((e) => { ready = null; throw e; });
+      const d = joc.create({ renderer: cfg.renderer, hrtf: cfg.hrtf, hrtfAsset: cfg.hrtfAsset });
+      used = cfg.renderer === "binaural" ? (cfg.hrtf === "kemar" ? "binaural-kemar" : "binaural-ku100") : "stereo";
+      return d;
+    },
+  };
+  (globalThis as Record<symbol, unknown>)[HOOK] = hook;
+}
+
+/** A decoder for E-AC-3 as the app set it up; throws when configureOpenJoc was not called. */
+export async function decoder(): Promise<JocDecoder> {
+  const hook = (globalThis as Record<symbol, unknown>)[HOOK] as Hook | undefined;
+  if (!hook) throw new Error("E-AC-3 needs OpenJOC, which is not set up (configureOpenJoc was not called)");
+  return hook.make();
 }

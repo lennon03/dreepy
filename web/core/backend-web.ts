@@ -4,12 +4,13 @@ import { BUILTIN_CURVES, curveId, parseCurve } from "../../shared/curves";
 import { DEFAULT_SETTINGS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { LoudnessAnalyzer, PROFILE_VERSION } from "../../shared/loudness";
 import { isGainCapped } from "../../shared/math";
-import { tagsOf } from "../../shared/tags";
+import { RAW_EAC3_EXTENSIONS, eac3Metadata, tagsOf } from "../../shared/tags";
 import { helperGlobal, helperPutVolume, startHelper } from "./helper.svelte";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track, UpdateStatus } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
+import { decodeSpatial } from "./web/spatial";
 
 interface WebFolder extends Folder { handle?: DirHandle; single?: boolean } // single: the songs picked one by one
 interface WebTrack extends Track {
@@ -46,6 +47,7 @@ const publicTrack = (t: WebTrack): Track => ({
   id: t.id, title: t.title, artist: t.artist, albumArtist: t.albumArtist, album: t.album, trackNo: t.trackNo, discNo: t.discNo,
   year: t.year, genre: t.genre, durationSec: t.durationSec, trackGainDb: t.trackGainDb, albumGainDb: t.albumGainDb, hasArt: t.art !== null,
   format: t.format, addedAt: t.addedAt, loudnessLufs: t.loudnessLufs ?? null, capped: !t.measured && isGainCapped(t.trackGainDb, t.trackPeak),
+  ...(t.spatial ? { spatial: true, ...(t.spatialRender ? { spatialRender: t.spatialRender } : {}) } : {}),
 });
 
 // ---------- pushed messages ----------
@@ -64,15 +66,17 @@ async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string,
       const file = await read(f);
       const was = old.get(f.path);
       let t: WebTrack;
-      if (was && was.size === file.size && was.mtime === file.lastModified) t = { ...was, handle: f.handle };
+      // a record from before E-AC-3 support (no `spatial`) of a song without a gain is read again once
+      const stale = was && was.spatial === undefined && was.trackGainDb === null && (was.format === "m4a" || was.format === "webm");
+      if (was && !stale && was.size === file.size && was.mtime === file.lastModified) t = { ...was, handle: f.handle };
       else {
-        const md = await parseBlob(file, { duration: true });
-        const tags = tagsOf(md, f.path.slice(f.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, ""));
+        const md = RAW_EAC3_EXTENSIONS.has(ext(f.path)) ? eac3Metadata(new Uint8Array(await file.arrayBuffer())) : await parseBlob(file, { duration: true });
+        const tags = tagsOf(md, f.path.slice(f.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, ""), ext(f.path));
         const key = await storeArt(folder, f.path, tags.albumArtist, tags.album, md.common.picture?.[0], covers);
         const rec = {
           folderId: folder.id, path: f.path, size: file.size, mtime: file.lastModified, title: tags.title, artist: tags.artist,
           albumArtist: tags.albumArtist, album: tags.album, trackNo: tags.trackNo, discNo: tags.discNo, year: tags.year, genre: tags.genre,
-          durationSec: tags.durationSec, trackGainDb: tags.trackGainDb, albumGainDb: tags.albumGainDb, trackPeak: tags.trackPeak,
+          durationSec: tags.durationSec, spatial: tags.spatial, trackGainDb: tags.trackGainDb, albumGainDb: tags.albumGainDb, trackPeak: tags.trackPeak,
           hasArt: key !== null, art: key, format: ext(f.path), addedAt: was?.addedAt ?? Date.now(), loudnessLufs: null, measured: false, handle: f.handle,
         };
         t = (was ? { ...rec, id: was.id } : rec) as WebTrack; // a new record gets its id from the store
@@ -147,14 +151,29 @@ async function fileOf(id: number, ask: boolean): Promise<File> {
   throw new Error(`Pick "${folder.path}" again in Library settings: this browser forgets picked files when the page reloads.`);
 }
 
-async function measureFile(file: File): Promise<{ gain: number; lufs: number }> {
-  const ctx = new OfflineAudioContext(2, 1, 48000);
-  const audio = await ctx.decodeAudioData(await file.arrayBuffer());
-  const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+/** Songs OpenJOC decodes (E-AC-3) are decoded in slices; the rest by the browser. `render` is set for the first only. */
+async function measureFile(file: File, spatial: boolean): Promise<{ gain: number; lufs: number; render?: Track["spatialRender"] }> {
+  let channels: Float32Array[], rate: number, render: Track["spatialRender"];
+  if (spatial) {
+    const parts: Float32Array[][] = [];
+    rate = 0;
+    render = await decodeSpatial(file, (ch, r) => { parts.push(ch); rate = r; });
+    channels = parts[0]?.map((_, c) => {
+      const out = new Float32Array(parts.reduce((n, p) => n + p[c]!.length, 0));
+      let at = 0;
+      for (const p of parts) { out.set(p[c]!, at); at += p[c]!.length; }
+      return out;
+    }) ?? [];
+    if (!channels.length) throw new Error("no audio could be decoded");
+  } else {
+    const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
+    channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+    rate = audio.sampleRate;
+  }
   const { default: replaygain } = await import("@audio/loudness-replaygain");
-  const r = replaygain(channels, { fs: audio.sampleRate });
+  const r = replaygain(channels, { fs: rate });
   if (!r) throw new Error("the song is silent");
-  return r;
+  return { ...r, render };
 }
 
 const inflight = new Map<number, Promise<GainResult>>();
@@ -165,11 +184,11 @@ function measureTrack(id: number): Promise<GainResult> {
   let p = inflight.get(id);
   if (!p) {
     p = (async () => {
-      const r = await measureFile(await fileOf(id, false));
+      const r = await measureFile(await fileOf(id, false), t.spatial === true);
       const r2 = (x: number) => Math.round(x * 100) / 100;
       const now = tracks.get(id);
       if (now && now.trackGainDb === null) {
-        Object.assign(now, { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), measured: true });
+        Object.assign(now, { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), measured: true, ...(r.render ? { spatialRender: r.render } : {}) });
         await idb.put("tracks", now);
       }
       return { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs) };
@@ -188,13 +207,20 @@ function trackProfile(id: number): Promise<LoudnessProfile> {
   let p = profiling.get(id);
   if (!p) {
     p = (async () => {
-      const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await (await fileOf(id, false)).arrayBuffer());
-      const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
-      const a = new LoudnessAnalyzer(audio.sampleRate, channels.length);
-      const slice = audio.sampleRate * 2;
-      for (let at = 0; at < audio.length; at += slice) {
-        a.pushPlanar(channels.map((c) => c.subarray(at, at + slice)));
-        await new Promise((r) => setTimeout(r)); // the page stays usable
+      const file = await fileOf(id, false);
+      let a: LoudnessAnalyzer | undefined;
+      if (t.spatial) {
+        await decodeSpatial(file, (ch, rate) => { (a ??= new LoudnessAnalyzer(rate, ch.length)).pushPlanar(ch); });
+        if (!a) throw new Error("no audio could be decoded");
+      } else {
+        const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
+        const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+        a = new LoudnessAnalyzer(audio.sampleRate, channels.length);
+        const slice = audio.sampleRate * 2;
+        for (let at = 0; at < audio.length; at += slice) {
+          a.pushPlanar(channels.map((c) => c.subarray(at, at + slice)));
+          await new Promise((r) => setTimeout(r)); // the page stays usable
+        }
       }
       const profile = a.finish();
       const now = tracks.get(id);
