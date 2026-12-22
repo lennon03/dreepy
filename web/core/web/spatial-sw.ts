@@ -5,7 +5,7 @@ import type { Solo, SpatialRender } from "../../../shared/openjoc";
 import { isRender, spatialError } from "../../../shared/spatial/config";
 
 /** The render (and what is isolated) is in the address (the worker reads only the path), so the browser never plays on from another render's buffered stream. */
-export const spatialUrl = (id: number, render: SpatialRender, solo?: Solo | null) => `/spatial/${id}.wav?render=${encodeURIComponent(render)}${solo ? `&${solo.kind}=${solo.mask}` : ""}`;
+export const spatialUrl = (id: number, render: SpatialRender, solo?: Solo | null) => `/spatial/${id}.wav?render=${encodeURIComponent(render)}${solo ? `&objects=${solo.objects}&speakers=${solo.speakers}` : ""}`;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 

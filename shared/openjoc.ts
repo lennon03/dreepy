@@ -93,8 +93,8 @@ export class OpenJoc {
   }
 }
 
-/** What is heard alone: a bit per object, or per channel of 7.1.4 (levels.ts). */
-export interface Solo { kind: "objects" | "speakers"; mask: number }
+/** What is heard alone: a bit per object, and per channel of 7.1.4 (levels.ts). An object that also sounds on a chosen speaker is heard once. */
+export interface Solo { objects: number; speakers: number }
 
 export class JocDecoder {
   private freed = false;
@@ -225,10 +225,10 @@ export class JocDecoder {
     return out;
   }
 
-  /** Plays only some objects (without the bed) or some channels of the speaker layout; null plays everything. Kept over a reset. */
-  setSolo(solo: Solo | null): void {
+  /** Plays only some objects (without the bed), some channels of the speaker layout, or with both what those objects send there; null: no limit. Kept over a reset. */
+  limit(objects: number | null, speakers: number | null): void {
     this.live();
-    if (this.call("set_solo", !solo ? 0 : solo.kind === "objects" ? 1 : 2, solo?.mask ?? 0) !== 0) throw new Error("OpenJOC: cannot isolate");
+    if (this.call("set_solo", (objects === null ? 0 : 1) | (speakers === null ? 0 : 2), objects ?? 0, speakers ?? 0) !== 0) throw new Error("OpenJOC: cannot isolate");
   }
 
   /** Back to a fresh stream, keeping the renderer and the head model. */

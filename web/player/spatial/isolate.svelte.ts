@@ -1,6 +1,7 @@
 // Hearing only some speakers or objects of an Atmos song: what the Isolation tab, the room and the player bar share. It lasts until the
 // whole song is asked for again or another song plays.
 import { player } from "../../core";
+import type { Solo } from "../../../shared/openjoc";
 import { LFE } from "../../../shared/spatial/levels";
 import { NAMES } from "./layout";
 import { monitor } from "./monitor.svelte";
@@ -19,21 +20,28 @@ export const silent = (kind: Kind, i: number): boolean => kind === "speakers" &&
 export function hears(kind: Kind, i: number): boolean {
   const s = player.solo;
   if (s && isolation.only === "speakers") return kind === "speakers" && !silent(kind, i);
-  return s?.kind === kind && (s.mask & (1 << i)) !== 0;
+  return !!s && (s[kind] & (1 << i)) !== 0;
 }
+/** All of these that can be heard. */
+function audible(kind: Kind, mask: number): number {
+  for (let i = 0; i < 16; i++) if (silent(kind, i)) mask &= ~(1 << i);
+  return mask;
+}
+const ONE = { objects: 0, speakers: 0 };
+/** What the next choice is added to. "Only speakers" is a set of objects underneath; to take one speaker out of it, it becomes the speakers. */
+const base = (kind: Kind): Solo => (isolation.only === "speakers" && kind === "speakers" && player.solo ? { objects: 0, speakers: audible("speakers", 0xfff) } : player.solo ?? ONE);
 
-/** Only this one, or everything again when it was the only one. With `add` it joins or leaves the others of its kind. */
+/** Only this one, or everything again when it was the only one. With `add` it joins or leaves the others, of both kinds. */
 export function hearPart(kind: Kind, i: number, add = false): void {
-  if (silent(kind, i)) return;
-  isolation.only = null;
-  const bit = 1 << i, now = player.solo?.kind === kind ? player.solo.mask : 0;
-  player.isolate({ kind, mask: add || isolation.several ? now ^ bit : now === bit ? 0 : bit });
+  if (!silent(kind, i)) choose(kind, 1 << i, add);
 }
 /** A whole group, or everything again when it is what plays. */
-export function hearGroup(kind: Kind, mask: number): void {
+export const hearGroup = (kind: Kind, mask: number, add = false): void => choose(kind, audible(kind, mask), add);
+function choose(kind: Kind, mask: number, add: boolean): void {
+  const now = base(kind), alone = { ...ONE, [kind]: mask };
   isolation.only = null;
-  for (let i = 0; i < 16; i++) if (silent(kind, i)) mask &= ~(1 << i);
-  player.isolate(player.solo?.kind === kind && player.solo.mask === mask ? null : { kind, mask });
+  if (add || isolation.several) player.isolate({ ...now, [kind]: (now[kind] & mask) === mask ? now[kind] & ~mask : now[kind] | mask });
+  else player.isolate(player.solo && player.solo.objects === alone.objects && player.solo.speakers === alone.speakers ? null : alone);
 }
 export const hearAll = (): void => { isolation.only = null; player.isolate(null); };
 /** The song's channels come as objects that stand on a speaker: both kinds are sets of objects. */
@@ -46,7 +54,7 @@ export function hearOnly(kind: Kind): void {
 /** The same, without the way back: for a set that changed while it plays. */
 export function playOnly(kind: Kind): void {
   isolation.only = kind;
-  player.isolate({ kind: "objects", mask: onlyMask(kind) });
+  player.isolate({ objects: onlyMask(kind), speakers: 0 });
 }
 /** `only` is what plays: not after the next song started. */
 export const hearsOnly = (kind: Kind): boolean => isolation.only === kind && !!player.solo;
@@ -56,8 +64,10 @@ export function heard(): string | null {
   const s = player.solo;
   if (!s) return null;
   if (isolation.only) return isolation.only === "speakers" ? "Only speakers" : "Only objects";
-  const on = Array.from({ length: 16 }, (_, i) => i).filter((i) => s.mask & (1 << i));
-  if (on.length === 1) return nameOf(s.kind, on[0]!);
-  if (on.length > 4) return `${on.length} ${s.kind}`;
-  return s.kind === "speakers" ? on.map((i) => NAMES[i]).join(", ") : `Objects ${on.join(", ")}`;
+  const list = (mask: number) => Array.from({ length: 16 }, (_, i) => i).filter((i) => mask & (1 << i));
+  const on = list(s.speakers), obj = list(s.objects);
+  if (on.length + obj.length === 1) return on.length ? nameOf("speakers", on[0]!) : nameOf("objects", obj[0]!);
+  const names = on.length > 4 ? `${on.length} speakers` : on.map((i) => NAMES[i]).join(", ");
+  const things = obj.length > 4 ? `${obj.length} objects` : obj.length ? `${obj.length > 1 ? "Objects" : "Object"} ${obj.join(", ")}` : "";
+  return [names, things].filter(Boolean).join(" + ");
 }

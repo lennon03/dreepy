@@ -7,6 +7,7 @@ import { auTable, type Reader, type Units } from "./units";
 
 const WASM = process.env.OPENJOC_WASM ?? new URL("../../vendor/openjoc/openjoc-embedded.wasm", import.meta.url).pathname;
 const have = existsSync(WASM);
+const SHIPPED = new URL("../../vendor/openjoc/openjoc.wasm", import.meta.url).pathname;
 const fx = (n: string) => new Uint8Array(readFileSync(new URL(`../fixtures/openjoc/${n}`, import.meta.url)));
 const reader = (b: Uint8Array): Reader => async (o, n) => b.slice(Math.min(o, b.length), Math.min(o + n, b.length));
 
@@ -138,6 +139,21 @@ for (const [name, opts] of renders) {
     });
   });
 }
+
+test.skipIf(!existsSync(SHIPPED))("objects limited to some speakers: exactly their part of those speakers, and silence on the others", async () => {
+  const file = fx("joc.lifecycle.ec3"), units = await auTable(reader(file)), d = (await loadOpenJoc(readFileSync(SHIPPED))).create({ renderer: "speaker", layout: "7.1.4" });
+  const run = (objects: number | null, speakers: number | null) => {
+    d.reset();
+    d.limit(objects, speakers);
+    return Array.from({ length: 40 }, (_, a) => d.decodePacket(file.subarray(units.offsets[a]!, units.offsets[a]! + units.sizes[a]!), a * 1536, a === 0).channelData.map((c) => c.slice()));
+  };
+  const objects = run(0xffff, null), some = run(0xffff, 0b1001);
+  let sound = 0;
+  some.forEach((au, a) => au.forEach((c, i) => { const want = 0b1001 & (1 << i) ? objects[a]![i]! : new Float32Array(c.length); expect(c).toEqual(want); for (const v of want) sound = Math.max(sound, Math.abs(v)); }));
+  expect(some.length).toBe(40);
+  expect(sound).toBeGreaterThan(0);
+  d.free();
+});
 
 test("a HEAD-style request has headers and no body", () => {
   const u: Units = { offsets: new Float64Array(0), sizes: new Uint32Array(0), count: 4, sampleRate: 48000, totalSamples: 4 * 1536 };

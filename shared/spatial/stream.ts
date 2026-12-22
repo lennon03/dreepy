@@ -149,6 +149,7 @@ function mixDown(ch: Float32Array[]): Float32Array[] {
 /** The interleaved float32 bytes of WAV samples s0..s1, about one AU per next(); gives its decoder back when done, closed or failed. */
 class Source {
   private d: JocDecoder | null = null;
+  private more: JocDecoder | null = null; // the chosen objects on the other speakers, when speakers are chosen too
   private latency = 0;
   private au = 0; // next AU to decode
   private flushed = false;
@@ -181,14 +182,22 @@ class Source {
   close(ok = true): void {
     this.closed = true;
     if (this.d) this.pool.release(this.d, ok);
-    this.d = null;
+    if (this.more) this.pool.release(this.more, ok);
+    this.d = this.more = null;
   }
 
   private async open(): Promise<void> {
     const d = await this.pool.acquire();
     if (this.closed) return void this.pool.release(d); // cancelled while the decoder was being made
     this.d = d;
-    d.setSolo(this.solo);
+    const { objects = 0, speakers = 0 } = this.solo ?? {};
+    d.limit(this.solo && !speakers ? objects : null, speakers || null);
+    if (objects && speakers) {
+      const more = await this.pool.acquire();
+      if (this.closed) return void this.pool.release(more);
+      this.more = more;
+      more.limit(objects, ~speakers & 0xfff);
+    }
     this.latency = d.latencySamples;
     // output sample t + latency is WAV sample t, so decoding starts PREROLL AUs before the one holding it
     this.au = Math.max(0, Math.floor((this.pos + this.latency) / AU_SAMPLES) - PREROLL);
@@ -207,19 +216,23 @@ class Source {
     return this.cache.bytes.subarray(from, from + n);
   }
 
+  private both(run: (d: JocDecoder) => Pcm | null): Pcm | null {
+    const a = run(this.d!), b = this.more && run(this.more);
+    if (!a || !b) return a;
+    return { ...a, channelData: a.channelData.map((x, c) => { const y = b.channelData[c]!, out = new Float32Array(x.length); for (let i = 0; i < out.length; i++) out[i] = x[i]! + y[i]!; return out; }) };
+  }
   // decodes one AU (or flushes, or pads) and returns the wanted part of what came out
   private async step(): Promise<Uint8Array | null> {
-    const d = this.d!;
     let pcm: Pcm | null;
     let zeros = 0;
     if (this.au < this.u.count) {
       const a = this.au++;
       const au = await this.auBytes(a);
       if (this.closed) return null;
-      pcm = d.decodePacket(au, a * AU_SAMPLES, a === this.startAu);
+      pcm = this.both((x) => x.decodePacket(au, a * AU_SAMPLES, a === this.startAu));
     } else if (!this.flushed) {
       this.flushed = true;
-      pcm = d.flush();
+      pcm = this.both((x) => x.flush());
     } else {
       pcm = null;
       zeros = Math.min(this.s1 - this.pos + 1, 16384);

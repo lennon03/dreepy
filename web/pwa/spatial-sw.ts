@@ -85,7 +85,7 @@ export function spatialHandler(deps: SpatialDeps) {
     return speakers;
   }
   async function engineFor(s: Song): Promise<Engine> {
-    if (s.solo?.kind !== "speakers") return engine(s.render);
+    if (!s.solo?.speakers) return engine(s.render);
     if (s.render === "stereo") return speakerEngine();
     const e = await engine(s.render && withWide(s.render, false)); // the view's speakers are those of 7.1.4
     return e.render === "stereo" ? speakerEngine() : e;

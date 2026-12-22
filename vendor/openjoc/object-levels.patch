@@ -368,7 +368,7 @@ index 671f967..2032944 100644
              && self.layout.is_stereo()
              && frame.uses_i0_compatibility_stereo()
 diff --git a/crates/openjoc-wasm/src/ffi.rs b/crates/openjoc-wasm/src/ffi.rs
-index 9161f10..12f45c0 100644
+index 9161f10..bc8fd35 100644
 --- a/crates/openjoc-wasm/src/ffi.rs
 +++ b/crates/openjoc-wasm/src/ffi.rs
 @@ -23,7 +23,7 @@ const STATUS_ERROR: i32 = -1;
@@ -422,21 +422,26 @@ index 9161f10..12f45c0 100644
      };
      DECODERS.with(|decoders| {
          let mut decoders = decoders.borrow_mut();
-@@ -589,6 +619,21 @@ pub extern "C" fn openjoc_wasm_decoder_enable_object_positions(handle: u32) -> i
+@@ -589,6 +619,26 @@ pub extern "C" fn openjoc_wasm_decoder_enable_object_positions(handle: u32) -> i
      with_decoder(handle, Decoder::enable_object_positions).map_or(STATUS_ERROR, |()| 0)
  }
  
-+/// Plays only some objects (`kind` 1) or only some speaker channels (`kind` 2),
-+/// one bit each in `mask`; `kind` 0 plays everything again. Kept over a reset.
-+/// Returns 0 on success and -1 for an unknown handle or kind.
++/// Limits what is heard: to some objects (bit 0 of `limits`, their mask in
++/// `objects`) and to some speaker channels (bit 1, `channels`). With both, only
++/// what those objects send to those channels. 0 plays everything again. Kept over
++/// a reset. Returns 0 on success and -1 for an unknown handle or limit.
 +#[unsafe(no_mangle)]
-+pub extern "C" fn openjoc_wasm_decoder_set_solo(handle: u32, kind: u32, mask: u32) -> i32 {
-+    let (objects, channels) = match kind {
-+        0 => (None, None),
-+        1 => (Some(mask), None),
-+        2 => (None, Some(mask)),
-+        _ => return STATUS_ERROR,
-+    };
++pub extern "C" fn openjoc_wasm_decoder_set_solo(
++    handle: u32,
++    limits: u32,
++    objects: u32,
++    channels: u32,
++) -> i32 {
++    if limits > 3 {
++        return STATUS_ERROR;
++    }
++    let objects = (limits & 1 != 0).then_some(objects);
++    let channels = (limits & 2 != 0).then_some(channels);
 +    with_decoder(handle, |decoder| decoder.set_solo(objects, channels))
 +        .map_or(STATUS_ERROR, |()| 0)
 +}
@@ -444,7 +449,7 @@ index 9161f10..12f45c0 100644
  /// Pointer to the flattened f64 position records
  /// (`[object_index, start_sample, ramp_samples, x, y, z, active]` each), or 0.
  /// Valid until the next call into this handle.
-@@ -614,6 +659,31 @@ pub extern "C" fn openjoc_wasm_decoder_object_positions_len(handle: u32) -> u32
+@@ -614,6 +664,31 @@ pub extern "C" fn openjoc_wasm_decoder_object_positions_len(handle: u32) -> u32
      .unwrap_or(0)
  }
  

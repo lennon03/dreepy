@@ -152,6 +152,15 @@ try {
       await page.waitForFunction(() => (window as any).__draws > 20, null, { timeout: 15000 });
       await sleep(2500);
       await page.screenshot({ path: join(shots, `${name}.png`) });
+      await page.locator(".room").getByText("Living room", { exact: true }).click();
+      await sleep(1800);
+      await page.screenshot({ path: join(shots, `${name}-living.png`) });
+      if (name === "pit-1280") {
+        const part = (n: string) => page.locator(".room .parts").getByRole("button", { name: n }).click();
+        await part("Walls"); await page.waitForTimeout(300); await page.screenshot({ path: join(shots, `${name}-open.png`) });
+        await part("Speakers"); await page.waitForTimeout(300); await page.screenshot({ path: join(shots, `${name}-bare.png`) });
+        await part("Walls"); await part("Speakers");
+      }
       if (name === "pit-1280") {
         await page.locator(".room").getByRole("button", { name: "Isolate" }).click();
         await page.locator("aside[aria-label=Isolation]").getByRole("button", { name: "Front left", exact: true }).click();
@@ -218,15 +227,18 @@ try {
     await chips.getByRole("button", { name: "Front right", exact: true }).click({ modifiers: ["Shift"] });
     await page.waitForFunction((t: number) => { const e = (window as any).__el; return e.src.endsWith("speakers=3") && e.currentTime > t + 0.3 && !e.paused; }, was, { timeout: 15000 });
     check((await time()) < was + 12, "two speakers alone: the song goes on where it was", `${was.toFixed(1)} -> ${(await time()).toFixed(1)} s`);
+    await chips.getByRole("button", { name: /^Object / }).first().click({ modifiers: ["Shift"] });
+    await page.waitForFunction(() => { const e = (window as any).__el; return /objects=[1-9]\d*&speakers=3$/.test(e.src) && e.currentTime > 0 && !e.paused && e.readyState > 2; }, null, { timeout: 15000 });
+    check((await chips.locator("button.part.on").count()) === 3 && (await page.locator("footer button.alone").innerText()).includes("FL, FR + Object"), "two speakers and an object together");
     await chips.getByRole("button", { name: /^Object / }).first().click();
-    await page.waitForFunction(() => /objects=\d+$/.test((window as any).__el.src) && !(window as any).__el.paused, null, { timeout: 15000 });
+    await page.waitForFunction(() => /objects=[1-9]\d*&speakers=0$/.test((window as any).__el.src) && !(window as any).__el.paused, null, { timeout: 15000 });
     check((await chips.locator("button.part.on").count()) === 1, "an object takes the speakers' place");
     check((await v(page, "__workers")) === 1, "the view and the tab share one levels worker");
     await page.locator("footer button.alone").click();
     await page.waitForFunction(() => /render=binaural-dreepy$/.test((window as any).__el.src), null, { timeout: 15000 });
     check((await chips.locator("button.part.on").count()) === 0 && (await page.locator("footer button.alone").count()) === 0, "the player bar's label brings the whole song back");
     await chips.getByRole("button", { name: "Only objects", exact: true }).click();
-    await page.waitForFunction(() => /objects=\d+$/.test((window as any).__el.src) && !(window as any).__el.paused, null, { timeout: 15000 });
+    await page.waitForFunction(() => /objects=[1-9]\d*&speakers=0$/.test((window as any).__el.src) && !(window as any).__el.paused, null, { timeout: 15000 });
     check((await page.locator("footer button.alone").innerText()).includes("Only objects"), "only the sounds placed in the room");
     await chips.getByRole("button", { name: "Only objects", exact: true }).click(); // again: the whole song
     await page.waitForFunction(() => /render=binaural-dreepy$/.test((window as any).__el.src), null, { timeout: 15000 });
@@ -273,13 +285,44 @@ try {
     await playing(page, "/spatial/3");
     await sleep(2000);
     check((await colour(LFE)) > 60 && (await colour(FL)) < 30, "the next spatial song: its own levels");
+    // the other look: the same levels and places in a furnished room
+    const look = (name: string) => page.locator(".room .looks").getByText(name, { exact: true }).click();
+    await look("Living room");
+    await page.locator(".room.living").waitFor();
+    await drawn(10);
+    check((await v(page, "__workers")) === 1 && (await page.evaluate(() => (window as any).__gl.filter((g: any) => !g.isContextLost()).length)) === 1, "the living room: still one worker and one WebGL context");
+    {
+      const r = (await stage.boundingBox())!, side = Math.min(36, r.width * 0.03), k = Math.max((FRAME.right - FRAME.left) / (r.width - side * 2), (FRAME.top - FRAME.bottom) / (r.height - side * 2)), b = cover(LFE);
+      const x = r.x + r.width / 2 + ((b.left + b.right) / 2 - (FRAME.left + FRAME.right) / 2) / k, y = r.y + r.height / 2 - (b.bottom + 0.2 - (FRAME.top + FRAME.bottom) / 2) / k;
+      await page.mouse.click(x, y);
+      await page.locator("footer .alone").waitFor({ timeout: 5000 });
+      check(true, "the living room: a click on a speaker isolates it");
+      await page.keyboard.press("Escape");
+      await page.locator("footer .alone").waitFor({ state: "detached", timeout: 5000 });
+      await page.getByRole("tab", { name: "Queue" }).click(); // the click opened the Isolation tab, which reads the levels too
+    }
+    await page.locator("button.pb[aria-label=Pause]").click();
+    await sleep(4500);
+    const q = await draws();
+    await sleep(700);
+    check((await draws()) === q, "the living room: nothing is drawn while paused");
+    for (const n of ["Speakers", "Walls"]) {
+      const b = page.locator(".room .parts").getByRole("button", { name: n }), d = await draws();
+      await b.click();
+      await page.waitForTimeout(300);
+      check((await b.getAttribute("aria-pressed")) === "false" && (await draws()) > d, `the living room: ${n} off is drawn at once, also while paused`);
+      await b.click();
+    }
+    await page.locator("button.pb[aria-label=Play]").click();
+    await look("Studio");
+    await drawn(5);
     // closing
     await badge(page).click();
     await page.locator(".room").waitFor({ state: "detached" });
     await sleep(200);
     const d0 = await draws();
     await sleep(500);
-    check((await v(page, "__workers")) === 0 && (await draws()) === d0 && (await page.evaluate(() => (window as any).__gl.every((g: any) => g.isContextLost()))), "the badge closes it: no worker, no drawing, no WebGL context left");
+    check((await v(page, "__workers")) === 0 && (await draws()) === d0 && (await page.evaluate(() => (window as any).__gl.every((g: any) => g.isContextLost()))), "the badge closes it: no worker, no drawing, no WebGL context left", `workers ${await v(page, "__workers")}, draws ${(await draws()) - d0}, contexts ${await page.evaluate(() => (window as any).__gl.map((g: any) => g.isContextLost()))}`);
     check(!(await page.evaluate(() => { const e = (window as any).__el; return e.paused; })), "and the song plays on");
     await badge(page).click();
     await drawn(3);

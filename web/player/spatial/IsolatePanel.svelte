@@ -30,7 +30,7 @@
     bars.objects.forEach((el, i) => { if (el) { el.style.transform = `scaleX(${(d.loud[i]! * d.shown[i]!).toFixed(3)})`; el.style.background = tone(d.objectTone, i); } });
   }
   // more of the song is read while it plays: an object that leaves its speaker changes sides
-  $effect(() => { const k = isolation.only; if (k && player.solo && onlyMask(k) !== player.solo.mask) playOnly(k); });
+  $effect(() => { const k = isolation.only; if (k && player.solo && onlyMask(k) !== player.solo.objects) playOnly(k); });
   $effect(() => monitor.look(draw));
   $effect(() => { player.playing; player.current; monitor.follow(); });
 </script>
@@ -47,7 +47,7 @@
   </button>
 {/snippet}
 {#snippet places(title: string, list: number[])}
-  <button class="sub" disabled={!ready} aria-label="Only the {title.toLowerCase()} speakers" onclick={() => hearGroup("speakers", maskOf(list))}>{title}</button>
+  <button class="sub" disabled={!ready} aria-label="Only the {title.toLowerCase()} speakers" onclick={(e) => hearGroup("speakers", maskOf(list), e.shiftKey || e.ctrlKey || e.metaKey)}>{title}</button>
   <div class="grid" role="group" aria-label="{title} speakers">{#each list as c, k (k)}{#if c < 0}<span></span>{:else}{@render part("speakers", c)}{/if}{/each}</div>
 {/snippet}
 <div class="body" class:solo={!!now}>

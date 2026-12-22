@@ -641,7 +641,7 @@ class Player {
   /** Hears only some objects or speakers of the Atmos song that plays, or (null) all of it again. */
   isolate(solo: Solo | null) {
     const t = this.current, sp = this.spatialPlay;
-    if (solo && !solo.mask) solo = null;
+    if (solo && !solo.objects && !solo.speakers) solo = null;
     if (!t?.spatial || !sp || sp.id !== t.id || t.id !== this.loadedId || (!solo && !this.solo)) return;
     this.solo = solo;
     const token = this.token;
