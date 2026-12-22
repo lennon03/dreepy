@@ -2,7 +2,7 @@
 // A dark room that only the music lights. Every sound is a line of light: longer is louder, warm is low, cool is high.
 // Each line lights the floor, the walls and the listener's head, and what it did a moment ago is still on its way across the room.
 import {
-  AddEquation, BufferGeometry, Color, ColorManagement, CustomBlending, CylinderGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FloatType, HalfFloatType, InstancedBufferAttribute,
+  AddEquation, BufferGeometry, Color, ColorManagement, CustomBlending, CylinderGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FloatType, FrontSide, HalfFloatType, InstancedBufferAttribute,
   InstancedBufferGeometry, LatheGeometry, LinearFilter, LinearSRGBColorSpace, Mesh, NearestFilter, OneFactor, OneMinusSrcColorFactor, PerspectiveCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import { NCH } from "../../../shared/spatial/levels";
@@ -45,7 +45,7 @@ float shade(vec3 p,vec3 d,float far){vec3 o=p-HEAD;float b=dot(o,d);if(b>0.||-b>
 vec3 light(vec3 p,vec3 n,bool shadow,float wrap,float ring){
   vec3 sum=vec3(0.);
   for(int i=0;i<N;i++){
-    vec4 e=foot[i];float len=e.w;if(len==0.)continue;
+    vec4 e=foot[i];float len=e.w;if(len==0.||on[i]==0.)continue;
     float y=clamp(p.y,min(e.y,e.y+len),max(e.y,e.y+len));vec3 a=vec3(e.x,mix(y,e.y+len*.5,.35),e.z)-p;
     float d=length(a),q=max(0.,(dot(n,a)/d+wrap)/(1.+wrap));
     vec3 then=texture2D(past,vec2((d/${f(SPEED * TICK)}+.5)/${f(STEPS)},(float(i)+.5)/float(N))).rgb;
@@ -54,7 +54,7 @@ vec3 light(vec3 p,vec3 n,bool shadow,float wrap,float ring){
   }
   return sum;}`;
 const FULL = "varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}";
-const CELL = 256;
+const CELL = 128; // the light is soft: no more points are needed
 const add = { transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcColorFactor };
 
 export class Room {
@@ -88,6 +88,7 @@ export class Room {
         if(i==0){p=vec3(q.x*r.x,0.,q.y*r.z);n=vec3(0.,1.,0.);}else if(i==1){p=vec3(q.x*r.x,r.y,q.y*r.z);n=vec3(0.,-1.,0.);}
         else if(i==2){p=vec3(q.x*r.x,h,-r.z);n=vec3(0.,0.,1.);}else if(i==3){p=vec3(q.x*r.x,h,r.z);n=vec3(0.,0.,-1.);}
         else if(i==4){p=vec3(-r.x,h,q.x*r.z);n=vec3(1.,0.,0.);}else{p=vec3(r.x,h,q.x*r.z);n=vec3(-1.,0.,0.);}
+        if(dot(cameraPosition-p,n)<=0.){gl_FragColor=vec4(0.);return;} // the shell does not show this face from here
         vec3 l=light(p,n,true,.12,1.);
         if(i==0)l*=mix(.25,1.,smoothstep(.12,.5,length(p.xz)));
         vec2 e=(1.-abs(q))*(i<2?r.xz:i<4?r.xy*vec2(1.,.5):r.zy*vec2(1.,.5));l*=(1.-.45*exp(-e.x*5.))*(1.-.45*exp(-e.y*5.));
@@ -109,9 +110,10 @@ export class Room {
     g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("at", new Float32BufferAttribute(uv, 4)); g.setAttribute("normal", new Float32BufferAttribute(nor, 3));
     this.put(new Mesh(g, new ShaderMaterial({
       side: DoubleSide, depthWrite: false, uniforms: { map: { value: this.map.texture }, sub: this.sub }, // `sub`: how loud it is
-      vertexShader: "attribute vec4 at;varying vec4 a;varying vec3 p,n;void main(){a=at;p=position;n=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}",
+      // a face seen from behind is not drawn at all, rather than thrown away pixel by pixel
+      vertexShader: "attribute vec4 at;varying vec4 a;varying vec3 p,n;void main(){a=at;p=position;n=normal;gl_Position=dot(cameraPosition-position,normal)>0.?projectionMatrix*viewMatrix*vec4(position,1.):vec4(2.,2.,2.,1.);}",
       fragmentShader: `uniform sampler2D map;uniform float sub;varying vec4 a;varying vec3 p,n;${COMMON}
-      void main(){vec3 v=normalize(cameraPosition-p);float s=dot(v,n);if(s<=0.)discard;
+      void main(){vec3 v=normalize(cameraPosition-p);float s=dot(v,n);
         float edge=n.y>.5?1.-smoothstep(.76,1.,length(p.xz/vec2(${f(ROOM.w / 2)},${f(ROOM.d / 2)}))):n.y<-.5?1.:(1.-smoothstep(1.7,3.2,abs(n.x)>.5?abs(p.z):abs(p.x)))*(1.-smoothstep(.25,.98,p.y/${f(ROOM.h)}));
         vec3 l=texture2D(map,(a.xy+(a.zw*${f(CELL - 1)}+.5)/${f(CELL)})/vec2(3.,2.)).rgb;
         float k=step(.5,n.y)*.62+(1.-abs(n.y))*.5+step(n.y,-.5)*.3;
@@ -123,7 +125,7 @@ export class Room {
   listener() {
     const size = 0.62;
     const mat = (head) => new ShaderMaterial({
-      uniforms: this.lit, side: DoubleSide,
+      uniforms: this.lit, side: head ? FrontSide : DoubleSide, // the head is closed: its far side is not worth working out
       vertexShader: "varying vec3 p,n;void main(){vec4 w=modelMatrix*vec4(position,1.);p=w.xyz;n=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}",
       fragmentShader: `varying vec3 p,n;${COMMON}${LIT}
       void main(){if(smoothstep(.8,1.5,distance(cameraPosition,p))<=grain(gl_FragCoord.xy))discard;vec3 m=normalize(n),v=normalize(cameraPosition-p);${head ? "" : "if(dot(m,v)<0.)m=-m;"}
@@ -131,7 +133,7 @@ export class Room {
         for(int i=0;i<N;i++){vec4 e=foot[i];if(e.w==0.)continue;vec3 a=vec3(e.x,clamp(p.y+r.y*length(e.xz-p.xz),min(e.y,e.y+e.w),max(e.y,e.y+e.w)),e.z)-p;float d=length(a);s+=now[i]*on[i]*(rim*.75*max(0.,dot(-v,a/d)+.1)+.16*pow(max(0.,dot(r,a/d)),${head ? "26." : "60."}))/(.5+d*d*.3);}
         gl_FragColor=vec4(show(BG*${head ? "1." : "1."}+l*${head ? ".95" : ".3"}+s),1.);}`,
     });
-    const head = this.put(new Mesh(headGeometry(), mat(true)), 1);
+    const head = this.put(new Mesh(headGeometry(56), mat(true)), 1); // a few pixels a triangle
     head.scale.setScalar(size); head.position.y = EAR + 0.02 * size;
     const y = head.position.y - 0.66 * size;
     [[[0, 0.018], [0.27, 0.018], [0.275, 0.012], [0.275, 0]], [[0.018, 0.02], [0.018, y - 0.045], [0.12, y - 0.03], [0.128, y - 0.02], [0.128, y + 0.004], [0, y + 0.004]]]
