@@ -8,6 +8,6 @@ const markers = [
   { id: "high", name: "High", db: 62 }, { id: "max", name: "Dangerously high", db: 67 },
 ];
 export const KNOWN_GEAR: Settings = {
-  ...structuredClone(DEFAULT_SETTINGS), gear, markers,
+  ...structuredClone(DEFAULT_SETTINGS), fixedEnabled: true, gear, markers,
   gearProfiles: [{ id: "gear1", name: "My gear", gear: structuredClone(gear), markers: structuredClone(markers), volumeWarnPercent: 60 }],
 };

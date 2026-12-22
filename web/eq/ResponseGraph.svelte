@@ -24,10 +24,9 @@
   });
 
   const range = $derived(previewRange());
-  // The drawing follows the real fixed and volume switches; only the master switch is forced on.
-  const drawSettings = $derived({ ...app.settings, eqEnabled: true });
-  const fixedSettings = $derived({ ...drawSettings, volumeEqEnabled: false });
-  const res = $derived(atLevel(level, { settings: drawSettings, override }));
+  // The drawing is what is heard: it follows every switch, the one for all effects too.
+  const fixedSettings = $derived({ ...app.settings, volumeEqEnabled: false });
+  const res = $derived(atLevel(level, { override }));
   const fixedRes = $derived(atLevel(level, { settings: fixedSettings, override }));
   const resp = (r: typeof res) => combinedResponseDb([...r.fixed, ...r.groups.flatMap((g) => g.filters)], freqs, SR);
   const eq = $derived(resp(res));
@@ -38,9 +37,12 @@
   const respY = $derived(iemY ? iemY.map((v, i) => v + eq[i]!) : null);
   const fixedY = $derived(iemY ? iemY.map((v, i) => v + eqFixed[i]!) : null);
   const nm = $derived(gearName(app.settings.gear.kind));
+  const eqOn = $derived(app.settings.eqEnabled && app.settings.fixedEnabled);
+  const volumeOn = $derived(app.settings.eqEnabled && app.settings.volumeEqEnabled);
+  // Only what is on is named. The equalizer alone gets its own line only when the volume EQ is on top of it.
   const lines = $derived([
-    ...(fixedY ? [{ key: "fixed", name: `${nm} + EQ`, ys: fixedY, color: "var(--warn)", dash: "" }] : []),
-    ...(respY ? [{ key: "eq", name: `${nm} + EQ + volume EQ`, ys: respY, color: "var(--toggled)", dash: "" }] : []),
+    ...(fixedY && eqOn && volumeOn ? [{ key: "fixed", name: `${nm} + EQ`, ys: fixedY, color: "var(--warn)", dash: "" }] : []),
+    ...(respY ? [{ key: "eq", name: [nm, eqOn && "EQ", volumeOn && "volume EQ"].filter(Boolean).join(" + "), ys: respY, color: "var(--toggled)", dash: "" }] : []),
     ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
   ]);
 

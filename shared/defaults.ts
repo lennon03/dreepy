@@ -57,7 +57,7 @@ export const DEFAULT_GEAR: Gear = {
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   eqEnabled: true,
-  fixedEnabled: true,
+  fixedEnabled: false, // a new install hears no fixed EQ until it is switched on; saved settings without the key count as on (cleanSettings)
   volumeEqEnabled: true,
   boostAmount: 1,
   profiles: [{ id: BUILTIN_ID, name: DEFAULT_PROFILE_NAME, groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED) }],

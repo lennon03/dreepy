@@ -2,13 +2,16 @@
   // Stereo convolution with a BRIR WAV: 4 channels (L>L, L>R, R>L, R>R) or 2 (L>L, R>R). After the equalizer, before the output.
   import { brir, chooseBrir, removeBrir, setBrir } from "../core/brir.svelte";
   import { computerConv, convolvesComputer, removeFromComputer, resend } from "../core/convolution.svelte";
+  import { app } from "../core";
   import { globalMode } from "../core/global.svelte";
   import { report } from "../player/actions";
   import Switch from "../player/ui/Switch.svelte";
 
   let input: HTMLInputElement;
   const st = $derived(globalMode.status);
-  const where = $derived(!st?.enabled || !st.active ? "In the player, for stereo songs"
+  const allOff = $derived(!app.settings.eqEnabled);
+  const where = $derived(allOff ? "Off while all effects are off"
+    : !st?.enabled || !st.active ? "In the player, for stereo songs"
     : !st.convolution ? "In the player only: update the helper to have it on the whole computer"
     : computerConv.sending ? "Sending the file to the helper…"
     : convolvesComputer() ? "On the whole computer" : "On the whole computer when switched on");
@@ -29,7 +32,7 @@
   </div>
   <div class="lab set-row">
     <div class="t">Convolution<small>{where}</small></div>
-    <Switch label="Convolution on" checked={brir.enabled} disabled={!brir.name} onchange={(v) => run(setBrir({ enabled: v }))} />
+    <Switch label="Convolution on" checked={brir.enabled} disabled={!brir.name || allOff} onchange={(v) => run(setBrir({ enabled: v }))} />
   </div>
   {#if problem}<div class="lab set-row"><div class="t err" role="alert">{problem}</div>{#if computerConv.error}<button class="btn" onclick={resend}>Try again</button>{/if}</div>{/if}
 </div>

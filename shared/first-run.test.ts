@@ -20,6 +20,12 @@ test("nothing at full volume, a clear boost at half the slider, all of it when q
   for (let p = 1; p >= 0.1; p -= 0.05) { const b = bass(at(p)); expect(b).toBeGreaterThanOrEqual(last - 1e-9); last = b; }
 });
 
+test("the fixed equalizer is off until switched on, its bands are there", () => {
+  expect(DEFAULT_SETTINGS.fixedEnabled).toBe(false);
+  expect(DEFAULT_SETTINGS.profiles[0]!.fixedFilters.length).toBeGreaterThan(0);
+  expect(at(0.5).fixed).toEqual([]);
+});
+
 test("the whole slider does something: no stretch at the top is cut by the volume cap", () => {
   expect(at(1).levelDb).toBeCloseTo(90, 6);
   for (const p of [1, 0.9, 0.7]) expect(at(p).capCutDb).toBeCloseTo(0, 6);
