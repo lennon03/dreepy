@@ -1,6 +1,6 @@
 // All math, pure, no DOM. The only copy: the audio chain and the EQ page both use this.
 import type { CurveKind, CurveParams, Filter, Gear, GearKind, GroupResult, LevelInput, LevelRow, Marker, MathResult, VolumeGroup } from "./types";
-import { fitShape, shape } from "./boostcurves";
+import { extend, fitShape, shape } from "./boostcurves";
 import { ESTIMATED_WARN_DB, FALLBACK_GAIN_DB, FALLBACK_LOUDNESS, PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
@@ -17,35 +17,52 @@ export interface EarFit {
   gainDb: number;
   power: number | null; // the fitted exponent of "power" and "classic"; null = keep the group's own
   params: CurveParams | null; // the fitted curve values; null = keep the group's own
+  spanDb: number; // dB below flat where the boost is full: at the quietest point, or further down when the curve goes on below it
   exact: boolean;
   missDb: number;
 }
+/** How much more boost than at the quietest point the curve may reach below it: nobody listened there. */
+export const EAR_BEYOND_DB = 3;
 /**
- * Fits a group's curve of type `kind` to a Set by ear result: the boost chosen at each level. The group is full at the quietest
- * level, so its boost is gain * shape(u) with u = clamp((flat - level) / (flat - quietest), 0, 1). Least squares in dB
- * (fitShape in shared/boostcurves.ts): the gain in closed form (clamped to +-20), the curve's values by a bounded search.
- * Points at the same level are averaged. power / params null = keep the group's own: fewer than 2 points are below flat,
+ * Fits a group's curve of type `kind` to a Set by ear result: the boost chosen at each level, gain * shape(u) with
+ * u = clamp((flat - level) / (flat - quietest), 0, 1). Least squares in dB (fitShape in shared/boostcurves.ts, `gentle`: a few
+ * points never give an extreme curve): the gain in closed form (clamped to +-20), the curve's values by a bounded search.
+ * Points at the same level are averaged. power / params null = keep the group's own: only one point is below flat,
  * or every boost is about 0 (gain 0). exact: every point is within 0.3 dB of the fit (missDb is the largest miss).
- * null when there are fewer than 2 levels or the quietest is not below flat.
+ * `floorDb`: a level below the quietest point down to where the curve goes on, by at most EAR_BEYOND_DB more boost; gainDb and spanDb
+ * are then those of that end. Without it, and for shapes that level off, the boost is held below the quietest point.
+ * null without points or when the quietest is not below flat.
  */
-export function earFit(points: { levelDb: number; boost: number }[], flatDb: number, kind: CurveKind = "power"): EarFit | null {
+export function earFit(points: { levelDb: number; boost: number }[], flatDb: number, kind: CurveKind = "power", floorDb = Infinity): EarFit | null {
   const byLevel = new Map<number, number[]>();
   for (const p of points) if (Number.isFinite(p.levelDb) && Number.isFinite(p.boost)) byLevel.set(p.levelDb, [...(byLevel.get(p.levelDb) ?? []), p.boost]);
   const pts = [...byLevel].map(([levelDb, b]) => ({ levelDb, boost: b.reduce((x, y) => x + y, 0) / b.length })).sort((a, b) => a.levelDb - b.levelDb);
-  if (pts.length < 2 || !Number.isFinite(flatDb) || pts[0]!.levelDb >= flatDb) return null;
+  if (!pts.length || !Number.isFinite(flatDb) || pts[0]!.levelDb >= flatDb) return null;
   const round = (x: number, d: number) => Math.round(x * d) / d;
-  const span = flatDb - pts[0]!.levelDb;
-  const fp = pts.map((p) => ({ u: clamp((flatDb - p.levelDb) / span, 0, 1), b: p.boost }));
-  let gainDb = round(clamp(fp[0]!.b, -20, 20), 10), power: number | null = null, params: CurveParams | null = null;
-  if (fp.every((p) => Math.abs(p.b) < 0.05)) gainDb = 0;
+  let spanDb = flatDb - pts[0]!.levelDb;
+  const fp = pts.map((p) => ({ u: clamp((flatDb - p.levelDb) / spanDb, 0, 1), b: p.boost }));
+  let gain = clamp(fp[0]!.b, -20, 20), power: number | null = null, params: CurveParams | null = null;
+  if (fp.every((p) => Math.abs(p.b) < 0.05)) gain = 0;
   else if (fp.filter((p) => p.u > 0).length >= 2) {
-    const fit = fitShape(kind, fp)!;
-    gainDb = round(fit.gain, 10);
+    const fit = fitShape(kind, fp, 20, true)!;
+    gain = fit.gain;
     params = fit.params;
-    if (kind === "power" || kind === "classic") power = fit.params.exponent ?? 1;
+    // below the quietest point: to the floor, or to where it has grown by EAR_BEYOND_DB
+    const most = clamp(Math.abs(gain) + EAR_BEYOND_DB, 0, 20), grown = (k: number) => Math.abs(gain) * (extend(kind, fit.params, k)?.factor ?? 1);
+    let far = Math.max(1, (flatDb - floorDb) / spanDb);
+    if (!Number.isFinite(far) || gain === 0) far = 1;
+    if (grown(far) > most) { let lo = 1; for (let i = 0; i < 40; i++) { const mid = (lo + far) / 2; if (grown(mid) > most) far = mid; else lo = mid; } }
+    const on = far > 1.02 ? extend(kind, params, far) : null;
+    if (on) {
+      spanDb = round(spanDb * far, 10); gain *= on.factor;
+      for (const p of fp) p.u = clamp((flatDb - pts[fp.indexOf(p)]!.levelDb) / spanDb, 0, 1);
+      params = Object.fromEntries(Object.entries(on.params).map(([k, v]) => [k, typeof v === "number" ? round(v, 10000) : v]));
+    }
+    if (kind === "power" || kind === "classic") power = params.exponent ?? 1;
   }
+  const gainDb = round(gain, 10);
   const missDb = Math.max(...fp.map((p) => Math.abs(gainDb * shape(kind, params ?? {}, p.u) - p.b)));
-  return { kind, gainDb: gainDb + 0, power, params, exact: missDb <= 0.3, missDb };
+  return { kind, gainDb: gainDb + 0, power, params, spanDb, exact: missDb <= 0.3, missDb };
 }
 
 // ---------- Filters ----------

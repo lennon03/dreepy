@@ -209,47 +209,51 @@ export function previewEar(): EarResult | null {
 }
 /** The group's gain at full boost: its largest enabled filter (by size, with its sign), as computeLevel takes it. 0 when the group is off. */
 export const largestGain = (g: VolumeGroup) => g.enabled === false ? 0 : g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
-/** The marker the quietest point was taken at, when it still has that level: the groups can then say "Full at" it. */
-export function earMarker(r: EarResult): Marker | null {
-  const p = r.points[0]!;
-  const m = app.settings.markers.find((x) => x.id === p.marker);
-  return m && Math.abs(m.db - p.levelDb) <= 0.05 ? m : null;
-}
-/** One row per group of a result: its boost at every point, the fit, and the group in the active profile (sendable: Send can change it). */
-export function earRows(r: EarResult, kind: CurveKind = preview.fitKind) {
-  const s = app.settings, flat = flatAt(s);
-  return Object.keys(r.points[0]!.boosts).filter((id) => r.points.every((p) => id in p.boosts)).map((id) => {
+/** One row per group of a result (or of the dots so far): its boost at every point, the fit, and the group in the active profile (sendable: it can be put in it).
+ *  The fit goes on below the quietest point, down to where the graphs start. */
+export function earRows(r: Pick<EarResult, "points"> & { names?: Record<string, string> }, kind: CurveKind = preview.fitKind) {
+  const s = app.settings, flat = flatAt(s), [floor] = chartRange();
+  return Object.keys(r.points[0]?.boosts ?? {}).filter((id) => r.points.every((p) => id in p.boosts)).map((id) => {
     const group = s.groups.find((g) => g.id === id);
     const boosts = r.points.map((p) => p.boosts[id]!);
-    const fit = earFit(r.points.map((p, i) => ({ levelDb: p.levelDb, boost: boosts[i]! })), flat, kind);
-    return { id, name: group?.name ?? r.names[id] ?? id, group, boosts, fit, sendable: !!group && !!fit && largestGain(group) !== 0 };
+    const fit = earFit(r.points.map((p, i) => ({ levelDb: p.levelDb, boost: boosts[i]! })), flat, kind, floor);
+    return { id, name: group?.name ?? r.names?.[id] ?? id, group, boosts, fit, sendable: !!group && !!fit && largestGain(group) !== 0 };
   });
 }
-/** The boost of a row's fit at `levelDb`: full at the result's quietest level; the group's own curve values when the fit keeps them. */
-export function earFitAt(r: EarResult, row: ReturnType<typeof earRows>[number], levelDb: number): number {
-  const fit = row.fit, flat = flatAt(app.settings), span = flat - r.points[0]!.levelDb;
-  if (!fit || span <= 0) return NaN;
+export type EarRow = ReturnType<typeof earRows>[number];
+/** The boost of a row's fit at `levelDb`; the group's own curve values when the fit keeps them. */
+export function earFitAt(row: EarRow, levelDb: number): number {
+  const fit = row.fit;
+  if (!fit) return NaN;
   const g = row.group, own = { ...g?.params, exponent: g?.power ?? 1 };
-  return fit.gainDb * curveShape(fit.kind, fit.power ?? own.exponent, (flat - levelDb) / span, fit.params ?? own);
+  return fit.gainDb * curveShape(fit.kind, fit.power ?? own.exponent, (flatAt(app.settings) - levelDb) / fit.spanDb, fit.params ?? own);
 }
-/** Puts the fitted gain, curve and full at of a result into this profile's groups. Returns how many groups changed. */
-export function sendEar(r: EarResult): number {
-  const s = app.settings, flat = flatAt(s), at = earMarker(r);
+/** Puts the fitted gain, curve and full at of a result into `groups`. Returns how many groups it set. */
+export function applyEar(groups: VolumeGroup[], r: EarResult): number {
+  const s = app.settings, flat = flatAt(s);
   let n = 0;
   for (const row of earRows(r)) {
-    if (!row.sendable) continue;
-    const g = row.group!, fit = row.fit!, k = fit.gainDb / largestGain(g);
-    for (const f of g.filters) f.gainDb = fit.gainDb === 0 ? 0 : clamp(Math.round(f.gainDb * k * 10) / 10, -MAX_GAIN, MAX_GAIN) + 0;
+    const g = groups.find((x) => x.id === row.id);
+    if (!row.sendable || !g) continue;
+    const fit = row.fit!, big = largestGain(g), level = flat - fit.spanDb;
+    // "no boost" leaves a trace (0.1 dB): a group whose filters are all 0 could not be tuned again
+    const gain = Math.abs(fit.gainDb) < 0.1 ? 0.1 * Math.sign(big) : fit.gainDb, step = Math.abs(fit.gainDb) < 0.1 ? 1000 : 10;
+    for (const f of g.filters) f.gainDb = clamp(Math.round(((f.gainDb * gain) / big) * step) / step, -MAX_GAIN, MAX_GAIN) + 0;
     g.curve = fit.kind;
     if (fit.power !== null) g.power = fit.power;
     if (fit.params) { const { exponent: _, ...rest } = fit.params; g.params = rest; }
-    if (at) { g.fullAtMarker = at.id; delete g.fullAtLevelDb; } else { g.fullAtLevelDb = r.points[0]!.levelDb; delete g.fullAtMarker; }
-    g.fullAtDb = flat - r.points[0]!.levelDb;
+    const at = s.markers.find((m) => Math.abs(m.db - level) <= 0.05);
+    if (at) { g.fullAtMarker = at.id; delete g.fullAtLevelDb; } else { g.fullAtLevelDb = level; delete g.fullAtMarker; }
+    g.fullAtDb = fit.spanDb;
     n++;
   }
-  player.boostOverride = null;
-  if (n) s.boostAmount = 1; // the result is what was heard, not a share of it
   return n;
+}
+/** True when this profile's groups are what the result would make them. */
+export function earInUse(r: EarResult): boolean {
+  const s = app.settings, next = JSON.parse(JSON.stringify(s.groups)) as VolumeGroup[];
+  const canon = (gs: VolumeGroup[]) => JSON.stringify(gs.map((g) => [g.id, g.curve, g.power, Object.entries(g.params ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)), Math.round(fullAtDbOf(g, s) * 100), g.filters.map((f) => f.gainDb)]));
+  return applyEar(next, r) > 0 && canon(next) === canon(s.groups) && (s.boostAmount ?? 1) === 1;
 }
 
 /** What a Set by ear result is called: its name, else the date and the song. */
@@ -257,3 +261,14 @@ export const earLabel = (r: { name?: string; at: number; song: string }) => r.na
 
 /** The boost amount in words, with the share: the slider's text. */
 export const amountWord = (a: number) => (a < 0.025 ? "Off" : `${Math.round(a * 100)}%`);
+
+/** Level at the ear that the player volume alone can reach now: from almost muted to full, at most the volume cap. */
+export function reachDb(): [number, number] {
+  const at0 = app.live.levelDb - app.live.capCutDb - app.settings.playerVolumeDb;
+  return [at0 + PLAYER_MIN_DB + 1, Math.min(at0, volumeCapDb(app.settings))];
+}
+/** Moves the player volume (never the system volume) so the level at the ear is `db`, as far as it goes. */
+export function setPlayerLevel(db: number) {
+  const s = app.settings, at0 = app.live.levelDb - app.live.capCutDb - s.playerVolumeDb;
+  s.playerVolumeDb = clamp(clamp(db, ...reachDb()) - at0, PLAYER_MIN_DB, 0);
+}

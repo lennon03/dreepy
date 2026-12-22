@@ -20,7 +20,7 @@ The **Amount** slider makes the whole boost weaker or stronger, from off to 150%
 
 Use the switch at the top of the page.
 
-**By volume** shows how much each group is boosted (in dB) at each volume. The volume runs from loud on the left to quiet on the right. Solid lines are the boost Dreepy uses. The vertical lines are your markers.
+**By volume** shows how much each group is boosted (in dB) at each volume. The volume runs from quiet on the left to loud on the right. While the boost or all effects are off, the lines are grey and the graph says so. Solid lines are the boost Dreepy uses. The vertical lines are your markers.
 
 ![By volume](../screenshots/boost.webp)
 

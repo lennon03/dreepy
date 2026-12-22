@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BOOST_CURVES, fitShape, shape } from "./boostcurves";
+import { BOOST_CURVES, extend, fitShape, shape, widestGap } from "./boostcurves";
 import { earFit } from "./math";
 import type { CurveKind, CurveParams } from "./types";
 
@@ -38,5 +38,15 @@ describe("boost curve fit", () => {
     const f = earFit([{ levelDb: 54, boost: 8 }, { levelDb: 60, boost: 4 }, { levelDb: 67, boost: 2 }], 67)!;
     expect(f.params!.outOffset).toBeCloseTo(0.25, 1);
     expect(f.exact).toBe(true);
+  });
+  test.each([["power", { exponent: 1.6 }], ["power", { exponent: 1.2, outOffset: 0.3 }], ["linear", { offset: 0.3 }], ["classic", { offset: 0.2, exponent: 2 }], ["steady", {}]] as [CurveKind, CurveParams][])("%s goes on past its end and keeps what was before it", (kind, params) => {
+    const e = extend(kind, params, 1.5)!;
+    for (const u of us) expect(e.factor * shape(kind, e.params, u / 1.5)).toBeCloseTo(shape(kind, params, u), 6);
+    expect(e.factor).toBeGreaterThan(1);
+  });
+  test("the next dot goes in the widest gap", () => {
+    expect(widestGap([54, 58], 50, 90, 6)).toBe(74);
+    expect(widestGap([54, 82], 50, 90, 6)).toBe(68);
+    expect(widestGap([54, 60, 66], 50, 70, 6)).toBeNull();
   });
 });
