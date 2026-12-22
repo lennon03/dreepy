@@ -57,6 +57,7 @@ While an Atmos song plays, the queue panel has a second tab, **Isolation**. **Is
 - For more than one, switch on **Pick several**, or hold Shift. You can mix speakers and objects.
 - Click the big **Speakers** header for only the sounds that stand on a speaker, or **Objects** for only those placed elsewhere in the room. Many songs have none of the second kind.
 - An object is listed once it has made a sound. Its logo is the one from the room.
+- The small buttons above the objects (**Sub-bass**, **Bass**, **Instrument**, **Vocals**, **Shimmer**) play only the objects that carry that kind of sound now, wherever they stand. An object that changes its kind joins or leaves while the tab is open.
 - You can also click speakers and objects in the Spatial audio view.
 
 It stays on while you do something else, for example to compare heads. The player bar shows what you hear, and a click there brings the whole song back. On headphones a part can be a little quieter alone than in the song.
