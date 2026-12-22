@@ -97,9 +97,10 @@ export class Feed {
 
   /** The place in the song that is heard now, in seconds. */
   private clock(): number {
-    const el = engine.el;
-    return el.getAttribute("src") && el.readyState > 0 ? Math.max(0, el.currentTime - (player.playing ? engine.outputLatency : 0)) : player.timeSec;
+    return this.loaded() ? Math.max(0, engine.el.currentTime - (player.playing ? engine.outputLatency : 0)) : player.timeSec;
   }
+  /** The element holds a stream and says where it is. Not before a restored song is played. */
+  private loaded(): boolean { return !!engine.el.getAttribute("src") && engine.el.readyState > 0; }
   private tell(): void {
     if (!this.worker) return;
     const soon = performance.now() - this.movedAt < SOON * 1000;
@@ -125,7 +126,7 @@ export class Feed {
     }
     // Hearing other parts loads the stream again, and until it is back at its place the element stands at 0. What is at 0 is not what is
     // heard: the kinds of objects there, followed, would choose again without end.
-    const away = Math.abs(engine.el.currentTime - player.timeSec) > 1;
+    const away = this.loaded() && Math.abs(engine.el.currentTime - player.timeSec) > 1;
     const t = this.clock(), f = song && !engine.el.seeking && !away ? song.frameAt(t) : -1;
     if (!song || f < 0) return -1;
     for (let i = 0; i < NCH * NB; i++) power[i] = POWER[song.frames[f + i]!]!;
