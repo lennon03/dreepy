@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "no
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NEED_CONVOLVER, pickConvolver, flatLines, foundInstances, parseReply, pickInstance, planCommands, probeLine, unixTransport, wantedProps, NEED_SECOND, type Transport } from "./easyeffects";
+import { NEED_CONVOLVER, pickConvolver, flatLines, foundInstances, parseReply, pickInstance, planCommands, probeLine, unixTransport, wantedProps, mayOverwrite, stateLines, EQ_IN_USE, NEED_SECOND, type Transport } from "./easyeffects";
 import { Feeder } from "./linux-capture";
 import { GlobalController } from "./global-linux";
 import { irWav } from "../shared/convolution";
@@ -62,7 +62,7 @@ function fakeEe(ids: number[]) {
       const m = /^(set|get)_property:output:equalizer:(\d+):(.+?)(?::([^:\n]+))?\n$/.exec(l);
       if (!m) continue;
       if (!ids.includes(Number(m[2]))) { if (m[1] === "get") out.push("error_plugin_not_found"); continue; }
-      const key = `${m[2]}:${m[3]!.replace(/:([^:]+)$/, "")}`;
+      const key = `${m[2]}:${l.slice(`get_property:output:equalizer:${m[2]}:`.length, -1)}`;
       if (m[1] === "set") { const i = l.lastIndexOf(":"); props.set(`${m[2]}:${l.slice(`set_property:output:equalizer:${m[2]}:`.length, i)}`, l.slice(i + 1, -1)); } else out.push(props.get(key) ?? "0");
     }
     return out.slice(0, replies);
@@ -104,6 +104,53 @@ test("controller against a fake EasyEffects: setup problem, enable, EQ written, 
     expect(two.props.get("1:left:band0Type")).toBe("0");
     expect(c.output()).toMatchObject({ on: false, pregain: null, filters: [] });
     await c.shutdown();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("an Equalizer with the user's settings is never taken; Dreepy's own is, also after a crash", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dreepy-own-"));
+  const make = (t: Transport) => new GlobalController({ dataDir: dir, transport: t, socketId: () => "1", capture: () => ({ stop() {}, running: true, error: null }), volumeDb: () => -20 });
+  const tick = (c: GlobalController) => (c as unknown as { tick(): Promise<void> }).tick();
+  try {
+    // two of the user's own
+    const theirs: [string, string][][] = [
+      [["1:outputGain", "-4"]],
+      [["1:left:band3Type", "1"], ["1:left:band3Gain", "2.5"]],
+      [["1:left:band0Type", "2"]], // a high-pass filters without a gain
+      [["1:splitChannels", "true"], ["1:right:band0Type", "1"], ["1:right:band0Gain", "1"]],
+    ];
+    for (const set of theirs) {
+      const ee = fakeEe([0, 1]);
+      for (const [k, v] of set) ee.props.set(k, v);
+      const c = make(ee.t);
+      await c.set({ enabled: true });
+      expect(c.status()).toMatchObject({ enabled: false, active: false, problem: EQ_IN_USE });
+      await c.shutdown();
+      expect([...ee.props]).toEqual(set);
+    }
+
+    // a new one is taken; the helper dies with its values in it and takes it again
+    const ee = fakeEe([0, 1]);
+    for (let n = 0; n < 32; n++) ee.props.set(`1:left:band${n}Type`, "1");
+    ee.props.set("1:splitChannels", "false");
+    const c = make(ee.t);
+    c.setTable(table);
+    await c.set({ enabled: true, loudness: false });
+    await tick(c);
+    expect([ee.props.get("1:outputGain"), ee.props.get("1:left:band0Gain")]).toEqual(["-3", "2"]);
+    const again = make(ee.t);
+    await again.start();
+    expect(again.status()).toMatchObject({ enabled: true, active: true, problem: null });
+    expect(ee.props.get("1:outputGain")).toBe("0");
+    await again.shutdown();
+
+    // the same values as the user would set them (another band mode) are theirs
+    const replies = async () => ee.t(stateLines(1), stateLines(1).length);
+    ee.props.set("1:outputGain", "-3");
+    ee.props.set("1:left:band0Type", "1");
+    expect(mayOverwrite(await replies())).toBe(true);
+    ee.props.set("1:left:band0Mode", "0");
+    expect(mayOverwrite(await replies())).toBe(false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
