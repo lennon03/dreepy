@@ -2,7 +2,8 @@
 import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, REFERENCE_LUFS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { activeLab } from "../../shared/loudness/config";
-import { neutralLevel } from "../../shared/global";
+import { neutralLevel, originalLevel } from "../../shared/global";
+import { original } from "./original.svelte";
 import { computeLevel, flatAt, unreadSystemDb } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { cleanSettings, mergeSettings } from "../../shared/settings";
@@ -110,7 +111,7 @@ class App {
   /** What the audio chain is given: `live`, or the neutral chain while all system sound is active (player volume stays). In "Already
    * evened out" the helper leaves the loudness alone, so the song's ReplayGain stays here, up to what cannot clip. */
   audio: MathResult = $derived.by(() => {
-    if (!this.globalNeutral) return this.live;
+    if (!this.globalNeutral) return original.held ? originalLevel(this.live) : this.live;
     const songGain = globalMode.status?.loudness === false ? Math.min(this.live.replayGainDb - this.settings.preampDb, -this.live.playerVolumeDb) : 0;
     return neutralLevel(this.live, songGain);
   });
@@ -825,6 +826,7 @@ export async function init(): Promise<void> {
       const live = app.audio;
       untrackedUpdate(live);
     });
+    $effect(() => engine.setBrirHeld(original.held));
     // songs in the queue without a gain are measured in the background
     $effect(() => {
       player.queue.map((t) => t.id);
@@ -924,6 +926,7 @@ function labTick(direct = false) {
     timeSec: engine.el.currentTime,
     levelDb: app.live.levelDb,
     flatDb: flatAt(app.settings),
+    flat: original.held,
   }, direct);
 }
 

@@ -15,6 +15,8 @@ export interface LabInput {
   timeSec: number;
   /** The level at the ear of the song at its average loudness (app.live.levelDb), in dB: about the phon at the ear. */
   levelDb: number;
+  /** "Hold for original": the adaptive filters are left out, the gain stays. */
+  flat?: boolean;
   /** The level the app's own volume EQ is flat at: the reference of the ISO 226 EQ. */
   flatDb: number;
 }
@@ -59,6 +61,6 @@ export class LabPlayback {
       cutDb = Math.min(0, at(p.headroomDb) - gainDb - boost);
     }
     this.on = true;
-    this.engine.setLab({ gainDb: gainDb + cutDb, filters }, direct ? 0 : STEP + 0.02);
+    this.engine.setLab({ gainDb: gainDb + cutDb, filters: i.flat ? [] : filters }, direct ? 0 : STEP + 0.02);
   }
 }

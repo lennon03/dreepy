@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { DEFAULT_SETTINGS } from "./defaults";
 import { computeLevel } from "./math";
-import { appliedGain, buildGlobalTable, easePeak, FLAT_ROW, globalActive, globalReply, neutralLevel, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalTable } from "./global";
+import { appliedGain, buildGlobalTable, easePeak, FLAT_ROW, globalActive, globalReply, neutralLevel, originalLevel, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalTable } from "./global";
 import { LiveMeter, LiveTracker } from "./liveCorrection";
 import { lufsToEnergy } from "./loudness";
 
@@ -181,4 +181,16 @@ describe("shared vectors (helper/global-vectors.json, also run by DreepyHelper.e
     }
     for (const a of V.applied) expect(appliedGain(a.correction, { gainDb: a.row[0], responsePeakDb: a.row[1], filterGains: [] }, a.peakDb)).toBeCloseTo(a.expected, 6);
   });
+});
+
+test("Hold for original: the filters go flat in place and nothing gets louder than the clip rule allows", () => {
+  const s = structuredClone(DEFAULT_SETTINGS);
+  s.playerVolumeDb = -30; s.fixedEnabled = true; s.fixedFilters = [{ freq: 3000, q: 1, gainDb: 6 }];
+  const r = computeLevel({ settings: s, track: { trackGainDb: 8 }, windowsVolumeDb: 0, sampleRate: 48000 });
+  const o = originalLevel(r);
+  expect(o.fixed.length).toBe(r.fixed.length);
+  expect([...o.fixed, ...o.groups.flatMap((g) => g.filters)].every((f) => f.gainDb === 0)).toBe(true);
+  expect([o.replayGain, o.clipCutDb, o.capCutDb]).toEqual([r.replayGain, r.clipCutDb, r.capCutDb]);
+  expect(o.replayGain + o.clipCutDb + s.playerVolumeDb + o.capCutDb).toBeLessThanOrEqual(1e-9);
+  expect(r.fixed[0]!.gainDb).toBe(6); // the given result is left as it was
 });
