@@ -1,0 +1,1082 @@
+diff --git a/ARCHITECTURE.md b/ARCHITECTURE.md
+index 7f26eb7..a27f650 100644
+--- a/ARCHITECTURE.md
++++ b/ARCHITECTURE.md
+@@ -31,7 +31,7 @@
+ | `shared/mode.ts` + test, `web/core/mode.svelte.ts`, `web/core/places.svelte.ts`, `web/core/ext.svelte.ts`, `web/player/PlaceMenu.svelte`, `web/eq/Places.svelte`, `web/eq/Need.svelte`, `web/eq/GlobalRows.svelte`, `web/eq/WebVolume.svelte` | Where Dreepy works. The user picks one place (player, browser, computer); the system volume is followed whenever it can be read, unless they switch that off. `shared/mode.ts`: the places with their texts and needs, the `Mode` that follows from place + system volume (what the extension is told; nobody picks it) and `syncGear` (exact gear specs count only while the system volume is followed). `mode.svelte.ts`: the state only (`localStorage` `dreepy.place`, `dreepy.follow`, taken over from the old `dreepy.mode`; `computerOn` mirrors the helper's global switch and wins; a gap of the helper under 6 s does not count). `places.svelte.ts`: whether each need is there (`needState`, `lacks`), `setPlace` (leaving the whole computer turns it off at the helper first) and `setFollow`. `Need.svelte`: one need with its steps, used by the setup and by `Places.svelte` (Where it works). |
+ | `web/start/`, `web/hub/Hub.svelte`, `web/ui/` | The setup at `/start` (place, what it needs, listening gear, boost amount; every step writes the normal settings at once, and the whole computer is only switched on by its own button), the home page, and what they share with the settings: `BoostCurve` (the default boost at a volume, from the real math), `EffectsTable` (what works where), `Range`. |
+ | `web/eq/Sound.svelte`, `web/eq/Spatial.svelte` | The first settings page (every effect with its switch and main control; `boostAmount` scales all groups, 0 to 1.5) and the page for the Atmos head models and the BRIR. A head picked while another one downloads is downloaded too; the render is part of the stream address, so a switch never plays the old one. |
+-| `web/player/spatial/`, `shared/spatial/levels.ts`, `shared/spatial/level-job.ts`, `web/core/web/spatial-levels.ts` + tests | The Spatial audio view (opened from the badge in the player bar). A worker of its own (`/spatial-levels.js`) decodes the song that plays a second time in 7.1.4, 20 s ahead of the clock, into five bands per speaker every 16 ms and the object positions; the service worker that plays the song is not involved. `feed.ts` runs it only while the view is open and holds it while the element has under 4 s of sound ready (1 s right after a seek), taps two analysers for a stereo song, and keeps the last 3 songs. `timeline.ts` (what is known of a song, objects at a time), `display.ts` (eased values) and `layout.ts` (places, projection) are pure; `scene.ts` is the only file that imports three.js and is loaded with `import()`. `build-pwa.ts` keeps that chunk out of the precache and fails when three.js lands in another one; `sw.js` keeps it from its first use. `scripts/e2e-spatial-view.ts` checks it in Chromium and makes its screenshots (`--shots`, with made-up levels). |
++| `web/player/spatial/`, `shared/spatial/levels.ts`, `shared/spatial/level-job.ts`, `shared/spatial/kinds.ts`, `web/core/web/spatial-levels.ts` + tests | The Spatial audio view (opened from the badge in the player bar). A worker of its own (`/spatial-levels.js`) decodes the song that plays a second time in 7.1.4, 20 s ahead of the clock, into five bands per speaker every 16 ms and the object positions; the service worker that plays the song is not involved. `feed.ts` runs it only while the view is open and holds it while the element has under 4 s of sound ready (1 s right after a seek), taps two analysers for a stereo song, and keeps the last 3 songs. `timeline.ts` (what is known of a song, objects at a time), `display.ts` (eased values) and `layout.ts` (places, projection) are pure; `scene.ts` is the only file that imports three.js and is loaded with `import()`. `build-pwa.ts` keeps that chunk out of the precache and fails when three.js lands in another one; `sw.js` keeps it from its first use. `scripts/e2e-spatial-view.ts` checks it in Chromium and makes its screenshots (`--shots`, with made-up levels). |
+ | `build-pwa.ts`, `web/pwa/`, `vercel.json` | The web version (PWA): `dist/pwa` with manifest, icons and service worker. `web/pwa/spatial-sw.ts` (+ test) answers `GET`/`HEAD /spatial/<id>.wav` with `spatialWav()` and takes its file, wasm and head model as injected deps; `spatial-sw-entry.ts` wires it to the worker and is bundled (iife) to `/sw-spatial.js`, which `sw.js` loads with `importScripts` (about 17 kB parsed at every worker start; the 1.7 MB wasm is read, and OpenJOC made, only at the first spatial request). `web/core/web/spatial-sw.ts` is the page's side. `web/core/web/spatial-worker.ts` (+ `spatial-measure.ts`, the message handling as a plain function, tested) is the module worker that measures Atmos songs off the page's thread, built to `/spatial-worker.js`; `spatial-client.ts` runs one job at a time in a fresh worker. `spatial-mode.ts` holds the setting, the head models in the cache and the render that plays; `spatial-state.svelte.ts` is the settings page's state and download. `scripts/e2e-spatial.ts` plays a spatial song in Chromium against the built PWA (not part of `bun test`). `web/core/install.svelte.ts` drives the Install app button (sidebar, Settings): the browser's offer, or a toast on installing by hand. |
+ | `shared/gain.ts` + test | Gain modes (High / Mid / Low / custom) on the preamp, and "Make it loud". |
+ | `scripts/screenshots.ts` | `bun scripts/screenshots.ts [outDir] [scene...]` writes the web version's screenshots (webp, into `docs/screenshots`) with an invented demo library, a fake helper and a fake extension (nothing reaches port 4478), driving Edge or Chrome over the DevTools protocol. `--check` runs behaviour checks (greyed modes, gear round trip, Whole computer on and off, the preview range, no dB on the main pages, no sideways scrolling). Needs `build:pwa`, and `build:extension` for the popups. |
+diff --git a/THIRD_PARTY.md b/THIRD_PARTY.md
+index a859e59..0784ac9 100644
+--- a/THIRD_PARTY.md
++++ b/THIRD_PARTY.md
+@@ -285,7 +285,7 @@ Until this change the builds carried rsgain 3.8 (https://github.com/complexlogic
+ 
+ ## OpenJOC (https://github.com/chyinan/OpenJOC, commit f83b8fac2d3953966fb987df13850bf15408d7b7)
+ 
+-The decoder for E-AC-3 and E-AC-3 JOC (Dolby Atmos music): Rust compiled to WebAssembly, in `vendor/openjoc/openjoc.wasm` (built by `scripts/build-openjoc-wasm.ts`, recorded in `vendor/openjoc/BUILD.json`), with one change of ours, `vendor/openjoc/object-levels.patch`: it also reports the level and size of each audio object; the sound is unchanged. Licensed under Apache 2.0 (the licence text is in the Hummingbird section above; the project's own is https://github.com/chyinan/OpenJOC/blob/f83b8fac2d3953966fb987df13850bf15408d7b7/LICENSE). It is shipped in the web version (PWA) only, not in the helper. Only the build without a head model inside is shipped; `shared/openjoc.ts` wraps it. It measures and plays Atmos songs (stereo downmix or binaural render). Its own notices for what it contains are in OpenJOC's THIRD_PARTY_NOTICES.md.
++The decoder for E-AC-3 and E-AC-3 JOC (Dolby Atmos music): Rust compiled to WebAssembly, in `vendor/openjoc/openjoc.wasm` (built by `scripts/build-openjoc-wasm.ts`, recorded in `vendor/openjoc/BUILD.json`), with one change of ours, `vendor/openjoc/object-levels.patch`: it also reports the level, size and own samples of each audio object; the sound is unchanged. Licensed under Apache 2.0 (the licence text is in the Hummingbird section above; the project's own is https://github.com/chyinan/OpenJOC/blob/f83b8fac2d3953966fb987df13850bf15408d7b7/LICENSE). It is shipped in the web version (PWA) only, not in the helper. Only the build without a head model inside is shipped; `shared/openjoc.ts` wraps it. It measures and plays Atmos songs (stereo downmix or binaural render). Its own notices for what it contains are in OpenJOC's THIRD_PARTY_NOTICES.md.
+ 
+ ## SADIE II head models (University of York, https://www.york.ac.uk/sadie-project/database.html)
+ 
+diff --git a/docs/guide/spatial-audio.md b/docs/guide/spatial-audio.md
+index 1f2e0dd..2aa5cd6 100644
+--- a/docs/guide/spatial-audio.md
++++ b/docs/guide/spatial-audio.md
+@@ -40,7 +40,10 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
+ - You look into a room from behind the listener. The front is at the top.
+ - Each group of bars is a speaker. The bars go from low to high sound, and longer is louder. T is for the speakers on the ceiling.
+ - Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. One that moves leaves a trail.
+-- The colour shows where most of the energy is, from low to high sound. The key is at the bottom.
++- The bars and the light of a speaker show how deep or high the sound is, in five ranges. The key is at the bottom.
++- An object's colour shows what kind of sound it carries: **Sub-bass**, **Bass**, **Instrument**, **Vocals**, **Shimmer** (cymbals, chimes, air) or **Mix**. It is judged over about five seconds, so it does not flicker.
++- **Mix** means several kinds at once, or drums and noise. In many songs the front objects hold the whole band. When somebody sings there, they turn a pale blue.
++- Vocals are found by pitch that slides, as voices do. A guitar solo with many bent notes can look like a voice.
+ - A stereo song lights only the left and right speakers.
+ 
+ ## Hearing one part
+diff --git a/docs/next/VISUALISER.md b/docs/next/VISUALISER.md
+index 3330812..650db2d 100644
+--- a/docs/next/VISUALISER.md
++++ b/docs/next/VISUALISER.md
+@@ -51,7 +51,7 @@ The WASM decoder can output positions: `openjoc_wasm_decoder_enable_object_posit
+ 
+ ### What does not exist
+ 
+-- **What an object is.** Nothing names it, and a slot is a group of merged sounds. Its loudness is not written in the file either, but it can be measured (above); its spectrum could be too, and is not exported.
++- **What an object is.** Nothing names it, and a slot is a group of merged sounds. Its loudness is not written in the file either, but it can be measured (above), and so can the kind of sound it carries (section 8).
+ - **Per-speaker signals** exist only if we render to a speaker layout. OpenJOC's 7.1.4 channel order (`openjoc-scene`, `SPEAKER_LAYOUT_7_1_4_CHANNELS`) is `FL FR FC LFE Lb Rb Ls Rs TFL TFR TBL TBR`: Lb/Rb are the back surrounds, Ls/Rs the side surrounds, T* the four ceiling speakers. Rendering to speakers in the app means a second decode (speaker mode runs at about 3.7× realtime in Bun, binaural about 2.4×).
+ 
+ ## 4. What real songs contain
+@@ -121,3 +121,13 @@ bun scripts/atmos-report.ts song1.m4a song2.m4a --out reports --openjoc-cli /pat
+ - Writes `<name>.md`, `<name>.json` and `summary.md`: object activity and motion, height use, per-speaker level, energy share, band energies, spectral centroid, height vs ear-level similarity.
+ - `--seconds N` for a quick run, `--ear-z N` to change the assumed ear level.
+ - Never commit songs: run it on local files.
++
++## 8. What kind of sound an object carries
++
++`shared/spatial/kinds.ts`. The decoder hands out each object's own samples (`_object_pcm_ptr / _len`: 16 slots of 1536 f32 per access unit). In the levels worker, `Ear` keeps seven bytes per object and access unit: the five band levels, how tonal the middle is, and in how many octaves the tones slide. In the page, `Judge` weighs five seconds around each half-second block and takes the latest clear judgement, so a moment gives the same kind played or jumped to. After a seek the worker also reads the 8.6 seconds before it.
++
++- **Vocals against instrument** is the only hard part: the log-frequency spectrum is matched with the one before (a "fluctogram"). Voices slide all the time, held notes do not. 27 sampled instruments against recorded voices: AUC 0.99.
++- Vocals named while the lyrics are sung / in the rest of the song: song A front 99% / 14%, song B centre 88% / 15%, song C front 92% / 27%. In song C most of the wrong ones are the bent notes of one guitar solo; the saxophone solo is 7%.
++- A whole band stays "Mix" unless the voice is clear in it; then it is "Vocals" at 60% of the colour (`crowded`). Drums have no kind of their own: they are "Mix".
++- Tried and left out: YAMNet (4 MB) gives these objects "Music" and next to nothing for singing; larger or better models are far too big or not free to use here.
++- In `Display`: `kind` (index into `KINDS`) and `kindTone` (eased shares of the kinds' colours, `KIND_COLORS`).
+diff --git a/scripts/e2e-spatial-view.ts b/scripts/e2e-spatial-view.ts
+index 370eae6..53aed5c 100644
+--- a/scripts/e2e-spatial-view.ts
++++ b/scripts/e2e-spatial-view.ts
+@@ -35,17 +35,20 @@ function standIn(song: string) {
+   }
+   const P = [[0, 0, 0], [1, 0, 0], [0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 0.5, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1], [0.25, 0.5, 0.63], [0.62, 0.62, 0.38]];
+   const OBJECT = song === "money" ? [0, -1, -8, -10, -22, -20, -21, -5, -6, -24, -25, -26, -45, -14, -18] : [-2, -1, -12, -16, 0, -21, -23, -20, -22, -26, -25, -44, -46, -7, -15];
++  // a sub-bass, a bass, an instrument, a voice, a shimmer and a mix, as Ear hears them (-1: a slide now and then)
++  const EAR = [[170, 120, 60, 0, 0, 0, 0], [130, 170, 150, 60, 0, 60, 0], [60, 150, 170, 130, 60, 80, 0], [60, 140, 170, 140, 100, 70, -1], [0, 20, 60, 120, 170, 5, 0], [140, 165, 160, 140, 140, 10, 0]];
+   self.onmessage = (e: MessageEvent) => {
+     if (e.data.type !== "song") return;
+-    const job = e.data.job, objects: { au: number; records: Float64Array; levels: Uint8Array }[] = [];
++    const job = e.data.job, objects: { au: number; records: Float64Array; levels: Uint8Array; ear: Uint8Array }[] = [];
+     for (let au = 0; au < units; au++) {
+       const r: number[] = [];
+       if (au % 8 === 0) P.forEach((p, s) => r.push(s, au * 1536, 0, ...p, 1));
+       // one of them goes round now and then, as in the one measured song with motion
+       if (song === "pit" && au % 8 === 0) { const a = (au * 0.032) * 0.9; r.splice(13 * 7, 7, 13, au * 1536, 8 * 1536, 0.5 + 0.38 * Math.cos(a), 0.5 + 0.38 * Math.sin(a), 0.63, 1); }
+-      const levels = new Uint8Array(224); // 2 halves of 16 objects: level, extent, 5 bands
+-      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; const i = (h * 16 + s) * 7, l = levels[i] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); for (let b = 0; b < 5; b++) levels[i + 2 + b] = Math.max(0, l - (b === [1, 1, 2, 2, 2, 3, 3, 1, 1, 4, 4, 4, 4, 2, 0][s] ? 2 : 25)); });
+-      objects.push({ au, records: new Float64Array(r), levels });
++      const levels = new Uint8Array(64), ear = new Uint8Array(112); // 2 halves of 16 objects: level, extent; then what the ear keeps: 5 bands, tone, slides
++      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; levels[(h * 16 + s) * 2] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); });
++      P.forEach((_, s) => { EAR[[1, 1, 2, 2, 3, 2, 2, 5, 5, 4, 4, 4, 4, 3, 0][s]!]!.forEach((v, i) => { ear[s * 7 + i] = v < 0 ? au % 8 ? 0 : 1 : v; }); });
++      objects.push({ au, records: new Float64Array(r), levels, ear });
+     }
+     (self as any).postMessage({ type: "song", job, samples: secs * SR, sampleRate: SR, units });
+     (self as any).postMessage({ type: "data", job, first: 0, frames, objects });
+diff --git a/shared/openjoc.ts b/shared/openjoc.ts
+index d343bf6..775af61 100644
+--- a/shared/openjoc.ts
++++ b/shared/openjoc.ts
+@@ -201,21 +201,26 @@ export class JocDecoder {
+     return out.pcm(this);
+   }
+ 
+-  /** Speaker mode: also keep the objects' positions and levels. Take them after every call: takeLevels(), then takePositions(). */
++  /** Speaker mode: also keep the objects' positions, levels and sound. Take them after every call: takeLevels() and takeSound(), then takePositions(). */
+   enablePositions(): void {
+     this.live();
+     if (this.call("enable_object_positions") !== 0) this.fail();
+   }
+   /**
+-   * The level records since the last takePositions(), 9 numbers each: object, start (samples since the last reset), mean square of the
+-   * object's own sound over the 768 samples from there (with the file's gain for it), its size as the file gives it (0..1), and that
+-   * mean square in the five bands of levels.ts.
++   * The level records since the last takePositions(), 4 numbers each: object, start (samples since the last reset), mean square of the
++   * object's own sound over the 768 samples from there (with the file's gain for it), and its size as the file gives it (0..1).
+    */
+   takeLevels(): Float64Array {
+     this.live();
+     const len = this.call("object_levels_len");
+     return len ? new Float64Array(this.api.memory.buffer, this.call("object_levels_ptr"), len).slice() : new Float64Array(0);
+   }
++  /** The objects' own sound in the access unit decoded last, one object's samples after the other's (16 of them); empty when there is none. */
++  takeSound(): Float32Array {
++    this.live();
++    const len = this.call("object_pcm_len");
++    return len ? new Float32Array(this.api.memory.buffer, this.call("object_pcm_ptr"), len).slice() : new Float32Array(0);
++  }
+   /** The position records since the last call, 7 numbers each: object, start (samples since the last reset), ramp (samples), x, y, z, active. */
+   takePositions(): Float64Array {
+     this.live();
+diff --git a/shared/spatial/fft.ts b/shared/spatial/fft.ts
+new file mode 100644
+index 0000000..074f089
+--- /dev/null
++++ b/shared/spatial/fft.ts
+@@ -0,0 +1,35 @@
++// A small complex FFT, radix 2, with its Hann window. Pure.
++
++export class Fft {
++  /** Put sample `rev[i]` (times `win[rev[i]]`) into `re[i]` / `im[i]`, then run(). */
++  readonly rev: Uint16Array;
++  readonly win: Float32Array;
++  readonly re: Float32Array;
++  readonly im: Float32Array;
++  /** Sum of the window squared. */
++  readonly winPower: number = 0;
++  private cos: Float32Array;
++  private sin: Float32Array;
++  constructor(readonly n: number) {
++    const bits = Math.log2(n);
++    this.rev = new Uint16Array(n); this.win = new Float32Array(n); this.re = new Float32Array(n); this.im = new Float32Array(n);
++    this.cos = new Float32Array(n / 2); this.sin = new Float32Array(n / 2);
++    for (let i = 0; i < n; i++) {
++      this.win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n);
++      this.winPower += this.win[i]! ** 2;
++      for (let b = 0; b < bits; b++) if (i & (1 << b)) this.rev[i] = this.rev[i]! | (1 << (bits - 1 - b));
++    }
++    for (let i = 0; i < n / 2; i++) { this.cos[i] = Math.cos((2 * Math.PI * i) / n); this.sin[i] = -Math.sin((2 * Math.PI * i) / n); }
++  }
++  run(): void {
++    const { n, re, im, cos, sin } = this;
++    for (let size = 2; size <= n; size <<= 1) {
++      const half = size >> 1, step = n / size;
++      for (let s = 0; s < n; s += size) for (let k = 0, t = 0; k < half; k++, t += step) {
++        const a = s + k, b = a + half, c = cos[t]!, d = sin[t]!;
++        const xr = re[b]! * c - im[b]! * d, xi = re[b]! * d + im[b]! * c;
++        re[b] = re[a]! - xr; im[b] = im[a]! - xi; re[a] = re[a]! + xr; im[a] = im[a]! + xi;
++      }
++    }
++  }
++}
+diff --git a/shared/spatial/kinds.test.ts b/shared/spatial/kinds.test.ts
+new file mode 100644
+index 0000000..c9958fb
+--- /dev/null
++++ b/shared/spatial/kinds.test.ts
+@@ -0,0 +1,101 @@
++import { expect, test } from "bun:test";
++import { BASS, Ear, EAR_STEP, EAR_WARM, INSTRUMENT, Judge, MIX, PAST, SHIMMER, SUB, VOCALS } from "./kinds";
++import { AU_SAMPLES } from "./units";
++
++const SR = 48000, TAU = 2 * Math.PI;
++let seed = 1;
++const noise = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
++/** A sound of `sec` seconds, scaled to a mean square of -32 dB, as access units. */
++function make(sec: number, f: (t: number, i: number) => number): Float32Array {
++  const x = new Float32Array(Math.round((sec * SR) / AU_SAMPLES) * AU_SAMPLES);
++  let e = 0;
++  for (let i = 0; i < x.length; i++) { x[i] = f(i / SR, i); e += x[i]! ** 2; }
++  const k = 0.025 / Math.sqrt(e / x.length);
++  return x.map((v) => v * k);
++}
++const add = (...l: [Float32Array, number][]) => l[0]![0].map((_, i) => l.reduce((s, [x, g]) => s + x[i]! * g, 0));
++const cat = (...l: Float32Array[]) => { const out = new Float32Array(l.reduce((s, x) => s + x.length, 0)); let at = 0; for (const x of l) { out.set(x, at); at += x.length; } return out; };
++function hear(x: Float32Array, from = 0): Map<number, Uint8Array> {
++  const ear = new Ear(SR, 1), out = new Map<number, Uint8Array>();
++  for (let a = from; (a + 1) * AU_SAMPLES <= x.length; a++) { const r = ear.hear(x.subarray(a * AU_SAMPLES, (a + 1) * AU_SAMPLES), a === 0); if (r) out.set(a, r); }
++  return out;
++}
++function judge(x: Float32Array): (sec: number) => number {
++  const j = new Judge(x.length / AU_SAMPLES, 1);
++  for (const [a, b] of hear(x)) j.add(a, b);
++  return (sec) => j.at(Math.floor((sec * SR) / AU_SAMPLES), 0);
++}
++const all = (x: Float32Array) => { const j = judge(x), got = new Set<number>(); for (let t = 1; t < x.length / SR - 1; t += 0.25) got.add(j(t)); return [...got]; };
++
++const NOTES = [0, 7, 3, 10, 5, 12, 8, 2];
++/** Plucked harmonic notes from `root` Hz, a new one every 0.4 s: they decay, and their pitch stands. */
++const plucked = (root: number, sec = 12, top = 12) => make(sec, (t) => {
++  const f = root * 2 ** (NOTES[Math.floor(t / 0.4) % 8]! / 12), u = t % 0.4;
++  let v = 0;
++  for (let k = 1; k <= top; k++) v += (Math.sin(TAU * f * k * u) * Math.exp(-u * (2 + k))) / k;
++  return v * Math.min(1, u * 400);
++});
++/** A voice: harmonics under three formants, gliding from note to note with some vibrato, and short breaths. */
++function voice(sec = 12): Float32Array {
++  let ph = 0, f = 220;
++  return make(sec, (t) => {
++    const want = 220 * 2 ** (NOTES[Math.floor(t / 0.45) % 8]! / 12);
++    f += (want - f) * (1 / (0.05 * SR));
++    ph += (f * (1 + 0.03 * Math.sin(TAU * 5.5 * t))) / SR;
++    if (t % 1.8 > 1.6) return 0.02 * noise();
++    let v = 0;
++    for (let k = 1; k * f < 5000; k++) { let g = 0; for (const [c, w, a] of [[600, 120, 1], [1300, 150, 0.6], [2700, 200, 0.35]] as const) g += a / (1 + ((k * f - c) / w) ** 2); v += g * Math.sin(TAU * ph * k); }
++    return v;
++  });
++}
++const hats = (sec = 12) => { let a = 0, b = 0, c = 0; return make(sec, (t) => { const x = noise(), y = x - 2 * a + b; b = a; a = x; const z = y - c; c = y; return z * Math.exp(-(t % 0.25) * 12); }); };
++const beat = (sec = 12) => make(sec, (t) => { const u = t % 0.5, s = (t + 0.25) % 0.5; return Math.sin(TAU * (50 * u + 4 * (1 - Math.exp(-u * 40)))) * Math.exp(-u * 18) + 0.6 * noise() * Math.exp(-s * 25); });
++const chimes = (sec = 12) => make(sec, (t) => { const n = Math.floor(t / 0.35), u = t - n * 0.35, f = 2600 + 400 * NOTES[n % 8]!; return [1, 2.76].reduce((s, q) => s + (f * q < 22000 ? Math.sin(TAU * f * q * u) * Math.exp(-u * 4 * q) : 0), 0); });
++
++test("single sounds get their own kind, the whole time", () => {
++  expect(all(make(12, (t) => Math.sin(TAU * 45 * t)))).toEqual([SUB]);
++  expect(all(plucked(55, 12, 6))).toEqual([BASS]);
++  expect(all(plucked(220))).toEqual([INSTRUMENT]);
++  expect(all(voice())).toEqual([VOCALS]);
++  expect(all(hats())).toEqual([SHIMMER]);
++  expect(all(chimes())).toEqual([SHIMMER]);
++});
++
++test("drums, noise and a whole band are a mix; a voice over a band is heard", () => {
++  expect(all(beat())).toEqual([MIX]);
++  const band = add([beat(), 1.4], [plucked(55, 12, 6), 1], [plucked(330), 0.7], [hats(), 0.35]);
++  expect(all(band)).toEqual([MIX]);
++  expect(all(add([band, 0.7], [voice(), 1.6]))).toEqual([VOCALS]);
++});
++
++test("a change of sound changes the kind once, near the change; a pause keeps it", () => {
++  const j = judge(cat(plucked(220, 12), voice(12), make(8, () => 0), plucked(220, 12)));
++  let changes = 0, when = 0;
++  for (let t = 1; t < 31; t += 0.25) if (j(t) !== j(t - 0.25)) { changes++; when ||= t; }
++  expect(changes).toBe(1);
++  expect(Math.abs(when - 12)).toBeLessThan(2);
++  expect(j(28)).toBe(VOCALS); // silence
++  expect(j(38)).toBe(INSTRUMENT);
++});
++
++test("the same moment gives the same kind, played or jumped to, once the seconds around it are read", () => {
++  const x = cat(plucked(220, 10), voice(8), plucked(220, 14)), n = x.length / AU_SAMPLES, whole = judge(x);
++  const at = Math.floor((24 * SR) / AU_SAMPLES), from = at - PAST, late = hear(x, from - EAR_WARM);
++  expect(Math.min(...late.keys())).toBe(from);
++  const j = new Judge(n, 1);
++  for (const [a, b] of late) if (a >= at && a < at + 40) j.add(a, b);
++  expect(j.at(at, 0)).toBe(INSTRUMENT); // a bit more than a second is enough for a first answer
++  for (const [a, b] of late) j.add(a, b);
++  for (let a = at; a < n; a += 7) expect(j.at(a, 0)).toBe(whole((a * AU_SAMPLES + 1) / SR));
++});
++
++test("nothing is said of silence, and pairs do not leak into each other", () => {
++  const j = judge(make(3, () => 0));
++  expect(j(1)).toBe(-1);
++  const a = plucked(220, 4), b = voice(4), both = new Ear(SR, 2), one = hear(a), two = hear(b), pcm = new Float32Array(2 * AU_SAMPLES);
++  for (let u = 0; (u + 1) * AU_SAMPLES <= a.length; u++) {
++    pcm.set(a.subarray(u * AU_SAMPLES, (u + 1) * AU_SAMPLES)); pcm.set(b.subarray(u * AU_SAMPLES, (u + 1) * AU_SAMPLES), AU_SAMPLES);
++    const r = both.hear(pcm, u === 0)!;
++    for (let i = 0; i < EAR_STEP; i++) for (const [o, w] of [[0, one], [EAR_STEP, two]] as const) if (w.get(u)![i]! > 40 || i > 4) expect(Math.abs(r[o + i]! - w.get(u)![i]!)).toBeLessThanOrEqual(2);
++  }
++});
+diff --git a/shared/spatial/kinds.ts b/shared/spatial/kinds.ts
+new file mode 100644
+index 0000000..0d491b0
+--- /dev/null
++++ b/shared/spatial/kinds.ts
+@@ -0,0 +1,255 @@
++// What kind of sound an object carries, judged over some seconds: sub-bass, bass, instrument, vocals, shimmer, or a mix. Pure.
++//
++// Ear (in the worker) hears each object once per access unit and keeps seven bytes: its level in the five bands of levels.ts, how much
++// its middle is made of clear tones, and in how many octaves those tones slide. judge() (in the page) weighs five seconds of them.
++//
++// A voice is told from an instrument by its pitch: sung and spoken pitches slide all the time, while a string, a key or a pipe holds
++// each note. The spectrum on a logarithmic axis is matched with the one before it, as in the "fluctogram" of B. Lehner et al. (2014), and
++// a slide counts only when two in a row go the same way, which a new note or noise does not do. Bent notes (a guitar or saxophone solo) slide too.
++import { binBands, NB, POWER, toByte } from "./levels";
++import { Fft } from "./fft";
++import { AU_SAMPLES } from "./units";
++
++export const KINDS = ["sub", "bass", "instrument", "vocals", "shimmer", "mix"] as const;
++export const SUB = 0, BASS = 1, INSTRUMENT = 2, VOCALS = 3, SHIMMER = 4, MIX = 5;
++export const NK = KINDS.length;
++/** Bytes per object and access unit: five band levels, tone (0..255), sliding octaves (0..3). */
++export const EAR_STEP = NB + 2;
++
++const N = 4096;
++/** Access units after a restart before what the ear says can be used: a whole window and the two before it, without the decoder's first unit. */
++export const EAR_WARM = 6;
++const PER_OCTAVE = 48, LOW = 250, BINS = 4 * PER_OCTAVE + 16; // a quarter of a semitone each, 250 Hz to 5 kHz
++const TONES = 4 * PER_OCTAVE, HALF = 14; // bins the tone is measured on; half the width of the local mean
++const SLIDE_FROM = PER_OCTAVE, REACH = 5; // slides are looked for from 500 Hz up, this many bins each way
++const ALIKE = 0.7, SLIDE = 0.7; // correlation, bins per access unit
++const SILENT = 1e-9; // mean square
++
++export class Ear {
++  private ring: Float32Array[];
++  private pos = 0;
++  private heard = 0;
++  private bands: Int8Array;
++  private at = new Uint16Array(BINS); // FFT bin below each log bin, and the way to the next
++  private way = new Float32Array(BINS);
++  private map: Float32Array[]; // the tones above their surroundings, now and before
++  private sums = new Float64Array(BINS + 1);
++  private line = new Float32Array(BINS);
++  private power = new Float32Array((N / 2) * 2);
++  private last: Float32Array; // the slide before, per slot and octave; 0 for none
++  private fft = new Fft(N);
++  private odd = 0;
++  constructor(sampleRate: number, private slots: number) {
++    this.ring = Array.from({ length: slots }, () => new Float32Array(N));
++    this.map = Array.from({ length: slots * 2 }, () => new Float32Array(BINS));
++    this.last = new Float32Array(slots * 3);
++    this.bands = binBands(N / 2, sampleRate / N);
++    for (let i = 0; i < BINS; i++) { const k = (LOW * 2 ** (i / PER_OCTAVE) * N) / sampleRate; this.at[i] = Math.floor(k); this.way[i] = k - Math.floor(k); }
++  }
++  /** The next block does not follow the last one. */
++  reset(): void { for (const r of this.ring) r.fill(0); for (const m of this.map) m.fill(0); this.last.fill(0); this.pos = this.heard = 0; }
++
++  /** One access unit: AU_SAMPLES of every slot, slot after slot. Null until enough was heard; `start`: silence came before it (the song's beginning). */
++  hear(pcm: Float32Array, start: boolean): Uint8Array | null {
++    if (start) this.heard = EAR_WARM;
++    const { slots, ring, pos } = this, out = new Uint8Array(slots * EAR_STEP);
++    this.odd ^= 1;
++    for (let s = 0; s < slots; s++) for (let i = 0, r = ring[s]!, o = s * AU_SAMPLES; i < AU_SAMPLES; i++) r[(pos + i) & (N - 1)] = pcm[o + i] ?? 0;
++    this.pos = (pos + AU_SAMPLES) & (N - 1);
++    let first = -1; // two objects per transform
++    for (let s = 0; s < slots; s++) {
++      if (this.quiet(s)) { this.map[s * 2 + this.odd]!.fill(0); this.last.fill(0, s * 3, s * 3 + 3); continue; }
++      if (first < 0) first = s; else { this.pair(first, s, out); first = -1; }
++    }
++    if (first >= 0) this.pair(first, -1, out);
++    return ++this.heard > EAR_WARM ? out : null;
++  }
++  private quiet(s: number): boolean {
++    let sum = 0;
++    for (const v of this.ring[s]!) sum += v * v;
++    return sum < SILENT * N;
++  }
++  private pair(a: number, b: number, out: Uint8Array): void {
++    const { fft, pos, power } = this, { re, im, rev, win } = fft, x = this.ring[a]!, y = b < 0 ? null : this.ring[b]!, scale = 1 / (2 * N * fft.winPower);
++    for (let i = 0; i < N; i++) { const j = rev[i]!, q = (pos + j) & (N - 1), w = win[j]!; re[i] = x[q]! * w; im[i] = y ? y[q]! * w : 0; }
++    fft.run();
++    for (let k = 1; k < N / 2; k++) {
++      const m = N - k, ar = re[k]! + re[m]!, ai = im[k]! - im[m]!, br = im[k]! + im[m]!, bi = re[m]! - re[k]!;
++      power[k] = (ar * ar + ai * ai) * scale;
++      power[N / 2 + k] = (br * br + bi * bi) * scale;
++    }
++    this.note(a, 0, out);
++    if (b >= 0) this.note(b, N / 2, out);
++  }
++  private note(s: number, from: number, out: Uint8Array): void {
++    const { power, bands, sums, line, at, way } = this, o = s * EAR_STEP, map = this.map[s * 2 + this.odd]!, old = this.map[s * 2 + (this.odd ^ 1)]!;
++    sums.fill(0, 0, NB);
++    for (let k = 1; k < N / 2; k++) { const b = bands[k]!; sums[b] = sums[b]! + power[from + k]!; }
++    for (let b = 0; b < NB; b++) out[o + b] = toByte(sums[b]!);
++    // what stands above its surroundings, in natural logarithms of the amplitude
++    sums[0] = 0;
++    for (let i = 0; i < BINS; i++) {
++      const p = from + at[i]!, a = Math.sqrt(power[p]!), v = Math.log(1e-6 + a + (Math.sqrt(power[p + 1]!) - a) * way[i]!);
++      line[i] = v;
++      sums[i + 1] = sums[i]! + v;
++    }
++    let tone = 0;
++    for (let i = 0; i < BINS; i++) {
++      const lo = Math.max(0, i - HALF), hi = Math.min(BINS, i + HALF + 1), v = Math.max(0, line[i]! - (sums[hi]! - sums[lo]!) / (hi - lo));
++      map[i] = v;
++      if (i < TONES) tone += v * v;
++    }
++    out[o + NB] = Math.min(255, Math.round((tone / TONES) * 100));
++    let slides = 0;
++    for (let g = 0; g < 3; g++) {
++      const d = slide(map, old, SLIDE_FROM + g * PER_OCTAVE), before = this.last[s * 3 + g]!;
++      if (d * before > 0) slides++;
++      this.last[s * 3 + g] = d;
++    }
++    out[o + NB + 1] = slides;
++  }
++}
++
++const match = new Float32Array(2 * REACH + 1);
++/** How far the tones of the octave from bin `lo` moved since `old`, in bins; 0 when they stand still or are not the same tones. */
++function slide(map: Float32Array, old: Float32Array, lo: number): number {
++  const hi = lo + PER_OCTAVE;
++  let e = 1e-9, best = 0;
++  for (let i = lo; i < hi; i++) e += map[i]! * map[i]!;
++  for (let d = -REACH; d <= REACH; d++) {
++    let c = 0, f = 1e-9;
++    for (let i = lo, end = Math.min(hi, BINS + d); i < end; i++) { const v = old[i - d]!; c += map[i]! * v; f += v * v; }
++    match[d + REACH] = c / Math.sqrt(e * f);
++    if (match[d + REACH]! > match[best]!) best = d + REACH;
++  }
++  if (match[best]! < ALIKE || best === 0 || best === 2 * REACH) return 0;
++  const a = match[best - 1]!, b = match[best]!, c = match[best + 1]!, bend = a - 2 * b + c;
++  const d = best - REACH + (bend < -1e-6 ? (0.5 * (a - c)) / bend : 0);
++  return Math.abs(d) >= SLIDE ? d : 0;
++}
++
++/** Access units per judged block, and on each side of its middle: a block is half a second, judged over five. */
++export const BLOCK = 16, SIDE = 78;
++/** Loudness of a byte's level, up to a factor: the ear's compression, so a steady quiet part counts next to short loud ones. */
++const LOUD = POWER.map((p) => p ** 0.3);
++// what the ear makes of each part next to the middle, in dB
++const EAR_SUB = -12, EAR_BASS = -5, EAR_HIGH = 8;
++const db = (loud: number) => (loud > 0 ? (10 / 0.3) * Math.log10(loud) : -200);
++
++/** The five seconds around a block, weighed. All in dB next to the loudest part, but `bright` (2 to 6 kHz next to 250 to 2k), `tone` and `slide` (0..1). */
++export interface Heard { sub: number; bass: number; mid: number; high: number; bright: number; tone: number; slide: number; /** Its power, a mean square. */ power: number }
++
++/** Weighs access units `from`..`to` of one slot of `ear` (slots x EAR_STEP bytes per unit); null where it is silent or unknown. */
++export function weigh(ear: Uint8Array, have: Uint8Array, slots: number, slot: number, from: number, to: number, into: Heard): Heard | null {
++  const step = slots * EAR_STEP, at = slot * EAR_STEP;
++  let mean = 0, n = 0;
++  for (let a = from; a < to; a++) if (have[a]) { n++; const o = a * step + at; for (let b = 0; b < NB; b++) mean += POWER[ear[o + b]!]!; }
++  if (!n || mean / n < SILENT) return null;
++  const gate = (mean / n) * 0.01;
++  let k = 0, sub = 0, bass = 0, mid = 0, high = 0, m = 0, middle = 0, upper = 0, tone = 0, slides = 0, midMean = 0;
++  for (let a = from; a < to; a++) if (have[a]) { const o = a * step + at; midMean += POWER[ear[o + 2]!]! + POWER[ear[o + 3]!]!; }
++  const midGate = Math.max(SILENT, (midMean / n) * 0.05);
++  for (let a = from; a < to; a++) {
++    if (!have[a]) continue;
++    const o = a * step + at, p2 = POWER[ear[o + 2]!]!, p3 = POWER[ear[o + 3]!]!;
++    if (POWER[ear[o]!]! + POWER[ear[o + 1]!]! + p2 + p3 + POWER[ear[o + 4]!]! < gate) continue;
++    k++;
++    sub += LOUD[ear[o]!]!; bass += LOUD[ear[o + 1]!]!; mid += (p2 + p3) ** 0.3; high += LOUD[ear[o + 4]!]!;
++    middle += p2; upper += p3;
++    if (p2 + p3 < midGate) continue;
++    m++;
++    tone += ear[o + NB]!; slides += ear[o + NB + 1]!;
++  }
++  const s = db(sub / k) + EAR_SUB, b = db(bass / k) + EAR_BASS, c = db(mid / k), h = db(high / k) + EAR_HIGH, top = Math.max(s, b, c, h);
++  into.power = mean / n; into.sub = s - top; into.bass = b - top; into.mid = c - top; into.high = h - top;
++  into.bright = 10 * Math.log10((upper + 1e-12) / (middle + 1e-12));
++  into.tone = m ? tone / m / 100 : 0;
++  into.slide = slides / 3 / (m + 5); // a few loud moments are no proof
++  return into;
++}
++
++/** The kind of what was heard. `lean` moves every limit a little to one side (-1..1): where both sides agree, the judgement is clear. */
++export function name(h: Heard, lean = 0): number {
++  const deep = Math.max(h.sub, h.bass), d = lean * 1.5; // dB
++  if (h.slide > 0.02 * (1 + lean * 0.4) && h.mid > -10 + d) return VOCALS;
++  if (h.high > -3 + d && deep < -12 + d && (h.mid < -6 + d || h.bright > 10 + d)) return SHIMMER;
++  if (h.high > -10 + d && deep > -14 + d) return h.tone > 0.45 + lean * 0.05 && h.high < -6 + d ? INSTRUMENT : MIX; // both ends of the spectrum, seldom one source
++  if (h.sub >= h.bass + d && h.mid < -6 + d) return SUB;
++  if (deep > -6 + d && h.bright < -24 + d) return BASS;
++  return h.mid > -8 + d && h.tone > 0.18 + lean * 0.03 ? INSTRUMENT : MIX;
++}
++/** Both ends of the spectrum are there as well: the object holds more than what it is named after. */
++export const crowded = (h: Heard): boolean => h.high > -10 && Math.max(h.sub, h.bass) > -14;
++
++const ENOUGH = 16; // access units known before a block is judged
++const RECALL = 12, FAR = 240; // blocks looked back over for a clear judgement: six seconds that sound, two minutes with silence in between
++/** Access units before a moment that its judgement can rest on. */
++export const PAST = SIDE + RECALL * BLOCK;
++const PAUSE = 1e-3; // a block this much quieter than the seconds around it is a pause: it has no say
++const CLEAR = 8, CROWD = 16, SILENCE = 32; // a judgement's byte: its kind, and these
++
++/** What the ear heard of one song, and the kinds judged from it. A judgement depends on the song around the moment only, not on how one got there. */
++export class Judge {
++  private ear: Uint8Array;
++  private have: Uint8Array;
++  private count = 0; // access units known
++  private judged: Uint8Array; // per block and slot
++  private seen: Uint32Array; // per block: how much was known when it was judged; ALL when nothing can change it
++  private h: Heard = { sub: 0, bass: 0, mid: 0, high: 0, bright: 0, tone: 0, slide: 0, power: 0 };
++  private votes = new Uint8Array(NK);
++  /** Set by at(): the object holds more than its kind says. */
++  crowd = false;
++  constructor(private units: number, private slots: number) {
++    this.ear = new Uint8Array(units * slots * EAR_STEP);
++    this.have = new Uint8Array(units);
++    const blocks = Math.ceil(units / BLOCK);
++    this.judged = new Uint8Array(blocks * slots);
++    this.seen = new Uint32Array(blocks);
++  }
++  add(au: number, bytes: Uint8Array): void {
++    if (au >= this.units || this.have[au]) return;
++    this.ear.set(bytes, au * this.slots * EAR_STEP);
++    this.have[au] = 1;
++    this.count++;
++  }
++  private block(b: number): boolean {
++    if (this.seen[b] === ALL || this.seen[b] === this.count) return this.seen[b] !== 0;
++    const mid = b * BLOCK + BLOCK / 2, from = Math.max(0, mid - SIDE), to = Math.min(this.units, mid + SIDE);
++    let known = 0;
++    for (let a = from; a < to; a++) known += this.have[a]!;
++    if (known < Math.min(ENOUGH, to - from)) return false;
++    this.seen[b] = known === to - from ? ALL : this.count;
++    for (let s = 0; s < this.slots; s++) {
++      const h = weigh(this.ear, this.have, this.slots, s, from, to, this.h);
++      let v = SILENCE;
++      if (h && this.sounds(b, s, h.power * PAUSE)) { const k = name(h); v = k | (name(h, 1) === k && name(h, -1) === k ? CLEAR : 0) | (crowded(h) ? CROWD : 0); }
++      this.judged[b * this.slots + s] = v;
++    }
++    return true;
++  }
++  private sounds(b: number, s: number, power: number): boolean {
++    for (let a = b * BLOCK, end = Math.min(this.units, a + BLOCK), step = this.slots * EAR_STEP; a < end; a++) {
++      if (!this.have[a]) continue;
++      let sum = 0;
++      for (let i = 0, o = a * step + s * EAR_STEP; i < NB; i++) sum += POWER[this.ear[o + i]!]!;
++      if (sum > power) return true;
++    }
++    return false;
++  }
++  /** The kind of a slot at an access unit: the latest clear judgement, or without one what the last seconds were taken for most often. -1: nothing known yet. */
++  at(au: number, slot: number): number {
++    const now = Math.min(this.units - 1, Math.max(0, au)) / BLOCK | 0;
++    this.votes.fill(0);
++    this.crowd = false;
++    let sounding = 0, best = -1;
++    for (let b = now; b >= 0 && b > now - FAR && sounding < RECALL && this.block(b); b--) {
++      const v = this.judged[b * this.slots + slot]!, k = v & 7;
++      if (v & SILENCE) continue;
++      if (!sounding++) this.crowd = (v & CROWD) !== 0;
++      if (v & CLEAR) return k;
++      if (++this.votes[k]! > (best < 0 ? 0 : this.votes[best]!)) best = k;
++    }
++    return best;
++  }
++}
++const ALL = 0xffffffff;
+diff --git a/shared/spatial/level-job.test.ts b/shared/spatial/level-job.test.ts
+index 055b3c8..73d25c8 100644
+--- a/shared/spatial/level-job.test.ts
++++ b/shared/spatial/level-job.test.ts
+@@ -1,7 +1,8 @@
+ import { expect, test } from "bun:test";
+ import { readFileSync } from "node:fs";
+ import { loadOpenJoc } from "../openjoc";
+-import { LevelJob, OBJ_BYTES, OBJ_STEP, REC } from "./level-job";
++import { LevelJob, OBJ_BYTES, OBJ_STEP, REC, SLOTS } from "./level-job";
++import { EAR_STEP, EAR_WARM, Judge, MIX, weigh, type Heard } from "./kinds";
+ import { FRAME_BYTES, HOP, LFE, NB, POWER } from "./levels";
+ import { auTable } from "./units";
+ 
+@@ -14,9 +15,9 @@ const units = await auTable(read);
+ function job(have = new Uint8Array(Math.floor(units.totalSamples / HOP) + 1)) {
+   const d = joc.create({ renderer: "speaker", layout: "7.1.4" });
+   d.enablePositions();
+-  const frames = new Map<number, Uint8Array>(), pos = new Map<number, Float64Array>(), lev = new Map<number, Uint8Array>();
+-  const j = new LevelJob(units, read, d, have, { frame: (i, b) => frames.set(i, b.slice()), objects: (a, r, l) => { pos.set(a, r); if (l) lev.set(a, l); } });
+-  return { j, d, frames, pos, lev, have };
++  const frames = new Map<number, Uint8Array>(), pos = new Map<number, Float64Array>(), lev = new Map<number, Uint8Array>(), ear = new Map<number, Uint8Array>();
++  const j = new LevelJob(units, read, d, have, { frame: (i, b) => frames.set(i, b.slice()), objects: (a, r, l, e) => { pos.set(a, r); if (l) lev.set(a, l); if (e) ear.set(a, e); } });
++  return { j, d, frames, pos, lev, ear, have };
+ }
+ const all = job();
+ while (await all.j.step(0, units.totalSamples)) { /* the whole song */ }
+@@ -40,9 +41,6 @@ test("an object's own level is measured, and is the same after a restart", async
+   expect(l[0]!).toBeGreaterThan(70);
+   expect(l[0]!).toBeLessThan(85);
+   expect(l[1]).toBe(0);
+-  // its bands add up to its level, and no other object has any
+-  const sum = [...l.slice(2, OBJ_STEP)].reduce((a, b) => a + POWER[b]!, 0);
+-  expect(Math.abs(10 * Math.log10(sum / POWER[l[0]!]!))).toBeLessThan(1);
+   expect(Math.max(...l.slice(OBJ_STEP, OBJ_BYTES / 2))).toBe(0);
+   const b = job();
+   await b.j.step(90_000, 100_000);
+@@ -54,12 +52,33 @@ test("an object's own level is measured, and is the same after a restart", async
+   for (const [a, x] of b.lev) for (let i = 0; i < OBJ_BYTES; i++) expect(Math.abs(x[i]! - all.lev.get(a)![i]!)).toBeLessThanOrEqual(3);
+ });
+ 
++test("an object's sound is heard in the worker, and the same after a restart", async () => {
++  expect(all.ear.size).toBe(units.count);
++  const e = all.ear.get(50)!;
++  expect(e.length).toBe(SLOTS * EAR_STEP);
++  // its bands add up to its level, and no other object has any
++  const sum = [...e.slice(0, NB)].reduce((a, b) => a + POWER[b]!, 0);
++  expect(Math.abs(10 * Math.log10(sum / POWER[all.lev.get(50)![0]!]!))).toBeLessThan(1.5);
++  expect(Math.max(...e.slice(EAR_STEP))).toBe(0);
++  const b = job();
++  while (await b.j.step(90_000, 140_000)) { /* the stretch */ }
++  const first = Math.min(...b.ear.keys());
++  expect(first).toBe(Math.min(...b.pos.keys()) + EAR_WARM);
++  expect(first).toBeLessThanOrEqual(Math.floor(90_000 / 1536));
++  for (const [a, x] of b.ear) for (let i = 0; i < EAR_STEP; i++) expect(Math.abs(x[i]! - all.ear.get(a)![i]!)).toBeLessThanOrEqual(1);
++  const j = new Judge(units.count, SLOTS);
++  for (const [a, x] of all.ear) j.add(a, x);
++  expect(j.at(60, 0)).toBe(MIX); // steady noise is none of the others
++  expect(j.at(60, 1)).toBe(-1);
++  expect(weigh(all.ear.get(60)!, new Uint8Array(1), SLOTS, 0, 0, 1, {} as Heard)).toBeNull();
++});
++
+ test("a start in the middle, and going back, give the same frames at the same places", async () => {
+   const b = job();
+   for (let i = 0; i < 12; i++) await b.j.step(90_000, 190_000);
+   const first = Math.min(...b.frames.keys());
+   expect(first).toBe(Math.floor(90_000 / HOP));
+-  for (let i = 0; i < 8; i++) await b.j.step(20_000, 40_000);
++  for (let i = 0; i < 11; i++) await b.j.step(20_000, 40_000);
+   expect(b.frames.has(Math.floor(20_000 / HOP))).toBe(true);
+   for (const [i, f] of b.frames) for (let k = 0; k < FRAME_BYTES; k++) {
+     const x = f[k]!, y = all.frames.get(i)![k]!;
+diff --git a/shared/spatial/level-job.ts b/shared/spatial/level-job.ts
+index da8f802..9adb7a5 100644
+--- a/shared/spatial/level-job.ts
++++ b/shared/spatial/level-job.ts
+@@ -1,28 +1,29 @@
+-// The second decode behind the Spatial audio view: one song in 7.1.4, a little ahead of the clock, as band levels (levels.ts) and
+-// object positions. It starts anywhere, skips what is already known and never touches the decode that plays. Pure: a worker drives it.
++// The second decode behind the Spatial audio view: one song in 7.1.4, a little ahead of the clock, as band levels (levels.ts),
++// object positions and what each object sounds like (kinds.ts). It starts anywhere, skips what is already known and never touches the decode that plays. Pure: a worker drives it.
+ import type { JocDecoder, Pcm } from "../openjoc";
+-import { HOP, LevelMeter, NB, toByte } from "./levels";
++import { Ear } from "./kinds";
++import { HOP, LevelMeter, toByte } from "./levels";
+ import { AU_SAMPLES, type Reader, type Units } from "./units";
+ 
+-const PREROLL = 3; // access units decoded and dropped after a restart (as in stream.ts)
++const PREROLL = 6; // access units decoded and dropped after a restart: the filters need 3 (as in stream.ts), the ear EAR_WARM
+ const NEAR = 64; // frames: a gap this short is decoded through instead of restarting
+ const READ_AHEAD = 128 * 1024;
+ /** Numbers per position record: object, start sample in the song, ramp in samples, x, y, z, active. */
+ export const REC = 7;
+ /** Objects a song can have. */
+ export const SLOTS = 16;
+-/** Bytes per object and frame: a level (levels.ts), a size (255 = the whole room) and the level of each band. */
+-export const OBJ_STEP = 2 + NB;
++/** Bytes per object and frame: a level (levels.ts) and a size (255 = the whole room). */
++export const OBJ_STEP = 2;
+ /** Bytes of object levels per access unit: two frames of every slot. */
+ export const OBJ_BYTES = 2 * SLOTS * OBJ_STEP;
+-const LEVEL_REC = 4 + NB; // numbers per level record (openjoc.ts)
++const LEVEL_REC = 4; // numbers per level record (openjoc.ts)
+ 
+ export const frameCount = (totalSamples: number): number => Math.floor(totalSamples / HOP) + 1;
+ 
+ export interface LevelSink {
+   frame(index: number, bytes: Uint8Array): void;
+-  /** The position records of one access unit (it can have none), and its objects' levels; null where a restart makes them wrong. */
+-  objects(au: number, records: Float64Array, levels: Uint8Array | null): void;
++  /** The position records of one access unit (it can have none), and its objects' levels and sounds (Ear in kinds.ts); null where a restart makes them wrong. */
++  objects(au: number, records: Float64Array, levels: Uint8Array | null, ear: Uint8Array | null): void;
+ }
+ 
+ /** `start`: the access unit's first sample, counted as the records count. */
+@@ -34,7 +35,6 @@ function objectLevels(r: Float64Array, start: number): Uint8Array {
+     const o = (half * SLOTS + s) * OBJ_STEP;
+     out[o] = toByte(r[i + 2]!);
+     out[o + 1] = Math.round(Math.min(1, Math.max(0, r[i + 3]!)) * 255);
+-    for (let b = 0; b < NB; b++) out[o + 2 + b] = toByte(r[i + 4 + b]!);
+   }
+   return out;
+ }
+@@ -46,10 +46,12 @@ export class LevelJob {
+   private at = 0; // song sample the meter expects next
+   private frame = 0; // next frame the meter gives
+   private meter: LevelMeter;
++  private ear: Ear;
+   private cache: { at: number; bytes: Uint8Array } = { at: 0, bytes: new Uint8Array(0) };
+   /** `have`: 1 for every frame that is known already; it is filled in here. `d`: a speaker 7.1.4 decoder with positions on. */
+   constructor(private u: Units, private read: Reader, private d: JocDecoder, private have: Uint8Array, private sink: LevelSink) {
+     this.frames = frameCount(u.totalSamples);
++    this.ear = new Ear(u.sampleRate, SLOTS);
+     this.meter = new LevelMeter(u.sampleRate, (i, bytes) => {
+       this.frame = i + 1;
+       if (i >= this.frames || this.have[i]) return;
+@@ -81,9 +83,10 @@ export class LevelJob {
+     this.au++;
+     const pcm = this.d.decodePacket(bytes, a * AU_SAMPLES, a === this.base);
+     const levels = a === this.base && a ? null : objectLevels(this.d.takeLevels(), (a - this.base) * AU_SAMPLES);
++    const ear = this.ear.hear(this.d.takeSound(), a === 0);
+     const rec = this.d.takePositions();
+     for (let i = 1; i < rec.length; i += REC) rec[i] = rec[i]! + this.base * AU_SAMPLES;
+-    this.sink.objects(a, rec, levels);
++    this.sink.objects(a, rec, levels, ear);
+     this.take(pcm);
+     return true;
+   }
+@@ -94,6 +97,7 @@ export class LevelJob {
+     this.d.reset();
+     this.base = this.au = Math.max(0, Math.floor((this.at + this.d.latencySamples) / AU_SAMPLES) - PREROLL);
+     this.meter.reset(this.at);
++    this.ear.reset();
+     this.frame = this.at ? frame : 0;
+   }
+ 
+diff --git a/shared/spatial/levels.ts b/shared/spatial/levels.ts
+index af6c165..98dade7 100644
+--- a/shared/spatial/levels.ts
++++ b/shared/spatial/levels.ts
+@@ -1,4 +1,5 @@
+ // Levels of a 7.1.4 render for the Spatial audio view: five bands per speaker, every 16 ms, one byte of dB each. Pure, runs in a worker.
++import { Fft } from "./fft";
+ 
+ /** OpenJOC's 7.1.4 channel order. Lb/Rb are behind, Ls/Rs at the sides, T* on the ceiling. */
+ export const CHANNELS = ["FL", "FR", "FC", "LFE", "Lb", "Rb", "Ls", "Rs", "TFL", "TFR", "TBL", "TBR"] as const;
+@@ -24,25 +25,7 @@ export const binBands = (bins: number, binHz: number): Int8Array => Int8Array.fr
+   return i < 0 ? NB - 1 : i;
+ });
+ 
+-const win = new Float32Array(N), cos = new Float32Array(N / 2), sin = new Float32Array(N / 2), rev = new Uint16Array(N);
+-let winPower = 0;
+-for (let i = 0; i < N; i++) {
+-  win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N);
+-  winPower += win[i]! ** 2;
+-  for (let b = 0; b < 11; b++) if (i & (1 << b)) rev[i] = rev[i]! | (1 << (10 - b));
+-}
+-for (let i = 0; i < N / 2; i++) { cos[i] = Math.cos((2 * Math.PI * i) / N); sin[i] = -Math.sin((2 * Math.PI * i) / N); }
+-const re = new Float32Array(N), im = new Float32Array(N);
+-function fft(): void { // the input is already in bit-reversed order
+-  for (let size = 2; size <= N; size <<= 1) {
+-    const half = size >> 1, step = N / size;
+-    for (let s = 0; s < N; s += size) for (let k = 0, t = 0; k < half; k++, t += step) {
+-      const a = s + k, b = a + half, c = cos[t]!, d = sin[t]!;
+-      const xr = re[b]! * c - im[b]! * d, xi = re[b]! * d + im[b]! * c;
+-      re[b] = re[a]! - xr; im[b] = im[a]! - xi; re[a] = re[a]! + xr; im[a] = im[a]! + xi;
+-    }
+-  }
+-}
++const fft = new Fft(N), { rev, win, re, im, winPower } = fft;
+ 
+ /** Takes PCM in order and hands out frames. After reset(at) the first frame is the first one whose whole window is known (or, from 0, frame 0). */
+ export class LevelMeter {
+@@ -82,7 +65,7 @@ export class LevelMeter {
+     for (let c = 0; c < NCH; c += 2) {
+       const a = this.ring[c]!, b = this.ring[c + 1]!;
+       for (let i = 0; i < N; i++) { const j = rev[i]!, q = (this.pos + j) & (N - 1), w = win[j]!; re[i] = a[q]! * w; im[i] = b[q]! * w; }
+-      fft();
++      fft.run();
+       sums.fill(0);
+       for (let k = 1; k < N / 2; k++) {
+         const m = N - k, band = bands[k]!;
+diff --git a/web/core/web/spatial-levels.ts b/web/core/web/spatial-levels.ts
+index 2442877..736ab40 100644
+--- a/web/core/web/spatial-levels.ts
++++ b/web/core/web/spatial-levels.ts
+@@ -2,11 +2,12 @@
+ // seconds ahead of the page's clock (shared/spatial/level-job.ts). It sleeps while the page holds it: the decode that plays comes first.
+ import { loadOpenJoc, type JocDecoder } from "../../../shared/openjoc";
+ import { frameCount, LevelJob } from "../../../shared/spatial/level-job";
++import { PAST } from "../../../shared/spatial/kinds";
+ import { FRAME_BYTES, HOP } from "../../../shared/spatial/levels";
+ import { AU_SAMPLES, auTable } from "../../../shared/spatial/units";
+ 
+-/** One access unit: position records, and levels where they are known (level-job.ts). */
+-export type ObjectData = { au: number; records: Float64Array; levels: Uint8Array | null };
++/** One access unit: position records, levels and sounds where they are known (level-job.ts). */
++export type ObjectData = { au: number; records: Float64Array; levels: Uint8Array | null; ear: Uint8Array | null };
+ export type LevelsRequest =
+   | { type: "song"; job: number; file: File; /** Frames the page has already. */ have: Uint8Array | null }
+   | { type: "clock"; /** Seconds. */ at: number; hold: boolean };
+@@ -16,6 +17,7 @@ export type LevelsReply =
+   | { type: "error"; job: number; message: string };
+ 
+ const LEAD = 20; // seconds ahead of the clock
++const FIRST = 6; // seconds ahead that come before the past
+ const BATCH = 8; // access units per message (a quarter of a second)
+ const scope = self as unknown as { onmessage: ((e: MessageEvent<LevelsRequest>) => void) | null; postMessage(m: LevelsReply, t?: Transferable[]): void };
+ 
+@@ -64,12 +66,13 @@ async function run(m: Extract<LevelsRequest, { type: "song" }>): Promise<void> {
+       if (!count) first = i;
+       frames.set(bytes, count++ * FRAME_BYTES);
+     },
+-    objects(au, records, levels) { objects.push({ au, records, levels }); },
++    objects(au, records, levels, ear) { objects.push({ au, records, levels, ear }); },
+   });
+   scope.postMessage({ type: "song", job: m.job, samples: units.totalSamples, sampleRate: units.sampleRate, units: units.count });
+   for (let n = 0; m.job === job;) {
+-    const at = clock * units.sampleRate;
+-    if (hold || !(await j.step(at, at + LEAD * units.sampleRate))) { flush(); await sleep(); continue; }
++    // the seconds before a seek are read too, once there is enough ahead: an object's kind is judged from both sides
++    const at = clock * units.sampleRate, past = Math.max(0, at - PAST * AU_SAMPLES), lead = at + LEAD * units.sampleRate;
++    if (hold || !((await j.step(at, at + FIRST * units.sampleRate)) || (await j.step(past, lead)))) { flush(); await sleep(); continue; }
+     // soon after a start or a seek the picture waits for it: sent at once
+     if (++n % BATCH === 0 || (first >= 0 && first * HOP < at + AU_SAMPLES * 16)) flush();
+     await breathe();
+diff --git a/web/player/spatial/IsolatePanel.svelte b/web/player/spatial/IsolatePanel.svelte
+index 80e1c45..6c926f7 100644
+--- a/web/player/spatial/IsolatePanel.svelte
++++ b/web/player/spatial/IsolatePanel.svelte
+@@ -6,7 +6,7 @@
+   import Scroll from "../ui/Scroll.svelte";
+   import Switch from "../ui/Switch.svelte";
+   import { tip } from "../ui/tip.svelte";
+-  import { BAND_COLORS } from "./colors";
++  import { BAND_COLORS, KIND_COLORS } from "./colors";
+   import type { Display } from "./display";
+   import { canIsolate, heard, hearGroup, hearOnly, hearPart, hears, hearsOnly, isolation, nameOf, onlyMask, playOnly, silent, type Kind } from "./isolate.svelte";
+   import { NAMES } from "./layout";
+@@ -27,7 +27,7 @@
+   }
+   function draw(d: Display) {
+     bars.speakers.forEach((el, i) => { if (el) { el.style.transform = `scaleX(${d.level[i]!.toFixed(3)})`; el.style.background = tone(d.tone, i); } });
+-    bars.objects.forEach((el, i) => { if (el) { el.style.transform = `scaleX(${(d.loud[i]! * d.shown[i]!).toFixed(3)})`; el.style.background = tone(d.objectTone, i); } });
++    bars.objects.forEach((el, i) => { if (el) { el.style.transform = `scaleX(${(d.loud[i]! * d.shown[i]!).toFixed(3)})`; el.style.background = KIND_COLORS[d.kind[i]!]!; } });
+   }
+   // more of the song is read while it plays: an object that leaves its speaker changes sides
+   $effect(() => { const k = isolation.only; if (k && player.solo && onlyMask(k) !== player.solo.mask) playOnly(k); });
+diff --git a/web/player/spatial/SpatialView.svelte b/web/player/spatial/SpatialView.svelte
+index 0e0bb32..3af44d3 100644
+--- a/web/player/spatial/SpatialView.svelte
++++ b/web/player/spatial/SpatialView.svelte
+@@ -7,7 +7,7 @@
+   import Icon from "../ui/Icon.svelte";
+   import { tip } from "../ui/tip.svelte";
+   import ViewHeader from "../ViewHeader.svelte";
+-  import { BAND_COLORS, BAND_NAMES } from "./colors";
++  import { BAND_COLORS, BAND_NAMES, KIND_COLORS, KIND_NAMES } from "./colors";
+   import { hearAll, hearPart, isolation, nameOf } from "./isolate.svelte";
+   import { pick } from "./layout";
+   import { monitor } from "./monitor.svelte";
+@@ -89,15 +89,22 @@
+     {#if over}<span class="what elev" style:left="{over.x}px" style:top="{over.y}px">{over.text}</span>{/if}
+     {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{/if}
+   </div>
+-  <div class="key">{#each BAND_COLORS as c, i (c)}<span><i style:background={c}></i>{BAND_NAMES[i]}</span>{/each}</div>
++  <div class="key">
++    <div><b>Speakers</b>{#each BAND_NAMES as n, i (n)}<span><i style:background={BAND_COLORS[i]}></i>{n}</span>{/each}</div>
++    {#if spatial}<div><b>Objects</b>{#each KIND_NAMES as n, i (n)}<span><i class="dia" style:background={KIND_COLORS[i]}></i>{n}</span>{/each}</div>{/if}
++  </div>
+ </div>
+ <style>
+   .on { background: var(--primary); color: var(--primary-text); }
+   .hit { cursor: pointer; }
+   .what { position: absolute; z-index: 1; transform: translate(12px, -30px); padding: 2px 8px; border-radius: 4px; font-size: 12px; line-height: 18px; pointer-events: none; white-space: nowrap; }
+-  .key { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 6px 12px 10px; font-size: 12px; line-height: 16px; color: var(--text2); }
++  .key { flex: none; padding: 6px 12px 10px; font-size: 12px; line-height: 16px; color: var(--text2); }
++  .key div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
++  .key div + div { margin-top: 4px; }
++  .key b { font-weight: 600; color: var(--text); }
+   .key span { display: flex; align-items: center; gap: 6px; }
+   .key i { width: 8px; height: 8px; border-radius: 2px; }
++  .key .dia { width: 7px; height: 7px; border-radius: 0; transform: rotate(45deg); }
+   .room { display: flex; flex-direction: column; background: var(--bg1); }
+   .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+   canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transition: opacity .2s; }
+diff --git a/web/player/spatial/colors.ts b/web/player/spatial/colors.ts
+index 1d4fe2c..0492201 100644
+--- a/web/player/spatial/colors.ts
++++ b/web/player/spatial/colors.ts
+@@ -2,3 +2,6 @@
+ export const BAND_COLORS = ["#d8604f", "#d9a441", "#6fb573", "#4aa3cf", "#a184e0"] as const;
+ /** What each stands for, in Hz. */
+ export const BAND_NAMES = ["Under 60 Hz", "60 to 250", "250 to 2k", "2k to 6k", "Over 6k"] as const;
++/** The colours of what the objects carry (KINDS in shared/spatial/kinds.ts). The low end and the top are the bands' own; a mix has none. */
++export const KIND_COLORS = [BAND_COLORS[0], BAND_COLORS[1], BAND_COLORS[2], BAND_COLORS[3], BAND_COLORS[4], "#cbccd4"] as const;
++export const KIND_NAMES = ["Sub-bass", "Bass", "Instrument", "Vocals", "Shimmer", "Mix"] as const;
+diff --git a/web/player/spatial/display.test.ts b/web/player/spatial/display.test.ts
+index f1e01ad..bbb6b9f 100644
+--- a/web/player/spatial/display.test.ts
++++ b/web/player/spatial/display.test.ts
+@@ -57,7 +57,7 @@ test("an object is as big as its own sound, on the objects' own scale, and takes
+   const s = new Song(1536 * 200, 48000, 200), o = new Objects(), d = new Display();
+   for (let a = 0; a < 200; a++) {
+     const l = new Uint8Array(OBJ_BYTES), n = OBJ_STEP;
+-    for (const h of [0, SLOTS * n]) { l[h] = l[h + 2 + 3] = toByte(0.01); l[h + n] = toByte(a < 100 ? 0.0001 : 0); l[h + n + 1] = 51; }
++    for (const h of [0, SLOTS * n]) { l[h] = toByte(0.01); l[h + n] = toByte(a < 100 ? 0.0001 : 0); l[h + n + 1] = 51; }
+     s.addObjects(a, new Float64Array(a ? [] : [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1]), l);
+   }
+   expect(10 * Math.log10(s.loudestObject)).toBeCloseTo(-20, 1);
+@@ -66,7 +66,6 @@ test("an object is as big as its own sound, on the objects' own scale, and takes
+   expect(d.loud[0]).toBeCloseTo(1 - 4 / 50, 2);
+   expect(d.loud[0]! - d.loud[1]!).toBeCloseTo(0.4, 2);
+   expect(d.extent[1]).toBeCloseTo(0.2, 2);
+-  expect(d.objectTone[3]).toBeGreaterThan(0.99); // the colour of its loudest band
+   to(2, 5.5);
+   expect(d.loud[1]).toBeLessThan(0.01);
+   expect(d.shown[1]).toBeGreaterThan(0.9); // silent, but still in its place
+diff --git a/web/player/spatial/display.ts b/web/player/spatial/display.ts
+index 3b57b41..b147af9 100644
+--- a/web/player/spatial/display.ts
++++ b/web/player/spatial/display.ts
+@@ -1,5 +1,6 @@
+ // What the Spatial audio view draws, eased from what is measured: bar lengths, speaker levels, objects and their trails. Pure, and it
+ // allocates nothing while it runs.
++import { MIX, NK } from "../../../shared/spatial/kinds";
+ import { NB, NCH } from "../../../shared/spatial/levels";
+ import { objectPlace } from "./layout";
+ import { type Objects, SLOTS } from "./timeline";
+@@ -23,7 +24,8 @@ function lean(tone: Float32Array, power: Float64Array, i: number, k: number): vo
+   for (let b = 0; b < NB; b++) if (power[i + b]! > most) { most = power[i + b]!; best = b; }
+   if (best >= 0) for (let b = 0; b < NB; b++) tone[i + b] = tone[i + b]! + ((b === best ? 1 : 0) - tone[i + b]!) * k;
+ }
+-const TONE = 0.18, HOP_S = 1.6; // seconds
++const TONE = 0.18, KIND_S = 0.5, HOP_S = 1.6; // seconds
++const PART = 0.6; // of its colour a voice in a full mix keeps; the rest is the mix's
+ const UNLIT = 0.22;
+ 
+ export class Display {
+@@ -40,9 +42,12 @@ export class Display {
+   readonly moving = new Float32Array(SLOTS);
+   /** 0..1: how loud its own sound is, on a scale from the loudest object. */
+   readonly loud = new Float32Array(SLOTS);
+-  /** The band with the most energy, eased: near 1 for that band, near 0 for the others. Per speaker, then per object. */
++  /** The band with the most energy, eased: near 1 for that band, near 0 for the others. Per speaker. */
+   readonly tone = new Float32Array(NCH * NB);
+-  readonly objectTone = new Float32Array(SLOTS * NB);
++  /** What kind of sound each object carries (KINDS in shared/spatial/kinds.ts), steady over seconds; MIX while unknown. */
++  readonly kind = new Uint8Array(SLOTS).fill(MIX);
++  /** Its colour, eased: how much of each kind's colour to mix, SLOTS x NK, each object's sum is 1. */
++  readonly kindTone = new Float32Array(SLOTS * NK).map((_, i) => (i % NK === MIX ? 1 : 0));
+   /** Its size in the room, as the file gives it. */
+   readonly extent = new Float32Array(SLOTS);
+   /** The last places of each object, oldest overwritten: SLOTS x TRAIL x 3. */
+@@ -63,7 +68,7 @@ export class Display {
+   private trailTime = 0;
+ 
+   /** A new song: the scale starts over, and the objects do not glide in from the old one's places. */
+-  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.hop.fill(0); }
++  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.hop.fill(0); this.kind.fill(MIX); this.kindTone.forEach((_, i, t) => { t[i] = i % NK === MIX ? 1 : 0; }); }
+ 
+   /** Shows only these (a bit each) at full strength; null shows everything. `speakers`: these objects are the speakers' own sounds. */
+   only(kind: "objects" | "speakers" | null, mask: number, speakers = false): void {
+@@ -97,6 +102,20 @@ export class Display {
+     return change;
+   }
+ 
++  /** Eases an object's colour towards its kind; -1 keeps it. */
++  private colour(s: number, kind: number, crowd: number, k: number): number {
++    if (kind < 0) return 0;
++    this.kind[s] = kind;
++    const own = crowd && kind !== MIX ? PART : 1;
++    let change = 0;
++    for (let i = 0; i < NK; i++) {
++      const at = s * NK + i, d = (i === kind ? own : 0) + (i === MIX ? 1 - own : 0) - this.kindTone[at]!;
++      this.kindTone[at] = this.kindTone[at]! + d * k;
++      change = Math.max(change, Math.abs(d));
++    }
++    return change;
++  }
++
+   /** `o`: null for a song without objects. Returns the largest change. */
+   objects(o: Objects | null, dt: number): number {
+     const fade = 1 - Math.exp(-dt / 0.15);
+@@ -115,7 +134,7 @@ export class Display {
+       this.shown[s] = this.shown[s]! + d * fade;
+       change = Math.max(change, Math.abs(d));
+       if (!on) { this.trailLength[s] = 0; this.moving[s] = 0; this.hop[s] = 0; continue; }
+-      lean(this.objectTone, o.bands, s * NB, 1 - Math.exp(-dt / TONE));
++      change = Math.max(change, this.colour(s, o.kind[s]!, o.crowd[s]!, this.shown[s]! < 0.05 ? 1 : 1 - Math.exp(-dt / KIND_S)));
+       const l = length(o.power[s]!, this.objectTop) - this.loud[s]!, e = o.extent[s]! - this.extent[s]!;
+       this.loud[s] = this.loud[s]! + l * (l > 0 ? up : down);
+       this.extent[s] = this.extent[s]! + e * fade;
+diff --git a/web/player/spatial/feed.ts b/web/player/spatial/feed.ts
+index 5e6b1b2..cb794aa 100644
+--- a/web/player/spatial/feed.ts
++++ b/web/player/spatial/feed.ts
+@@ -90,7 +90,7 @@ export class Feed {
+     const s = this.song;
+     if (!s) return;
+     if (m.frames.length) s.addFrames(m.first, m.frames);
+-    for (const p of m.objects) s.addObjects(p.au, p.records, p.levels);
++    for (const p of m.objects) s.addObjects(p.au, p.records, p.levels, p.ear);
+     this.onwake();
+   }
+ 
+diff --git a/web/player/spatial/layout.test.ts b/web/player/spatial/layout.test.ts
+index 535c9b4..5d85e53 100644
+--- a/web/player/spatial/layout.test.ts
++++ b/web/player/spatial/layout.test.ts
+@@ -30,7 +30,7 @@ test("a click finds the object, then the speaker behind it, then nothing", () =>
+ });
+ 
+ test("what stands on a speaker", () => {
+-  for (const p of [[0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1], [0.23, 0.77, 1]] as const) expect(onSpeaker(...p, false)).toBe(true);
+-  for (const p of [[0, 0.16, 0], [0, 0.5, 1]] as const) expect([onSpeaker(...p, false), onSpeaker(...p, true)]).toEqual([false, true]); // wide and top middle
+-  for (const p of [[0.5, 0.5, 0], [0, 0, 0.5], [0.3, 0, 0], [0.5, 0.5, 1]] as const) expect(onSpeaker(...p, true)).toBe(false);
++  for (const p of [[0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1], [0.23, 0.77, 1]] as const) expect(onSpeaker(p[0], p[1], p[2], false)).toBe(true);
++  for (const p of [[0, 0.16, 0], [0, 0.5, 1]] as const) expect([onSpeaker(p[0], p[1], p[2], false), onSpeaker(p[0], p[1], p[2], true)]).toEqual([false, true]); // wide and top middle
++  for (const p of [[0.5, 0.5, 0], [0, 0, 0.5], [0.3, 0, 0], [0.5, 0.5, 1]] as const) expect(onSpeaker(p[0], p[1], p[2], true)).toBe(false);
+ });
+diff --git a/web/player/spatial/scene.ts b/web/player/spatial/scene.ts
+index 89da16e..354ed0e 100644
+--- a/web/player/spatial/scene.ts
++++ b/web/player/spatial/scene.ts
+@@ -5,8 +5,9 @@ import {
+   InstancedBufferAttribute, InstancedBufferGeometry, LinearSRGBColorSpace, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera,
+   Scene, ShaderMaterial, SphereGeometry, WebGLRenderer, type BufferAttribute, type Material, type Object3D,
+ } from "three";
++import { NK } from "../../../shared/spatial/kinds";
+ import { NB, NCH } from "../../../shared/spatial/levels";
+-import { BAND_COLORS } from "./colors";
++import { BAND_COLORS, KIND_COLORS } from "./colors";
+ import { type Display, TRAIL } from "./display";
+ import { barsOf, DISTANCE, EYE, LABEL, METER, NAMES, ROOM, SPEAKERS, TARGET, TOP, view } from "./layout";
+ import { SLOTS } from "./timeline";
+@@ -79,6 +80,7 @@ export class Room {
+   private moved: BufferAttribute[] = [];
+   private px = { value: 0.01 }; // room units per pixel of a name
+   private colors = BAND_COLORS.map((c) => new Color(c));
++  private kinds = KIND_COLORS.map((c) => new Color(c));
+   private pools: Float32Array; private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array; private tints: Float32Array; private streak = new Float32Array((HOPS + 1) * 3);
+   private rings: Float32Array; private wides: Float32Array; private poles: Float32Array; private trails: Float32Array; private trailNext: Float32Array; private trailMesh: Mesh;
+ 
+@@ -167,7 +169,7 @@ export class Room {
+     const gem = quad(SLOTS);
+     this.spots = this.live(gem, "spot", SLOTS, 4);
+     this.glows = this.live(gem, "glow", SLOTS, 2); // how loud it is, how much it moves
+-    this.tints = this.live(gem, "tint", SLOTS, 3); // the colour of its loudest band
++    this.tints = this.live(gem, "tint", SLOTS, 3); // the colour of what it carries
+     this.put(new Mesh(gem, new ShaderMaterial({
+       transparent: true, depthWrite: false,
+       vertexShader: `${STAND}attribute vec4 spot;attribute vec2 glow;attribute vec3 tint;varying vec2 q;varying float a;varying vec2 g;varying vec3 c;void main(){q=position.xy*.24;a=spot.w;g=glow;c=tint;gl_Position=stand(spot.xyz,q);}`,
+@@ -217,7 +219,7 @@ export class Room {
+       spots[i] = rings[i] = x; spots[i + 1] = y; spots[i + 2] = rings[i + 2] = z; spots[i + 3] = rings[i + 3] = a;
+       this.glows[s * 2] = d.loud[s]!; this.glows[s * 2 + 1] = d.moving[s]!;
+       for (let q = 0; q < 3; q++) this.tints[s * 3 + q] = 0;
+-      for (let b = 0; b < NB; b++) { const t = d.objectTone[s * NB + b]!, col = this.colors[b]!; this.tints[s * 3]! += col.r * t; this.tints[s * 3 + 1]! += col.g * t; this.tints[s * 3 + 2]! += col.b * t; }
++      for (let k = 0; k < NK; k++) { const t = d.kindTone[s * NK + k]!, col = this.kinds[k]!; this.tints[s * 3]! += col.r * t; this.tints[s * 3 + 1]! += col.g * t; this.tints[s * 3 + 2]! += col.b * t; }
+       this.wides[s] = Math.max(0.06, (d.extent[s]! * ROOM.w * 0.8) / 2);
+       poles[p] = poles[p + 3] = x; poles[p + 1] = 0; poles[p + 4] = d.shown[s]! > 0.5 ? y : 0; poles[p + 2] = poles[p + 5] = z;
+     }
+diff --git a/web/player/spatial/timeline.ts b/web/player/spatial/timeline.ts
+index a38348a..663e345 100644
+--- a/web/player/spatial/timeline.ts
++++ b/web/player/spatial/timeline.ts
+@@ -1,5 +1,6 @@
+ // What the Spatial audio view knows of one song: its band levels and object positions by song sample, as the worker sends them. Pure.
+ import { OBJ_BYTES, OBJ_STEP, REC, SLOTS } from "../../../shared/spatial/level-job";
++import { Judge } from "../../../shared/spatial/kinds";
+ import { FRAME_BYTES, HOP, NB, NCH, POWER } from "../../../shared/spatial/levels";
+ import { AU_SAMPLES } from "../../../shared/spatial/units";
+ 
+@@ -20,6 +21,8 @@ export class Song {
+   levels: (Uint8Array | undefined)[];
+   /** The loudest one second mean of an object so far, as a mean square. */
+   loudestObject = 0;
++  /** What kind of sound each object carries, from what was heard of it so far. */
++  readonly judge: Judge;
+   /** A bit for every object heard of so far. */
+   known = 0;
+   /** A bit for every object that stood somewhere else than on a speaker, in 7.1.4 and in 9.1.6. */
+@@ -30,8 +33,10 @@ export class Song {
+     this.have = new Uint8Array(n);
+     this.units = new Array<Float64Array | undefined>(units).fill(undefined);
+     this.levels = new Array<Uint8Array | undefined>(units).fill(undefined);
++    this.judge = new Judge(units, SLOTS);
+   }
+-  addObjects(au: number, records: Float64Array, levels: Uint8Array | null): void {
++  addObjects(au: number, records: Float64Array, levels: Uint8Array | null, ear: Uint8Array | null = null): void {
++    if (ear) this.judge.add(au, ear);
+     this.units[au] ??= records;
+     for (let i = 0; i < records.length; i += REC) {
+       if (!records[i + 6] || records[i]! >= SLOTS) continue;
+@@ -87,8 +92,10 @@ export class Objects {
+   readonly power = new Float64Array(SLOTS);
+   /** The size the file gives each object: 0 a point, 1 the whole room. */
+   readonly extent = new Float32Array(SLOTS);
+-  /** Mean square of each object's sound per band. */
+-  readonly bands = new Float64Array(SLOTS * NB);
++  /** The kind of sound each object carries (KINDS in kinds.ts), judged over some seconds; -1 while unknown. */
++  readonly kind = new Int8Array(SLOTS).fill(-1);
++  /** Set when an object holds more than its kind says: a voice in a full mix. */
++  readonly crowd = new Uint8Array(SLOTS);
+   /** The song's scale for `power`. */
+   loudest = 0;
+   /** Set when the last seek() started over, or a slot jumped: its path so far does not lead here. */
+@@ -130,9 +137,10 @@ export class Objects {
+     if (l) for (let s = 0, o = (f & 1) * SLOTS * OBJ_STEP; s < SLOTS; s++, o += OBJ_STEP) {
+       this.power[s] = POWER[l[o]!]!;
+       this.extent[s] = l[o + 1]! / 255;
+-      for (let b = 0; b < NB; b++) this.bands[s * NB + b] = POWER[l[o + 2 + b]!]!;
+     }
+-    else if (fresh) { this.power.fill(0); this.extent.fill(0); this.bands.fill(0); }
++    else if (fresh) { this.power.fill(0); this.extent.fill(0); }
++    const au = Math.floor(sample / AU_SAMPLES);
++    for (let s = 0; s < SLOTS; s++) { this.kind[s] = song.judge.at(au, s); this.crowd[s] = song.judge.crowd ? 1 : 0; }
+     for (let r = song.units[this.au]; r; r = song.units[this.au]) {
+       while (this.rec < r.length && r[this.rec + 1]! <= sample) { this.take(r, this.rec); this.rec += REC; }
+       if (this.rec < r.length || this.au + 1 >= song.units.length || (this.au + 1) * AU_SAMPLES > sample) break;
