@@ -2,7 +2,7 @@
 // allocates nothing while it runs.
 import { MIX } from "../../../shared/spatial/kinds";
 import { NB, NCH } from "../../../shared/spatial/levels";
-import { LOGO, objectPlace, onName, projectTo } from "./layout";
+import { Eye, LOGO, speakerAt } from "./layout";
 import { type Objects, SLOTS } from "./timeline";
 
 /** The scale: from the loudest second of a speaker (a little over it is the top) down this many dB. */
@@ -25,9 +25,12 @@ function lean(tone: Float32Array, power: Float64Array, i: number, k: number): vo
   if (best >= 0) for (let b = 0; b < NB; b++) tone[i + b] = tone[i + b]! + ((b === best ? 1 : 0) - tone[i + b]!) * k;
 }
 const TONE = 0.18, SWAP = 0.1, CALMED = 1; // seconds
+export const SIGNS = 5; // kinds with a logo
 const UNLIT = 0.22;
 
 export class Display {
+  /** Where it is seen from. */
+  readonly eye = new Eye();
   /** 0..1 per speaker and band. */
   readonly bars = new Float32Array(NCH * NB);
   /** 0..1 per speaker. */
@@ -37,6 +40,14 @@ export class Display {
   /** Room units, three per object. */
   readonly place = new Float32Array(SLOTS * 3);
   readonly shown = new Float32Array(SLOTS);
+  /** 0..1: how much of its diamond is drawn. One that stands on a speaker is that speaker's own sound: its logo is at the speaker's name. */
+  readonly drawn = new Float32Array(SLOTS);
+  /** The speaker each object stands on, or -1. */
+  readonly home = new Int8Array(SLOTS).fill(-1);
+  /** 0..1 per speaker and kind: the logos at its name. */
+  readonly signs = new Float32Array(NCH * SIGNS);
+  /** What the pointer is on. */
+  hot: { kind: "objects" | "speakers"; index: number } | null = null;
   /** 0..1: it moves now, or did a moment ago. */
   readonly moving = new Float32Array(SLOTS);
   /** 0..1: how loud its own sound is, on a scale from the loudest object. */
@@ -64,6 +75,8 @@ export class Display {
   reduced = false;
   private quiet = new Float32Array(NCH).fill(QUIET_S);
   private on = new Uint8Array(SLOTS);
+  private merged = new Float32Array(SLOTS);
+  private chosen = 0xfff; // speakers, a bit each
   private used = new Uint8Array(SLOTS);
   private put = new Uint8Array(SLOTS);
   private free = new Uint8Array(SLOTS);
@@ -74,12 +87,18 @@ export class Display {
   private trailTime = 0;
 
   /** A new song: the scale starts over, and the objects do not glide in from the old one's places. */
-  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.kind.fill(MIX); this.on.fill(0); this.used.fill(0); this.put.fill(0); }
+  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.drawn.fill(0); this.merged.fill(0); this.home.fill(-1); this.signs.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.kind.fill(MIX); this.on.fill(0); this.used.fill(0); this.put.fill(0); }
 
   /** Shows only these (a bit each) at full strength; null shows everything. `speakers`: these objects are the speakers' own sounds. */
   only(solo: { objects: number; speakers: number } | null, speakers = false): void {
-    for (let c = 0; c < NCH; c++) this.lit[c] = !solo || speakers || solo.speakers & (1 << c) ? 1 : UNLIT;
+    this.chosen = !solo || speakers ? 0xfff : solo.speakers;
     for (let s = 0; s < SLOTS; s++) this.objectLit[s] = !solo || solo.objects & (1 << s) ? 1 : UNLIT;
+    this.light();
+  }
+  /** A speaker is also lit by a chosen object that stands on it. */
+  private light(): void {
+    for (let c = 0; c < NCH; c++) this.lit[c] = this.chosen & (1 << c) ? 1 : UNLIT;
+    if (this.chosen !== 0xfff) for (let s = 0; s < SLOTS; s++) if (this.home[s]! >= 0 && this.objectLit[s] === 1 && this.on[s]) this.lit[this.home[s]!] = 1;
   }
 
   /** `power`: mean squares per speaker and band. `loudest`: the song's loudest second so far. Returns the largest change. */
@@ -134,7 +153,7 @@ export class Display {
       if (fresh) { this.logo[s] = 0; this.strength[s] = 1; }
       this.shown[s] = this.shown[s]! + d * (on ? back : fade);
       change = Math.max(change, Math.abs(d));
-      if (!on) { this.trailLength[s] = 0; this.moving[s] = 0; continue; }
+      if (!on) { this.trailLength[s] = 0; this.moving[s] = 0; this.drawn[s] = this.shown[s]! * (1 - this.merged[s]!); continue; }
       if (o!.kind[s]! >= 0) this.kind[s] = o!.kind[s]!; // unknown for a moment after a seek: the last one stays
       const l = length(o!.power[s]!, this.objectTop) - this.loud[s]!, e = o!.extent[s]! - this.extent[s]!;
       this.loud[s] = this.loud[s]! + l * (l > 0 ? up : down);
@@ -148,7 +167,13 @@ export class Display {
       const jump = o!.jumped[s] || fresh;
       this.side[s] = jump ? side : this.side[s]! + (side - this.side[s]!) * fade;
       change = Math.max(change, Math.abs(side - this.side[s]!));
-      objectPlace(x, y, z, this.place, i);
+      const home = o!.speed[s]! > 0.05 ? -1 : speakerAt(x, y, z), at = (home >= 0 ? 1 : 0) - this.merged[s]!;
+      if (home >= 0) this.home[s] = home;
+      this.merged[s] = this.merged[s]! + at * (jump ? 1 : fade);
+      if (home < 0 && this.merged[s]! < 0.5) this.home[s] = -1;
+      this.drawn[s] = this.shown[s]! * (1 - this.merged[s]!);
+      change = Math.max(change, jump ? 0 : Math.abs(at));
+      this.eye.object(x, y, z, this.place, i);
       this.place[i] = this.place[i]! + this.side[s]!;
       const m = o!.speed[s]! > 0.05 ? 1 : 0;
       this.moving[s] = this.moving[s]! + (m - this.moving[s]!) * (1 - Math.exp(-dt / (m ? 0.1 : 0.9)));
@@ -160,21 +185,35 @@ export class Display {
         this.trailLength[s] = Math.min(TRAIL, this.trailLength[s]! + 1);
       }
     }
-    return Math.max(change, this.logos(dt));
+    this.light();
+    return Math.max(change, this.logos(dt), this.marks(dt));
+  }
+  /** The logos at the speakers' names. */
+  private marks(dt: number): number {
+    const swap = 1 - Math.exp(-dt / SWAP), { signs, home, on, kind } = this;
+    let change = 0;
+    for (let i = 0; i < signs.length; i++) {
+      let want = 0;
+      for (let s = 0; s < SLOTS; s++) if (on[s] && home[s] === (i / SIGNS | 0) && kind[s] === i % SIGNS) want = 1;
+      const d = want - signs[i]!;
+      signs[i] = signs[i]! + d * swap;
+      change = Math.max(change, Math.abs(d));
+    }
+    return change;
   }
 
-  /** Fades the logos in and out. One that would lie on another's, or on a speaker's name, gives way to it. */
+  /** Fades the logos in and out. One that would lie on another's, or on a speaker, gives way to it. */
   private logos(dt: number): number {
-    const swap = 1 - Math.exp(-dt / SWAP), calm = 1 - Math.exp(-dt / CALMED), { spot, place, free, logoSize } = this;
+    const swap = 1 - Math.exp(-dt / SWAP), calm = 1 - Math.exp(-dt / CALMED), { spot, place, free, logoSize, eye } = this;
     let change = 0;
     for (let s = 0; s < SLOTS; s++) {
       const was = free[s]!, x = s * 2;
       free[s] = 0;
       if (!this.on[s]) continue; // it goes with its object
       if (this.logo[s]! < 0.03) this.sign[s] = this.kind[s]!;
-      projectTo(spot, x, place[s * 3]!, place[s * 3 + 1]!, place[s * 3 + 2]!);
+      eye.project(spot, x, place[s * 3]!, place[s * 3 + 1]!, place[s * 3 + 2]!);
       const near = logoSize * (was ? 0.8 : 0.9); // it does not come and go at the edge
-      free[s] = this.kind[s] === MIX || onName(spot[x]!, spot[x + 1]!, logoSize / LOGO.px) ? 0 : 1;
+      free[s] = this.kind[s] === MIX || this.merged[s]! > 0.5 || eye.onSpeaker(spot[x]!, spot[x + 1]!, logoSize / LOGO.px) ? 0 : 1;
       for (let q = 0; q < s; q++) if (free[q] && Math.abs(spot[q * 2]! - spot[x]!) < near && Math.abs(spot[q * 2 + 1]! - spot[x + 1]!) < near) free[s] = 0;
       const d = (free[s] && this.sign[s] === this.kind[s] ? 1 : 0) - this.logo[s]!, e = 0.5 + 0.5 * Math.min(1, this.loud[s]! / 0.3) - this.strength[s]!;
       this.logo[s] = this.logo[s]! + d * swap;

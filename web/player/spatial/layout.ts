@@ -1,118 +1,249 @@
-// The room of the Spatial audio view, in its own units: x to the right, y up, z to the back, seen from behind and above the listener.
-// The camera never moves: a window only scales the picture. Bars and names have one size wherever they stand, so equal levels are
-// equally long. The places are the 7.1.4 ones moved slightly, so that no two speakers cover each other. Pure.
-import { CHANNELS, LFE, NB, NCH } from "../../../shared/spatial/levels";
+// The room of the Spatial audio view, in its own units: x to the right, y up, z to the back, seen from behind and above the listener, and
+// the eye that looks into it. What is drawn, what a click finds and the tests all ask the same eye. Pure.
+import { LFE, NB, NCH } from "../../../shared/spatial/levels";
+import { SLOTS } from "../../../shared/spatial/level-job";
 
-export const ROOM = { w: 6, d: 4.1, h: 1.9 };
-const PITCH = (36 * Math.PI) / 180, LOOK_AT = 0.7;
-/** From the camera to the middle of the room. */
-export const DISTANCE = 13;
+export interface Shape { w: number; d: number; h: number }
+/** From the eye to the point it looks at, without zoom. */
+export const DISTANCE = 11;
+export const PITCH = (36 * Math.PI) / 180;
+const LOOK_AT = 0.7;
+/** How far the eye turns to each side, tips, and comes closer. */
+export const LIMIT = { az: (50 * Math.PI) / 180, low: (14 * Math.PI) / 180, high: (68 * Math.PI) / 180, near: 3, far: 0.8 };
 export const TOP = 8; // first ceiling channel
+/** A listener's ears, sitting. Sounds at height 0 in the file are there, not on the floor. */
+export const EAR = 0.62;
 
-// share of the room: from the left, from the front
+// share of the room: from the left, from the front. The 7.1.4 places moved slightly, so that no two speakers cover each other
 const PLACE: readonly (readonly [number, number])[] = [
-  [0.05, 0], [0.95, 0], [0.5, 0], [0.38, 0], [0.05, 1], [0.95, 1], [0, 0.55], [1, 0.55], [0.27, 0.22], [0.73, 0.22], [0.27, 0.92], [0.73, 0.92],
+  [0.063, 0], [0.937, 0], [0.5, 0], [0.38, 0], [0.05, 1], [0.95, 1], [0, 0.55], [1, 0.55], [0.24, 0.15], [0.76, 0.15], [0.338, 0.9], [0.662, 0.9],
 ];
 export type P3 = [number, number, number];
-/** Where each speaker's bars stand. */
-export const SPEAKERS: readonly P3[] = PLACE.map(([x, z], c) => [(x - 0.5) * ROOM.w, c >= TOP ? ROOM.h : 0, (z - 0.5) * ROOM.d]);
 /** The living room's loudspeakers: what each stands on (above its place) and how tall it is. */
-export const BODY: readonly { foot: number; h: number }[] = SPEAKERS.map(([x, , z], c) => (c === LFE ? { foot: 0, h: 0.42 } : c >= TOP ? { foot: 0.02, h: 0.24 } : z < -2 ? { foot: 0.42, h: x ? 0.4 : 0.2 } : z > 2 ? { foot: 0.07, h: 0.3 } : { foot: 0.34, h: 0.4 }));
+export const BODY: readonly { foot: number; h: number }[] = PLACE.map(([x, z], c) => (c === LFE ? { foot: 0, h: 0.42 } : c >= TOP ? { foot: 0.02, h: 0.24 } : z === 0 ? { foot: 0.42, h: x === 0.5 ? 0.2 : 0.4 } : z === 1 ? { foot: 0.07, h: 0.3 } : { foot: 0.34, h: 0.4 }));
 /** How far the bars go up to stand on them. */
-export const RAISE: readonly number[] = BODY.map((b, c) => b.foot + b.h + (c >= TOP + 2 ? 0.14 : 0.04)); // more for the rear ceiling ones, seen from above
-export const NAMES: readonly string[] = CHANNELS;
-/** Bars per speaker: LFE carries only its lowest band. */
+const RAISE: readonly number[] = BODY.map((b, c) => b.foot + b.h + (c >= TOP + 2 ? 0.14 : 0.04)); // more for the rear ceiling ones, seen from above
+/** What stands under a speaker's name, and what is said about it. */
+export const NAMES: readonly string[] = ["Left", "Right", "Center", "Sub", "Back left", "Back right", "Side left", "Side right", "Top left", "Top right", "Top back left", "Top back right"];
+/** Bars per speaker: the subwoofer carries only its lowest band. */
 export const barsOf = (c: number): number => (c === LFE ? 1 : NB);
 
-// on the picture, in room units at the middle of the room
-export const METER = { h: 0.72, bar: 0.076, step: 0.1 };
-/** The name's middle, below the bars' foot (at least so many pixels), and the room it takes. */
-export const LABEL = { y: -0.13, w: 0.36, h: 0.2, px: -11 };
-
+/** Bars in the room: how long the longest is, how wide, how far apart, and the plate they stand on. */
+export const METER = { h: 0.82, bar: 0.082, step: 0.106, plate: 0.035, deep: 0.17 };
+export const plateOf = (c: number): number => barsOf(c) * METER.step + 0.05;
+/** The name's middle, below the bars' foot (at least so many pixels), and the room it takes with the logos under it. */
+export const LABEL = { y: -0.13, letter: 0.058, h: 0.18, logos: 0.16, px: -12 };
 /** An object's logo: its middle below the diamond's, clear of a loud one. In pixels its size, and what `below` adds for it. */
 export const LOGO = { y: -0.07, px: 16, gap: 10 };
 
-/** Objects are placed a little inside the speakers. A room box position (x right, y back, z up) to the room's units. */
-const INSIDE_X = 0.8, INSIDE_Z = 0.64;
-export function objectPlace(x: number, y: number, z: number, out: Float32Array, at: number): void {
-  out[at] = (x - 0.5) * ROOM.w * INSIDE_X;
-  out[at + 1] = z * ROOM.h;
-  out[at + 2] = (y - 0.5) * ROOM.d * INSIDE_Z;
-}
+/** Objects are placed a little inside the speakers. */
+const INSIDE_X = 0.84, INSIDE_Z = 0.76;
 
+/** The speaker of 7.1.4 that stands at this place (x right, y back, z up, 0..1), or -1. Ceiling ones are written in the corners or a quarter in. */
+export function speakerAt(x: number, y: number, z: number): number {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.03, right = near(x, 1) ? 1 : 0;
+  if (near(z, 0)) {
+    if (near(x, 0.5)) return near(y, 0) ? 2 : -1;
+    return !right && !near(x, 0) ? -1 : near(y, 0) ? right : near(y, 0.5) ? 6 + right : near(y, 1) ? 4 + right : -1;
+  }
+  return near(z, 1) && (x < 0.28 || x > 0.72) && (y < 0.28 || y > 0.72) ? TOP + (y > 0.5 ? 2 : 0) + (x > 0.5 ? 1 : 0) : -1;
+}
 /**
- * Is this place (x right, y back, z up, 0..1) one of the layout's speakers? Many songs carry their speaker channels as objects that stand
- * there. Ceiling speakers are written in the corners or a quarter in. `wide`: 9.1.6, with wide and top middle speakers.
+ * Is this place one of the layout's speakers? Many songs carry their speaker channels as objects that stand there. `wide`: 9.1.6, with
+ * wide and top middle speakers.
  */
 export function onSpeaker(x: number, y: number, z: number, wide: boolean): boolean {
-  const near = (a: number, b: number) => Math.abs(a - b) < 0.03, side = near(x, 0) || near(x, 1);
-  if (near(z, 0)) return (side && (near(y, 0) || near(y, 0.5) || near(y, 1) || (wide && near(y, 0.16)))) || (near(x, 0.5) && near(y, 0));
-  return near(z, 1) && (x < 0.28 || x > 0.72) && (y < 0.28 || y > 0.72 || (wide && near(y, 0.5)));
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.03;
+  return speakerAt(x, y, z) >= 0 || (wide && ((near(z, 0) && near(y, 0.16) && (near(x, 0) || near(x, 1))) || (near(z, 1) && near(y, 0.5) && (x < 0.28 || x > 0.72))));
 }
 
-const cp = Math.cos(PITCH), sp = Math.sin(PITCH);
-export const EYE: P3 = [0, LOOK_AT + sp * DISTANCE, cp * DISTANCE];
-export const TARGET: P3 = [0, LOOK_AT, 0];
-/** Where a point falls on the picture. */
-export function project([x, y, z]: P3): [number, number] {
-  const at: [number, number] = [0, 0];
-  projectTo(at, 0, x, y, z);
-  return at;
-}
-export function projectTo(out: { [i: number]: number }, at: number, x: number, y: number, z: number): void {
-  const k = DISTANCE / depth(y, z);
-  out[at] = x * k;
-  out[at + 1] = ((y - LOOK_AT) * cp - z * sp) * k;
-}
-const depth = (y: number, z: number): number => DISTANCE - (y - LOOK_AT) * sp - z * cp;
-/** How far down in the room a point is that stands `on` lower on the picture. */
-export const below = (y: number, z: number, on: number): number => (on * depth(y, z)) / DISTANCE / cp;
+/** A stereo song: its two speakers stand closer together, nearer and larger. */
+const PAIR = { x: 1.2, z: -1, size: 1.2 };
+const LISTENER = { half: 0.32, top: 0.8 }, AIR = { side: 0.3, top: 0.35, foot: 0.3 }; // and the room left around them
 
 export type Box = { left: number; right: number; bottom: number; top: number };
-/** What a speaker's bars and name cover on the picture; `raised`: the bars stand on its loudspeaker, which counts too. */
-export function cover(c: number, raised = false): Box {
-  const p = SPEAKERS[c]!, [x, y] = project(p), foot = raised ? project([p[0], p[1] + RAISE[c]!, p[2]])[1] : y, half = Math.max((barsOf(c) * METER.step) / 2, LABEL.w / 2);
-  return { left: x - half, right: x + half, bottom: y + LABEL.y - LABEL.h / 2, top: foot + METER.h };
-}
-/** Would a logo cover a speaker's name? `x`, `y`: its diamond on the picture; `px`: room units per pixel. */
-export function onName(x: number, y: number, px: number): boolean {
-  const at = y + LOGO.y - LOGO.gap * px;
-  for (let c = 0; c < NCH; c++) if (Math.abs(NAME_AT[c]![0] - x) < 18 * px && Math.abs(NAME_AT[c]![1] + Math.min(LABEL.y, LABEL.px * px) - at) < 11 * px) return true;
-  return false;
-}
-const NAME_AT = SPEAKERS.map(project);
-const frame = (raised: boolean): Box => {
-  const all = Array.from({ length: NCH }, (_, c) => cover(c, raised));
-  for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, ROOM.h]) {
-    const [px, py] = project([(x * ROOM.w) / 2, y, (z * ROOM.d) / 2]);
-    all.push({ left: px, right: px, bottom: py, top: py });
-  }
-  return { left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)), bottom: Math.min(...all.map((b) => b.bottom)), top: Math.max(...all.map((b) => b.top)) };
-};
-/** What the picture must show: the room and every speaker. */
-export const FRAME = frame(false);
-/** The same for the living room, whose bars can stand higher. One frame for both, so that the room stays put when the loudspeakers go. */
-export const TALL = frame(true);
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-/** Room units per css pixel in a picture of this size, and its middle. */
-export function view(w: number, h: number, f: Box = FRAME): { k: number; x: number; y: number } {
-  const side = Math.min(36, w * 0.03);
-  return {
-    k: Math.max((f.right - f.left) / Math.max(50, w - side * 2), (f.top - f.bottom) / Math.max(50, h - side * 2)),
-    x: (f.left + f.right) / 2, y: (f.top + f.bottom) / 2,
-  };
-}
-const REACH = 16; // px around an object
-/** What is at a point of the picture (css pixels): an object in `shown` before the speaker behind it. */
-export function pick(px: number, py: number, w: number, h: number, place: Float32Array, shown: ArrayLike<number>, f: Box = FRAME, raised = false): { kind: "objects" | "speakers"; index: number } | null {
-  const v = view(w, h, f), x = v.x + (px - w / 2) * v.k, y = v.y - (py - h / 2) * v.k;
-  let best = -1, near = REACH * v.k;
-  for (let s = 0; s < shown.length; s++) {
-    if (shown[s]! < 0.5) continue;
-    const [ox, oy] = project([place[s * 3]!, place[s * 3 + 1]! + 0.05, place[s * 3 + 2]!]), d = Math.hypot(ox - x, oy - y);
-    if (d < near) { near = d; best = s; }
+/** Where one looks from, and how the room fills a picture. */
+export class Eye {
+  shape: Shape = { w: 6, d: 4.1, h: 1.9 };
+  /** The bars stand on the living room's loudspeakers. */
+  raised = false;
+  /** The room keeps its width, for furniture along its front wall. */
+  furnished = false;
+  /** The picture, in css pixels. */
+  width = 900;
+  height = 600;
+  /** Where it is, and where it goes: angle around the room, angle from above, zoom, how far the picture is moved, 1 for a stereo song's pair. */
+  readonly now = { az: 0, pitch: PITCH, zoom: 1, x: 0, y: 0, pair: 0 };
+  readonly to = { ...this.now };
+  /** Where the bars of each speaker stand, how large they are, and how long the longest is: equally long on the picture everywhere. */
+  readonly at = new Float32Array(NCH * 3);
+  readonly size = new Float32Array(NCH).fill(1);
+  readonly reach = new Float32Array(NCH).fill(METER.h);
+  /** How far the bars bend aside per unit of height (x, z), so that they stand upright on the picture and not as perspective tips them. */
+  readonly lean = new Float32Array(NCH * 2);
+  private covers: Box[] = Array.from({ length: NCH }, () => ({ left: 0, right: 0, bottom: 0, top: 0 }));
+  /** Room units per css pixel at the distance looked at, and the picture's middle. */
+  k = 0.01;
+  mx = 0;
+  my = 0;
+  private sa = 0; private ca = 1; private sp = 0; private cp = 1;
+  private p: [number, number] = [0, 0];
+  private q: [number, number] = [0, 0];
+  private all: Box = { left: 0, right: 0, bottom: 0, top: 0 };
+  constructor() { this.update(); }
+
+  resize(w: number, h: number): void {
+    this.width = Math.max(1, w); this.height = Math.max(1, h);
+    // a high picture gets a deeper, higher and narrower room
+    const t = Math.round(clamp((1.75 - w / h) / 0.9, 0, 1) * 8) / 8;
+    this.shape = this.furnished ? { w: 6, d: mix(4.5, 5.3, t), h: mix(1.9, 2.25, t) } : { w: mix(6.2, 4.5, t), d: mix(4.1, 4.9, t), h: mix(1.9, 2.4, t) };
+    this.update();
   }
-  if (best >= 0) return { kind: "objects", index: best };
-  const c = SPEAKERS.findIndex((_, i) => { const b = cover(i, raised); return x >= b.left && x <= b.right && y >= b.bottom && y <= b.top; });
-  return c < 0 ? null : { kind: "speakers", index: c };
+  /** Its place in the room. */
+  get place(): P3 { return [this.sa * this.cp * DISTANCE, LOOK_AT + this.sp * DISTANCE, this.ca * this.cp * DISTANCE]; }
+  static readonly TARGET: P3 = [0, LOOK_AT, 0];
+  /** Has it been moved away from where it starts? */
+  get turned(): boolean { const { az, pitch, zoom, x, y } = this.to; return Math.abs(az) + Math.abs(pitch - PITCH) + Math.abs(zoom - 1) + Math.abs(x) + Math.abs(y) > 0.01; }
+
+  /** Turns by an angle, within the limits. */
+  turn(az: number, pitch: number): void { this.to.az = clamp(this.to.az + az, -LIMIT.az, LIMIT.az); this.to.pitch = clamp(this.to.pitch + pitch, LIMIT.low, LIMIT.high); }
+  /** Zooms by a factor; the point (css pixels) under the pointer stays where it is. */
+  zoom(by: number, px = this.width / 2, py = this.height / 2): void {
+    const { to } = this, z = clamp(to.zoom * by, LIMIT.far, LIMIT.near), base = this.k * this.now.zoom, step = base / to.zoom - base / z;
+    to.zoom = z;
+    this.pan((px - this.width / 2) * step, -(py - this.height / 2) * step);
+  }
+  /** Moves the picture by room units; at the first size there is nowhere to go. */
+  pan(x: number, y: number): void {
+    const { to, all } = this, free = Math.max(0, 1 - 1 / to.zoom) / 2;
+    to.x = clamp(to.x + x, -(all.right - all.left) * free, (all.right - all.left) * free);
+    to.y = clamp(to.y + y, -(all.top - all.bottom) * free, (all.top - all.bottom) * free);
+  }
+  back(): void { Object.assign(this.to, { az: 0, pitch: PITCH, zoom: 1, x: 0, y: 0 }); }
+  /** Goes on towards `to`. Returns whether it moved. */
+  step(dt: number, still: boolean): boolean {
+    let moved = false;
+    for (const i of ["az", "pitch", "zoom", "x", "y", "pair"] as const) {
+      const d = this.to[i] - this.now[i];
+      if (!d) continue;
+      this.now[i] = still || Math.abs(d) < 5e-4 ? this.to[i] : this.now[i] + d * (1 - Math.exp(-dt / (i === "pair" ? 0.28 : 0.07)));
+      moved = true;
+    }
+    if (moved) this.update();
+    return moved;
+  }
+
+  /** Works out everything that follows from the size and the angle. */
+  update(): void {
+    const { now, shape, at, size, all } = this, { pair } = now;
+    this.sa = Math.sin(now.az); this.ca = Math.cos(now.az); this.sp = Math.sin(now.pitch); this.cp = Math.cos(now.pitch);
+    for (let c = 0; c < NCH; c++) {
+      const [px, pz] = PLACE[c]!, i = c * 3, two = c < 2 ? pair : 0;
+      size[c] = c < 2 ? mix(1, PAIR.size, two) : 1 - pair;
+      at[i] = mix((px - 0.5) * shape.w, (c ? 1 : -1) * PAIR.x, two);
+      at[i + 1] = (c >= TOP ? shape.h : 0) + (this.raised ? RAISE[c]! * size[c]! : 0);
+      at[i + 2] = mix((pz - 0.5) * shape.d, PAIR.z, two);
+      // perspective makes near bars longer, and looking down on them shorter: what is left of both is taken out
+      const x = at[i]!, y = at[i + 1]!, z = at[i + 2]!;
+      this.project(this.p, 0, x, y, z); this.project(this.q, 0, x, y + METER.h, z);
+      this.reach[c] = (METER.h * METER.h * this.cp) / Math.max(0.05, this.q[1] - this.p[1]);
+      const aside = ((x * this.ca - z * this.sa) * (this.depth(x, y + METER.h, z) / this.depth(x, y, z) - 1)) / METER.h;
+      this.lean[c * 2] = aside * this.ca; this.lean[c * 2 + 1] = -aside * this.sa;
+    }
+    // the picture holds every speaker, or a stereo song's two and the listener; the room itself goes on past its edges
+    all.left = all.bottom = Infinity; all.right = all.top = -Infinity;
+    const add = (b: Box, m: Box) => { m.left = Math.min(m.left, b.left); m.right = Math.max(m.right, b.right); m.bottom = Math.min(m.bottom, b.bottom); m.top = Math.max(m.top, b.top); };
+    const two = { ...all };
+    for (let c = 0; c < NCH; c++) { const b = this.cover(c, this.covers[c]); if (c < 2) add(b, two); if (pair < 1) add(b, all); }
+    this.project(this.p, 0, 0, 0, LISTENER.half); this.project(this.q, 0, 0, LISTENER.top, 0);
+    add({ left: this.p[0] - LISTENER.half, right: this.p[0] + LISTENER.half, bottom: this.p[1], top: this.q[1] }, two);
+    two.left -= AIR.side; two.right += AIR.side; two.top += AIR.top; two.bottom -= AIR.foot;
+    if (pair >= 1) Object.assign(all, two);
+    else for (const s of ["left", "right", "bottom", "top"] as const) all[s] = mix(all[s], two[s], pair);
+    const { width: w, height: h } = this, side = Math.min(30, w * 0.028);
+    this.k = Math.max((all.right - all.left) / Math.max(50, w - side * 2), (all.top - all.bottom) / Math.max(50, h - side * 2)) / now.zoom;
+    this.mx = (all.left + all.right) / 2 + now.x;
+    this.my = (all.top + all.bottom) / 2 + now.y;
+  }
+  private depth(x: number, y: number, z: number): number { return DISTANCE - (y - LOOK_AT) * this.sp - (z * this.ca + x * this.sa) * this.cp; }
+  /** Where a point falls on the picture, in room units at the distance looked at. */
+  project(out: { [i: number]: number }, at: number, x: number, y: number, z: number): void {
+    const k = DISTANCE / this.depth(x, y, z);
+    out[at] = (x * this.ca - z * this.sa) * k;
+    out[at + 1] = ((y - LOOK_AT) * this.cp - (z * this.ca + x * this.sa) * this.sp) * k;
+  }
+  /** The same in css pixels of the picture. */
+  pixel(x: number, y: number, z: number): [number, number] {
+    this.project(this.p, 0, x, y, z);
+    return [this.width / 2 + (this.p[0] - this.mx) / this.k, this.height / 2 - (this.p[1] - this.my) / this.k];
+  }
+  /** How far down in the room a point is that stands `on` lower on the picture. */
+  below(x: number, y: number, z: number, on: number): number { return (on * this.depth(x, y, z)) / DISTANCE / this.cp; }
+
+  /** What a speaker's bars, name and logos cover on the picture. */
+  cover(c: number, b: Box = { left: 0, right: 0, bottom: 0, top: 0 }): Box {
+    const { at, p } = this, i = c * 3, s = this.size[c]!, half = (plateOf(c) / 2) * s, deep = (METER.deep / 2) * s, label = (NAMES[c]!.length * LABEL.letter) / 2;
+    const foot = c < TOP && this.raised ? at[i + 1]! - RAISE[c]! * s : at[i + 1]!;
+    this.project(p, 0, at[i]!, foot, at[i + 2]!);
+    b.left = p[0] - label; b.right = p[0] + label; b.bottom = p[1] + LABEL.y * Math.max(1, s) - LABEL.h / 2 - LABEL.logos; b.top = p[1];
+    for (const x of [-half, half]) for (const z of [-deep, deep]) for (const y of [0, (METER.plate + this.reach[c]!) * s]) {
+      this.project(p, 0, at[i]! + x + this.lean[c * 2]! * y, at[i + 1]! + y, at[i + 2]! + z + this.lean[c * 2 + 1]! * y);
+      b.left = Math.min(b.left, p[0]); b.right = Math.max(b.right, p[0]); b.bottom = Math.min(b.bottom, p[1]); b.top = Math.max(b.top, p[1]);
+    }
+    return b;
+  }
+  /** The middle of a speaker's name. */
+  name(c: number, px: number, out: { [i: number]: number } = [0, 0]): { [i: number]: number } {
+    const i = c * 3, s = this.size[c]!;
+    this.project(out, 0, this.at[i]!, this.foot(c), this.at[i + 2]!);
+    out[1] = out[1]! + Math.min(LABEL.y * Math.max(1, s), LABEL.px * px);
+    return out;
+  }
+  /** The height a speaker's name hangs under: the plate, or what its loudspeaker stands on. */
+  foot(c: number): number { return this.at[c * 3 + 1]! - (this.raised && c < TOP ? RAISE[c]! * this.size[c]! : this.raised ? RAISE[c]! : 0); }
+  /** Would a logo cover a speaker's bars or name? `x`, `y`: its diamond on the picture; `px`: room units per pixel. */
+  onSpeaker(x: number, y: number, px: number): boolean {
+    const at = y + LOGO.y - LOGO.gap * px, r = (LOGO.px / 2) * px;
+    for (let c = 0; c < NCH; c++) { const b = this.covers[c]!; if (this.size[c]! > 0.5 && x + r > b.left && x - r < b.right && at + r > b.bottom && at - r < b.top) return true; }
+    return false;
+  }
+  /** A place in the file's room box (x right, y back, z up) to the room's units. */
+  object(x: number, y: number, z: number, out: { [i: number]: number }, at: number): void {
+    out[at] = (x - 0.5) * this.shape.w * INSIDE_X;
+    out[at + 1] = z >= 0 ? mix(EAR, this.shape.h, z) : EAR * (1 + z);
+    out[at + 2] = (y - 0.5) * this.shape.d * INSIDE_Z;
+  }
+
+  /** What is at a point of the picture (css pixels): an object in `shown` before the speaker behind it. `band`: which of its bars, or -1. */
+  pick(px: number, py: number, place: ArrayLike<number>, shown: ArrayLike<number>): Hit | null {
+    const { k, p } = this, x = this.mx + (px - this.width / 2) * k, y = this.my - (py - this.height / 2) * k;
+    let best = -1, near = REACH * k;
+    for (let s = 0; s < shown.length && s < SLOTS; s++) {
+      if (shown[s]! < 0.5) continue;
+      this.project(p, 0, place[s * 3]!, place[s * 3 + 1]!, place[s * 3 + 2]!);
+      const d = Math.hypot(p[0] - x, p[1] - y);
+      if (d < near) { near = d; best = s; }
+    }
+    if (best >= 0) return { kind: "objects", index: best, band: -1 };
+    let hit = -1, close = Infinity;
+    for (let c = 0; c < NCH; c++) {
+      if (this.size[c]! < 0.5) continue;
+      const b = this.covers[c]!;
+      if (x < b.left || x > b.right || y < b.bottom || y > b.top) continue;
+      const d = this.depth(this.at[c * 3]!, this.at[c * 3 + 1]!, this.at[c * 3 + 2]!); // turned, one can stand before another
+      if (d < close) { close = d; hit = c; }
+    }
+    if (hit < 0) return null;
+    // the bars stand in a row to the right
+    const i = hit * 3, n = barsOf(hit), s = this.size[hit]!;
+    let band = -1, off = METER.step * 0.6 * s;
+    this.project(p, 0, this.at[i]!, this.at[i + 1]!, this.at[i + 2]!);
+    if (y > p[1]) for (let b = 0; b < n; b++) { this.project(p, 0, this.at[i]! + (b - (n - 1) / 2) * METER.step * s, this.at[i + 1]!, this.at[i + 2]!); if (Math.abs(p[0] - x) < off) { off = Math.abs(p[0] - x); band = b; } }
+    return { kind: "speakers", index: hit, band };
+  }
 }
+export interface Hit { kind: "objects" | "speakers"; index: number; band: number }
+const REACH = 18; // px around an object

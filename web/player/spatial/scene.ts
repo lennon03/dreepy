@@ -1,96 +1,120 @@
 // The three.js room of the Spatial audio view. Loaded with import() when the view opens, so three is in no other chunk.
-// What moves is instanced, there are no lights and no post-processing: the glow is soft quads.
+// The speakers' bars are its lamps: twelve lights worked out in the shaders, per corner in the studio, whose floor and walls are finely
+// divided for it, and per pixel of the living room's small picture. Nothing blooms. What moves is instanced.
 import {
-  AdditiveBlending, type BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, ConeGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, LinearSRGBColorSpace, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, NearestFilter, NormalBlending, type Object3D, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, WebGLRenderer, WebGLRenderTarget,
+  AdditiveBlending, BackSide, BoxGeometry, type BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, ConeGeometry, CylinderGeometry, DepthTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FloatType, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, LinearSRGBColorSpace, LineBasicMaterial, LineSegments, type Material, Matrix4, Mesh, NearestFilter, type Object3D, OctahedronGeometry, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { NB, NCH } from "../../../shared/spatial/levels";
 import { icons } from "../ui/icons";
 import { BAND_COLORS, KIND_SIGNS } from "./colors";
-import { type Display, TRAIL } from "./display";
-import { barsOf, below, DISTANCE, EYE, LABEL, LOGO, METER, NAMES, RAISE, ROOM, SPEAKERS, TALL, TARGET, TOP, view } from "./layout";
+import { type Display, SIGNS, TRAIL } from "./display";
+import { barsOf, DISTANCE, EAR, Eye, LABEL, LOGO, METER, NAMES, plateOf, type Shape, TOP } from "./layout";
 import { SLOTS } from "./timeline";
 
 ColorManagement.enabled = false; // colours are the page's, mixed as the page mixes them
 
-/** The colours of the room, and what stands in it. The camera, the places and what is measured are the same in every look. */
 /** What of the furnished room is shown. */
 export interface Parts { walls: boolean; speakers: boolean }
-export interface Look { light: boolean; bg: string; edge: string; grid: string; dim: string; object: string; head: string; /** Of the five bands. */ colors: readonly string[]; /** Of the objects' logos. */ logo: string; /** Bars, diamonds and logos are drawn flat with a line of this colour around them. */ ink?: string; /** Things in the room, drawn in pixels of `texel` room units. */ furnish?: (scene: Scene, renderer: WebGLRenderer, texel: { value: number }) => (parts: Parts) => void }
-export const STUDIO: Look = { light: false, bg: "#121213", edge: "#46464e", grid: "#303035", dim: "#8f8f9b", object: "#f1f2f4", head: "#686871", logo: "#a3a3ad", colors: BAND_COLORS };
+/** Things in a room, and how they follow: what is shown, a stereo song's two speakers (0..1), and walls that would stand before the eye. */
+export interface Furniture { show(parts: Parts): void; pair(t: number): void; look(from: Vector3): void }
+/** The colours of the room, and what stands in it. The places and what is measured are the same in every look. */
+export interface Look {
+  bg: string; dim: string; object: string; /** Of the names and the objects' logos. */ name: string; /** Of the five bands. */ colors: readonly string[];
+  /** Bars, diamonds, names and logos are drawn flat with a line of this colour around them. */ ink?: string;
+  /** Things in the room, drawn in pixels of `texel` room units. */ furnish?: (scene: Scene, renderer: WebGLRenderer, texel: { value: number }, shape: Shape) => Furniture;
+}
+export const STUDIO: Look = { bg: "#121213", dim: "#8f8f9b", object: "#f1f2f4", name: "#b1b3b9", colors: BAND_COLORS };
 const NEAR = 1, FAR = 40;
-const vec = (c: string) => { const { r, g, b } = new Color(c); return `vec3(${r.toFixed(4)},${g.toFixed(4)},${b.toFixed(4)})`; };
-/** Puts a flat thing at a place in the room, facing the camera, with one size wherever it stands. `o`: its offset in room units. */
+const num = (v: number) => v.toFixed(4);
+const vec = (c: string) => { const { r, g, b } = new Color(c); return `vec3(${num(r)},${num(g)},${num(b)})`; };
+/** Puts a flat thing at a place in the room, facing the eye, with one size wherever it stands. `o`: its offset in room units. */
 const STAND = `vec4 stand(vec3 at,vec2 o){vec4 v=viewMatrix*vec4(at,1.);v.xy+=o*(-v.z/${DISTANCE.toFixed(1)});return projectionMatrix*v;}`;
+/** The light of the speakers at a place that faces `n`. */
+const GLOW = `uniform vec4 lamp[${NCH}];uniform vec3 hue[${NCH}];
+vec3 glow(vec3 p,vec3 n){vec3 s=vec3(0.);for(int i=0;i<${NCH};i++){vec3 d=lamp[i].xyz-p;float r=dot(d,d);s+=hue[i]*(lamp[i].w*max(0.,.12+.88*dot(n,d)/sqrt(r+1e-4))/(.28+r+.32*r*r));}return s;}`;
+/** Half a step of a screen's 256, scattered, so that slow gradients show no bands. */
+const GRAIN = "vec3 grain(vec3 c){return c+(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5)/255.;}";
 
-class Lines {
-  private pos: number[] = [];
-  private col: number[] = [];
-  add(a: readonly number[], b: readonly number[], color: string, k: number): void {
-    const c = new Color(color);
-    this.pos.push(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!);
-    this.col.push(c.r, c.g, c.b, k, c.r, c.g, c.b, k);
-  }
-  build(): LineSegments {
-    const g = new BufferGeometry();
-    g.setAttribute("position", new Float32BufferAttribute(this.pos, 3));
-    g.setAttribute("color", new Float32BufferAttribute(this.col, 4));
-    return new LineSegments(g, new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
-  }
+/** Flat pieces of a room, divided so finely that light worked out at their corners looks smooth. */
+function plane(out: { p: number[]; n: number[]; i: number[] }, at: Vector3, u: Vector3, v: Vector3, nu: number, nv: number): void {
+  const from = out.p.length / 3, n = new Vector3().crossVectors(u, v).normalize();
+  for (let b = 0; b <= nv; b++) for (let a = 0; a <= nu; a++) { out.p.push(at.x + (u.x * a) / nu + (v.x * b) / nv, at.y + (u.y * a) / nu + (v.y * b) / nv, at.z + (u.z * a) / nu + (v.z * b) / nv); out.n.push(n.x, n.y, n.z); }
+  for (let b = 0; b < nv; b++) for (let a = 0; a < nu; a++) { const q = from + b * (nu + 1) + a, w = q + nu + 1; out.i.push(q, q + 1, w, w, q + 1, w + 1); }
 }
-function room({ edge: EDGE, grid: GRID, light }: Look): LineSegments {
-  const l = new Lines(), { w, d, h } = ROOM, at = (x: number, y: number, z: number) => [(x * w) / 2, y * h, (z * d) / 2];
-  if (!light) for (let i = 1; i < 8; i++) {
-    const a = i / 4 - 1;
-    l.add(at(a, 0, -1), at(a, 0, 1), GRID, 0.6);
-    l.add(at(-1, 0, a), at(1, 0, a), GRID, 0.6);
-  }
-  if (!light) for (const y of [0, 1]) for (const s of [-1, 1]) { l.add(at(-1, y, s), at(1, y, s), EDGE, 0.8); l.add(at(s, y, -1), at(s, y, 1), EDGE, 0.8); }
-  if (!light) for (const x of [-1, 1]) for (const z of [-1, 1]) l.add(at(x, 0, z), at(x, 1, z), EDGE, 0.8);
-  for (let c = TOP; c < NCH; c++) { const [x, y, z] = SPEAKERS[c]!; l.add([x, y, z], [x, 0, z], EDGE, 0.45); }
-  return l.build();
+const ROOMY = 0.42; // from a side speaker to its wall
+const FRONT = 3.4, RISE = 1.9; // how far the floor comes towards us and the walls go up, fading
+function shell({ w, d, h }: Shape): BufferGeometry {
+  const o = { p: [] as number[], n: [] as number[], i: [] as number[] }, x = w / 2 + ROOMY, back = -d / 2 - 0.3, deep = d / 2 + FRONT - back, high = h + RISE;
+  plane(o, new Vector3(-x, 0, back + deep), new Vector3(2 * x, 0, 0), new Vector3(0, 0, -deep), 72, 84);
+  plane(o, new Vector3(-x, 0, back), new Vector3(2 * x, 0, 0), new Vector3(0, high, 0), 72, 34);
+  plane(o, new Vector3(-x, 0, back + deep), new Vector3(0, 0, -deep), new Vector3(0, high, 0), 72, 30);
+  plane(o, new Vector3(x, 0, back), new Vector3(0, 0, deep), new Vector3(0, high, 0), 72, 30);
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(o.p, 3));
+  g.setAttribute("normal", new Float32BufferAttribute(o.n, 3));
+  g.setIndex(o.i);
+  return g;
+}
+/** Someone who listens: a head on shoulders, no more. */
+function listener(): BufferGeometry {
+  const body = new LatheGeometry([[0.145, 0], [0.155, 0.05], [0.17, 0.2], [0.168, 0.29], [0.15, 0.36], [0.11, 0.405], [0.07, 0.43], [0.046, 0.45], [0.042, 0.52]].map(([x, y]) => new Vector2(x, y)), 32);
+  const head = new SphereGeometry(0.105, 28, 20).scale(0.86, 1.12, 0.98).translate(0, EAR, 0), nose = new ConeGeometry(0.02, 0.05, 10).rotateX(-Math.PI / 2).translate(0, EAR - 0.01, -0.115);
+  const ears = [-1, 1].map((s) => new SphereGeometry(0.026, 10, 8).scale(0.5, 1.2, 0.9).translate(s * 0.093, EAR, 0.005));
+  return mergeGeometries([body.scale(1, 1, 0.8), head, nose, ...ears])!;
 }
 
-const quad = (n: number): InstancedBufferGeometry => {
+const instanced = (from: BufferGeometry, n: number): InstancedBufferGeometry => {
   const g = new InstancedBufferGeometry();
-  g.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setAttribute("position", from.getAttribute("position"));
+  if (from.getAttribute("normal")) g.setAttribute("normal", from.getAttribute("normal"));
+  g.setIndex(from.getIndex());
   g.instanceCount = n;
   return g;
 };
+const quad = (n: number): InstancedBufferGeometry => {
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  return instanced(g, n);
+};
+const box = (n: number) => instanced(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), n);
 const fixed = (g: InstancedBufferGeometry, name: string, values: number[], size: number): void => { g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(values), size)); };
 
-/** Names, drawn once at the screen's sharpness and kept at one size on it. */
-const CELL = { w: 40, h: 18 };
-function nameTexture(dpr: number): CanvasTexture {
-  const c = document.createElement("canvas"), k = Math.max(1, Math.min(3, dpr));
-  c.width = CELL.w * 4 * k; c.height = CELL.h * 3 * k;
-  const g = c.getContext("2d")!;
-  g.scale(k, k);
-  g.font = '600 11px "Inter", sans-serif';
-  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff";
-  NAMES.forEach((n, i) => g.fillText(n, (i % 4) * CELL.w + CELL.w / 2, Math.floor(i / 4) * CELL.h + CELL.h / 2 + 0.5));
-  const t = new CanvasTexture(c);
-  t.generateMipmaps = false;
-  t.minFilter = t.magFilter;
-  return t;
-}
-
-/** The logos of the kinds, side by side, in the strokes of the app's icons (24 to a side). Red is the logo, the rest its outline. */
-const SIGN = { cell: 24, n: KIND_SIGNS.length };
-function logoTexture(dpr: number, outline: boolean): CanvasTexture {
+/** Names, drawn once at the screen's sharpness and kept at one size on it. Red is the name, the rest its outline. */
+const CELL = { w: 92, h: 20, cols: 3, rows: 4 };
+function sheet(w: number, h: number, dpr: number, draw: (g: CanvasRenderingContext2D, k: number) => void): CanvasTexture {
   const c = document.createElement("canvas"), k = Math.max(1, Math.min(3, dpr)), g = c.getContext("2d")!;
-  c.width = SIGN.cell * SIGN.n * k; c.height = SIGN.cell * k;
+  c.width = w * k; c.height = h * k;
   g.lineCap = g.lineJoin = "round";
-  KIND_SIGNS.forEach(({ icon }, i) => {
-    const unit = (LOGO.px * k) / 24, edge = ((SIGN.cell - LOGO.px) / 2) * k, path = new Path2D([...icons[icon].matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]).join(""));
-    g.setTransform(unit, 0, 0, unit, i * SIGN.cell * k + edge, edge);
-    if (outline) { g.strokeStyle = "#000"; g.lineWidth = 6; g.stroke(path); }
-    g.strokeStyle = "#f00"; g.lineWidth = 2; g.stroke(path);
-  });
+  draw(g, k);
   const t = new CanvasTexture(c);
   t.generateMipmaps = false;
   t.minFilter = t.magFilter;
   return t;
 }
+const nameTexture = (dpr: number, outline: boolean) => sheet(CELL.w * CELL.cols, CELL.h * CELL.rows, dpr, (g, k) => {
+  g.scale(k, k);
+  g.font = '500 11.5px "Inter", sans-serif';
+  g.textAlign = "center"; g.textBaseline = "middle";
+  NAMES.forEach((n, i) => {
+    const x = ((i % CELL.cols) + 0.5) * CELL.w, y = (Math.floor(i / CELL.cols) + 0.5) * CELL.h + 0.5;
+    if (outline) { g.strokeStyle = "#000"; g.lineWidth = 3.5; g.strokeText(n, x, y); }
+    g.fillStyle = "#f00"; g.fillText(n, x, y);
+  });
+});
+/** The logos of the kinds, side by side, in the strokes of the app's icons (24 to a side). */
+const SIGN = { cell: 24, n: KIND_SIGNS.length };
+const logoTexture = (dpr: number, outline: boolean) => sheet(SIGN.cell * SIGN.n, SIGN.cell, dpr, (g, k) => KIND_SIGNS.forEach(({ icon }, i) => {
+  const unit = (LOGO.px * k) / 24, edge = ((SIGN.cell - LOGO.px) / 2) * k, path = new Path2D([...icons[icon].matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]).join(""));
+  g.setTransform(unit, 0, 0, unit, i * SIGN.cell * k + edge, edge);
+  if (outline) { g.strokeStyle = "#000"; g.lineWidth = 6; g.stroke(path); }
+  g.strokeStyle = "#f00"; g.lineWidth = 2; g.stroke(path);
+}));
+
+/** The lines down to the floor: of the objects, and of the four ceiling speakers. */
+const LINES = SLOTS + NCH - TOP;
+/** The picture's sharpness, lowered in steps on a machine that can not keep up. */
+const STEPS = [1, 0.75, 0.5], SLOW_MS = 24, WATCH = 45;
 
 export class Room {
   private renderer: WebGLRenderer;
@@ -98,102 +122,163 @@ export class Room {
   private camera = new PerspectiveCamera();
   private moved: BufferAttribute[] = [];
   private px = { value: 0.01 }; // room units per pixel of a name or a logo
+  private spk = { value: new Float32Array(NCH * 4) }; // where each speaker's bars stand, and their size
+  private reach = { value: new Float32Array(NCH) };
+  private lean = { value: new Float32Array(NCH * 2) };
+  private lamp = { value: new Float32Array(NCH * 4) };
+  private hue = { value: new Float32Array(NCH * 3) };
+  private size = { value: new Vector3() }; // of the room
   private colors: Color[];
-  private decor: { scene: Scene; camera: PerspectiveCamera; target: WebGLRenderTarget; texel: { value: number }; size: { value: number }; show: (parts: Parts) => void; stale: boolean } | null = null;
-  /** 1: no wall behind the front ceiling speakers, so their names are pale. */
-  private open = { value: 0 };
-  private up = { value: 0 }; // 1: the bars stand on their loudspeakers
-  private pools: Float32Array; private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array; private logos: Float32Array; private signs: Float32Array;
+  private walls: Mesh | null = null;
+  private decor: { scene: Scene; camera: PerspectiveCamera; plain: WebGLRenderTarget; lit: WebGLRenderTarget; light: { scene: Scene; back: Matrix4; near: Vector2 }; texel: { value: number }; size: { value: number }; things: Furniture; stale: boolean } | null = null;
+  private parts: Parts = { walls: true, speakers: true };
+  private shaped = "";
+  private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array; private logos: Float32Array; private signs: Float32Array; private marks: Float32Array; private markPlace: Float32Array;
   private rings: Float32Array; private wides: Float32Array; private poles: Float32Array; private poleTints: Float32Array; private trails: Float32Array; private trailNext: Float32Array; private trailMesh: Mesh;
+  private quality = 0; private dpr = 1; private last = 0; private pace = 0; private seen = 0; private before = 0;
 
-  constructor(canvas: HTMLCanvasElement, dpr: number, look: Look = STUDIO) {
-    const { bg: BG, edge: EDGE, dim: DIM, object: OBJECT, head: HEAD, light } = look;
+  constructor(canvas: HTMLCanvasElement, dpr: number, private look: Look = STUDIO) {
+    const { dim: DIM, object: OBJECT, ink } = look, { px, spk, reach, lean } = this, light = { lamp: this.lamp, hue: this.hue };
     this.colors = look.colors.map((c) => new Color(c));
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
-    this.renderer.setClearColor(BG, 1);
-    this.camera.position.set(...EYE);
-    this.camera.lookAt(...TARGET);
-    this.put(room(look), 1);
-    if (look.furnish) {
-      const scene = new Scene(), texel = { value: 0.02 }, size = { value: 2 }, target = new WebGLRenderTarget(1, 1, { minFilter: NearestFilter, magFilter: NearestFilter });
-      scene.background = new Color(BG);
-      const show = look.furnish(scene, this.renderer, texel);
-      this.decor = { scene, camera: this.camera.clone(), target, texel, size, show, stale: true };
-      const back = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
-        depthTest: false, depthWrite: false, uniforms: { map: { value: target.texture }, size },
+    this.renderer.setClearColor(look.bg, 1);
+    this.renderer.info.autoReset = false;
+
+    const SPK = `uniform vec4 spk[${NCH}];uniform float reach[${NCH}];uniform vec2 lean[${NCH}];`;
+    if (!look.furnish) {
+      const { size } = this;
+      // floor and walls: a soft light from above, the speakers' light, and the dark along the edges. Past the room they fade into the page
+      this.walls = new Mesh(new BufferGeometry(), new ShaderMaterial({
+        uniforms: { ...light, size },
+        vertexShader: `${GLOW}varying vec3 o;varying vec3 l;varying vec3 f;void main(){o=position;f=normal;l=glow(o,f);
+          if(f.y>.5){vec3 s=vec3(0.);for(int i=0;i<${NCH};i++){vec3 d=lamp[i].xyz-o;float r=dot(d,d),v=1.;
+            if(lamp[i].y<1.2){vec2 a=lamp[i].xz,b=o.xz-a;float t=clamp(-dot(a,b)/dot(b,b),0.,1.),q=length(a+b*t),k=length(o.xz);v=mix(1.,smoothstep(.1,.24+.16*k,q),(1.-smoothstep(.3,2.6,k))*step(t,.999));}
+            s+=hue[i]*(lamp[i].w*v*max(0.,.12+.88*d.y/sqrt(r+1e-4))/(.28+r+.32*r*r));}l=s;}
+          gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);}`,
+        fragmentShader: `${GRAIN}uniform vec3 size;varying vec3 o;varying vec3 l;varying vec3 f;
+          float seam(float x){float d=abs(fract(x+.5)-.5)/fwidth(x);return 1.-clamp(d,0.,1.);}
+          void main(){float x=size.x*.5+${num(ROOMY)},b=-size.z*.5-.3,z=1.-smoothstep(size.z*.5+.1,size.z*.5+${FRONT.toFixed(1)}-.2,o.z),wall=x-abs(o.x),back=o.z-b,k,line,ao;
+            if(f.y>.5){k=.62+.5*exp(-dot(o.xz,o.xz)*.13);ao=(1.-.42*exp(-wall*3.6))*(1.-.42*exp(-back*3.6));line=max(seam(o.x/.9),seam((o.z-b)/.9));}
+            else{float side=step(.5,abs(f.x));k=mix(.6,.46,side);ao=(1.-.45*exp(-o.y*3.))*(1.-.3*exp(-mix(wall,back,side)*3.6));z*=1.-smoothstep(size.y*.35,size.y+${RISE.toFixed(1)}-.25,o.y);line=seam(mix(o.x/1.8+.5,(o.z-b)/1.8,side))*.8;}
+            vec3 c=vec3(.158,.16,.17)*k*ao+l*ao*(f.y>.5?.38:.24);
+            c*=1.-.2*line;gl_FragColor=vec4(grain(mix(${vec(look.bg)},c,z)),1.);}`,
+      }));
+      this.put(this.walls, 0);
+      // the shade where something stands on the floor
+      const shade = quad(TOP + 5);
+      fixed(shade, "who", Array.from({ length: TOP + 5 }, (_, i) => (i < TOP ? [i, plateOf(i) / 2, METER.deep / 2] : i < TOP + 4 ? [i, 0.03, 0.03] : [-1, 0.15, 0.13])).flat(), 3);
+      this.put(new Mesh(shade, new ShaderMaterial({
+        transparent: true, depthWrite: false, uniforms: { spk },
+        vertexShader: `uniform vec4 spk[${NCH}];attribute vec3 who;varying vec2 q;varying vec2 r;varying float a;void main(){int i=int(who.x);vec4 s=i<0?vec4(0.,0.,0.,1.):spk[i];a=i<8?s.w:s.w*.5;r=who.yz*(i<0?1.:s.w);q=position.xy*(r+.2);
+          gl_Position=projectionMatrix*viewMatrix*vec4(s.x+q.x,.004,s.z+q.y,1.);}`,
+        fragmentShader: "varying vec2 q;varying vec2 r;varying float a;void main(){vec2 d=max(abs(q)-r+.03,0.);float k=1.-smoothstep(0.,.21,length(d));gl_FragColor=vec4(0.,0.,0.,.62*k*k*min(1.,a));}",
+      })), 1);
+    } else {
+      const scene = new Scene(), texel = { value: 0.02 }, target = () => new WebGLRenderTarget(1, 1, { minFilter: NearestFilter, magFilter: NearestFilter }), plain = target(), lit = target(), pixels = { value: 2 }, back = new Matrix4(), near = new Vector2();
+      plain.depthTexture = new DepthTexture(1, 1, FloatType);
+      // the speakers' light on the furniture: each pixel of the small picture knows its place in the room by its depth
+      const lights = new Scene(), full = new PlaneGeometry(2, 2);
+      lights.add(new Mesh(full, new ShaderMaterial({
+        depthTest: false, depthWrite: false, uniforms: { ...light, map: { value: plain.texture }, depth: { value: plain.depthTexture }, back: { value: back } },
+        vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
+        fragmentShader: `${GLOW}uniform sampler2D map,depth;uniform mat4 back;ivec2 top;
+          vec3 at(ivec2 q){q=clamp(q,ivec2(0),top);vec4 p=back*vec4((vec2(q)+.5)/vec2(top+1)*2.-1.,texelFetch(depth,q,0).r*2.-1.,1.);return p.xyz/p.w;}
+          vec3 less(vec3 a,vec3 b){return dot(a,a)<dot(b,b)?a:b;}
+          void main(){ivec2 q=ivec2(gl_FragCoord.xy);top=textureSize(map,0)-1;vec3 c=texelFetch(map,q,0).rgb;
+            if(texelFetch(depth,q,0).r<1.){vec3 p=at(q),x=less(at(q+ivec2(1,0))-p,p-at(q-ivec2(1,0))),y=less(at(q+ivec2(0,1))-p,p-at(q-ivec2(0,1)));
+              vec3 n=cross(x,y);n/=max(length(n),1e-9);vec3 l=glow(p,n);vec3 b=vec3(1.14,.62,.55)-p;float r=dot(b,b);l+=vec3(1.,.72,.42)*(.2+.8*max(0.,dot(n,b)/sqrt(r+1e-4)))*.5/(.1+r);
+              l=1.-exp(-l*.55);c=c*(${vec("#a29cb0")}+l*.85);}
+            gl_FragColor=vec4(c,1.);}`,
+      })));
+      const show = new Mesh(full, new ShaderMaterial({
+        depthTest: false, depthWrite: false, uniforms: { map: { value: lit.texture }, size: pixels },
         vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
         fragmentShader: "uniform sampler2D map;uniform float size;void main(){gl_FragColor=vec4(texelFetch(map,ivec2(gl_FragCoord.xy/size),0).rgb,1.);}",
       }));
-      this.put(back, -1);
+      this.put(show, -1);
+      this.decor = { scene, camera: new PerspectiveCamera(), plain, lit, light: { scene: lights, back, near }, texel, size: pixels, things: null as unknown as Furniture, stale: true };
     }
 
-    // the light under each speaker: on the floor, or at the ceiling for those up there
-    const pool = quad(NCH);
-    fixed(pool, "spot", SPEAKERS.flatMap(([x, y, z]) => [x, y + 0.004, z]), 3);
-    this.pools = this.live(pool, "tint", NCH, 4);
-    this.put(new Mesh(pool, new ShaderMaterial({
-      transparent: true, depthWrite: false, side: DoubleSide, blending: light ? NormalBlending : AdditiveBlending,
-      vertexShader: `attribute vec3 spot;attribute vec4 tint;varying vec2 q;varying vec3 o;varying vec4 c;void main(){q=position.xy;c=tint;float up=step(.1,spot.y);
-        o=spot+vec3(q.x,0.,q.y)*mix(.5+1.*tint.a,.3+.7*tint.a,up);gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);}`,
-      fragmentShader: "varying vec2 q;varying vec3 o;varying vec4 c;void main(){float d=max(0.,1.-length(q));" + (light ? `if(o.y>.1||abs(o.x)>${(ROOM.w / 2 + 0.07).toFixed(2)}||o.z<${(-ROOM.d / 2 - 0.14).toFixed(2)}||o.z>${(ROOM.d / 2 + 0.36).toFixed(2)})discard;gl_FragColor=vec4(c.rgb,c.a*d*d*.42);}` : "gl_FragColor=vec4(c.rgb*c.a*d*d*.66,1.);}"),
-    })), 0);
-
-    const spot: number[] = [], tint: number[] = [], raise: number[] = [];
-    SPEAKERS.forEach((p, c) => { for (let b = 0, n = barsOf(c); b < n; b++) { spot.push(...p, (b - (n - 1) / 2) * METER.step); raise.push(RAISE[c]!); tint.push(...this.colors[b]!.toArray()); } });
-    const count = spot.length / 4, bar = quad(count);
-    fixed(bar, "spot", spot, 4);
+    // the bars: solid, lit from within, brighter on top. Never shorter than the thin grey foot that marks its place
+    const who: number[] = [], tint: number[] = [];
+    for (let c = 0; c < NCH; c++) for (let b = 0, n = barsOf(c); b < n; b++) { who.push(c, (b - (n - 1) / 2) * METER.step); tint.push(...this.colors[b]!.toArray()); }
+    const count = who.length / 2, bar = box(count);
+    fixed(bar, "who", who, 2);
     fixed(bar, "tint", tint, 3);
-    fixed(bar, "raise", raise, 1);
     this.bars = this.live(bar, "value", count, 2);
-    this.put(new Mesh(bar, new ShaderMaterial({ // never shorter than the thin grey foot that marks its place
-      transparent: true, depthTest: !light, uniforms: { up: this.up },
-      vertexShader: `${STAND}uniform float up;attribute float raise;attribute vec4 spot;attribute vec3 tint;attribute vec2 value;varying vec4 c;varying float h;varying vec4 e;void main(){
-        float len=max(.012,value.x*${METER.h.toFixed(3)});h=position.y*.5+.5;e=vec4(position.x,position.y*.5+.5,${(METER.bar / 2).toFixed(4)},len);c=vec4(mix(${vec(EDGE)},tint,smoothstep(.0,.03,value.x)),value.y);
-        gl_Position=stand(spot.xyz+vec3(0.,raise*up,0.),vec2(spot.w+position.x*${(METER.bar / 2).toFixed(4)},h*len));}`,
-      fragmentShader: look.ink // `e`: across -1..1, up 0..1, half the width, the length
-        ? `varying vec4 c;varying float h;varying vec4 e;void main(){float d=min((1.-abs(e.x))*e.z,min(e.y,1.-e.y)*e.w),w=fwidth(e.x)*e.z;gl_FragColor=vec4(mix(${vec(look.ink)},c.rgb,smoothstep(.007-w*.5,.007+w*.5,d)),c.a);}`
-        : "varying vec4 c;varying float h;void main(){gl_FragColor=vec4(c.rgb*(.82+.22*h),c.a);}",
+    const BAR = `${SPK}attribute vec2 who;attribute vec2 value;attribute vec3 tint;varying vec3 c;varying vec3 f;varying vec3 e;varying float len;varying float on;
+      vec3 bar(){int i=int(who.x);vec4 s=spk[i];len=max(.012,value.x*reach[i])*s.w;f=normal;e=position;on=smoothstep(0.,.03,value.x)*value.y;c=mix(${vec(ink ? "#6d5d5a" : "#34343a")},tint,smoothstep(0.,.03,value.x)*(.12+.88*value.y));
+        float y=${ink ? "" : `${num(METER.plate)}*s.w+`}position.y*len;vec2 a=lean[i]*y;return s.xyz+vec3(who.y*s.w+position.x*${num(METER.bar)}*s.w+a.x,y,position.z*${num(METER.bar)}*s.w+a.y);}`;
+    if (!ink) this.put(new Mesh(bar, new ShaderMaterial({ // on the polished floor
+      transparent: true, depthWrite: false, depthTest: false, side: BackSide, uniforms: { spk, reach, lean },
+      vertexShader: `${BAR}varying float y;void main(){vec3 p=bar();y=p.y;float up=step(.5,p.y-position.y*len);p.y=-p.y;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);if(up>.5)gl_Position=vec4(2.,2.,2.,1.);}`,
+      fragmentShader: "varying vec3 c;varying vec3 f;varying vec3 e;varying float len;varying float y;void main(){if(f.y!=0.)discard;gl_FragColor=vec4(c,.2*exp(-y*5.5)*smoothstep(.012,.05,len));}",
+    })), 2);
+    if (ink) this.put(new Mesh(bar, new ShaderMaterial({ side: BackSide, uniforms: { spk, reach, lean, px },
+      vertexShader: `${BAR}uniform float px;void main(){vec3 p=bar();vec4 v=viewMatrix*vec4(p,1.);vec3 n=mat3(viewMatrix)*normalize(vec3(sign(position.xz),position.y>.5?1.:-1.).xzy);v.xy+=n.xy*px*2.2;v.z-=.02;gl_Position=projectionMatrix*v;}`,
+      fragmentShader: `void main(){gl_FragColor=vec4(${vec(ink)},1.);}`,
     })), 4);
+    this.put(new Mesh(bar, new ShaderMaterial({ uniforms: { spk, reach, lean },
+      vertexShader: `${BAR}void main(){gl_Position=projectionMatrix*viewMatrix*vec4(bar(),1.);}`,
+      fragmentShader: ink
+        ? "varying vec3 c;varying vec3 f;varying float on;void main(){gl_FragColor=vec4(f.y>.5?mix(c,vec3(1.),.38*on):f.z>.5?c:c*.72,1.);}"
+        : `${GRAIN}varying vec3 c;varying vec3 f;varying vec3 e;varying float len;varying float on;void main(){float edge=smoothstep(.36,.47,abs(e.x)),h=e.y*len;
+          vec3 k=f.y>.5?mix(c,vec3(1.),.42*on):f.z>.5?c*(.66+.34*smoothstep(0.,.5,h)+.1*edge*smoothstep(0.,.1,h))*(1.-.4*exp(-h*26.)):c*(.4+.16*e.y);gl_FragColor=vec4(grain(k),1.);}`,
+    })), 5);
 
-    const name = quad(NCH);
-    fixed(name, "spot", SPEAKERS.flat(), 3);
-    fixed(name, "cell", NAMES.flatMap((_, c) => [c % 4, Math.floor(c / 4)]), 2);
-    this.names = this.live(name, "value", NCH, 1);
-    this.put(new Mesh(name, new ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: false, uniforms: { open: this.open, map: { value: nameTexture(dpr) }, px: this.px },
-      vertexShader: `${STAND}attribute vec3 spot;attribute vec2 cell;attribute float value;uniform float px;varying vec2 u;varying float a;varying float air;uniform float open;void main(){air=open*step(1.,spot.y)*step(spot.z,0.);a=value;
-        u=vec2((cell.x+position.x*.5+.5)/4.,1.-(cell.y+.5-position.y*.5)/3.);
-        gl_Position=stand(spot,vec2(position.x*${(CELL.w / 2).toFixed(1)}*px,min(${LABEL.y.toFixed(3)},${LABEL.px.toFixed(1)}*px)+position.y*${(CELL.h / 2).toFixed(1)}*px));}`,
-      fragmentShader: `uniform sampler2D map;varying vec2 u;varying float a,air;void main(){gl_FragColor=vec4(mix(${vec(DIM)},vec3(.92,.94,.98),air),texture2D(map,u).a*a);}`,
-    })), 7);
-
-    if (!look.furnish) { // the listener
-      const skull = new Mesh(new SphereGeometry(0.13, 24, 16), new MeshBasicMaterial({ color: HEAD })), nose = new Mesh(new ConeGeometry(0.035, 0.09, 12), new MeshBasicMaterial({ color: HEAD }));
-      skull.scale.set(0.85, 1.1, 1);
-      skull.position.y = nose.position.y = 0.15;
-      nose.rotation.x = -Math.PI / 2;
-      nose.position.z = -0.15;
-      this.put(skull, 2);
-      this.put(nose, 2);
+    if (!ink) { // what the bars stand on, and the listener: dull things that take the light
+      const solid = box(NCH);
+      fixed(solid, "who", NAMES.flatMap((_, c) => [c, plateOf(c)]), 2);
+      const DULL = `${GLOW}varying vec3 l;varying vec3 f;varying float y;`, dull = `${GRAIN}varying vec3 l;varying vec3 f;varying float y;uniform float base;void main(){vec3 n=normalize(f);gl_FragColor=vec4(grain(vec3(base)*(.62+.5*n.y+.16*n.z)+l*.26*(base/.24)),1.);}`;
+      this.put(new Mesh(solid, new ShaderMaterial({
+        uniforms: { ...light, spk, base: { value: 0.2 } },
+        vertexShader: `uniform vec4 spk[${NCH}];attribute vec2 who;${DULL}void main(){vec4 s=spk[int(who.x)];
+          vec3 p=s.xyz+position*vec3(who.y,${num(METER.plate)},${num(METER.deep)})*s.w;y=p.y;f=normal;l=glow(p,f);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+        fragmentShader: dull,
+      })), 3);
+      this.put(new Mesh(listener(), new ShaderMaterial({ uniforms: { ...light, base: { value: 0.28 } }, vertexShader: `${DULL}void main(){y=position.y;f=normal;l=glow(position,normalize(normal+vec3(0.,.15,0.)))*1.25;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, fragmentShader: dull })), 3);
     }
 
-    // objects: a ring on the floor, a line up, a trail, a diamond
+    const name = quad(NCH), FILL = `gl_FragColor=vec4(mix(${vec(ink ?? look.name)},mix(${vec(look.name)},vec3(1.),w),t.r),t.a*a);`;
+    fixed(name, "who", NAMES.map((_, c) => c), 1);
+    this.names = this.live(name, "value", NCH, 4); // its place on the floor or in the air, and 0..1, 2 under the pointer
+    const nameMap = { value: nameTexture(dpr, !!ink) }, logoMap = { value: logoTexture(dpr, !!ink) };
+    const HANG = `min(${num(LABEL.y)}*max(1.,spk[int(who)].w),${LABEL.px.toFixed(1)}*px)`;
+    this.put(new Mesh(name, new ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, uniforms: { spk, map: nameMap, px },
+      vertexShader: `${STAND}uniform vec4 spk[${NCH}];attribute float who;attribute vec4 value;uniform float px;varying vec2 u;varying float a;varying float w;void main(){a=min(1.,value.w)*(who<2.?1.:spk[int(who)].w);w=max(0.,value.w-1.);
+        u=vec2((mod(who,${CELL.cols}.)+position.x*.5+.5)/${CELL.cols}.,1.-(floor(who/${CELL.cols}.)+.5-position.y*.5)/${CELL.rows}.);
+        gl_Position=stand(value.xyz,vec2(position.x*${CELL.w / 2}.*px,${HANG}+position.y*${CELL.h / 2}.*px));}`,
+      fragmentShader: `uniform sampler2D map;varying vec2 u;varying float a;varying float w;void main(){vec4 t=texture2D(map,u);${FILL}}`,
+    })), 9);
+    const mark = quad(NCH * SIGNS);
+    fixed(mark, "who", Array.from({ length: NCH * SIGNS }, (_, i) => Math.floor(i / SIGNS)), 1);
+    this.marks = this.live(mark, "value", NCH * SIGNS, 3); // which one, how far aside, how much
+    this.markPlace = this.live(mark, "place", NCH * SIGNS, 3);
+    this.put(new Mesh(mark, new ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, uniforms: { spk, map: logoMap, px },
+      vertexShader: `${STAND}uniform vec4 spk[${NCH}];attribute float who;attribute vec3 value;attribute vec3 place;uniform float px;varying vec2 u;varying float a;void main(){a=value.z;u=vec2((value.x+position.x*.5+.5)/${SIGN.n}.,position.y*.5+.5);
+        gl_Position=stand(place,vec2(value.y*px,${HANG}-17.*px)+position.xy*${num(SIGN.cell * 0.44)}*px);}`,
+      fragmentShader: `uniform sampler2D map;varying vec2 u;varying float a;void main(){float w=0.;vec4 t=texture2D(map,u);${FILL}}`,
+    })), 9);
+
+    // objects: a ring on the floor, a line up, a trail, a diamond, its logo
     const ring = quad(SLOTS);
     this.rings = this.live(ring, "spot", SLOTS, 4);
     this.wides = this.live(ring, "wide", SLOTS, 1); // its radius: a mark, or the size the file gives the object
     this.put(new Mesh(ring, new ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: !light, side: DoubleSide,
-      vertexShader: "attribute vec4 spot;attribute float wide;varying vec2 q;varying float a,r;void main(){q=position.xy;a=spot.w;r=wide;gl_Position=projectionMatrix*viewMatrix*vec4(spot.x+q.x*r,.006,spot.z+q.y*r,1.);}",
-      fragmentShader: `varying vec2 q;varying float a,r;void main(){float d=length(q),w=fwidth(d),i=1.-.023/r;float k=smoothstep(1.,1.-w*1.5,d)*smoothstep(i-w,i+w*.5,d);gl_FragColor=vec4(${vec(DIM)},a*k*.9);}`,
+      transparent: true, depthWrite: false, depthTest: !ink, side: DoubleSide,
+      vertexShader: "attribute vec4 spot;attribute float wide;varying vec2 q;varying float a,r;void main(){q=position.xy;a=spot.w;r=wide;gl_Position=projectionMatrix*viewMatrix*vec4(spot.x+q.x*r,.008,spot.z+q.y*r,1.);}",
+      fragmentShader: `varying vec2 q;varying float a,r;void main(){float d=length(q),w=fwidth(d),i=1.-.018/r;float k=smoothstep(1.,1.-w*1.5,d)*smoothstep(i-w,i+w*.5,d);gl_FragColor=vec4(${vec(ink ?? DIM)},a*max(k*.75,.16*step(d,1.)));}`,
     })), 3);
-    const pole = new BufferGeometry(), shade = new Color(DIM);
-    pole.setAttribute("position", new Float32BufferAttribute(new Float32Array(SLOTS * 6), 3).setUsage(DynamicDrawUsage));
-    pole.setAttribute("color", new Float32BufferAttribute(Array.from({ length: SLOTS * 2 }, () => [shade.r, shade.g, shade.b, 0]).flat(), 4).setUsage(DynamicDrawUsage));
+    const pole = new BufferGeometry(), shade = new Color(ink ?? DIM);
+    pole.setAttribute("position", new Float32BufferAttribute(new Float32Array(LINES * 6), 3).setUsage(DynamicDrawUsage));
+    pole.setAttribute("color", new Float32BufferAttribute(Array.from({ length: LINES * 2 }, () => [shade.r, shade.g, shade.b, 0]).flat(), 4).setUsage(DynamicDrawUsage));
     this.poles = pole.getAttribute("position").array as Float32Array;
     this.poleTints = pole.getAttribute("color").array as Float32Array;
     this.moved.push(pole.getAttribute("position") as BufferAttribute, pole.getAttribute("color") as BufferAttribute);
-    this.put(new LineSegments(pole, new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthTest: !light })), 3);
+    this.put(new LineSegments(pole, new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthTest: !ink })), 6);
     const trail = new BufferGeometry();
     trail.setAttribute("position", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1) * 6 * 3), 3).setUsage(DynamicDrawUsage));
     trail.setAttribute("next", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1) * 6 * 4), 4).setUsage(DynamicDrawUsage));
@@ -206,25 +291,35 @@ export class Room {
         p.xy+=vec2(-d.y,d.x)/max(length(d),1e-5)*sign(next.w)*(.004+.012*a);gl_Position=projectionMatrix*p;}`,
       fragmentShader: `varying float a;void main(){gl_FragColor=vec4(${vec(OBJECT)},a*.6);}`,
     }));
-    this.put(this.trailMesh, 5);
+    this.put(this.trailMesh, 6);
     const sign = quad(SLOTS);
     this.logos = this.live(sign, "spot", SLOTS, 4);
     this.signs = this.live(sign, "sign", SLOTS, 1);
     this.put(new Mesh(sign, new ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: false, uniforms: { map: { value: logoTexture(dpr, !!look.ink) }, px: this.px },
+      transparent: true, depthWrite: false, depthTest: false, uniforms: { map: logoMap, px },
       vertexShader: `${STAND}attribute vec4 spot;attribute float sign;uniform float px;varying vec2 u;varying float a;void main(){a=spot.w;u=vec2((sign+position.x*.5+.5)/${SIGN.n}.,position.y*.5+.5);
-        gl_Position=stand(spot.xyz,vec2(0.,${LOGO.y.toFixed(3)}-${LOGO.gap.toFixed(1)}*px)+position.xy*${(SIGN.cell / 2).toFixed(1)}*px);}`,
-      fragmentShader: `uniform sampler2D map;varying vec2 u;varying float a;void main(){vec4 t=texture2D(map,u);gl_FragColor=vec4(mix(${vec(look.ink ?? look.logo)},${vec(look.logo)},t.r),t.a*a);}`,
-    })), 5);
-    const gem = quad(SLOTS);
+        gl_Position=stand(spot.xyz,vec2(0.,${num(LOGO.y)}-${LOGO.gap.toFixed(1)}*px)+position.xy*${(SIGN.cell / 2).toFixed(1)}*px);}`,
+      fragmentShader: `uniform sampler2D map;varying vec2 u;varying float a;void main(){float w=0.;vec4 t=texture2D(map,u);${FILL}}`,
+    })), 8);
+    const halo = quad(SLOTS), gem = instanced(new OctahedronGeometry(1), SLOTS);
     this.spots = this.live(gem, "spot", SLOTS, 4);
     this.glows = this.live(gem, "glow", SLOTS, 2); // how loud it is, how much it moves
-    this.put(new Mesh(gem, new ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: !light, // never behind the furniture
-      vertexShader: `${STAND}attribute vec4 spot;attribute vec2 glow;varying vec2 q;varying float a;varying vec2 g;void main(){q=position.xy*.24;a=spot.w;g=glow;gl_Position=stand(spot.xyz,q);}`,
-      fragmentShader: `varying vec2 q;varying float a;varying vec2 g;void main(){float d=abs(q.x)+abs(q.y),w=fwidth(d),s=.02+.076*pow(g.x,1.6),core=smoothstep(s+w*.5,s-w*.5,d)*(.45+.55*smoothstep(0.,.35,g.x));
-        float halo=pow(max(0.,1.-length(q)/.24),2.)*min(.6,.4*g.x*g.x+.35*g.y);vec3 k=mix(${vec(DIM)},${vec(OBJECT)},smoothstep(.0,.15,g.x))*(q.y<0.?.82:1.12);${light ? `float rim=smoothstep(s+.01+w*.5,s+.01-w*.5,d)*smoothstep(0.,.15,g.x);k=mix(${vec(look.ink ?? OBJECT)},k,max(core,step(rim,.001)));halo=max(halo,rim);` : ""}gl_FragColor=vec4(k,a*max(core,halo));}`,
+    halo.setAttribute("spot", gem.getAttribute("spot")); halo.setAttribute("glow", gem.getAttribute("glow"));
+    this.put(new Mesh(halo, new ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: !ink, blending: AdditiveBlending,
+      vertexShader: `${STAND}attribute vec4 spot;attribute vec2 glow;varying vec2 q;varying float a;void main(){q=position.xy;a=spot.w*min(.3,.2*glow.x*glow.x+.18*glow.y);gl_Position=stand(spot.xyz,q*.26);}`,
+      fragmentShader: `varying vec2 q;varying float a;void main(){float d=max(0.,1.-length(q));gl_FragColor=vec4(${vec(OBJECT)}*a*d*d,1.);}`,
     })), 6);
+    const GEM = "attribute vec4 spot;attribute vec2 glow;float big(){return spot.w*(.028+.082*pow(glow.x,1.6));}";
+    if (ink) this.put(new Mesh(gem, new ShaderMaterial({ side: BackSide, uniforms: { px },
+      vertexShader: `${GEM}uniform float px;void main(){vec4 v=viewMatrix*vec4(spot.xyz+position*vec3(1.,1.15,1.)*big(),1.);v.xy+=normalize((mat3(viewMatrix)*position).xy+1e-4)*px*2.6*spot.w;v.z-=.02;gl_Position=projectionMatrix*v;}`,
+      fragmentShader: `void main(){gl_FragColor=vec4(${vec(ink)},1.);}`,
+    })), 6);
+    this.put(new Mesh(gem, new ShaderMaterial({
+      vertexShader: `${GEM}varying float k;varying float a;void main(){k=.5+.5*dot(normalize(normal),vec3(-.36,.8,.48));a=spot.w*(.5+.5*smoothstep(0.,.3,glow.x));gl_Position=projectionMatrix*viewMatrix*vec4(spot.xyz+position*vec3(1.,1.15,1.)*big(),1.);}`,
+      fragmentShader: `varying float k;varying float a;void main(){gl_FragColor=vec4(mix(${vec(DIM)}*.7,${vec(OBJECT)},a)*(.5+.55*k),1.);}`,
+    })), 7);
+    this.setSharpness(dpr);
   }
 
   private live(g: InstancedBufferGeometry, name: string, n: number, size: number): Float32Array {
@@ -239,63 +334,135 @@ export class Room {
     o.frustumCulled = false;
     this.scene.add(o);
   }
+  private setSharpness(dpr: number): void { this.dpr = dpr; this.renderer.setPixelRatio(Math.min(2, dpr) * STEPS[this.quality]!); }
 
   /** Shows or hides parts of the furnished room, from the next picture on. */
-  show(parts: Parts): void { if (this.decor) { this.decor.show(parts); this.decor.stale = true; this.renderer.shadowMap.needsUpdate = true; this.open.value = parts.walls ? 0 : 1; this.up.value = parts.speakers ? 1 : 0; } }
-  /** Fits the room into a picture of this size (css pixels). Returns what a logo takes there, in room units. */
-  resize(w: number, h: number, dpr: number): number {
-    this.renderer.setPixelRatio(Math.min(2, dpr));
+  show(parts: Parts): void { this.parts = parts; if (this.decor?.things) { this.decor.things.show(parts); this.restage(); } }
+  private restage(): void { if (this.decor) { this.decor.stale = true; this.renderer.shadowMap.needsUpdate = true; } }
+
+  /** Fits a picture of this size (css pixels). Returns what a logo takes there, in room units. */
+  resize(eye: Eye, w: number, h: number, dpr: number): number {
+    this.setSharpness(dpr);
     this.renderer.setSize(w, h, false);
-    const { k, x, y } = view(w, h, this.decor ? TALL : undefined), n = NEAR / DISTANCE;
-    const p = this.camera.projectionMatrix.makePerspective((x - (w * k) / 2) * n, (x + (w * k) / 2) * n, (y + (h * k) / 2) * n, (y - (h * k) / 2) * n, NEAR, FAR);
-    this.camera.projectionMatrixInverse.copy(p).invert();
-    if (this.decor) { // whole screen pixels each, about as large in the room at every size of the picture
-      const { decor } = this, r = this.renderer.getPixelRatio(), size = Math.max(1, Math.round((0.0175 / k) * r)), cols = Math.ceil((w * r) / size), rows = Math.ceil((h * r) / size), t = (size * k) / r;
-      decor.size.value = size;
-      decor.texel.value = t;
-      decor.target.setSize(cols, rows);
-      const left = x - (w * k) / 2, foot = y - (h * k) / 2;
-      decor.camera.projectionMatrix.makePerspective(left * n, (left + cols * t) * n, (foot + rows * t) * n, foot * n, NEAR, FAR);
-      decor.camera.projectionMatrixInverse.copy(decor.camera.projectionMatrix).invert();
-      decor.stale = true;
+    eye.resize(w, h);
+    const { shape } = eye, key = `${shape.w} ${shape.d} ${shape.h}`;
+    if (key !== this.shaped) {
+      this.shaped = key;
+      this.size.value.set(shape.w, shape.h, shape.d);
+      if (this.walls) { this.walls.geometry.dispose(); this.walls.geometry = shell(shape); }
+      if (this.decor) {
+        free(this.decor.scene);
+        this.decor.scene.clear();
+        this.decor.scene.background = new Color(this.look.bg);
+        this.decor.things = this.look.furnish!(this.decor.scene, this.renderer, this.decor.texel, shape);
+        this.decor.things.show(this.parts);
+      }
     }
-    this.px.value = k * Math.min(1, Math.max(0.8, 1 / k / 75)); // names and logos are a little smaller in a small picture
-    return LOGO.px * this.px.value;
+    this.restage();
+    const k = eye.k * eye.now.zoom;
+    return LOGO.px * k * scaleOf(k);
   }
+  private seenFrom = "";
+  /** Points the cameras as the eye looks. */
+  private aim(eye: Eye): void {
+    const { width: w, height: h, k, mx, my, now, size } = eye, key = `${k} ${mx} ${my} ${now.az} ${now.pitch} ${now.pair} ${w} ${h} ${this.renderer.getPixelRatio()} ${eye.raised}`;
+    if (key === this.seenFrom) return;
+    this.seenFrom = key;
+    const n = NEAR / DISTANCE, { camera, decor } = this;
+    camera.position.set(...eye.place);
+    camera.lookAt(...Eye.TARGET);
+    camera.updateMatrixWorld();
+    const p = camera.projectionMatrix.makePerspective((mx - (w * k) / 2) * n, (mx + (w * k) / 2) * n, (my + (h * k) / 2) * n, (my - (h * k) / 2) * n, NEAR, FAR);
+    camera.projectionMatrixInverse.copy(p).invert();
+    this.px.value = k * scaleOf(k * now.zoom);
+    for (let c = 0; c < NCH; c++) { this.spk.value.set([eye.at[c * 3]!, eye.at[c * 3 + 1]!, eye.at[c * 3 + 2]!, size[c]!], c * 4); this.reach.value[c] = eye.reach[c]!; }
+    this.lean.value.set(eye.lean);
+    if (!decor) return;
+    // whole screen pixels each, about as large in the room at every size of the picture
+    const r = this.renderer.getPixelRatio(), step = Math.max(1, Math.round((0.0175 / (k * now.zoom)) * r)), cols = Math.ceil((w * r) / step), rows = Math.ceil((h * r) / step), t = (step * k) / r, left = mx - (w * k) / 2, foot = my - (h * k) / 2;
+    decor.size.value = step;
+    decor.texel.value = t;
+    if (decor.plain.width !== cols || decor.plain.height !== rows) { decor.plain.setSize(cols, rows); decor.lit.setSize(cols, rows); }
+    const o = decor.camera;
+    o.position.copy(camera.position); o.quaternion.copy(camera.quaternion); o.updateMatrixWorld();
+    o.projectionMatrix.makePerspective(left * n, (left + cols * t) * n, (foot + rows * t) * n, foot * n, NEAR, FAR);
+    o.projectionMatrixInverse.copy(o.projectionMatrix).invert();
+    decor.light.back.multiplyMatrices(o.matrixWorld, o.projectionMatrixInverse);
+    if (this.paired !== now.pair) { this.paired = now.pair; this.renderer.shadowMap.needsUpdate = true; decor.things.pair(now.pair); }
+    decor.things.look(camera.position);
+    decor.stale = true;
+  }
+  private paired = -1;
 
   draw(d: Display): void {
-    const { pools, bars, names, spots, rings, poles, logos } = this;
+    this.watch();
+    const { bars, names, spots, rings, poles, logos, marks, lamp, hue } = this, { eye, hot } = d;
+    this.aim(eye);
     for (let c = 0, n = 0; c < NCH; c++) {
-      const lit = d.lit[c]!, alive = d.alive[c]! * lit, level = d.level[c]!, at = c * 4;
+      const lit = d.lit[c]!, alive = d.alive[c]! * lit, level = d.level[c]!, at = c * 4, i3 = c * 3, big = eye.size[c]!;
       let r = 0, g = 0, b = 0, sum = 1e-6;
       for (let i = 0, k = barsOf(c); i < k; i++, n++) {
-        const v = d.bars[c * NB + i]!, w = d.tone[c * NB + i]!, col = this.colors[i]!;
-        bars[n * 2] = v; bars[n * 2 + 1] = alive;
+        const w = d.tone[c * NB + i]!, col = this.colors[i]!;
+        bars[n * 2] = d.bars[c * NB + i]!; bars[n * 2 + 1] = alive;
         r += col.r * w; g += col.g * w; b += col.b * w; sum += w;
       }
-      pools[at] = r / sum; pools[at + 1] = g / sum; pools[at + 2] = b / sum; pools[at + 3] = level * level * lit;
-      names[c] = alive;
+      hue.value[i3] = r / sum; hue.value[i3 + 1] = g / sum; hue.value[i3 + 2] = b / sum;
+      lamp.value[at] = eye.at[i3]!; lamp.value[at + 1] = eye.at[i3 + 1]! + 0.14 + 0.3 * level * big; lamp.value[at + 2] = eye.at[i3 + 2]! + 0.1; lamp.value[at + 3] = level * level * lit * (c < 2 ? 1 : big);
+      names[at] = eye.at[i3]!; names[at + 1] = eye.foot(c); names[at + 2] = eye.at[i3 + 2]!;
+      names[at + 3] = hot?.kind === "speakers" && hot.index === c ? 2 : 0.25 + 0.75 * alive;
+      // its logos in a row
+      let row = 0, x = 0;
+      for (let k = 0; k < SIGNS; k++) row += d.signs[c * SIGNS + k]!;
+      for (let k = 0, m = c * SIGNS; k < SIGNS; k++, m++) {
+        const a = d.signs[m]!;
+        marks[m * 3] = k; marks[m * 3 + 1] = (x + (a - row) / 2) * 18; marks[m * 3 + 2] = a * (0.25 + 0.6 * alive) * (c < 2 ? 1 : big);
+        x += a;
+        for (let q = 0; q < 3; q++) this.markPlace[m * 3 + q] = names[at + q]!;
+      }
     }
     for (let s = 0; s < SLOTS; s++) {
-      const x = d.place[s * 3]!, y = d.place[s * 3 + 1]! + 0.05, z = d.place[s * 3 + 2]!, a = d.shown[s]! * d.objectLit[s]!, i = s * 4, p = s * 6;
+      const x = d.place[s * 3]!, y = d.place[s * 3 + 1]!, z = d.place[s * 3 + 2]!, a = d.drawn[s]! * d.objectLit[s]!, i = s * 4, p = s * 6;
       spots[i] = rings[i] = x; spots[i + 1] = y; spots[i + 2] = rings[i + 2] = z; spots[i + 3] = rings[i + 3] = a;
       this.glows[s * 2] = d.loud[s]!; this.glows[s * 2 + 1] = d.moving[s]!;
       this.poleTints[s * 8 + 3] = this.poleTints[s * 8 + 7] = 0.45 * a;
-      logos[i] = x; logos[i + 1] = y; logos[i + 2] = z; logos[i + 3] = a * d.logo[s]! * d.strength[s]!;
+      logos[i] = x; logos[i + 1] = y; logos[i + 2] = z; logos[i + 3] = a * d.logo[s]! * (hot?.kind === "objects" && hot.index === s ? 1.3 : d.strength[s]!);
       this.signs[s] = Math.min(SIGN.n - 1, d.sign[s]!);
-      this.wides[s] = Math.max(0.06, (d.extent[s]! * ROOM.w * 0.8) / 2);
-      poles[p] = poles[p + 3] = x; poles[p + 4] = Math.max(0, y - below(y, z, (-LOGO.y + (LOGO.gap + LOGO.px / 2 + 2) * this.px.value) * d.logo[s]!)); poles[p + 2] = poles[p + 5] = z;
+      this.wides[s] = Math.max(0.055, (d.extent[s]! * eye.shape.w * 0.8) / 2);
+      poles[p] = poles[p + 3] = x; poles[p + 4] = Math.max(0, y - eye.below(x, y, z, (-LOGO.y + (LOGO.gap + LOGO.px / 2 + 2) * this.px.value) * d.logo[s]!)); poles[p + 2] = poles[p + 5] = z;
     }
-    if (this.decor?.stale) {
-      this.decor.stale = false;
-      this.renderer.setRenderTarget(this.decor.target);
-      this.renderer.render(this.decor.scene, this.decor.camera);
-      this.renderer.setRenderTarget(null);
+    for (let c = TOP, p = SLOTS * 6, q = SLOTS * 8; c < NCH; c++, p += 6, q += 8) { // from under its name, fading on the way
+      const x = eye.at[c * 3]!, y = eye.foot(c), z = eye.at[c * 3 + 2]!;
+      poles[p] = poles[p + 3] = x; poles[p + 1] = 0; poles[p + 4] = Math.max(0, y - eye.below(x, y, z, 0.13 + 32 * this.px.value)); poles[p + 2] = poles[p + 5] = z;
+      this.poleTints[q + 3] = 0.12 * eye.size[c]!; this.poleTints[q + 7] = 0.34 * eye.size[c]!;
     }
     this.drawTrails(d);
     for (const a of this.moved) a.needsUpdate = true;
+    this.renderer.info.reset();
+    if (this.decor) {
+      const { decor, renderer } = this;
+      if (decor.stale) { decor.stale = false; renderer.setRenderTarget(decor.plain); renderer.render(decor.scene, decor.camera); }
+      renderer.setRenderTarget(decor.lit);
+      renderer.render(decor.light.scene, decor.camera);
+      renderer.setRenderTarget(null);
+    }
     this.renderer.render(this.scene, this.camera);
   }
+
+  /** Counts the time between pictures while they follow each other, and lowers the sharpness when they are slow and that helps. */
+  private watch(): void {
+    const now = performance.now(), gap = now - this.last;
+    this.last = now;
+    if (gap > 250 || gap < 1) { this.seen = 0; return; }
+    this.pace = this.seen ? this.pace + (gap - this.pace) * 0.08 : gap;
+    if (++this.seen < WATCH) return;
+    this.seen = 0;
+    if (this.before && this.pace > this.before * 0.9) { this.quality--; this.before = -1; this.sharpen(); return; } // it was not the drawing
+    if (this.pace < SLOW_MS || this.before < 0 || this.quality + 1 >= STEPS.length) { this.before = this.before < 0 ? -1 : 0; return; }
+    this.before = this.pace;
+    this.quality++;
+    this.sharpen();
+  }
+  private sharpen(): void { this.setSharpness(this.dpr); }
 
   private drawTrails(d: Display): void {
     const t = this.trails, next = this.trailNext;
@@ -305,12 +472,12 @@ export class Room {
       for (let q = 0; q < 6; q++, o++) {
         // corners new-left, new-right, old-right, new-left, old-right, old-left; an old corner looks back, so its side is turned round
         const old = q === 2 || q > 3, p = old ? b : a, n = old ? a : b, left = q === 0 || q === 3 || q === 5;
-        for (let k = 0; k < 3; k++) { const lift = k === 1 ? 0.05 : 0; t[o * 3 + k] = from[p + k]! + lift; next[o * 4 + k] = from[n + k]! + lift; }
+        for (let k = 0; k < 3; k++) { t[o * 3 + k] = from[p + k]!; next[o * 4 + k] = from[n + k]!; }
         next[o * 4 + 3] = (left !== old ? 1 : -1) * Math.max(1e-3, old ? y : x);
       }
     };
     for (let s = 0; s < SLOTS; s++) {
-      const len = d.trailLength[s]!, m = d.moving[s]!;
+      const len = d.trailLength[s]!, m = d.moving[s]! * d.drawn[s]!;
       if (d.objectLit[s]! < 1) continue;
       if (m < 0.02) continue;
       for (let i = 0; i + 1 < len; i++) {
@@ -323,15 +490,20 @@ export class Room {
   }
 
   dispose(): void {
-    this.decor?.target.dispose();
-    for (const scene of [this.scene, this.decor?.scene]) scene?.traverse((o) => {
-      const m = o as Mesh;
-      m.geometry?.dispose();
-      const x = m.material as Material | undefined;
-      (x as ShaderMaterial | undefined)?.uniforms?.map?.value.dispose();
-      x?.dispose();
-    });
+    if (this.decor) { this.decor.plain.depthTexture?.dispose(); this.decor.plain.dispose(); this.decor.lit.dispose(); free(this.decor.scene); free(this.decor.light.scene); }
+    free(this.scene);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
+}
+/** Names and logos are a little smaller in a small picture. `k`: room units per css pixel, without zoom. */
+const scaleOf = (k: number): number => Math.min(1, Math.max(0.82, 1 / k / 95));
+function free(scene: Scene): void {
+  scene.traverse((o) => {
+    const m = o as Mesh;
+    m.geometry?.dispose();
+    const x = m.material as Material | undefined;
+    (x as ShaderMaterial | undefined)?.uniforms?.map?.value?.dispose?.();
+    x?.dispose();
+  });
 }

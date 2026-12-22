@@ -53,22 +53,22 @@ class Monitor {
   /** The song that plays; again when it starts, since its file may have been closed to the page until then. */
   follow(): void { this.feed?.follow(player.current); }
   wake = (): void => { if (this.feed && !this.raf) this.raf = requestAnimationFrame(this.frame); };
-  /** Draws once more without moving on: something else changed. */
+  /** Draws once more without moving on: something else changed. (After a turn of the eye, `wake` is enough.) */
   redraw(): void { for (const f of this.lookers) f(this.display); }
 
   private frame = (now: number): void => {
     this.raf = 0;
     if (!this.feed) return;
     this.display.reduced = this.still.matches || reduced();
-    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.016, change = this.feed.step(dt);
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.016, change = this.feed.step(dt), turning = this.display.eye.step(dt, this.display.reduced);
     if (this.feed.known !== this.known) this.known = this.feed.known;
     if (this.feed.heard !== this.heard) this.heard = this.feed.heard;
     const render = player.spatialPlay?.render, loose = this.feed.loose(!!render && isWide(render));
     if (loose !== this.loose) this.loose = loose;
     this.last = now;
-    if (change < 0) this.since ||= now; else { this.since = 0; this.waiting = false; this.redraw(); }
+    if (change < 0) { this.since ||= now; if (turning) this.redraw(); } else { this.since = 0; this.waiting = false; this.redraw(); }
     if (this.since && now - this.since > WAIT_MS) this.waiting = true;
-    if (player.playing || change > SETTLED || (this.since && !this.waiting)) this.wake();
+    if (player.playing || change > SETTLED || turning || (this.since && !this.waiting)) this.wake();
     else this.last = 0; // at rest until something new comes
   };
 }

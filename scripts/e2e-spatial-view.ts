@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { cover, FRAME, objectPlace, project, TALL, view } from "../web/player/spatial/layout";
+import { Eye, METER, plateOf } from "../web/player/spatial/layout";
 
 const ROOT = join(import.meta.dir, ".."), PWA = join(ROOT, "dist", "pwa");
 const args = process.argv.slice(2), at = args.indexOf("--shots"), shots = at >= 0 ? args[at + 1]! : null;
@@ -104,14 +104,18 @@ async function open(width: number, height: number) {
   const one = readFileSync(join(ROOT, "shared", "fixtures", "openjoc", "joc.lifecycle.ec3")), ec3 = Buffer.concat(Array.from({ length: 24 }, () => one));
   await page.evaluate(() => { const i = document.createElement("input"); i.type = "file"; i.id = "e2e-in"; document.body.append(i); });
   await page.setInputFiles("#e2e-in", { name: "song.ec3", buffer: ec3, mimeType: "application/octet-stream" });
-  await page.evaluate(async () => {
+  await page.evaluate(async (rich: boolean) => {
     const root = await navigator.storage.getDirectory();
     const put = async (name: string, data: Blob | ArrayBuffer) => { const h = await root.getFileHandle(name, { create: true }), w = await h.createWritable(); await w.write(data); await w.close(); return h; };
     const ec3 = await put("song.ec3", (document.getElementById("e2e-in") as HTMLInputElement).files![0]!);
     // 30 s of stereo: 120 Hz on the left, 9 kHz and quieter on the right
     const n = 48000 * 30, b = new ArrayBuffer(44 + n * 4), v = new DataView(b), s = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     s(0, "RIFF"); v.setUint32(4, 36 + n * 4, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, n * 4, true);
-    for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, 9000 * Math.sin((2 * Math.PI * 120 * i) / 48000), true); v.setInt16(46 + i * 4, 2000 * Math.sin((2 * Math.PI * 9000 * i) / 48000), true); }
+    if (rich) for (let i = 0; i < n; i++) for (const [c, tones] of [[0, [[45, 5200], [130, 7000], [700, 3600], [3300, 900], [9000, 260]]], [1, [[45, 4200], [180, 5200], [1100, 4600], [4100, 1300], [10500, 380]]]] as const) {
+      const t = i / 48000, beat = 0.35 + 0.65 * Math.exp(-3 * ((t * 2 + c * 0.1) % 1));
+      v.setInt16(44 + i * 4 + c * 2, beat * tones.reduce((a, [f, l]) => a + l * Math.sin(2 * Math.PI * f * t), 0), true);
+    }
+    else for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, 9000 * Math.sin((2 * Math.PI * 120 * i) / 48000), true); v.setInt16(46 + i * 4, 2000 * Math.sin((2 * Math.PI * 9000 * i) / 48000), true); }
     const wav = await put("song.wav", b);
     const db: IDBDatabase = await new Promise((res, rej) => { const r = indexedDB.open("dreepy"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
     const tx = db.transaction(["folders", "tracks"], "readwrite");
@@ -125,7 +129,7 @@ async function open(width: number, height: number) {
     tx.objectStore("tracks").put(rec(3, "Third song", true));
     await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
     db.close();
-  });
+  }, !!shots);
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.getByRole("button", { name: "Skip" }).click({ timeout: 8000 }).catch(() => {});
@@ -137,6 +141,7 @@ async function open(width: number, height: number) {
 }
 const playing = (page: any, path: string, from = 0.3) => page.waitForFunction(([p, t]: any) => { const e = (window as any).__el; return e && e.currentTime > t && !e.paused && e.src.includes(p); }, [path, from], { timeout: 30000, polling: 30 });
 const badge = (page: any) => page.locator("footer button.spatial");
+const cube = (page: any) => page.locator("footer button[aria-label=Visualiser]");
 const v = (page: any, x: string) => page.evaluate((x: string) => (window as any)[x], x);
 
 try {
@@ -156,9 +161,27 @@ try {
       await page.waitForFunction(() => (window as any).__draws > 20, null, { timeout: 15000 });
       await sleep(2500);
       await page.screenshot({ path: join(shots, `${name}.png`) });
+      if (name === "pit-1280") { // turned, with the pointer on a bar
+        const b = (await page.locator(".room .stage").boundingBox())!, drag = async (dx: number, dy: number) => { await page.mouse.move(b.x + 400, b.y + 420); await page.mouse.down(); await page.mouse.move(b.x + 400 + dx, b.y + 420 + dy, { steps: 12 }); await page.mouse.up(); await sleep(700); };
+        await drag(-110, -40);
+        await page.mouse.move(b.x + 330, b.y + 330);
+        await page.screenshot({ path: join(shots, `${name}-turned.png`) });
+        await page.locator(".room").getByRole("button", { name: "Back to the usual angle" }).click();
+        await sleep(600);
+      }
       await page.locator(".room").getByText("Living room", { exact: true }).click();
       await sleep(1800);
       await page.screenshot({ path: join(shots, `${name}-living.png`) });
+      if (name === "money-1280" || name === "money-480") {
+        await page.locator("button.pb[aria-label='Next Track']").click();
+        await playing(page, "blob:");
+        await page.mouse.move(5, 5);
+        await sleep(1800);
+        await page.screenshot({ path: join(shots, `${name}-stereo-living.png`) });
+        await page.locator(".room").getByText("Studio", { exact: true }).click();
+        await sleep(1500);
+        await page.screenshot({ path: join(shots, `${name}-stereo.png`) });
+      }
       if (name === "pit-1280") {
         const part = (n: string) => page.locator(".room .parts").getByRole("button", { name: n }).click();
         await part("Walls"); await page.waitForTimeout(300); await page.screenshot({ path: join(shots, `${name}-open.png`) });
@@ -181,12 +204,19 @@ try {
   } else {
     const { ctx, page, errors, asked, row } = await open(1280, 800);
     const draws = () => v(page, "__draws"), stage = page.locator(".room .stage");
-    /** How much colour a speaker's bars show, 0..255: 0 for grey. */
-    const colour = async (c: number) => {
-      const box = (await stage.boundingBox())!, side = Math.min(36, box.width * 0.03), b = cover(c);
-      const k = Math.max((FRAME.right - FRAME.left) / (box.width - side * 2), (FRAME.top - FRAME.bottom) / (box.height - side * 2));
-      const x = (r: number) => box.x + box.width / 2 + (r - (FRAME.left + FRAME.right) / 2) / k, y = (r: number) => box.y + box.height / 2 - (r - (FRAME.top + FRAME.bottom) / 2) / k;
-      const png = await page.screenshot({ clip: { x: x(b.left), y: y(b.top), width: x(b.right) - x(b.left), height: (b.top - b.bottom - 0.25) / k } });
+    /** The eye as the page has it at its usual angle. */
+    const looking = async (living = false, stereo = false) => {
+      const box = (await stage.boundingBox())!, eye = new Eye();
+      eye.furnished = eye.raised = living;
+      eye.now.pair = eye.to.pair = stereo ? 1 : 0;
+      eye.resize(box.width, box.height);
+      return { box, eye };
+    };
+    /** How much colour a speaker's bars show, 0..255: near 0 for grey. */
+    const colour = async (c: number, stereo = false) => {
+      const { box, eye } = await looking(false, stereo), i = c * 3, x = eye.at[i]!, y = eye.at[i + 1]!, z = eye.at[i + 2]!, half = (plateOf(c) / 2) * eye.size[c]!;
+      const [l, foot] = eye.pixel(x - half, y + METER.plate * eye.size[c]!, z), [r, top] = eye.pixel(x + half, y + eye.reach[c]! * eye.size[c]!, z);
+      const png = await page.screenshot({ clip: { x: box.x + l, y: box.y + top, width: r - l, height: foot - top } });
       return page.evaluate(async (d: string) => {
         const img = await createImageBitmap(await (await fetch(d)).blob()), g = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
         g.drawImage(img, 0, 0);
@@ -226,14 +256,14 @@ try {
     const isolate = page.getByRole("button", { name: "Isolate", exact: true }), src = () => page.evaluate(() => (window as any).__el.src as string), time = () => page.evaluate(() => (window as any).__el.currentTime as number);
     await isolate.click();
     const chips = page.locator("aside[aria-label=Isolation]"), was = await time();
-    check(await chips.getByRole("button", { name: "Subwoofer (LFE)" }).isDisabled(), "isolate: LFE is not offered on headphones");
+    check(await chips.getByRole("button", { name: "Subwoofer" }).isDisabled(), "isolate: LFE is not offered on headphones");
     await chips.getByRole("button", { name: "Front left", exact: true }).click();
     await chips.getByRole("button", { name: "Front right", exact: true }).click({ modifiers: ["Shift"] });
     await page.waitForFunction((t: number) => { const e = (window as any).__el; return e.src.endsWith("speakers=3") && e.currentTime > t + 0.3 && !e.paused; }, was, { timeout: 15000 });
     check((await time()) < was + 12, "two speakers alone: the song goes on where it was", `${was.toFixed(1)} -> ${(await time()).toFixed(1)} s`);
     await chips.getByRole("button", { name: /^Object / }).first().click({ modifiers: ["Shift"] });
     await page.waitForFunction(() => { const e = (window as any).__el; return /objects=[1-9]\d*&speakers=3$/.test(e.src) && e.currentTime > 0 && !e.paused && e.readyState > 2; }, null, { timeout: 15000 });
-    check((await chips.locator("button.part.on").count()) === 3 && (await page.locator("footer button.alone").innerText()).includes("FL, FR + Object"), "two speakers and an object together");
+    check((await chips.locator("button.part.on").count()) === 3 && (await page.locator("footer button.alone").innerText()).includes("Left, Right + Object"), "two speakers and an object together");
     await chips.getByRole("button", { name: /^Object / }).first().click();
     await page.waitForFunction(() => /objects=[1-9]\d*&speakers=0$/.test((window as any).__el.src) && !(window as any).__el.paused, null, { timeout: 15000 });
     check((await chips.locator("button.part.on").count()) === 1, "an object takes the speakers' place");
@@ -283,8 +313,8 @@ try {
     await page.locator("button.pb[aria-label='Next Track']").click();
     await playing(page, "blob:");
     await sleep(2500);
-    const l = await colour(FL), r = await colour(FR), b = await colour(LB);
-    check(l > 50 && r > 50 && b < 30 && (await badge(page).count()) === 0, "a stereo song: only left and right are lit, and the badge is gone", `FL ${l}, FR ${r}, Lb ${b}`);
+    const l = await colour(FL, true), r = await colour(FR, true);
+    check(l > 60 && r > 60 && (await badge(page).count()) === 0 && (await cube(page).isVisible()) && (await page.locator(".room header h1").innerText()) === "Stereo", "a stereo song: its two speakers stand closer, and the view stays reachable", `left ${l}, right ${r}`);
     await page.locator("button.pb[aria-label='Next Track']").click();
     await playing(page, "/spatial/3");
     await sleep(2000);
@@ -296,8 +326,7 @@ try {
     await drawn(10);
     check((await v(page, "__workers")) === 1 && (await page.evaluate(() => (window as any).__gl.filter((g: any) => !g.isContextLost()).length)) === 1, "the living room: still one worker and one WebGL context");
     {
-      const r = (await stage.boundingBox())!, side = Math.min(36, r.width * 0.03), k = Math.max((TALL.right - TALL.left) / (r.width - side * 2), (TALL.top - TALL.bottom) / (r.height - side * 2)), b = cover(LFE, true);
-      const x = r.x + r.width / 2 + ((b.left + b.right) / 2 - (TALL.left + TALL.right) / 2) / k, y = r.y + r.height / 2 - (b.bottom + 0.2 - (TALL.top + TALL.bottom) / 2) / k;
+      const { box, eye } = await looking(true), b = eye.cover(LFE), x = box.x + box.width / 2 + ((b.left + b.right) / 2 - eye.mx) / eye.k, y = box.y + box.height / 2 - (b.bottom + 0.3 - eye.my) / eye.k;
       await page.mouse.click(x, y);
       await page.locator("footer .alone").waitFor({ timeout: 5000 });
       check(true, "the living room: a click on a speaker isolates it");
@@ -344,13 +373,14 @@ try {
       await playing(page, "/spatial/1");
       await badge(page).click();
       await page.getByRole("button", { name: "Isolate", exact: true }).click();
-      const box = (await page.locator(".room .stage").boundingBox())!, v = view(box.width, box.height), tab = page.locator("aside[aria-label=Isolation]"), chip = (i: number) => tab.getByRole("button", { name: new RegExp(`^Object ${i}\\b`) });
+      const box = (await page.locator(".room .stage").boundingBox())!, eye = new Eye(), tab = page.locator("aside[aria-label=Isolation]"), chip = (i: number) => tab.getByRole("button", { name: new RegExp(`^Object ${i}\\b`) });
       const over = async (i: number, x: number, y: number, z: number) => {
-        const at = [0, 0, 0] as unknown as Float32Array;
-        objectPlace(x, y, z, at, 0);
-        const [px, py] = project([at[0]!, at[1]! + 0.05, at[2]!]);
+        const at: [number, number, number] = [0, 0, 0];
+        eye.resize(box.width, box.height);
+        eye.object(x, y, z, at, 0);
+        const [px, py] = eye.pixel(...at);
         await page.mouse.move(5, 5);
-        await page.mouse.move(box.x + box.width / 2 + (px - v.x) / v.k, box.y + box.height / 2 - (py - v.y) / v.k);
+        await page.mouse.move(box.x + px, box.y + py);
         return (await page.locator(".room .what", { hasText: `Object ${i}` }).count()) === 1;
       };
       const go = async (t: number) => { await page.evaluate((t: number) => { (window as any).__el.currentTime = t; }, t); await playing(page, "/spatial/1", t + 0.3); await page.waitForFunction(() => !document.querySelector(".room .stage.waiting")); await sleep(700); };
