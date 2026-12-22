@@ -1,89 +1,176 @@
 <script lang="ts">
-  // Sound: the first settings page. Where Dreepy works, and every effect with its switch and its one main control. What takes more than
-  // that has a page of its own, one click away.
-  import { MAX_BOOST_AMOUNT, boostAmountOf } from "../../shared/math";
-  import { placeInfo } from "../../shared/mode";
-  import { renderName, cleanSpatialMode } from "../../shared/spatial/config";
+  // Sound: where the settings open, and the way to every other settings page. Left: the graph, the volume, the boost and "Hold for
+  // original". Right: the place, then what shapes the sound (rows with little content open here), then Advanced.
+  import { onDestroy } from "svelte";
+  import { MAX_BOOST_AMOUNT, boostAmountOf, gearName } from "../../shared/math";
+  import { hasPlayer, placeInfo } from "../../shared/mode";
+  import { cleanSpatialMode, renderName } from "../../shared/spatial/config";
   import { app } from "../core";
-  import { brir, setBrir } from "../core/brir.svelte";
-  import { globalMode } from "../core/global.svelte";
-  import { currentMode, currentPlace, usesSystemVolume } from "../core/mode.svelte";
-  import { PLACE_ICON, needsSetup } from "../core/places.svelte";
-  import { report } from "../player/actions";
+  import { install, installApp } from "../core/install.svelte";
+  import { mobile } from "../core/mobile";
+  import { currentPlace } from "../core/mode.svelte";
+  import { PLACE_ICON, needsSetup, openPlayer, pickPlace, places, wanted } from "../core/places.svelte";
+  import { enter } from "../motion";
+  import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
+  import Scroll from "../player/ui/Scroll.svelte";
   import Switch from "../player/ui/Switch.svelte";
+  import { tip } from "../player/ui/tip.svelte";
+  import { tour } from "../tour/tour.svelte";
+  import HoldButton from "../ui/HoldButton.svelte";
   import Range from "../ui/Range.svelte";
-  import EqProfileBar from "./EqProfileBar.svelte";
-  import { openEntry } from "./SettingsNav.svelte";
+  import { openEntry } from "./entries";
+  import EqRows from "./EqRows.svelte";
+  import ListeningOn from "./ListeningOn.svelte";
+  import { loud } from "./loud.svelte";
+  import PlaceNeeds from "./PlaceNeeds.svelte";
+  import Preview from "./Preview.svelte";
+  import SoundVolume from "./SoundVolume.svelte";
+  import SpatialRows from "./SpatialRows.svelte";
   import { amountWord } from "./util";
 
   const s = $derived(app.settings);
   const place = $derived(currentPlace());
   const amount = $derived(boostAmountOf(s));
-  const follows = $derived(usesSystemVolume() ? "Follows your system volume" : place === "computer" ? "Needs the helper" : currentMode() === "web" ? "Follows the slider in the extension" : "Follows the player's volume slider");
   const bands = $derived(s.fixedFilters.filter((f) => f.enabled !== false).length);
+  // the place that was picked but lacks something, else the present one when it has lost something
+  const short = $derived(wanted.place && wanted.place !== place ? wanted.place : needsSetup() ? place : null);
+  // The hold is the player's own chain: not where the extension or the helper does the sound.
+  const canHold = $derived(hasPlayer(place) && !app.globalNeutral);
+  let open = $state<"eq" | "spatial" | "more" | null>(null);
+  const toggle = (id: typeof open) => (open = open === id ? null : id);
+  const toRange = () => { nav.toRange = true; openEntry("gear"); };
+  const toPlayer = () => (nav.settings = null);
+  // standing alone, "Music" switches back to the player's place first
+  function music(e: MouseEvent) {
+    if (hasPlayer(currentPlace()) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    void openPlayer();
+  }
+  const library = () => (nav.standalone ? void openPlayer("library") : nav.openTab("library"));
+  const warn = $derived(app.overWarning === null ? "" : `System volume is over your limit: ${app.overWarning}% (limit ${s.volumeWarnPercent}%). The sound is cut.`);
+  onDestroy(() => (wanted.place = null));
 </script>
 
-{#snippet link(id: string, label: string)}<button class="go" onclick={() => openEntry(id)}>{label}<Icon name="chevron-right" size={16} /></button>{/snippet}
+{#snippet row(icon: "volume" | "ear" | "adjustments-horizontal" | "cube" | "tool", label: string, value: string, run: () => void, expanded?: boolean)}
+  <button class="row" class:open={expanded} aria-expanded={expanded} onclick={run}>
+    <Icon name={icon} size={20} /><span class="t">{label}</span><span class="v ellipsis">{value}</span><span class="chev"><Icon name="chevron-right" size={16} /></span></button>
+{/snippet}
+{#snippet link(label: string, run: () => void)}
+  <button class="more" onclick={run}><span class="t">{label}</span><Icon name="chevron-right" size={16} /></button>
+{/snippet}
 
-<section class="set-sec">
-  <button class="set-card place" onclick={() => openEntry("where")}>
-    <span class="ic"><Icon name={PLACE_ICON[place]} size={20} /></span>
-    <span class="tx"><b>{placeInfo(place).title}</b>
-      {#if needsSetup()}<small class="bad">Setup not finished</small>{:else}<small>{follows}</small>{/if}</span>
-    <span class="go">{needsSetup() ? "Set up" : "Change"}<Icon name="chevron-right" size={16} /></span>
-  </button>
-</section>
-
-<section class="set-sec">
-  <div class="set-card" class:alloff={!s.eqEnabled}>
-    <div class="fx">
-      <div class="hd"><Icon name="chart-line" size={20} /><div class="t"><b>Volume boost</b><small>More bass and treble at low volume</small></div>
-        {@render link("preview", "Open")}<Switch label="Volume boost" checked={s.volumeEqEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} /></div>
-      <div class="ctl" class:dim={!s.volumeEqEnabled}>
-        <span class="lb">Amount</span><div class="grow"><Range label="Boost amount" value={amount} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(amount)} oninput={(v) => (s.boostAmount = v)} /></div>
-        <output>{amountWord(amount)}</output></div>
+<section class="panel sound">
+  <Scroll memo="eq:main:sound">
+    <div class="page" use:enter>
+      <header>
+        <svelte:element this={nav.standalone ? "a" : "span"} class="brand" href={nav.standalone ? "/" : undefined}><img src="/icon.svg" alt="" width="24" height="24"><h2>Sound</h2></svelte:element>
+        {#if warn}<span class="warn" role="alert" aria-label={warn} use:tip={warn}><Icon name="alert-triangle" size={18} /></span>{/if}
+        {#if nav.standalone}<a class="btn lg" href="/player" onclick={music}><Icon name="music" size={16} />Music</a>
+        {:else}<button class="btn lg" onclick={toPlayer}><Icon name="music" size={16} />Music</button>{/if}
+      </header>
+      <div class="cols">
+        <div class="left">
+          <div class="set-card stage">
+            <div class="graph"><Preview bare height={210} onsetup={toRange} /></div>
+            {#if nav.standalone}<SoundVolume />{/if}
+            <div class="boost">
+              <b>Boost</b>
+              <div class="grow"><Range label="Boost amount" value={amount} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(amount)} disabled={!s.volumeEqEnabled || !s.eqEnabled} oninput={(v) => (s.boostAmount = v)} /></div>
+              <output>{amountWord(amount)}</output>
+              <Switch label="Volume boost" checked={s.volumeEqEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} />
+            </div>
+          </div>
+          {#if canHold}<HoldButton />{/if}
+        </div>
+        <div class="right">
+          {#if !mobile}
+            <div class="seg3" role="radiogroup" aria-label="Where Dreepy works">
+              {#each places as p (p.id)}
+                <button role="radio" aria-checked={place === p.id} class:peek={short === p.id && place !== p.id} data-place={p.id} onclick={() => void pickPlace(p.id)}>
+                  <Icon name={PLACE_ICON[p.id]} size={20} />{p.id === "player" ? "Player" : placeInfo(p.id).title}</button>
+              {/each}
+            </div>
+          {/if}
+          {#if short}{#key short}<PlaceNeeds place={short} />{/key}{/if}
+          {#if !s.eqEnabled}<div class="set-card offnote" role="status"><span>All effects are off</span><button class="btn" onclick={() => (s.eqEnabled = true)}>Switch on</button></div>{/if}
+          <div class="set-card list">
+            <ListeningOn />
+            {@render row("volume", "Loudness", s.gear.loud ? loud.text : "Not set", () => openEntry("gear"))}
+            {@render row("ear", "Set by ear", "", () => openEntry("ear"))}
+            <div class="item" class:open={open === "eq"}>
+              <button class="row" aria-expanded={open === "eq"} onclick={() => toggle("eq")}>
+                <Icon name="adjustments-horizontal" size={20} /><span class="t">Equalizer</span><span class="v">{bands ? `${bands} ${bands === 1 ? "band" : "bands"}` : ""}</span></button>
+              <Switch label="Equalizer" checked={s.fixedEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.fixedEnabled = v)} />
+              <button class="chev" tabindex="-1" aria-hidden="true" onclick={() => toggle("eq")}><Icon name="chevron-right" size={16} /></button>
+            </div>
+            {#if open === "eq"}<EqRows />{/if}
+            {@render row("cube", "Spatial audio", hasPlayer(place) ? renderName(cleanSpatialMode(s.spatialMode)) : "Player only", () => toggle("spatial"), open === "spatial")}
+            {#if open === "spatial"}<SpatialRows />{/if}
+          </div>
+          <div class="set-card list">
+            {@render row("tool", "Advanced", "", () => toggle("more"), open === "more")}
+            {#if open === "more"}
+              <div class="adv">
+                <div class="more"><span class="t">All effects</span><Switch label="All effects" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></div>
+                {@render link("Volume boost", () => openEntry("preview"))}
+                {@render link("Where it works", () => openEntry("where"))}
+                {@render link("Convolution", () => openEntry("spatial"))}
+                {@render link("Library", library)}
+                {@render link("Visualiser, export and lab", () => openEntry("advanced"))}
+                <div class="more"><span class="t">Setup</span><a class="btn" href="/start">Open</a></div>
+                {#if !nav.standalone}<div class="more"><span class="t">Player tour</span><button class="btn" onclick={() => tour.start()}>Start</button></div>{/if}
+                {#if install.show}<div class="more"><span class="t">Install Dreepy</span><button class="btn" onclick={installApp}>Install</button></div>{/if}
+                {@render link("About", () => openEntry("about"))}
+              </div>
+            {/if}
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="fx">
-      <div class="hd"><Icon name="adjustments-horizontal" size={20} /><div class="t"><b>Equalizer</b><small>{bands ? `${bands} ${bands === 1 ? "band" : "bands"}` : "No bands yet"}</small></div>
-        {@render link("peq", "Open")}<Switch label="Equalizer" checked={s.fixedEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
-    </div>
-    <div class="fx">
-      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>{renderName(cleanSpatialMode(s.spatialMode))}</small></div>{@render link("spatial", "Open")}</div>
-    </div>
-    <div class="fx">
-      <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution{#if !globalMode.status?.active}<i>Player only</i>{/if}</b><small>{brir.name ?? "No file yet"}</small></div>
-        {@render link("spatial", brir.name ? "Open" : "Add a file")}{#if brir.name}<Switch label="Convolution" checked={brir.enabled} disabled={!s.eqEnabled} onchange={(v) => void setBrir({ enabled: v }).catch(report)} />{/if}</div>
-    </div>
-  </div>
-</section>
-
-<section class="set-sec">
-  <div class="set-sec-hd"><h3 class="sec-title">Profile</h3></div>
-  <div class="set-card"><div class="set-row"><EqProfileBar bare /></div></div>
+  </Scroll>
 </section>
 
 <style>
-  .place { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px; text-align: left; }
-  .place:hover { background: var(--row-hover); }
-  .place:hover .go { color: var(--text); }
-  .ic { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: #3766ad33; color: var(--link); }
-  .tx, .t { flex: 1; min-width: 0; }
-  b { display: block; font-size: 15px; font-weight: 600; line-height: 20px; }
-  b i { margin-left: 8px; font-size: 12px; font-style: normal; font-weight: 400; color: var(--text2); }
-  .hd i { white-space: nowrap; }
-  small { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--text2); overflow-wrap: anywhere; }
-  .bad { color: var(--error); }
-  .fx { padding: 16px; }
-  .fx + .fx { border-top: 1px solid var(--line); }
-  .hd { display: flex; align-items: center; gap: 16px; }
-  .hd > :global(.icon) { color: var(--text2); }
-  .ctl { display: flex; align-items: center; gap: 16px; margin-top: 12px; padding-left: 36px; }
-  .grow { flex: 1; min-width: 60px; }
-  .lb { color: var(--text2); }
-  output { min-width: 3em; text-align: right; font-weight: 500; }
-  .dim > :not(.go), .alloff .hd > :not(.go), .alloff .ctl > * { opacity: .55; }
-  .go { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 28px; font-size: 14px; color: var(--text2); }
-  .go:hover { color: var(--text); }
-  @media (max-width: 640px) { .hd { gap: 12px; } .hd i { display: block; margin: 0; } .ctl { padding-left: 0; gap: 10px; } }
+  .sound { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .page { width: 100%; max-width: 1088px; margin: 0 auto; padding: 0 24px 32px; user-select: text; font-size: 14px; line-height: 20px; }
+  header { display: flex; align-items: center; gap: 12px; min-height: 68px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--text); text-decoration: none; }
+  h2 { font-size: 16px; font-weight: 600; }
+  a.btn { text-decoration: none; }
+  .warn { display: flex; color: var(--error); }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .left, .right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .left { position: sticky; top: 8px; }
+  .stage { overflow: hidden; }
+  .boost { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 20px; border-top: 1px solid var(--line); }
+  .boost b { font-weight: 500; }
+  .grow { flex: 1; min-width: 0; }
+  output { flex: none; min-width: 3em; text-align: right; font-weight: 500; }
+  .seg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); }
+  .seg3 button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 68px; border-radius: 9px; font-weight: 500; text-align: center; color: var(--text2); }
+  .seg3 button:hover { color: var(--text); }
+  .seg3 [aria-checked="true"] { background: var(--bg3); color: var(--text); }
+  .seg3 .peek { color: var(--text); box-shadow: inset 0 0 0 1px var(--control-border-hover); }
+  .offnote { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
+  .list { overflow: hidden; }
+  .list > :global(* + :is(.row, .item)), .list > :global(:first-child + *) { border-top: 1px solid var(--line); }
+  .row, .item, .more { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; }
+  .row { min-height: 56px; padding: 10px 16px; }
+  .row:hover, .item:hover, button.more:hover { background: var(--row-hover); }
+  .row > :global(.icon) { color: var(--text2); }
+  .item { padding-right: 16px; }
+  .item .row { flex: 1; min-width: 0; padding-right: 0; }
+  .item .row:hover { background: none; }
+  .t { flex: 1; min-width: 0; font-weight: 500; }
+  .v { flex: 0 1 auto; color: var(--text2); white-space: nowrap; }
+  .chev { display: flex; color: var(--text-off); }
+  .chev > :global(.icon) { transition: transform .15s; }
+  .open > .chev > :global(.icon) { transform: rotate(90deg); }
+  .row:focus-visible, button.more:focus-visible { outline-offset: -2px; }
+  .adv { padding-bottom: 6px; }
+  .more { min-height: 44px; padding: 6px 16px 6px 50px; }
+  .more > :global(.icon) { color: var(--text-off); }
+  @media (max-width: 820px) { .cols { grid-template-columns: minmax(0, 1fr); } .left { position: static; } }
+  @media (max-width: 480px) { .page { padding-inline: 8px; } header { min-height: 56px; padding-inline: 6px; } .boost { padding-inline: 14px; gap: 10px; } .seg3 button { font-size: 13px; } }
 </style>

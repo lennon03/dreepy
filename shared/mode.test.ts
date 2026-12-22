@@ -50,9 +50,7 @@ test("the music player is there in its own place only", () => {
   expect(PLACES.filter((p) => hasPlayer(p.id)).map((p) => p.id)).toEqual(["player"]);
 });
 
-test("settings entries: inside the player all, without it no Library, and Set by ear only where it can say what it needs", () => {
-  for (const p of PLACES) expect(hiddenEntries(false, p.id)).toEqual([]);
-  expect(hiddenEntries(true, "player")).toEqual(["library", "ear"]);
-  expect(hiddenEntries(true, "browser")).toEqual(["library"]);
-  expect(hiddenEntries(true, "computer")).toEqual(["library"]);
+test("settings pages: inside the player all, without it no Library", () => {
+  expect(hiddenEntries(false)).toEqual([]);
+  expect(hiddenEntries(true)).toEqual(["library"]);
 });

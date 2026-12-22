@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The settings pages except the library, inside one frame: the header (page name, level, the switch for all effects) and the page the nav picked.
+  // The settings pages except the library. The Sound page is a page of its own; the others are reached from it, in one frame: the header
+  // (way back, level, the switch for all effects) and the page.
   // "main": Sound, Where it works, Volume, Spatial & convolution, Advanced, About. "tweak": Volume boost, Equalizer, Set by ear.
   import { MAX_BOOST_AMOUNT, boostAmountOf } from "../../shared/math";
   import { hasPlayer } from "../../shared/mode";
@@ -47,9 +48,10 @@
 
   const volPct = $derived(app.overWarning);
   const warnText = $derived(`System volume is over your limit: ${volPct}% (limit ${s.volumeWarnPercent}%). The sound is cut.`);
-  const effectPage = $derived(page === "tweak" || part === "sound" || part === "spatial");
+  const effectPage = $derived(page === "tweak" || part === "spatial");
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
+{#if part === "sound"}<Sound />{:else}
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
   <PageTitle />
   {#if effectPage}<div class="r">
@@ -64,8 +66,7 @@
 {:else}
   <section class="panel body">
     <Scroll memo={"eq:" + (tab ?? page + ":" + part)}><div class="set-col" class:wide={page === "tweak"}>
-      {#if part === "sound"}<Sound />
-      {:else if part === "where"}<Places />
+      {#if part === "where"}<Places />
       {:else if part === "spatial"}<Spatial />
       {:else if part === "gear"}<Volume />
       {:else if part === "advanced"}
@@ -100,6 +101,7 @@
       {/if}
     </div></Scroll>
   </section>
+{/if}
 {/if}
 <style>
   a.btn { text-decoration: none; }
