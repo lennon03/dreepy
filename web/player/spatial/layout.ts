@@ -16,21 +16,37 @@ export const EAR = 0.62;
 
 // share of the room: from the left, from the front. The 7.1.4 places moved slightly, so that no two speakers cover each other
 const PLACE: readonly (readonly [number, number])[] = [
-  [0.063, 0], [0.937, 0], [0.5, 0], [0.38, 0], [0.05, 1], [0.95, 1], [0, 0.55], [1, 0.55], [0.24, 0.15], [0.76, 0.15], [0.338, 0.9], [0.662, 0.9],
+  [0.063, 0], [0.937, 0], [0.5, 0], [0.38, 0], [0.05, 1], [0.95, 1], [0, 0.5], [1, 0.5], [0.24, 0.15], [0.76, 0.15], [0.338, 0.9], [0.662, 0.9],
 ];
 export type P3 = [number, number, number];
 /** The living room's loudspeakers: what each stands on (above its place) and how tall it is. */
 export const BODY: readonly { foot: number; h: number }[] = PLACE.map(([x, z], c) => (c === LFE ? { foot: 0, h: 0.42 } : c >= TOP ? { foot: 0.02, h: 0.24 } : z === 0 ? { foot: 0.42, h: x === 0.5 ? 0.2 : 0.4 } : z === 1 ? { foot: 0.07, h: 0.3 } : { foot: 0.34, h: 0.4 }));
 /** How far the bars go up to stand on them. */
-const RAISE: readonly number[] = BODY.map((b, c) => b.foot + b.h + (c >= TOP + 2 ? 0.14 : 0.04)); // more for the rear ceiling ones, seen from above
+const RAISE: readonly number[] = BODY.map((b) => b.foot + b.h);
+/**
+ * Which way each speaker is turned, about the upright: 0 faces the back of the picture's viewer (+z), a positive angle turns it to the right.
+ * The front ones are turned in a little, the side and rear ones face across the room.
+ */
+export const YAW: readonly number[] = [12, -12, 0, 0, 95, -95, 90, -90, 12, -12, 168, -168].map((d) => (d * Math.PI) / 180);
+/**
+ * The line a speaker's bars stand in, low to high (x, z): along its cabinet, across its front or, on a speaker seen from its side, along its
+ * depth. Always the way that runs from left to right in the usual view.
+ */
+export const ROW: readonly (readonly [number, number])[] = YAW.map((a) => {
+  const [x, z] = Math.abs(Math.sin(a)) > 0.7 ? [Math.sin(a), Math.cos(a)] : [Math.cos(a), -Math.sin(a)], s = x < 0 ? -1 : 1;
+  return [x * s, z * s];
+});
 /** What stands under a speaker's name, and what is said about it. */
 export const NAMES: readonly string[] = ["Left", "Right", "Center", "Sub", "Back left", "Back right", "Side left", "Side right", "Top left", "Top right", "Top back left", "Top back right"];
 /** Bars per speaker: the subwoofer carries only its lowest band. */
 export const barsOf = (c: number): number => (c === LFE ? 1 : NB);
 
-/** Bars in the room: how long the longest is, how wide, how far apart, and the plate they stand on. */
-export const METER = { h: 0.82, bar: 0.082, step: 0.106, plate: 0.035, deep: 0.17 };
-export const plateOf = (c: number): number => barsOf(c) * METER.step + 0.05;
+/**
+ * Bars in the room: how long the longest is, how wide and deep (they are square, so that they are seen from any side), how far apart, and
+ * the plate on the cabinet that they stand on. Lengths are lengths in the room: equal levels are equally long on every speaker.
+ */
+export const METER = { h: 0.76, bar: 0.068, step: 0.09, plate: 0.04, deep: 0.11 };
+export const plateOf = (c: number): number => barsOf(c) * METER.step + 0.03;
 /** The name's middle, below the bars' foot (at least so many pixels), and the room it takes with the logos under it. */
 export const LABEL = { y: -0.13, letter: 0.058, h: 0.18, logos: 0.16, px: -12 };
 /** An object's logo: its middle below the diamond's, clear of a loud one. In pixels its size, and what `below` adds for it. */
@@ -59,7 +75,7 @@ export function onSpeaker(x: number, y: number, z: number, wide: boolean): boole
 
 /** A stereo song: its two speakers stand closer together, nearer and larger. */
 const PAIR = { x: 1.2, z: -1, size: 1.2 };
-const LISTENER = { half: 0.32, top: 0.8 }, AIR = { side: 0.3, top: 0.35, foot: 0.3 }; // and the room left around them
+const LISTENER = { half: 0.32, top: 0.8 }, AIR = { side: 0.3, top: 0.35, foot: 0.3, wall: 0.22 }; // and the room left around them
 
 export type Box = { left: number; right: number; bottom: number; top: number };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -78,12 +94,9 @@ export class Eye {
   /** Where it is, and where it goes: angle around the room, angle from above, zoom, how far the picture is moved, 1 for a stereo song's pair. */
   readonly now = { az: 0, pitch: PITCH, zoom: 1, x: 0, y: 0, pair: 0 };
   readonly to = { ...this.now };
-  /** Where the bars of each speaker stand, how large they are, and how long the longest is: equally long on the picture everywhere. */
+  /** Where the bars of each speaker stand, and how large the speaker and its bars are. */
   readonly at = new Float32Array(NCH * 3);
   readonly size = new Float32Array(NCH).fill(1);
-  readonly reach = new Float32Array(NCH).fill(METER.h);
-  /** How far the bars bend aside per unit of height (x, z), so that they stand upright on the picture and not as perspective tips them. */
-  readonly lean = new Float32Array(NCH * 2);
   private covers: Box[] = Array.from({ length: NCH }, () => ({ left: 0, right: 0, bottom: 0, top: 0 }));
   /** Room units per css pixel at the distance looked at, and the picture's middle. */
   k = 0.01;
@@ -146,13 +159,6 @@ export class Eye {
       at[i] = mix((px - 0.5) * shape.w, (c ? 1 : -1) * PAIR.x, two);
       at[i + 1] = (c >= TOP ? shape.h : 0) + (this.raised ? RAISE[c]! * size[c]! : 0);
       at[i + 2] = mix((pz - 0.5) * shape.d, PAIR.z, two);
-      // perspective makes near bars longer, and looking down on them shorter: the length that shows the same is solved for, since
-      // turned far down a first guess is far off
-      const x = at[i]!, y = at[i + 1]!, z = at[i + 2]!, seen = METER.h * this.cp;
-      this.project(this.p, 0, x, y, z);
-      this.reach[c] = (seen * this.depth(x, y, z)) / Math.max(0.05, DISTANCE * this.cp + (this.p[1] + seen) * this.sp);
-      const aside = ((x * this.ca - z * this.sa) * (this.depth(x, y + METER.h, z) / this.depth(x, y, z) - 1)) / METER.h;
-      this.lean[c * 2] = aside * this.ca; this.lean[c * 2 + 1] = -aside * this.sa;
     }
     // the picture holds every speaker, or a stereo song's two and the listener; the room itself goes on past its edges
     all.left = all.bottom = Infinity; all.right = all.top = -Infinity;
@@ -162,6 +168,7 @@ export class Eye {
     this.project(this.p, 0, 0, 0, LISTENER.half); this.project(this.q, 0, 0, LISTENER.top, 0);
     add({ left: this.p[0] - LISTENER.half, right: this.p[0] + LISTENER.half, bottom: this.p[1], top: this.q[1] }, two);
     two.left -= AIR.side; two.right += AIR.side; two.top += AIR.top; two.bottom -= AIR.foot;
+    if (this.furnished) { all.left -= AIR.wall; all.right += AIR.wall; } // the living room's side walls stand further out
     if (pair >= 1) Object.assign(all, two);
     else for (const s of ["left", "right", "bottom", "top"] as const) all[s] = mix(all[s], two[s], pair);
     const { width: w, height: h } = this, side = Math.min(30, w * 0.028);
@@ -184,14 +191,21 @@ export class Eye {
   /** How far down in the room a point is that stands `on` lower on the picture. */
   below(x: number, y: number, z: number, on: number): number { return (on * this.depth(x, y, z)) / DISTANCE / this.cp; }
 
+  /** The foot of one bar of a speaker in the room, or with `level` (0..1) its top. */
+  bar(c: number, band: number, level = 0, out: P3 = [0, 0, 0]): P3 {
+    const i = c * 3, s = this.size[c]!, r = ROW[c]!, along = (band - (barsOf(c) - 1) / 2) * METER.step * s;
+    out[0] = this.at[i]! + r[0] * along; out[1] = this.at[i + 1]! + (METER.plate + METER.h * level) * s; out[2] = this.at[i + 2]! + r[1] * along;
+    return out;
+  }
   /** What a speaker's bars, name and logos cover on the picture. */
   cover(c: number, b: Box = { left: 0, right: 0, bottom: 0, top: 0 }): Box {
     const { at, p } = this, i = c * 3, s = this.size[c]!, half = (plateOf(c) / 2) * s, deep = (METER.deep / 2) * s, label = (NAMES[c]!.length * LABEL.letter) / 2;
     const foot = c < TOP && this.raised ? at[i + 1]! - RAISE[c]! * s : at[i + 1]!;
     this.project(p, 0, at[i]!, foot, at[i + 2]!);
     b.left = p[0] - label; b.right = p[0] + label; b.bottom = p[1] + LABEL.y * Math.max(1, s) - LABEL.h / 2 - LABEL.logos; b.top = p[1];
-    for (const x of [-half, half]) for (const z of [-deep, deep]) for (const y of [0, (METER.plate + this.reach[c]!) * s]) {
-      this.project(p, 0, at[i]! + x + this.lean[c * 2]! * y, at[i + 1]! + y, at[i + 2]! + z + this.lean[c * 2 + 1]! * y);
+    const [rx, rz] = ROW[c]!;
+    for (const u of [-half, half]) for (const v of [-deep, deep]) for (const y of [0, (METER.plate + METER.h) * s]) {
+      this.project(p, 0, at[i]! + rx * u - rz * v, at[i + 1]! + y, at[i + 2]! + rz * u + rx * v);
       b.left = Math.min(b.left, p[0]); b.right = Math.max(b.right, p[0]); b.bottom = Math.min(b.bottom, p[1]); b.top = Math.max(b.top, p[1]);
     }
     return b;
@@ -238,11 +252,11 @@ export class Eye {
       if (d < close) { close = d; hit = c; }
     }
     if (hit < 0) return null;
-    // the bars stand in a row to the right
+    // the bars stand in a row, from left to right
     const i = hit * 3, n = barsOf(hit), s = this.size[hit]!;
     let band = -1, off = METER.step * 0.6 * s;
     this.project(p, 0, this.at[i]!, this.at[i + 1]!, this.at[i + 2]!);
-    if (y > p[1]) for (let b = 0; b < n; b++) { this.project(p, 0, this.at[i]! + (b - (n - 1) / 2) * METER.step * s, this.at[i + 1]!, this.at[i + 2]!); if (Math.abs(p[0] - x) < off) { off = Math.abs(p[0] - x); band = b; } }
+    if (y > p[1]) for (let b = 0; b < n; b++) { const at = this.bar(hit, b); this.project(p, 0, ...at); if (Math.abs(p[0] - x) < off) { off = Math.abs(p[0] - x); band = b; } }
     return { kind: "speakers", index: hit, band };
   }
 }

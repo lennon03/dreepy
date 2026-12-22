@@ -2,14 +2,14 @@
 // The speakers' bars are its lamps: twelve lights worked out in the shaders, per corner in the studio, whose floor and walls are finely
 // divided for it, and per pixel of the living room's small picture. Nothing blooms. What moves is instanced.
 import {
-  AdditiveBlending, BackSide, BoxGeometry, type BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, ConeGeometry, CylinderGeometry, DepthTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, LinearSRGBColorSpace, LineBasicMaterial, LineSegments, type Material, Matrix4, Mesh, NearestFilter, type Object3D, OctahedronGeometry, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  AdditiveBlending, BackSide, BoxGeometry, type BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, ConeGeometry, CylinderGeometry, DepthTexture, type DirectionalLight, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, LinearSRGBColorSpace, LineBasicMaterial, LineSegments, type Material, Matrix4, Mesh, NearestFilter, type Object3D, OctahedronGeometry, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, type Texture, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { NB, NCH } from "../../../shared/spatial/levels";
 import { icons } from "../ui/icons";
 import { BAND_COLORS, KIND_SIGNS } from "./colors";
 import { type Display, SIGNS, TRAIL } from "./display";
-import { barsOf, DISTANCE, EAR, Eye, LABEL, LOGO, METER, NAMES, plateOf, type Shape, TOP } from "./layout";
+import { barsOf, DISTANCE, EAR, Eye, LABEL, LOGO, METER, NAMES, plateOf, ROW, type Shape, TOP } from "./layout";
 import { SLOTS } from "./timeline";
 
 ColorManagement.enabled = false; // colours are the page's, mixed as the page mixes them
@@ -33,6 +33,8 @@ const STAND = `vec4 stand(vec3 at,vec2 o){vec4 v=viewMatrix*vec4(at,1.);v.xy+=o*
 /** The light of the speakers at a place that faces `n`. */
 const GLOW = `uniform vec4 lamp[${NCH}];uniform vec3 hue[${NCH}];
 vec3 glow(vec3 p,vec3 n){vec3 s=vec3(0.);for(int i=0;i<${NCH};i++){vec3 d=lamp[i].xyz-p;float r=dot(d,d);s+=hue[i]*(lamp[i].w*max(0.,.12+.88*dot(n,d)/sqrt(r+1e-4))/(.28+r+.32*r*r));}return s;}`;
+/** Turns a thing from its own directions to the room's: its x along the line `r` of a speaker's bars, its z across it. */
+const TURN = "vec3 turn(vec3 v,vec2 r){return vec3(v.x*r.x-v.z*r.y,v.y,v.x*r.y+v.z*r.x);}";
 /** Half a step of a screen's 256, scattered, so that slow gradients show no bands. */
 const GRAIN = "vec3 grain(vec3 c){return c+(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5)/255.;}";
 
@@ -126,8 +128,6 @@ export class Room {
   private moved: BufferAttribute[] = [];
   private px = { value: 0.01 }; // room units per pixel of a name or a logo
   private spk = { value: new Float32Array(NCH * 4) }; // where each speaker's bars stand, and their size
-  private reach = { value: new Float32Array(NCH) };
-  private lean = { value: new Float32Array(NCH * 2) };
   private lamp = { value: new Float32Array(NCH * 4) };
   private hue = { value: new Float32Array(NCH * 3) };
   private size = { value: new Vector3() }; // of the room
@@ -142,14 +142,14 @@ export class Room {
   private quality = 0; private dpr = 1; private last = 0; private pace = 0; private seen = 0; private before = 0;
 
   constructor(canvas: HTMLCanvasElement, dpr: number, private look: Look = STUDIO) {
-    const { dim: DIM, object: OBJECT, ink } = look, { px, spk, reach, lean } = this, light = { lamp: this.lamp, hue: this.hue };
+    const { dim: DIM, object: OBJECT, ink } = look, { px, spk } = this, row = { value: new Float32Array(ROW.flat()) }, light = { lamp: this.lamp, hue: this.hue };
     this.colors = look.colors.map((c) => new Color(c));
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.setClearColor(look.bg, 1);
     this.renderer.info.autoReset = false;
 
-    const SPK = `uniform vec4 spk[${NCH}];uniform float reach[${NCH}];uniform vec2 lean[${NCH}];`;
+    const SPK = `uniform vec4 spk[${NCH}];uniform vec2 row[${NCH}];${TURN}`;
     if (!look.furnish) {
       const { size } = this;
       // floor and walls: a soft light from above, the speakers' light, and the dark along the edges. Past the room they fade into the page.
@@ -188,9 +188,9 @@ export class Room {
       const shade = quad(TOP + 5);
       fixed(shade, "who", Array.from({ length: TOP + 5 }, (_, i) => (i < TOP ? [i, plateOf(i) / 2, METER.deep / 2] : i < TOP + 4 ? [i, 0.03, 0.03] : [-1, 0.15, 0.13])).flat(), 3);
       this.put(new Mesh(shade, new ShaderMaterial({
-        transparent: true, depthWrite: false, uniforms: { spk },
-        vertexShader: `uniform vec4 spk[${NCH}];attribute vec3 who;varying vec2 q;varying vec2 r;varying float a;void main(){int i=int(who.x);vec4 s=i<0?vec4(0.,0.,0.,1.):spk[i];a=i<8?s.w:s.w*.5;r=who.yz*(i<0?1.:s.w);q=position.xy*(r+.2);
-          gl_Position=projectionMatrix*viewMatrix*vec4(s.x+q.x,.004,s.z+q.y,1.);}`,
+        transparent: true, depthWrite: false, uniforms: { spk, row },
+        vertexShader: `uniform vec4 spk[${NCH}];uniform vec2 row[${NCH}];${TURN}attribute vec3 who;varying vec2 q;varying vec2 r;varying float a;void main(){int i=int(who.x);vec4 s=i<0?vec4(0.,0.,0.,1.):spk[i];a=i<8?s.w:s.w*.5;r=who.yz*(i<0?1.:s.w);q=position.xy*(r+.2);
+          vec3 o=turn(vec3(q.x,0.,q.y),i<0?vec2(1.,0.):row[i]);gl_Position=projectionMatrix*viewMatrix*vec4(s.x+o.x,.004,s.z+o.z,1.);}`,
         fragmentShader: "varying vec2 q;varying vec2 r;varying float a;void main(){vec2 d=max(abs(q)-r+.03,0.);float k=1.-smoothstep(0.,.21,length(d));gl_FragColor=vec4(0.,0.,0.,.62*k*k*min(1.,a));}",
       })), 1);
     } else {
@@ -204,8 +204,8 @@ export class Room {
         fragmentShader: `${GLOW}uniform sampler2D map,depth;uniform mat4 back;ivec2 top;
           vec3 at(ivec2 q){q=clamp(q,ivec2(0),top);vec4 p=back*vec4((vec2(q)+.5)/vec2(top+1)*2.-1.,texelFetch(depth,q,0).r*2.-1.,1.);return p.xyz/p.w;}
           vec3 less(vec3 a,vec3 b){return dot(a,a)<dot(b,b)?a:b;}
-          void main(){ivec2 q=ivec2(gl_FragCoord.xy);top=textureSize(map,0)-1;vec3 c=texelFetch(map,q,0).rgb;
-            if(texelFetch(depth,q,0).r<1.){vec3 p=at(q),x=less(at(q+ivec2(1,0))-p,p-at(q-ivec2(1,0))),y=less(at(q+ivec2(0,1))-p,p-at(q-ivec2(0,1)));
+          void main(){ivec2 q=ivec2(gl_FragCoord.xy);top=textureSize(map,0)-1;vec4 m=texelFetch(map,q,0);vec3 c=m.rgb;
+            if(m.a>.5&&texelFetch(depth,q,0).r<1.){ /* what is outside (alpha 0) has its own light */vec3 p=at(q),x=less(at(q+ivec2(1,0))-p,p-at(q-ivec2(1,0))),y=less(at(q+ivec2(0,1))-p,p-at(q-ivec2(0,1)));
               vec3 n=cross(x,y);n/=max(length(n),1e-9);vec3 l=glow(p,n);vec3 b=vec3(1.14,.62,.55)-p;float r=dot(b,b);l+=vec3(1.,.72,.42)*(.2+.8*max(0.,dot(n,b)/sqrt(r+1e-4)))*.5/(.1+r);
               l=1.-exp(-l*.55);c=c*(${vec("#a29cb0")}+l*.85);}
             gl_FragColor=vec4(c,1.);}`,
@@ -227,18 +227,18 @@ export class Room {
     fixed(bar, "tint", tint, 3);
     this.bars = this.live(bar, "value", count, 2);
     const BAR = `${SPK}attribute vec2 who;attribute vec2 value;attribute vec3 tint;varying vec3 c;varying vec3 f;varying vec3 e;varying float len;varying float on;
-      vec3 bar(){int i=int(who.x);vec4 s=spk[i];len=max(.012,value.x*reach[i])*s.w;f=normal;e=position;on=smoothstep(0.,.03,value.x)*value.y;c=mix(${vec(ink ? "#6d5d5a" : "#34343a")},tint,smoothstep(0.,.03,value.x)*(.12+.88*value.y));
-        float y=${ink ? "" : `${num(METER.plate)}*s.w+`}position.y*len;vec2 a=lean[i]*y;return s.xyz+vec3(who.y*s.w+position.x*${num(METER.bar)}*s.w+a.x,y,position.z*${num(METER.bar)}*s.w+a.y);}`;
+      vec3 bar(){int i=int(who.x);vec4 s=spk[i];vec2 r=row[i];len=max(.012,value.x*${num(METER.h)})*s.w;f=turn(normal,r);e=position;on=smoothstep(0.,.03,value.x)*value.y;c=mix(${vec(ink ? "#6d5d5a" : "#34343a")},tint,smoothstep(0.,.03,value.x)*(.12+.88*value.y));
+        return s.xyz+turn(vec3((who.y+position.x*${num(METER.bar)})*s.w,${num(METER.plate)}*s.w+position.y*len,position.z*${num(METER.bar)}*s.w),r);}`;
     if (!ink) this.put(new Mesh(bar, new ShaderMaterial({ // on the polished floor
-      transparent: true, depthWrite: false, depthTest: false, side: BackSide, uniforms: { spk, reach, lean },
+      transparent: true, depthWrite: false, depthTest: false, side: BackSide, uniforms: { spk, row },
       vertexShader: `${BAR}varying float y;void main(){vec3 p=bar();y=p.y;float up=step(.5,p.y-position.y*len);p.y=-p.y;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);if(up>.5)gl_Position=vec4(2.,2.,2.,1.);}`,
       fragmentShader: "varying vec3 c;varying vec3 f;varying vec3 e;varying float len;varying float y;void main(){if(f.y!=0.)discard;gl_FragColor=vec4(c,.2*exp(-y*5.5)*smoothstep(.012,.05,len));}",
     })), 2);
-    if (ink) this.put(new Mesh(bar, new ShaderMaterial({ side: BackSide, uniforms: { spk, reach, lean, px },
-      vertexShader: `${BAR}uniform float px;void main(){vec3 p=bar();vec4 v=viewMatrix*vec4(p,1.);vec3 n=mat3(viewMatrix)*normalize(vec3(sign(position.xz),position.y>.5?1.:-1.).xzy);v.xy+=n.xy*px*2.2;v.z-=.02;gl_Position=projectionMatrix*v;}`,
+    if (ink) this.put(new Mesh(bar, new ShaderMaterial({ side: BackSide, uniforms: { spk, row, px },
+      vertexShader: `${BAR}uniform float px;void main(){vec3 p=bar();vec4 v=viewMatrix*vec4(p,1.);vec3 n=mat3(viewMatrix)*turn(normalize(vec3(sign(position.x),position.y>.5?1.:-1.,sign(position.z))),row[int(who.x)]);v.xy+=n.xy*px*2.2;v.z-=.02;gl_Position=projectionMatrix*v;}`,
       fragmentShader: `void main(){gl_FragColor=vec4(${vec(ink)},1.);}`,
     })), 4);
-    this.put(new Mesh(bar, new ShaderMaterial({ uniforms: { spk, reach, lean },
+    this.put(new Mesh(bar, new ShaderMaterial({ uniforms: { spk, row },
       vertexShader: `${BAR}void main(){gl_Position=projectionMatrix*viewMatrix*vec4(bar(),1.);}`,
       fragmentShader: ink
         ? "varying vec3 c;varying vec3 f;varying float on;void main(){gl_FragColor=vec4(f.y>.5?mix(c,vec3(1.),.38*on):f.z>.5?c:c*.72,1.);}"
@@ -246,16 +246,21 @@ export class Room {
           vec3 k=f.y>.5?mix(c,vec3(1.),.42*on):f.z>.5?c*(.66+.34*smoothstep(0.,.5,h)+.1*edge*smoothstep(0.,.1,h))*(1.-.4*exp(-h*26.)):c*(.4+.16*e.y);gl_FragColor=vec4(grain(k),1.);}`,
     })), 5);
 
-    if (!ink) { // what the bars stand on, and the listener: dull things that take the light
-      const solid = box(NCH);
-      fixed(solid, "who", NAMES.flatMap((_, c) => [c, plateOf(c)]), 2);
-      const DULL = `${GLOW}varying vec3 l;varying vec3 f;varying float y;`, dull = `${GRAIN}varying vec3 l;varying vec3 f;varying float y;uniform float base;void main(){vec3 n=normalize(f);gl_FragColor=vec4(grain(vec3(base)*(.62+.5*n.y+.16*n.z)+l*.26*(base/.24)),1.);}`;
-      this.put(new Mesh(solid, new ShaderMaterial({
-        uniforms: { ...light, spk, base: { value: 0.2 } },
-        vertexShader: `uniform vec4 spk[${NCH}];attribute vec2 who;${DULL}void main(){vec4 s=spk[int(who.x)];
-          vec3 p=s.xyz+position*vec3(who.y,${num(METER.plate)},${num(METER.deep)})*s.w;y=p.y;f=normal;l=glow(p,f);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-        fragmentShader: dull,
-      })), 3);
+    // the plate each speaker's bars stand on, turned as the speaker is; in a furnished room it is the meter's brass bed on the cabinet
+    const solid = box(NCH);
+    fixed(solid, "who", NAMES.flatMap((_, c) => [c, plateOf(c)]), 2);
+    const DULL = `${GLOW}varying vec3 l;varying vec3 f;varying float y;`, dull = `${GRAIN}varying vec3 l;varying vec3 f;varying float y;uniform float base;void main(){vec3 n=normalize(f);gl_FragColor=vec4(grain(vec3(base)*(.62+.5*n.y+.16*n.z)+l*.26*(base/.24)),1.);}`;
+    const PLATE = `uniform vec4 spk[${NCH}];uniform vec2 row[${NCH}];${TURN}attribute vec2 who;vec3 plate(){vec4 s=spk[int(who.x)];return s.xyz+turn(position*vec3(who.y,${num(METER.plate)},${num(METER.deep)})*s.w,row[int(who.x)]);}`;
+    this.put(new Mesh(solid, new ShaderMaterial(ink ? {
+      uniforms: { spk, row },
+      vertexShader: `${PLATE}varying float k;void main(){vec3 n=turn(normal,row[int(who.x)]);k=n.y>.5?1.:n.z>.5?.72:.55;gl_Position=projectionMatrix*viewMatrix*vec4(plate(),1.);}`,
+      fragmentShader: `varying float k;void main(){gl_FragColor=vec4(mix(${vec(ink)},vec3(.66,.5,.36),k),1.);}`,
+    } : {
+      uniforms: { ...light, spk, row, base: { value: 0.2 } },
+      vertexShader: `${PLATE}${DULL}void main(){vec3 p=plate();y=p.y;f=turn(normal,row[int(who.x)]);l=glow(p,f);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: dull,
+    })), 3);
+    if (!ink) { // the listener: a dull thing that takes the light
       this.put(new Mesh(listener(), new ShaderMaterial({ uniforms: { ...light, base: { value: 0.28 } }, vertexShader: `${DULL}void main(){y=position.y;f=normal;l=glow(position,normalize(normal+vec3(0.,.15,0.)))*1.25;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, fragmentShader: dull })), 3);
     }
 
@@ -399,8 +404,7 @@ export class Room {
     const p = camera.projectionMatrix.makePerspective((mx - (w * k) / 2) * n, (mx + (w * k) / 2) * n, (my + (h * k) / 2) * n, (my - (h * k) / 2) * n, NEAR, FAR);
     camera.projectionMatrixInverse.copy(p).invert();
     this.px.value = k * scaleOf(k * now.zoom);
-    for (let c = 0; c < NCH; c++) { this.spk.value.set([eye.at[c * 3]!, eye.at[c * 3 + 1]!, eye.at[c * 3 + 2]!, size[c]!], c * 4); this.reach.value[c] = eye.reach[c]!; }
-    this.lean.value.set(eye.lean);
+    for (let c = 0; c < NCH; c++) this.spk.value.set([eye.at[c * 3]!, eye.at[c * 3 + 1]!, eye.at[c * 3 + 2]!, size[c]!], c * 4);
     if (this.walls) this.walls.stale = true;
     if (!decor) return;
     // whole screen pixels each, about as large in the room at every size of the picture
@@ -548,8 +552,10 @@ function free(scene: Scene): void {
   scene.traverse((o) => {
     const m = o as Mesh;
     m.geometry?.dispose();
-    const x = m.material as Material | undefined;
+    (o as DirectionalLight).shadow?.dispose();
+    const x = m.material as (Material & { map?: Texture | null; gradientMap?: Texture | null }) | undefined;
     (x as ShaderMaterial | undefined)?.uniforms?.map?.value?.dispose?.();
+    x?.map?.dispose(); x?.gradientMap?.dispose();
     x?.dispose();
   });
 }

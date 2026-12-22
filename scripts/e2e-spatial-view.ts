@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { Eye, METER, plateOf } from "../web/player/spatial/layout";
+import { barsOf, Eye, METER } from "../web/player/spatial/layout";
 
 const ROOT = join(import.meta.dir, ".."), PWA = join(ROOT, "dist", "pwa");
 const args = process.argv.slice(2), at = args.indexOf("--shots"), shots = at >= 0 ? args[at + 1]! : null;
@@ -214,8 +214,9 @@ try {
     };
     /** How much colour a speaker's bars show, 0..255: near 0 for grey. */
     const colour = async (c: number, stereo = false) => {
-      const { box, eye } = await looking(false, stereo), i = c * 3, x = eye.at[i]!, y = eye.at[i + 1]!, z = eye.at[i + 2]!, half = (plateOf(c) / 2) * eye.size[c]!;
-      const [l, foot] = eye.pixel(x - half, y + METER.plate * eye.size[c]!, z), [r, top] = eye.pixel(x + half, y + eye.reach[c]! * eye.size[c]!, z);
+      const { box, eye } = await looking(false, stereo), n = barsOf(c);
+      const corners = [0, n - 1].flatMap((b) => [eye.pixel(...eye.bar(c, b)), eye.pixel(...eye.bar(c, b, 1))]), xs = corners.map((p) => p[0]), ys = corners.map((p) => p[1]), half = METER.bar * eye.size[c]! / 2 / eye.k;
+      const l = Math.min(...xs) - half, r = Math.max(...xs) + half, top = Math.min(...ys), foot = Math.max(...ys);
       const png = await page.screenshot({ clip: { x: box.x + l, y: box.y + top, width: r - l, height: foot - top } });
       return page.evaluate(async (d: string) => {
         const img = await createImageBitmap(await (await fetch(d)).blob()), g = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
