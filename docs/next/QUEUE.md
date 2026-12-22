@@ -1,5 +1,7 @@
 # Next work queue
 
+Where things stand now, and what is left: [compassionate-franklin-doufnl.md](compassionate-franklin-doufnl.md). The rules below are of the older queue.
+
 Asked on 2026-12-13. Run by a scheduled check-in every 5 hours (it carries on after usage limits).
 
 ## Rules
