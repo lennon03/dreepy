@@ -62,6 +62,15 @@ describe("live tracker", () => {
     play(t, -6, 25);
     expect(t.correctionDb).toBeLessThan(-9.5);
   });
+  test("a loud part is forgotten after 5 minutes, without a gap", () => {
+    const t = new LiveTracker(REF);
+    play(t, -8, 30);
+    play(t, -24, 270);
+    expect(t.lufs).toBeGreaterThan(-12); // still within the last 5 minutes
+    play(t, -24, 150);
+    expect(t.lufs).toBeCloseTo(-24, 1);
+    expect(t.correctionDb).toBeGreaterThan(LIVE_MAX_DB - 1.01);
+  });
   test("the correction stays inside its range", () => {
     const loud = new LiveTracker(REF), quiet = new LiveTracker(REF);
     play(loud, 0, 30);

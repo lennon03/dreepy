@@ -37,10 +37,10 @@ export class LiveTracker {
   held = false;
 
   private ring = new Float64Array(blocks(MAX_TRACK_SEC));
+  private readings = new Float64Array(blocks(MAX_TRACK_SEC)); // the 10 s reading at each block: the loudest one leaves with its block
   private count = 0;
   private pos = 0;
   private short = newShortGate();
-  private loudest = -Infinity;
   private quiet = 0;
   private moving = false;
   private prior: number | null = null;
@@ -56,21 +56,25 @@ export class LiveTracker {
       return;
     }
     this.quiet = 0;
-    this.ring[this.pos] = energy;
+    const at = this.pos;
+    this.ring[at] = energy;
     this.pos = (this.pos + 1) % this.ring.length;
     this.count = Math.min(this.count + 1, this.ring.length);
     const v = this.short.push(energy);
     this.shortLufs = v > -Infinity ? v : NO_READING;
-    if (this.count >= blocks(SHORT_SEC)) this.loudest = Math.max(this.loudest, v);
+    this.readings[at] = this.count >= blocks(SHORT_SEC) ? v : -Infinity;
     this.follow();
   }
 
   /** The current track: its estimate and how much of it passed the gates. */
   private measure(): { lufs: number; sec: number } {
     const g = gate(this.ring, FILE_DEFAULTS.absGateLufs, FILE_DEFAULTS.relGateOffsetLu, 0, this.count);
-    let n = 0;
-    for (let i = 0; i < this.count; i++) if (this.ring[i] > g.threshold) n++;
-    return { lufs: Math.max(g.lufs, this.loudest - LOUDEST_OFFSET_DB), sec: n * LIVE_HOP_SEC };
+    let n = 0, loudest = -Infinity;
+    for (let i = 0; i < this.count; i++) {
+      if (this.ring[i] > g.threshold) n++;
+      if (this.readings[i] > loudest) loudest = this.readings[i];
+    }
+    return { lufs: Math.max(g.lufs, loudest - LOUDEST_OFFSET_DB), sec: n * LIVE_HOP_SEC };
   }
 
   private newTrack() {
@@ -79,7 +83,6 @@ export class LiveTracker {
     this.ring.fill(0);
     this.count = this.pos = 0;
     this.short = newShortGate();
-    this.loudest = -Infinity;
     this.moving = false;
     this.shortLufs = NO_READING;
   }

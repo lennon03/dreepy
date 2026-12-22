@@ -21,6 +21,7 @@ const scenarios: Record<string, [number | null, number][]> = {
   loudAfterQuiet: [[-18, 30], [null, 2], [-6, 30]],
   clampLoud: [[0, 30]],
   clampQuiet: [[-50, 400]],
+  loudThenLongQuiet: [[-8, 30], [-24, 420]], // the loud part leaves the last 5 minutes
   shortSoundIsNotAPrior: [[-30, 5], [null, 3], [-12, 12], [null, 3], [-18, 15]],
 };
 

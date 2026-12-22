@@ -177,9 +177,9 @@ namespace Dreepy
         public int Tracks;
 
         readonly double[] ring = new double[Blocks(MaxTrackSec)];
+        readonly double[] readings = new double[Blocks(MaxTrackSec)]; // the 10 s reading at each block: the loudest one leaves with its block
         int count, pos, quiet;
         SlidingGate shortGate = new SlidingGate(Blocks(ShortSec));
-        double loudest = double.NegativeInfinity;
         bool moving;
         double? prior;
         double referenceLufs;
@@ -197,12 +197,13 @@ namespace Dreepy
                 return;
             }
             quiet = 0;
-            ring[pos] = energy;
+            var at = pos;
+            ring[at] = energy;
             pos = (pos + 1) % ring.Length;
             count = Math.Min(count + 1, ring.Length);
             var v = shortGate.Push(energy);
             ShortLufs = v > double.NegativeInfinity ? v : Loudness.NoReading;
-            if (count >= Blocks(ShortSec)) loudest = Math.Max(loudest, v);
+            readings[at] = count >= Blocks(ShortSec) ? v : double.NegativeInfinity;
             Follow();
         }
 
@@ -211,7 +212,12 @@ namespace Dreepy
             double g, threshold;
             Loudness.Gate(ring, Loudness.AbsGateLufs, Loudness.RelGateOffsetLu, 0, count, out g, out threshold);
             var n = 0;
-            for (var i = 0; i < count; i++) if (ring[i] > threshold) n++;
+            var loudest = double.NegativeInfinity;
+            for (var i = 0; i < count; i++)
+            {
+                if (ring[i] > threshold) n++;
+                if (readings[i] > loudest) loudest = readings[i];
+            }
             lufs = Math.Max(g, loudest - LoudestOffsetDb);
             sec = n * HopSec;
         }
@@ -224,7 +230,6 @@ namespace Dreepy
             Array.Clear(ring, 0, ring.Length);
             count = pos = 0;
             shortGate = new SlidingGate(Blocks(ShortSec));
-            loudest = double.NegativeInfinity;
             moving = false;
             ShortLufs = Loudness.NoReading;
             Tracks++;
