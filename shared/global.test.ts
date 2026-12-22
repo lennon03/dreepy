@@ -190,7 +190,7 @@ test("Hold for original: the filters go flat in place and nothing gets louder th
   const o = originalLevel(r);
   expect(o.fixed.length).toBe(r.fixed.length);
   expect([...o.fixed, ...o.groups.flatMap((g) => g.filters)].every((f) => f.gainDb === 0)).toBe(true);
-  expect([o.replayGain, o.clipCutDb, o.capCutDb]).toEqual([r.replayGain, r.clipCutDb, r.capCutDb]);
-  expect(o.replayGain + o.clipCutDb + s.playerVolumeDb + o.capCutDb).toBeLessThanOrEqual(1e-9);
+  expect([o.replayGainDb, o.clipCutDb, o.capCutDb]).toEqual([r.replayGainDb, r.clipCutDb, r.capCutDb]);
+  expect(o.replayGainDb + o.clipCutDb + s.playerVolumeDb + o.capCutDb).toBeLessThanOrEqual(1e-9);
   expect(r.fixed[0]!.gainDb).toBe(6); // the given result is left as it was
 });
