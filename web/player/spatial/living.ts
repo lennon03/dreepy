@@ -18,8 +18,8 @@ const C = {
 const PLANKS = ["#c39a74", "#bd936d", "#c9a17b", "#c0966f"], BOOKS = ["#4d6f9c", "#d8c9a8", "#b75f5b", "#6f9a5b", "#5d4a78"];
 
 export const LIVING: Look = {
-  light: true, bg: "#3d4a6b", edge: "#7b5c4a", grid: "#7b5c4a", dim: "#40281f", object: "#fff6e6", head: "", ink: "#3b2630",
-  colors: ["#e4564a", "#f2b33d", "#6fb04f", "#3f9fc4", "#9a72d0", "#f4ede1"],
+  light: true, bg: "#3d4a6b", edge: "#7b5c4a", grid: "#7b5c4a", dim: "#40281f", object: "#fff6e6", head: "", logo: "#fff6e6", ink: "#3b2630",
+  colors: ["#e4564a", "#f2b33d", "#6fb04f", "#3f9fc4", "#9a72d0"],
   furnish,
 };
 

@@ -208,7 +208,7 @@ The player UI and the equalizer (web/theme.css, web/player, web/eq) are ported f
 
 ## Icons (web/assets/icons)
 
-Icons taken from Tabler Icons, license as follows:
+Icons taken from Tabler Icons (guitar, bass-clef and wave-low are Dreepy's own, drawn in their style), license as follows:
 
 MIT License
 

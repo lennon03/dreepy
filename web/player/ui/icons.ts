@@ -1,4 +1,4 @@
-// Hummingbird's icon files (Tabler Icons, MIT), bundled as text. Licence next to them in web/assets/icons.
+// Hummingbird's icon files (Tabler Icons, MIT), bundled as text. Licence next to them in web/assets/icons. guitar, bass-clef and wave-low are Dreepy's own, in the same strokes.
 import i_adjustments from "../../assets/icons/adjustments.svg" with { type: "text" };
 import i_alert_triangle from "../../assets/icons/alert-triangle.svg" with { type: "text" };
 import i_arrow_back_up from "../../assets/icons/arrow-back-up.svg" with { type: "text" };
@@ -65,6 +65,11 @@ import i_wave_sine from "../../assets/icons/wave-sine.svg" with { type: "text" }
 import i_plug from "../../assets/icons/plug.svg" with { type: "text" };
 import i_external_link from "../../assets/icons/external-link.svg" with { type: "text" };
 import i_book from "../../assets/icons/book.svg" with { type: "text" };
+import i_microphone from "../../assets/icons/microphone.svg" with { type: "text" };
+import i_guitar from "../../assets/icons/guitar.svg" with { type: "text" };
+import i_bass_clef from "../../assets/icons/bass-clef.svg" with { type: "text" };
+import i_wave_low from "../../assets/icons/wave-low.svg" with { type: "text" };
+import i_sparkle from "../../assets/icons/sparkle.svg" with { type: "text" };
 import i_x from "../../assets/icons/x.svg" with { type: "text" };
 
 const clean = (s: string) => s.replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -135,6 +140,11 @@ export const icons = {
   "book": clean(i_book),
   "maximize": clean(i_maximize),
   "minimize": clean(i_minimize),
+  "microphone": clean(i_microphone),
+  "guitar": clean(i_guitar),
+  "bass-clef": clean(i_bass_clef),
+  "wave-low": clean(i_wave_low),
+  "sparkle": clean(i_sparkle),
   "x": clean(i_x),
 };
 export type IconName = keyof typeof icons;

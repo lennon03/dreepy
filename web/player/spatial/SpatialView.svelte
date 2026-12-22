@@ -9,8 +9,8 @@
   import Seg from "../ui/Seg.svelte";
   import { tip } from "../ui/tip.svelte";
   import ViewHeader from "../ViewHeader.svelte";
-  import { BAND_NAMES, KIND_COLORS, KIND_NAMES } from "./colors";
-  import { hearAll, hearPart, isolation, nameOf } from "./isolate.svelte";
+  import { BAND_COLORS, BAND_NAMES, KIND_SIGNS } from "./colors";
+  import { hearAll, hearPart, isolation, nameOf, objectName } from "./isolate.svelte";
   import { FRAME, pick, TALL } from "./layout";
   import { monitor } from "./monitor.svelte";
   import type { Room } from "./scene";
@@ -18,10 +18,10 @@
   let view = $state<HTMLDivElement>(), stage = $state<HTMLDivElement>(), canvas = $state<HTMLCanvasElement>();
   let error = $state<string | null>(null);
   let full = $state(false);
-  let over = $state<{ text: string; x: number; y: number } | null>(null);
+  let over = $state<{ text: string; x: number; y: number; object: number } | null>(null);
 
   const living = $derived(nav.ui.room === "living");
-  let colors = $state<readonly string[]>(KIND_COLORS);
+  let colors = $state<readonly string[]>(BAND_COLORS);
   const spatial = $derived(!!player.current?.spatial);
   const isolating = $derived(nav.panel === "queue" && nav.queueTab === "isolate");
   function at(e: MouseEvent) {
@@ -29,7 +29,7 @@
     const hit = spatial ? pick(x, y, r.width, r.height, monitor.display.place, monitor.display.shown, living ? TALL : FRAME, living && nav.ui.roomSpeakers) : null;
     return hit ? { ...hit, x, y } : null;
   }
-  const hover = (e: MouseEvent) => { const h = at(e); over = h ? { text: nameOf(h.kind, h.index) + (h.kind === "objects" ? `, ${KIND_NAMES[monitor.display.kind[h.index]!]!.toLowerCase()}` : ""), x: h.x, y: h.y } : null; };
+  const hover = (e: MouseEvent) => { const h = at(e); over = h ? { text: h.kind === "objects" ? objectName(h.index, monitor.display.kind[h.index]!) : nameOf(h.kind, h.index), x: h.x, y: h.y, object: h.kind === "objects" ? h.index : -1 } : null; };
   const click = (e: MouseEvent) => {
     const h = at(e);
     if (!h) return;
@@ -48,12 +48,12 @@
     let gone = false, leave = () => {};
     const fit = () => {
       if (!room || !box.clientWidth || !box.clientHeight) return;
-      room.resize(box.clientWidth, box.clientHeight, devicePixelRatio || 1);
+      monitor.display.logoSize = room.resize(box.clientWidth, box.clientHeight, devicePixelRatio || 1);
       room.draw(monitor.display);
     };
     const size = new ResizeObserver(fit);
     el.addEventListener("webglcontextrestored", fit);
-    leave = monitor.look((d) => room?.draw(d));
+    leave = monitor.look((d) => { room?.draw(d); if (over && over.object >= 0 && d.shown[over.object]! < 0.5) over = null; });
     Promise.all([import("./scene"), light ? import("./living") : null]).then(([m, l]) => {
       if (gone) return;
       const look = l?.LIVING ?? m.STUDIO;
@@ -110,7 +110,7 @@
   </div>
   <div class="key">
     <div>{#each BAND_NAMES as n, i (n)}<span><i style:background={colors[i]}></i>{n}</span>{/each}</div>
-    {#if spatial}<div>{#each KIND_NAMES as n, i (n)}<span><i class="dia" style:background={colors[i]}></i>{n}</span>{/each}</div>{/if}
+    {#if spatial}<div>{#each KIND_SIGNS as k (k.icon)}<span><Icon name={k.icon} size={14} />{k.name}</span>{/each}</div>{/if}
   </div>
 </div>
 <style>
@@ -121,7 +121,6 @@
   .key div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
   .key span { display: flex; align-items: center; gap: 6px; }
   .key i { width: 8px; height: 8px; border-radius: 2px; }
-  .key .dia { width: 7px; height: 7px; border-radius: 0; transform: rotate(45deg); }
   /* over the living room the controls are frosted glass */
   .living { --bg2: #ffffff1a; --secondary: #ffffff1a; --secondary-hover: #ffffff2e; --secondary-active: #ffffff3d; --control-border: #ffffff26; --primary: #ffffff33; --nav-hover: #ffffff1f; --border: transparent; --text2: #dfe3ee; background: #3d4a6b; }
   .living .key, .living .what { border: 1px solid #ffffff2e; background: #1c233a73; color: #f4f1ea; backdrop-filter: blur(14px) saturate(1.3); box-shadow: 0 4px 20px #0003; }

@@ -39,9 +39,9 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
 
 - You look into a room from behind the listener. The front is at the top.
 - Each group of bars is a speaker. The bars go from low to high sound, and longer is louder. T is for the speakers on the ceiling.
-- Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. A sound that moves leaves a trail; one that is only put somewhere else does not.
+- Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. A sound that moves leaves a trail; one that is only put somewhere else does not. One that is silent for two seconds disappears until it sounds again.
 - The colours of a speaker go from low to high sound. The key is at the bottom.
-- An object's colour is the kind of sound it carries, judged over a few seconds: sub-bass, bass, instrument, vocals, shimmer (cymbals, chimes) or a mix of several. It is a good guess, not a fact: a guitar with many bent notes can pass for a voice.
+- The small logo under a diamond is the kind of sound it carries, judged over a few seconds: sub-bass, bass, instrument, vocals or shimmer (cymbals, chimes). A mix of several has none. It is a good guess, not a fact: a guitar with many bent notes can pass for a voice.
 - **Studio** and **Living room** at the top are two looks of the same room. They show the same things. In the living room, **Speakers** and **Walls** show or hide the loudspeakers and the walls.
 - A stereo song lights only the left and right speakers.
 
@@ -54,6 +54,7 @@ While an Atmos song plays, the queue panel has a second tab, **Isolation**. **Is
 - Click a speaker or an object to hear only that one. Click it again for the whole song.
 - For more than one, switch on **Pick several**, or hold Shift. You can mix speakers and objects.
 - Click the big **Speakers** header for only the sounds that stand on a speaker, or **Objects** for only those placed elsewhere in the room. Many songs have none of the second kind.
+- An object is listed once it has made a sound. Its logo is the one from the room.
 - You can also click speakers and objects in the Spatial audio view.
 
 It stays on while you do something else, for example to compare heads. The player bar shows what you hear, and a click there brings the whole song back. On headphones a part can be a little quieter alone than in the song.

@@ -7,6 +7,10 @@ import { AU_SAMPLES } from "../../../shared/spatial/units";
 import { onSpeaker } from "./layout";
 
 export { SLOTS };
+/** An object is silent this far under the loudest one's loudest second, or under -80 dB. */
+const SILENT = 1e-6, NOTHING = 1e-8;
+/** Access units an object is still shown after its last sound: two seconds. */
+const LINGER = 62;
 /** Frames in the running mean behind the scale: about one second. */
 const MEAN = 64;
 
@@ -21,6 +25,10 @@ export class Song {
   levels: (Uint8Array | undefined)[];
   /** The loudest one second mean of an object so far, as a mean square. */
   loudestObject = 0;
+  /** The first access unit known in which each object sounds. */
+  readonly first = new Float64Array(SLOTS).fill(Infinity);
+  /** A bit for every object that sounded before a moment that was shown. */
+  heard = 0;
   /** What kind of sound each object carries, from what was heard of it so far. */
   readonly judge: Judge;
   /** A bit for every object heard of so far. */
@@ -46,6 +54,7 @@ export class Song {
     }
     if (!levels || this.levels[au]) return;
     this.levels[au] = levels;
+    for (let s = 0; s < SLOTS; s++) if (au < this.first[s]! && this.sounds(au, s) > 0) this.first[s] = au;
     if (au % 8 && au !== this.levels.length - 1) return; // the mean moves slowly
     const from = Math.max(0, au - MEAN / 2 + 1);
     for (let s = 0; s < SLOTS; s++) {
@@ -53,6 +62,19 @@ export class Song {
       for (let a = from; a <= au; a++) { const l = this.levels[a]; if (l) for (let o = s * OBJ_STEP; o < OBJ_BYTES; o += SLOTS * OBJ_STEP) { n++; sum += POWER[l[o]!]!; } }
       if (n >= Math.min(MEAN, (au + 1) * 2) / 2) this.loudestObject = Math.max(this.loudestObject, sum / n);
     }
+  }
+  /** The mean square an object must pass to count as a sound. */
+  get limit(): number { return Math.max(NOTHING, this.loudestObject * SILENT); }
+  /** 1: an object sounds in this access unit, 0: it is silent, -1: not known. */
+  private sounds(au: number, s: number): number {
+    const l = this.levels[au];
+    return l ? (Math.max(POWER[l[s * OBJ_STEP]!]!, POWER[l[(SLOTS + s) * OBJ_STEP]!]!) > this.limit ? 1 : 0) : -1;
+  }
+  /** The same for the two seconds up to an access unit. */
+  lately(au: number, s: number): number {
+    let known = 0;
+    for (let a = au; a >= 0 && a > au - LINGER; a--) { const v = this.sounds(a, s); if (v > 0) return 1; known = Math.min(known, v); }
+    return known;
   }
   addFrames(first: number, bytes: Uint8Array): void {
     const n = Math.min(bytes.length / FRAME_BYTES, this.have.length - first);
@@ -94,8 +116,12 @@ export class Objects {
   readonly extent = new Float32Array(SLOTS);
   /** The kind of sound each object carries (KINDS in kinds.ts), judged over some seconds; -1 while unknown. */
   readonly kind = new Int8Array(SLOTS).fill(-1);
+  /** 1: it sounded in the last two seconds, 0: it did not, -1: not known. */
+  readonly sounds = new Int8Array(SLOTS).fill(-1);
   /** The song's scale for `power`. */
   loudest = 0;
+  /** Song.limit. */
+  limit = 0;
   /** Set when the last seek() started over, or a slot jumped: its path so far does not lead here. */
   readonly jumped = new Uint8Array(SLOTS);
   private from = new Float64Array(SLOTS * 3);
@@ -126,14 +152,19 @@ export class Objects {
     }
     if (!song) return;
     this.loudest = song.loudestObject;
+    this.limit = song.limit;
     const f = Math.min(song.levels.length * 2 - 1, Math.max(0, Math.round((sample * 2) / AU_SAMPLES))), l = song.levels[f >> 1];
     if (l) for (let s = 0, o = (f & 1) * SLOTS * OBJ_STEP; s < SLOTS; s++, o += OBJ_STEP) {
       this.power[s] = POWER[l[o]!]!;
       this.extent[s] = l[o + 1]! / 255;
     }
     else if (fresh) { this.power.fill(0); this.extent.fill(0); }
-    const au = Math.floor(sample / AU_SAMPLES);
-    for (let s = 0; s < SLOTS; s++) this.kind[s] = song.judge.at(au, s);
+    const au = Math.min(song.levels.length - 1, Math.floor(sample / AU_SAMPLES));
+    for (let s = 0; s < SLOTS; s++) {
+      this.kind[s] = song.judge.at(au, s);
+      this.sounds[s] = song.lately(au, s);
+      if (song.first[s]! <= au) song.heard |= 1 << s;
+    }
     for (let r = song.units[this.au]; r; r = song.units[this.au]) {
       while (this.rec < r.length && r[this.rec + 1]! <= sample) { this.take(r, this.rec); this.rec += REC; }
       if (this.rec < r.length || this.au + 1 >= song.units.length || (this.au + 1) * AU_SAMPLES > sample) break;

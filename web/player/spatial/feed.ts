@@ -109,6 +109,9 @@ export class Feed {
   /** The song's objects, a bit each. */
   get known(): number { return this.track?.spatial ? this.song?.known ?? 0 : 0; }
 
+  /** Those that made a sound so far. */
+  get heard(): number { return this.track?.spatial ? this.song?.heard ?? 0 : 0; }
+
   /** Those that do not just stand on a speaker (timeline.ts), in 7.1.4 or 9.1.6. */
   loose(wide: boolean): number { return this.track?.spatial ? this.song?.loose[wide ? 1 : 0] ?? 0 : 0; }
 
