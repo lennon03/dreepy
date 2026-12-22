@@ -27,6 +27,8 @@ function lean(tone: Float32Array, power: Float64Array, i: number, k: number): vo
 const TONE = 0.18, SWAP = 0.1, CALMED = 1; // seconds
 export const SIGNS = 5; // kinds with a logo
 const UNLIT = 0.22;
+/** Places from left to right that a stereo song is split into, for the Ring look. */
+export const PANS = 49;
 
 export class Display {
   /** Where it is seen from. */
@@ -37,6 +39,10 @@ export class Display {
   readonly level = new Float32Array(NCH);
   /** 1 for a speaker in use, down to FAINT for one that has been silent for a while. */
   readonly alive = new Float32Array(NCH).fill(FAINT);
+  /** Where each object is in the song's own room, 0..1. */
+  readonly at = new Float32Array(SLOTS * 3);
+  /** Mean squares of a stereo song by place and band. */
+  readonly stage = new Float32Array(PANS * NB);
   /** Room units, three per object. */
   readonly place = new Float32Array(SLOTS * 3);
   readonly shown = new Float32Array(SLOTS);
@@ -160,6 +166,7 @@ export class Display {
       this.extent[s] = this.extent[s]! + e * fade;
       change = Math.max(change, Math.abs(l), Math.abs(e));
       const i = s * 3, x = o!.at[i]!, y = o!.at[i + 1]!, z = o!.at[i + 2]!;
+      this.at[i] = x; this.at[i + 1] = y; this.at[i + 2] = z;
       // objects at one place stand in a row around it, in their order: they close up when one goes
       let before = 0, all = 1;
       for (let q = 0; q < SLOTS; q++) if (q !== s && this.on[q] && Math.abs(o!.at[q * 3]! - x) + Math.abs(o!.at[q * 3 + 1]! - y) + Math.abs(o!.at[q * 3 + 2]! - z) < 0.06) { all++; if (q < s) before++; }

@@ -6,7 +6,7 @@ import { engine } from "../../core/store.svelte";
 import type { Track } from "../../../shared/types";
 import type { LevelsReply, LevelsRequest } from "../../core/web/spatial-levels";
 import { binBands, NB, NCH, POWER } from "../../../shared/spatial/levels";
-import type { Display } from "./display";
+import { type Display, PANS } from "./display";
 import { Objects, readyAhead, Song } from "./timeline";
 
 const KEEP = 3; // songs
@@ -30,6 +30,7 @@ export class Feed {
   private objects = new Objects();
   private power = new Float64Array(NCH * NB);
   private tap: ReturnType<typeof engine.tapSong> = null;
+  private left = new Float32Array(FFT / 2);
   private bins = new Float32Array(FFT / 2);
   private bands: Int8Array = new Int8Array(0);
   private mean = 0;
@@ -135,6 +136,8 @@ export class Feed {
     const { tap, bins, power } = this;
     if (!tap || !player.playing) return;
     if (!this.bands.length) this.bands = binBands(FFT / 2, engine.sampleRate / FFT);
+    const { stage } = this.display, { left } = this;
+    stage.fill(0);
     let most = 0;
     for (let c = 0; c < 2; c++) {
       (c ? tap.right : tap.left).getFloatFrequencyData(bins);
@@ -143,6 +146,12 @@ export class Feed {
       for (let k = 1; k < bins.length; k++) {
         const p = (2 * 10 ** (bins[k]! / 10)) / BLACKMAN, i = c * NB + this.bands[k]!;
         power[i] = power[i]! + p;
+        if (!c) left[k] = p;
+        else if (p + left[k]! > 0) { // where it is between the two
+          const n = (Math.atan2(Math.sqrt(p), Math.sqrt(left[k]!)) / (Math.PI / 2)) * (PANS - 1), a = Math.min(PANS - 2, Math.floor(n)), b = this.bands[k]!;
+          stage[a * NB + b] = stage[a * NB + b]! + (p + left[k]!) * (a + 1 - n);
+          stage[(a + 1) * NB + b] = stage[(a + 1) * NB + b]! + (p + left[k]!) * (n - a);
+        }
         sum += p;
       }
       most = Math.max(most, sum);

@@ -21,6 +21,17 @@
   let over = $state<{ name: string; more: string; x: number; y: number; object: number } | null>(null);
 
   const living = $derived(nav.ui.room === "living");
+  const ring = $derived(nav.ui.room === "ring");
+  let ringBox = $state<HTMLDivElement>(), spot = $state<"room" | "listener" | "above">("room"), light = $state.raw<{ go(s: string): void; wake(): void; stop(): void } | null>(null);
+  $effect(() => {
+    const box = ringBox;
+    if (!box) return;
+    let gone = false;
+    error = null;
+    import("./ring").then((m) => { if (gone) return; try { light = m.mount(box, untrack(() => spot)); } catch { error = "This view needs WebGL, which this browser does not offer."; } }, () => { error = "Could not load this view. Check your connection and reload the page."; });
+    return () => { gone = true; light?.stop(); light = null; };
+  });
+  $effect(() => { player.solo; player.current; light?.wake(); });
   let colors = $state<readonly string[]>(BAND_COLORS);
   const spatial = $derived(!!player.current?.spatial);
   const isolating = $derived(nav.panel === "queue" && nav.queueTab === "isolate");
@@ -159,15 +170,18 @@
 <svelte:window onkeydown={onkey} />
 <svelte:document onfullscreenchange={() => (full = document.fullscreenElement === view)} />
 <div class="room" class:full class:living bind:this={view}>
-  {#snippet button()}{#if turned}<button class="nav-btn" onclick={back} use:tip={"Back to the usual angle"}><Icon name="refresh" /></button>{/if}<button class="nav-btn" onclick={fullscreen} use:tip={full ? "Leave full screen" : "Full screen"}><Icon name={full ? "minimize" : "maximize"} /></button>{/snippet}
+  {#snippet button()}{#if turned && !ring}<button class="nav-btn" onclick={back} use:tip={"Back to the usual angle"}><Icon name="refresh" /></button>{/if}<button class="nav-btn" onclick={fullscreen} use:tip={full ? "Leave full screen" : "Full screen"}><Icon name={full ? "minimize" : "maximize"} /></button>{/snippet}
   {#snippet isolate()}
-    <div class="looks"><Seg label="Look" value={nav.ui.room} options={[{ id: "studio", label: "Studio" }, { id: "living", label: "Living room" }]} onpick={(v) => (nav.ui.room = v)} /></div>
+    <div class="looks"><Seg label="Look" value={nav.ui.room} options={[{ id: "studio", label: "Studio" }, { id: "living", label: "Living room" }, { id: "ring", label: "Ring" }]} onpick={(v) => (nav.ui.room = v)} /></div>
     {#if full && player.solo}<button class="btn sm" onclick={hearAll}>Hear all</button>{/if}
     {#if spatial && !full}<button class="btn sm" class:on={isolating} aria-pressed={isolating} onclick={() => nav.toggleIsolate()} use:tip={"Hear only some speakers or objects"}>Isolate</button>{/if}
   {/snippet}
   {#if full}<div class="nav-group leave">{@render isolate()}{@render button()}</div>
   {:else}<ViewHeader title={spatial || !player.current ? "Spatial audio" : "Stereo"}>{#snippet rights()}{@render isolate()}<div class="nav-group">{@render button()}</div>{/snippet}</ViewHeader>{/if}
   <div class="stage" class:waiting={monitor.waiting} bind:this={stage}>
+    {#if ring}<div class="ring" bind:this={ringBox}></div>
+    <div class="spots"><Seg label="Seen from" value={spot} options={[{ id: "room", label: "Room" }, { id: "listener", label: "Listener" }, { id: "above", label: "Above" }]} onpick={(v) => { spot = v; light?.go(v); }} /></div>
+    {:else}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the Isolation tab does the clicks' work with the keyboard; the arrows turn) -->
     {#key living}<canvas bind:this={canvas} class:hit={!!over && spatial} class:dragging tabindex="0" use:wheel onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { if (!held.size) point(null); }}
       ondblclick={(e) => { if (!at(e)) back(); }} onkeydown={key} aria-label="The room with the levels of its speakers. Arrow keys turn it, plus and minus zoom, 0 goes back"></canvas>{/key}
@@ -177,6 +191,7 @@
     </div>{/if}
     {#if over}<span class="what elev" class:left={over.x > eye.width * 0.7} style:left="{over.x}px" style:top="{over.y}px">{over.name}{#if over.more}<small>{over.more}</small>{/if}</span>{/if}
     <div class="key" role="img" aria-label="The bars go from low sounds on the left to high ones on the right">Low{#each colors as c (c)}<i style:background={c}></i>{/each}High</div>
+    {/if}
     {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{/if}
   </div>
 </div>
@@ -197,7 +212,24 @@
   .parts button { padding: 5px 12px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1a1a1f8c; color: var(--text2); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
   .parts button.lit { background: #ffffff2b; color: var(--text); }
   .parts button:hover { border-color: #ffffff4d; }
-  .looks { width: 170px; }
+  .looks { width: 220px; }
+  .spots { position: absolute; z-index: 3; bottom: 14px; left: 50%; width: 220px; transform: translateX(-50%); }
+  .ring, .ring :global(canvas), .ring :global(.names) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ring :global(canvas) { cursor: grab; touch-action: none; outline-offset: -3px; }
+  .ring :global(canvas.held) { cursor: grabbing; }
+  .ring :global(.names) { pointer-events: none; }
+  .ring :global(.name) { position: absolute; left: 0; top: 0; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 15px; text-align: center; white-space: nowrap; color: #bdbec4; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s; text-shadow: 0 0 6px #0c0c0d, 0 0 2px #0c0c0d; }
+  .ring :global(.name b) { display: block; font-weight: 500; color: var(--text); }
+  .ring :global(.name.on) { opacity: 1; visibility: visible; pointer-events: auto; }
+  .ring :global(.name.part) { pointer-events: none; }
+  .ring :global(.name.on.dim) { opacity: .35; }
+  .ring :global(.name:hover), .ring :global(.name.only) { background: #2a2a2ccc; }
+  .ring :global(.card) { position: absolute; left: 0; top: 0; z-index: 2; width: 178px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--bg2); font-size: 12px; line-height: 16px; color: var(--text2); pointer-events: none; opacity: 0; }
+  .ring :global(.card.on) { opacity: 1; }
+  .ring :global(.card strong) { display: block; font-size: 13px; color: var(--text); }
+  .ring :global(.meter) { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; height: 34px; margin-top: 8px; }
+  .ring :global(.meter i) { align-self: end; min-height: 2px; border-radius: 1px; }
+  .ring :global(.ends) { display: flex; justify-content: space-between; }
   @container (max-width: 560px) { .looks { position: absolute; z-index: 1; top: 64px; left: 50%; transform: translateX(-50%); } .parts { top: 52px; left: 50%; transform: translateX(-50%); } }
   .room { position: relative; container-type: inline-size; display: flex; flex-direction: column; background: var(--bg1); }
   .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
