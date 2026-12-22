@@ -6,8 +6,8 @@ import { neutralLevel } from "../../shared/global";
 import { computeLevel, flatAt, unreadSystemDb } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { cleanSettings, mergeSettings } from "../../shared/settings";
-import { syncGear as syncGearFor } from "../../shared/mode";
-import { currentMode, usesSystemVolume } from "./mode.svelte";
+import { hasPlayer, syncGear as syncGearFor } from "../../shared/mode";
+import { currentMode, currentPlace, usesSystemVolume } from "./mode.svelte";
 import { pushSettingsToExtension } from "./extension-link";
 import { startExtensionWatch } from "./ext.svelte";
 import { globalMode, globalTakesOver, onGlobalStatus, settingsChangedForGlobal, startGlobal } from "./global.svelte";
@@ -456,6 +456,7 @@ class Player {
   }
 
   private async resume() {
+    if (!hasPlayer(currentPlace())) return; // a song that was still loading when the player went away
     await this.stopTest();
     const token = this.token;
     try {
@@ -465,6 +466,7 @@ class Player {
       return;
     }
     if (token !== this.token) return;
+    if (!hasPlayer(currentPlace())) return void this.pause();
     this.playing = true;
     engine.release(app.audio);
     this.syncMediaSession();
@@ -720,9 +722,15 @@ class Player {
     }).catch((e) => { if (token === this.token && seq === this.switchSeq) this.switching = null; if (token === this.token && seq === this.switchSeq) this.fail(token, e, (e as Error).message); });
   }
 
+  /** The player came or went with the place (shared/mode.ts): without it nothing of the queue plays, and the media keys are not ours. */
+  placeChanged(there: boolean) {
+    if (!there && this.playing) void this.pause();
+    else this.syncMediaSession();
+  }
+
   syncMediaSession() {
     if (!("mediaSession" in navigator)) return;
-    const t = this.current;
+    const t = hasPlayer(currentPlace()) ? this.current : null;
     navigator.mediaSession.playbackState = t ? (this.playing ? "playing" : "paused") : "none";
     if (!t) { navigator.mediaSession.metadata = null; return; }
     try {
@@ -760,7 +768,7 @@ class Player {
     }, 50);
     const ms = "mediaSession" in navigator ? navigator.mediaSession : null;
     if (ms) {
-      const set = (a: MediaSessionAction, f: MediaSessionActionHandler) => { try { ms.setActionHandler(a, f); } catch {} };
+      const set = (a: MediaSessionAction, f: MediaSessionActionHandler) => { try { ms.setActionHandler(a, (d) => { if (hasPlayer(currentPlace())) f(d); }); } catch {} };
       set("play", () => { if (!this.playing) this.toggle(); });
       set("pause", () => { if (this.playing) this.toggle(); });
       set("previoustrack", () => this.prev());
@@ -786,11 +794,18 @@ let started = false;
 export async function init(): Promise<void> {
   if (started) return;
   started = true;
+  // The effects below have to outlive the page that called this (the player goes away with the place). Called straight from a
+  // component they would hang on it, and one that is waiting to run while it is destroyed never runs again.
+  await null;
 
   player.attach();
   backend.onMeasuring((id, part) => { if (part === null) delete player.measured[id]; else player.measured[id] = part; });
 
   $effect.root(() => {
+    $effect(() => {
+      const there = hasPlayer(currentPlace());
+      untrack(() => player.placeChanged(there));
+    });
     // audio follows app.live and nothing else
     $effect(() => {
       const live = app.audio;

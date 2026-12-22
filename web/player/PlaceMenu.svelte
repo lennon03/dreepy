@@ -3,10 +3,9 @@
   // opens Where it works, which has the steps.
   import { tick } from "svelte";
   import { placeInfo, type Place } from "../../shared/mode";
-  import { currentMode, currentPlace } from "../core/mode.svelte";
+  import { currentPlace } from "../core/mode.svelte";
   import { PLACE_ICON, lacks, needsSetup, openPlaces, places, setPlace } from "../core/places.svelte";
-  import { watchExtension, ext } from "../core/ext.svelte";
-  import WebVolume from "../eq/WebVolume.svelte";
+  import { watchExtension } from "../core/ext.svelte";
   import { pop } from "../motion";
   import Icon from "./ui/Icon.svelte";
   import { tip } from "./ui/tip.svelte";
@@ -36,7 +35,7 @@
   function keys(e: KeyboardEvent) {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return close(); }
     if (e.key === "Tab") return close(false);
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || (e.target as HTMLElement).closest(".vol")) return;
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) ) return;
     e.preventDefault();
     const all = [...menuEl!.querySelectorAll<HTMLElement>("[data-nav]")];
     const i = all.indexOf(document.activeElement as HTMLElement);
@@ -70,9 +69,6 @@
       </button>
     {/each}
     <button class="item more" role="menuitem" data-nav onclick={() => { close(false); openPlaces(); }}><span class="mi"><Icon name="settings" size={18} /></span><span class="tx"><span class="t">Where it works</span></span></button>
-    {#if currentMode() === "web" && ext.status}
-      <div class="vol"><span class="vl">Tab volume</span><WebVolume compact /></div>
-    {/if}
   </div>
 {/if}
 
@@ -98,6 +94,4 @@
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .t { font-weight: 600; }
   small { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--text2); }
-  .vol { padding: 8px 8px 6px; border-top: 1px solid var(--elev-border); margin-top: 2px; }
-  .vl { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--text2); }
 </style>

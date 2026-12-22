@@ -25,7 +25,7 @@
 
   void init();
   // the tour shows once, on the first launch, when the app is loaded
-  $effect(() => { if (app.ready) tour.startOnce(); });
+  $effect(() => { if (app.ready && !nav.sent) tour.startOnce(); });
   $effect(() => pressFeedback()); // Motion: buttons squeeze under the pointer
   const v = $derived(nav.view);
 

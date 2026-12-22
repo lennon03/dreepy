@@ -33,4 +33,10 @@ export const usesSystemVolume = (): boolean => modeState.computerOn || (modeStat
 export const currentMode = (): Mode => modeOf(currentPlace(), usesSystemVolume());
 
 export function storePlace(p: Place): void { modeState.picked = p; write(PLACE, p); }
+// Another tab may change the place, and a page brought back by Back still holds the old one: the player must not show from stale state.
+if (typeof addEventListener === "function") {
+  const reread = () => (modeState.picked = stored().place);
+  addEventListener("storage", (e) => { if ((e as StorageEvent).key === PLACE) reread(); });
+  addEventListener("pageshow", (e) => { if ((e as PageTransitionEvent).persisted) reread(); });
+}
 export function storeFollow(on: boolean): void { modeState.follow = on; write(FOLLOW, on); }

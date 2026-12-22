@@ -1,7 +1,7 @@
 <script lang="ts">
   // The setup at /start: where Dreepy should work, what that needs (only that), what you listen on, how much boost. Everything is the
   // same setting as in the sound settings and applies at once, so it can be left at any step.
-  import { PLACES, placeInfo, type Place } from "../../shared/mode";
+  import { PLACES, hasPlayer, placeInfo, type Place } from "../../shared/mode";
   import type { GearKind } from "../../shared/types";
   import { app, init } from "../core";
   import { watchExtension } from "../core/ext.svelte";
@@ -9,7 +9,7 @@
   import { helper } from "../core/helper.svelte";
   import { currentPlace, usesSystemVolume } from "../core/mode.svelte";
   import { mobile } from "../core/mobile";
-  import { PLACE_ICON, lacks, setPlace } from "../core/places.svelte";
+  import { PLACE_ICON, lacks, openPlayer, setPlace } from "../core/places.svelte";
   import { linux } from "../eq/globalText";
   import Need from "../eq/Need.svelte";
   import { enter } from "../motion";
@@ -49,6 +49,12 @@
   }
   const nextLabel = $derived(step === 1 ? (missing ? "Continue without it" : place === "computer" && !globalMode.status?.enabled ? "Turn on Whole computer" : "Continue") : step === 3 ? "Finish" : "Continue");
   const heading = (n: HTMLElement) => { if (step > FIRST) n.focus(); };
+  // "Open the player" after choosing another place switches back to the player's
+  function music(e: MouseEvent) {
+    if (hasPlayer(currentPlace()) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    void openPlayer();
+  }
 </script>
 
 <div class="page">
@@ -104,7 +110,7 @@
         {:else}<p class="lead">Add your music folder and press play.</p>{/if}
         <div class="act">
           {#if place === "player"}<a class="btn primary xl" href="/player">Open the player</a><a class="btn xl" href="/settings">Sound settings</a>
-          {:else}<a class="btn primary xl" href="/settings">Sound settings</a><a class="btn xl" href="/player">Open the player</a>{/if}
+          {:else}<a class="btn primary xl" href="/settings">Sound settings</a><a class="btn xl" href="/player" onclick={music}>Open the player</a>{/if}
         </div>
       {/if}
       {#if step < 4}<div class="act">

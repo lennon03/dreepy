@@ -1,12 +1,12 @@
 // The places Dreepy can work in (shared/mode.ts): what each needs, whether that is there, and the switch between them.
 // The state is in mode.svelte.ts; the gear follows it in store.svelte.ts (syncGear).
 import { PLAYER_MIN_DB } from "../../shared/defaults";
-import { PLACES, placeInfo, type Need, type Place } from "../../shared/mode";
+import { PLACES, hasPlayer, placeInfo, type Need, type Place } from "../../shared/mode";
 import type { IconName } from "../player/ui/icons";
 import { nav } from "../player/nav.svelte";
 import { ext } from "./ext.svelte";
 import { globalMode, setGlobal } from "./global.svelte";
-import { helper, useHelper } from "./helper.svelte";
+import { helper, helperSeen, useHelper } from "./helper.svelte";
 import { currentPlace, modeState, storeFollow, storePlace } from "./mode.svelte";
 import { mobile } from "./mobile";
 import { app, syncGear } from "./store.svelte";
@@ -59,4 +59,16 @@ export async function setPlace(p: Place): Promise<void> {
     else if (globalMode.status?.supported) await setGlobal({ enabled: true });
     if (globalMode.error) app.error = globalMode.error;
   }
+}
+
+/** "Music player": switches to the player's place and opens it. `at`: the settings page to open there (nav.svelte.ts reads it). */
+export async function openPlayer(at: "" | "ear" | "spatial" | "advanced" = ""): Promise<void> {
+  if (!hasPlayer(currentPlace())) {
+    // a page that has just started may not have the helper yet, and it has to be told to stop
+    if (currentPlace() === "computer" && helperSeen()) for (let i = 0; i < 15 && !helper.connected; i++) await new Promise((r) => setTimeout(r, 100));
+    await setPlace("player");
+  }
+  // it could not be switched: Where it works shows the place and tries again
+  if (!hasPlayer(currentPlace())) { if (!location.pathname.startsWith("/settings")) location.assign("/settings/where"); return; }
+  location.assign(at ? `/player#${at}` : "/player");
 }

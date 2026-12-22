@@ -20,7 +20,7 @@
   const s = $derived(app.settings);
   const place = $derived(currentPlace());
   const amount = $derived(boostAmountOf(s));
-  const follows = $derived(usesSystemVolume() ? "Follows your system volume" : currentMode() === "web" ? "Follows the slider in the extension" : "Follows the player's volume slider");
+  const follows = $derived(usesSystemVolume() ? "Follows your system volume" : place === "computer" ? "Needs the helper" : currentMode() === "web" ? "Follows the slider in the extension" : "Follows the player's volume slider");
   const bands = $derived(s.fixedFilters.filter((f) => f.enabled !== false).length);
 </script>
 

@@ -24,7 +24,7 @@
       <button class="btn primary" disabled={busy || !st.supported} onclick={() => change({ enabled: true })}>Turn on</button>
     </div>
   {:else}
-    <div class="lab set-row"><div class="t">Whole computer is {st.active ? "on" : "not active yet"}<small>{st.active ? "The player leaves its own effects off meanwhile" : "The player keeps its own effects until then"}</small></div></div>
+    <div class="lab set-row"><div class="t">Whole computer is {st.active ? "on" : "not active yet"}</div></div>
   {/if}
   {#if st.enabled}
     <div class="lab set-row">
