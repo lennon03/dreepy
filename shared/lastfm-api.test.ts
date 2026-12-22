@@ -18,7 +18,12 @@ test("a batch uses array names; bad bodies are refused", () => {
 test("the key and secret come from the environment, other sites are refused, the secret is never sent", async () => {
   expect(await GET().json()).toEqual({ key: null });
   expect((await post({ method: "session", token: "t" })).status).toBe(501);
-  process.env.LASTFM_API_KEY = "KEY"; process.env.LASTFM_API_SECRET = "SECRET";
+  process.env.LASTFM_API_KEY = "KEY"; process.env.LASTFM_API_SECRET = "  ";
+  expect(await GET().json()).toEqual({ key: null });
+  expect((await post({ method: "session", token: "t" })).status).toBe(501);
+  process.env.LASTFM_API_KEY = " "; process.env.LASTFM_API_SECRET = "SECRET";
+  expect(await GET().json()).toEqual({ key: null });
+  process.env.LASTFM_API_KEY = "KEY";
   expect(await GET().json()).toEqual({ key: "KEY" });
   expect((await post({ method: "session", token: "t" }, "https://other.test")).status).toBe(403);
   let sent = "";
