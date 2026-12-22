@@ -73,7 +73,7 @@ What branch `claude/compassionate-franklin-doufnl` did, what was read and judged
    how well it names real singing is open until it is tried on real songs. Known weak spots: held choir notes, and a voice inside a full mix.
    The kinds show as small logos under the objects (`KIND_SIGNS` in `web/player/spatial/colors.ts`), not as colours. An object that is silent for 2 s is hidden: the limit is `SILENT` in `timeline.ts`,
    tried on made-up levels only.
-2. The reviews under "Never properly reviewed", in that order. For the player: two open windows both write `dreepy.playback` every 2 s, so an idle one can overwrite the other's queue and position.
+2. The reviews under "Never properly reviewed", in that order. **Paused by the user on 2026-12-22, before anything was changed: start again only when they say so.** For the player: two open windows both write `dreepy.playback` every 2 s, so an idle one can overwrite the other's queue and position.
 3. The user: a new `v*` release (the helper's convolution and Advanced view need it), the updated extension, the Last.fm keys, a try on Windows.
 
 ## 6. Checks
