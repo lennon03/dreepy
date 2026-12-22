@@ -1,7 +1,6 @@
 # Handover: the UI rework and Atmos session (2026-12-21 and 22)
 
-What branch `claude/compassionate-franklin-doufnl` did, what was read and judged sound, and what is left. Everything here is on `main`, except the
-unfinished colours (section 5). `ARCHITECTURE.md` says how the parts fit together; this file says what state they are in.
+What branch `claude/compassionate-franklin-doufnl` did, what was read and judged sound, and what is left. Everything here is on `main`; what came later is in section 5. `ARCHITECTURE.md` says how the parts fit together; this file says what state they are in.
 
 ## 1. What the user wants
 
@@ -69,10 +68,8 @@ unfinished colours (section 5). `ARCHITECTURE.md` says how the parts fit togethe
 
 ## 5. What is left
 
-1. **Colours by kind of sound** (sub-bass, bass, instrument, vocals, shimmer, mix). Paused, unreviewed and not on `main`: `docs/next/colours-wip/` on the branch
-   `claude/compassionate-franklin-doufnl` holds `app.patch` (made on `3be2f60`) and `openjoc.patch` (the whole OpenJOC change it was built with, on the commit in `BUILD.json`).
-   It takes the band levels out of the decoder and hands out each object's samples instead, so `openjoc.patch` must be combined by hand with `vendor/openjoc/object-levels.patch`
-   (which has since gained mixed isolation) and the wasm rebuilt. The Living room needs matching colours. Its author's figures (vocals named in 88 to 99% of the sung parts, and wrongly in 14 to 27% of the rest) have not been checked.
+1. **Colours by kind of sound**: done on `claude/dreepy-next` (`shared/spatial/kinds.ts`, `docs/next/VISUALISER.md` section 8). Tried on free instrument samples and synthetic speech only:
+   how well it names real singing is open until it is tried on real songs. Known weak spots: held choir notes, and a voice inside a full mix.
 2. The reviews under "Never properly reviewed", in that order.
 3. The user: a new `v*` release (the helper's convolution and Advanced view need it), the updated extension, the Last.fm keys, a try on Windows.
 
