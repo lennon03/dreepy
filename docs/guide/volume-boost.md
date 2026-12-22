@@ -66,7 +66,7 @@ The default profile has **Bass** and **Treble**. Each has a switch and one slide
 
 - its filters (type, frequency, Q and max gain);
 - a **Curve** (Power by default) and its **Power**: how fast the boost grows as you turn down;
-- **Full at**: the marker (or a custom level) where the group reaches its full boost. Below it the boost stays at its maximum, above it the boost shrinks to nothing at 100%.
+- **Full below**: the second slider, a volume. At and below it the group has its full boost, above it the boost shrinks to nothing at 100%. It takes a marker when you come near one, shows its name and moves with that marker.
 
 **Add group** adds one. Changes apply at once. **Automatic fit** works the values out from how hearing changes with volume (ISO 226). It and a Set by ear result set the amount back to 100%.
 

@@ -13,12 +13,12 @@ export interface MagicRun extends GroupChange {
 export const magic = $state<{ last: MagicRun | null }>({ last: null });
 
 const r1 = (x: number) => +x.toFixed(1), r2 = (x: number) => +x.toFixed(2);
-/** A group's boost in words: max gain, curve values and Full at. */
+/** A group's boost in words: max gain, curve values and below which volume it is full. */
 export function groupWords(g: Pick<VolumeGroup, "curve" | "power" | "params" | "fullAtDb" | "fullAtLevelDb" | "fullAtMarker" | "filters" | "enabled">): string {
   const s = app.settings, gain = largestGain(g as VolumeGroup), full = fullAtDbOf(g, s);
   const start = g.params?.outOffset ? `, Start ${r2(g.params.outOffset)}` : "";
   const curve = g.curve === "power" ? `Power ${r2(g.power)}${start}` : g.curve;
-  return `${gain > 0 ? "+" : ""}${r1(gain)} dB, ${curve}, full at ${fmtLevel(flatAt(s) - full)}`;
+  return `${gain > 0 ? "+" : ""}${r1(gain)} dB, ${curve}, full below ${fmtLevel(flatAt(s) - full)}`;
 }
 
 export const refDb = () => app.settings.magicRefDb ?? MAGIC_DEFAULT_DB;
