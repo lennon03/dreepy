@@ -10,7 +10,7 @@ import { watchVolume } from "./helper-link";
 import type { Status, ToBackground, ToOffscreen, ToPopup } from "./messages";
 import { KEYS, cleanWebVolume, loadLive, loadMode, loadSettings, loadWebVolume, saveLive, saveWebVolume } from "./settings";
 
-const PWA = "https://dreepy-inky.vercel.app/#extension";
+const PWA = "https://dreepy-inky.vercel.app/settings/where";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const READINGS = ["lufs", "short", "corr", "lim", "used"];
 
