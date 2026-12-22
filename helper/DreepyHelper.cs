@@ -4,6 +4,7 @@
 //   DreepyHelper.exe --portable    runs from where it is and writes nothing to the registry
 //   dreepy-helper:start            the address the extension and the web version open to start it
 //   --capture-test, --feedback-test, --self-test: see Diagnostics.cs and SelfTest.cs
+//   --flat-after <pid>             started by the helper itself while global mode is on, see FlatGuard
 // Global mode (Dreepy's gain and EQ on all system sound, through Equalizer APO) lives in Global.cs, Capture.cs, LiveTracker.cs and EqualizerApo.cs.
 using System;
 using System.Collections.Generic;
@@ -73,17 +74,25 @@ namespace Dreepy
                 if (o.Trim().Length > 0) Origins.Add(o.Trim());
             int p;
             if (int.TryParse(Environment.GetEnvironmentVariable("SEV_HELPER_PORT"), out p) && p > 0) port = p;
+            if (args.Length == 2 && args[0] == FlatGuard.Arg)
+            {
+                try { if (int.TryParse(args[1], out p)) FlatGuard.WaitThenFlat(p, MutexName, EqualizerApo.Find()); }
+                catch (Exception) { /* no window to say it in */ }
+                return;
+            }
 
             Application.EnableVisualStyles();
             if (!portable && !string.Equals(Application.ExecutablePath, InstalledPath, StringComparison.OrdinalIgnoreCase)) { Install(); return; }
 
             bool first;
-            using (var mutex = new Mutex(true, @"Local\DreepyHelper" + port, out first))
+            using (var mutex = new Mutex(true, MutexName, out first))
             {
                 if (!first) return; // already running
                 Run();
             }
         }
+
+        static string MutexName { get { return @"Local\DreepyHelper" + port; } } // one helper per port
 
         static int Usage() { Console.WriteLine("usage: DreepyHelper.exe --self-test <vectors.json>"); return 2; }
 
@@ -138,6 +147,7 @@ namespace Dreepy
         {
             if (MessageBox.Show("Remove Dreepy Helper from this computer?", "Dreepy Helper", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             Global.I.Uninstall(); // flat, and Dreepy's line and file out of Equalizer APO
+            FlatGuard.Stop(); // it runs from the exe that is deleted below
             SetAutostart(false, null);
             Registry.CurrentUser.DeleteSubKeyTree(ClassKey, false);
             // a running program cannot delete itself: a short-lived command does it once this one has closed
@@ -206,6 +216,7 @@ namespace Dreepy
                 Application.Run();
                 tray.Visible = false;
                 Global.I.Shutdown();
+                FlatGuard.Stop(); // a normal quit: flat already, and an update must be able to replace the exe
             }
         }
 
@@ -424,6 +435,100 @@ namespace Dreepy
             }
             finally { lock (Sockets) Sockets.Remove(s); }
         }
+    }
+
+    // ---------- flat after a kill ----------
+    /// <summary>A helper that is killed cannot write flat itself, and its last boost would stay in Equalizer APO. So while global mode
+    /// is on, a second process of this exe (`--flat-after &lt;pid&gt;`) waits for the helper to end and then writes flat, unless a new
+    /// helper has taken over. A normal quit ends it first.</summary>
+    static class FlatGuard
+    {
+        public const string Arg = "--flat-after";
+
+        /// <summary>The second process: returns once it has nothing left to do.</summary>
+        public static void WaitThenFlat(int pid, string mutexName, EqualizerApo apo)
+        {
+            try
+            {
+                using (var parent = Process.GetProcessById(pid))
+                {
+                    var handle = parent.Handle; // opened now: a later process with the same id is not mistaken for the helper
+                    parent.WaitForExit();
+                }
+            }
+            catch (ArgumentException) { }         // gone already
+            catch (InvalidOperationException) { } // gone already
+            catch (Exception) { return; }         // cannot watch it: leave the file alone
+            Mutex other;
+            if (Mutex.TryOpenExisting(mutexName, out other)) { other.Dispose(); return; } // a new helper, which writes its own
+            if (apo != null && apo.Exists && File.Exists(apo.DreepyPath)) apo.WriteFlat();
+        }
+
+        static readonly object Gate = new object();
+        static IntPtr child;
+        static DateTime startedAt = DateTime.MinValue;
+        static bool over;
+
+        /// <summary>Starts or ends the second process. One that someone else ended is started again, at most once a minute.</summary>
+        public static void Keep(bool wanted)
+        {
+            lock (Gate)
+            {
+                if (over) return;
+                if (!wanted) { End(); startedAt = DateTime.MinValue; return; }
+                if (child != IntPtr.Zero && WaitForSingleObject(child, 0) != 0) return; // it runs
+                if (DateTime.UtcNow - startedAt < TimeSpan.FromMinutes(1)) return;
+                End();
+                startedAt = DateTime.UtcNow;
+                var exe = Application.ExecutablePath;
+                var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)), Flags = 0x80 }; // no busy cursor
+                ProcessInformation made;
+                // not Process.Start: the second process must not inherit the listening socket, which would keep the port taken
+                if (!CreateProcess(exe, new StringBuilder("\"" + exe + "\" " + Arg + " " + Process.GetCurrentProcess().Id), IntPtr.Zero, IntPtr.Zero,
+                                   false, 0, IntPtr.Zero, Environment.SystemDirectory, ref startup, out made)) return;
+                CloseHandle(made.Thread);
+                child = made.Process;
+            }
+        }
+
+        /// <summary>For good, when the helper itself is on the way out.</summary>
+        public static void Stop()
+        {
+            lock (Gate) { over = true; End(); }
+        }
+
+        static void End()
+        {
+            if (child == IntPtr.Zero) return;
+            TerminateProcess(child, 0);
+            WaitForSingleObject(child, 3000); // the exe is free once it is gone
+            CloseHandle(child);
+            child = IntPtr.Zero;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct StartupInfo
+        {
+            public int Size;
+            public IntPtr Reserved, Desktop, Title;
+            public int X, Y, XSize, YSize, XCountChars, YCountChars, FillAttribute, Flags;
+            public short ShowWindow, Reserved2Size;
+            public IntPtr Reserved2, StdInput, StdOutput, StdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct ProcessInformation
+        {
+            public IntPtr Process, Thread;
+            public int ProcessId, ThreadId;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateProcess(string application, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes,
+            bool inheritHandles, int flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInformation made);
+        [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, int exitCode);
+        [DllImport("kernel32.dll")] static extern int WaitForSingleObject(IntPtr handle, int milliseconds);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     }
 
     // ---------- Windows Core Audio ----------

@@ -306,6 +306,15 @@ namespace Dreepy
                 Check(apo.Write(-3, table.Filters, row.FilterGains, "", "{0.0.0.00000000}." + guid) == null &&
                       File.ReadAllText(apo.DreepyPath).StartsWith("Device: " + guid + "\r\nStage: post-mix\r\nPreamp: -3 dB\r\n"), "only for the output it is written for");
                 Check(EqualizerApo.Format(0, null, null, "", "speakers").StartsWith("Stage: "), "no GUID, no Device line");
+                // what the second process does once the helper is gone (no process has this id)
+                var mutexName = "dreepy-selftest-" + Guid.NewGuid().ToString("N");
+                using (var taken = new Mutex(false, mutexName))
+                {
+                    FlatGuard.WaitThenFlat(int.MaxValue, mutexName, apo);
+                    Check(File.ReadAllText(apo.DreepyPath).StartsWith("Device: "), "a new helper has taken over: left alone");
+                }
+                FlatGuard.WaitThenFlat(int.MaxValue, mutexName, apo);
+                Check(File.ReadAllText(apo.DreepyPath) == "Stage: post-mix\r\nPreamp: 0 dB\r\nStage: post-mix capture\r\n", "the helper is gone: flat");
                 apo.ClearIrs(null);
                 Check(!apo.HasIr(id) && File.Exists(Path.Combine(dir, "dreepy-ir-mine.wav")), "only Dreepy's responses are deleted");
 

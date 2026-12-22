@@ -447,6 +447,8 @@ namespace Dreepy
             {
                 try { lock (sync) Tick(); }
                 catch (Exception) { /* the next tick tries again */ }
+                try { FlatGuard.Keep(Enabled && Supported); } // for when this process is killed
+                catch (Exception) { /* without it, the next start writes flat */ }
                 Thread.Sleep(TickMs);
             }
         }
