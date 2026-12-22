@@ -69,7 +69,14 @@
     { label: "Repeat", checked: rep === "all", run: () => (player.repeat = "all") },
     { label: "Repeat One", checked: rep === "one", run: () => (player.repeat = "one") },
   ]);
+
+  // The limit is edited under Headphones & volume.
+  const changeLimit = () => { nav.main.page = "gear"; nav.openTab("main"); };
 </script>
+<!-- over the volume limit the sound is cut: say why, where the person is -->
+{#if app.overWarning !== null}
+  <div class="panel cut" role="alert"><Icon name="alert-triangle" size={16} /><span>Silent: the system volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</span><button class="btn" onclick={changeLimit}>Change limit</button></div>
+{/if}
 <footer>
   <div class="panel left" style:width="{nav.ui.size.left}px">
     {#if t}
@@ -119,6 +126,8 @@
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>
   footer { flex: none; display: flex; height: 60px; }
+  .cut { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; font-size: 14px; line-height: 18px; }
+  .cut > :global(.icon) { flex: none; color: var(--error); }
   .left { flex: 0 10 auto; min-width: 120px; display: flex; gap: 10px; padding: 12px 12px 6px; }
   .cover { flex: none; height: 36px; }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 15px; line-height: 18px; margin-top: -1px; }

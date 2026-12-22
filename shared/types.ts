@@ -206,8 +206,8 @@ export interface MathResult {
   replayGainDb: number; // applied, preamp included (also when ReplayGain is off)
   playerVolumeDb: number;
   peakBoostDb: number; // highest point of the combined response, >= 0
-  clipCutDb: number; // <= 0
-  finalLevelDb: number; // levelDb + clipCutDb
+  clipCutDb: number; // <= 0, cut still needed after capCutDb so the boosts do not clip
+  finalLevelDb: number; // levelDb (the volume cap is in it) + clipCutDb
   silent: boolean; // the sound is cut (system volume over the warning)
   capCutDb: number; // <= 0, cut that holds the level at the volume cap (the system volume warning)
 }
