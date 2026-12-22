@@ -20,17 +20,19 @@ The **Amount** slider makes the whole boost weaker or stronger, from off to 150%
 
 Use the switch at the top of the page.
 
-**By volume** shows how much each group is boosted (in dB) at each volume. The volume runs from quiet on the left to loud on the right. While the boost or all effects are off, the lines are grey and the graph says so. Solid lines are the boost Dreepy uses. The vertical lines are your markers.
+The row above the graph says the volume and how much each group is boosted there.
+
+**By volume** shows how much each group is boosted (in dB) at each volume. The volume runs from quiet on the left to loud on the right. The scale runs from 0 to +12 dB. It goes higher only for a larger boost, and below 0 only for a cut. While the boost or all effects are off, the lines are grey and the row says so. Solid lines are the boost Dreepy uses. The dotted vertical lines are your markers. Their names are under the slider.
 
 ![By volume](../screenshots/boost.webp)
 
-**Frequencies** shows the response of your EQ at one volume.
+**Frequencies** shows the response of your earphones or headphones at one volume: **With boost**, **Without** the volume boost, and the **Target**. The space between the first two is filled in the colour of each group, or in grey when a group cuts.
 
 ![Frequencies](../screenshots/response.webp)
 
-### The preview level slider
+### The volume slider
 
-Move the **Preview level** slider to see the boost at another volume. The graph follows the slider. It ends at 100%, where the boost ends.
+Move the slider under the graph to see the boost at another volume. The graph follows the slider. It ends at 100%, where the boost ends. Press a marker's name, or its tick on the slider, to jump there. When names would run into each other, some markers have only a tick.
 
 ![The graph at the loudest: no boost](../screenshots/boost-out.webp)
 

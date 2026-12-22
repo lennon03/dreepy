@@ -11,6 +11,8 @@
   import Seg from "../player/ui/Seg.svelte";
   import Slider from "../player/ui/Slider.svelte";
   import BoostChart from "./BoostChart.svelte";
+  import { dbScale, dbTick, PL, PR } from "./graphScale";
+  import NumberRow from "./NumberRow.svelte";
   import EarCard from "./EarCard.svelte";
   import { earGroups, keepResult, songLabel } from "./earSession.svelte";
   import LevelSlider from "./LevelSlider.svelte";
@@ -125,14 +127,15 @@
 
   // ----- the simple graph: each curve with how unsure it still is around it -----
   let W = $state(600);
-  const H = 240, X0 = 44, PH = 200, N = 40;
+  const X0 = PL, T = 22, N = 40;
+  const PH = $derived(W < 480 ? 180 : 200), H = $derived(T + PH + 26);
   const area = $derived.by(() => {
     if (!now || nav.ui.earGraph !== "simple") return null;
     const levels = Array.from({ length: N + 1 }, (_, i) => fromPercent((100 * i) / N)), lines = now.ids.map((id) => ({ id, ys: levels.map((l) => { const at = clamp(atOf(l), 0, 1.6), m = done ? curve(id, l) : best(id, Math.min(1, at)), sd = done ? 0 : bestAt(now.guesses[id]!, Math.min(1, at)).sd; return [m - sd, m, m + sd] as const; }) }));
-    const all = lines.flatMap((l) => l.ys.flat()), top = Math.max(5, Math.ceil(Math.max(...all) / 5) * 5), low = Math.min(0, Math.floor(Math.min(...all.map((v) => (v > -2.5 ? 0 : v))) / 5) * 5);
-    const x = (p: number) => X0 + (p / 100) * (W - X0 - 16), y = (v: number) => 10 + ((top - clamp(v, low, top)) / (top - low)) * PH;
+    const { low, top, step } = dbScale(lines.flatMap((l) => l.ys.map((v) => v[1]))); // the boosts set the scale, not how unsure they are
+    const x = (p: number) => X0 + (p / 100) * (W - X0 - PR), y = (v: number) => T + ((top - clamp(v, low, top)) / (top - low)) * PH;
     const path = (l: (typeof lines)[number], j: number) => l.ys.map((v, i) => `${x((100 * i) / N).toFixed(1)} ${y(v[j]!).toFixed(1)}`);
-    return { x, y, ticks: Array.from({ length: (top - low) / 5 + 1 }, (_, i) => low + i * 5), lines: lines.map((l) => ({ id: l.id, line: "M" + path(l, 1).join("L"), band: "M" + [...path(l, 0), ...path(l, 2).reverse()].join("L") + "Z" })) };
+    return { x, y, ticks: Array.from({ length: Math.round((top - low) / step) + 1 }, (_, i) => low + i * step), lines: lines.map((l) => ({ id: l.id, line: "M" + path(l, 1).join("L"), band: "M" + [...path(l, 0), ...path(l, 2).reverse()].join("L") + "Z" })) };
   });
 </script>
 
@@ -181,13 +184,15 @@
     </div>
     <div class="views"><Seg label="Graph" value={nav.ui.earGraph} options={[{ id: "detailed", label: "Detailed" }, { id: "simple", label: "Simple" }]} onpick={(v) => (nav.ui.earGraph = v)} /></div>
     {#if area}
+      <div class="row0"><NumberRow level={shown} word="Volume now" secret={!done} groups={now.ids.map((id) => ({ id, name: nameOf(id), ci: s.groups.findIndex((g) => g.id === id), boostDb: curve(id, shown) }))} /></div>
       <div bind:clientWidth={W}><svg width={W} height={H} role="img" aria-label="The boost at each volume">
-        {#each area.ticks as v}<line x1={X0} x2={W - 16} y1={area.y(v)} y2={area.y(v)} /><text x={X0 - 8} y={area.y(v) + 4} text-anchor="end">{sgn(v).replace(/\.0$/, "")}</text>{/each}
-        {#each [0, 25, 50, 75, 100] as p}<text x={area.x(p)} y={H - 8} text-anchor="middle">{p}%</text>{/each}
-        <line class="now" x1={area.x(clamp(toPercent(shown), 0, 100))} x2={area.x(clamp(toPercent(shown), 0, 100))} y1="10" y2={10 + PH} />
+        {#each area.ticks as v}<line x1={X0} x2={W - PR} y1={area.y(v)} y2={area.y(v)} /><text x={X0 - 8} y={area.y(v) + 4} text-anchor="end">{dbTick(v)}</text>{/each}
+        <text x={X0 - 8} y={T - 10} text-anchor="end">dB</text>
+        {#each W < 480 ? [0, 50, 100] : [0, 25, 50, 75, 100] as p}<text x={p === 100 ? W - 1 : area.x(p)} y={T + PH + 19} text-anchor={p === 100 ? "end" : "middle"}>{p}%</text>{/each}
+        <line class="now" x1={area.x(clamp(toPercent(shown), 0, 100))} x2={area.x(clamp(toPercent(shown), 0, 100))} y1={T} y2={T + PH} />
         {#each area.lines as l (l.id)}<path d={l.band} fill={colorOf(l.id)} opacity="0.18" /><path d={l.line} fill="none" stroke={colorOf(l.id)} stroke-width="2" />{/each}
       </svg></div>
-    {:else}<BoostChart level={shown} height={240} ear={{ points: done ? points.filter((p) => p.levelDb < flatAt(s)) : [], groups: now.ids, curve, blind: true }} />{/if}
+    {:else}<BoostChart level={shown} height={240} names ear={{ points: done ? points.filter((p) => p.levelDb < flatAt(s)) : [], groups: now.ids, curve, blind: true, secret: !done }} />{/if}
   </div>
 {/if}
 </div>
@@ -218,6 +223,7 @@
   .fine i { width: 10px; height: 10px; border-radius: 50%; }
   output { text-align: right; font-variant-numeric: tabular-nums; }
   .views { width: 180px; margin: 20px 0 12px; }
+  .row0 { margin-bottom: 8px; }
   svg { display: block; }
   svg line { stroke: var(--eq-grid); }
   svg line.now { stroke: var(--text2); }

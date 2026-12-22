@@ -35,7 +35,7 @@ To compare:
 - **Turn up to** plays the song at a loud volume, as a reference. **Turn back down** returns to where you were.
 - **Loop 10 s from here** repeats a passage. It is optional; press it again to stop.
 
-To change a dot, drag it up or down in the graph, or use the arrow keys on it. Remove it with the cross, in the graph or in the table. **Turn up** and **Turn down** in the table go back to a dot's volume.
+To change a dot, drag it up or down in the graph, or use the arrow keys on it. The scale grows for a boost above +12 dB: drag to the top, let go, and drag again to go higher. Remove it with the cross, in the graph or in the table. **Turn up** and **Turn down** in the table go back to a dot's volume.
 
 ![Map step](../screenshots/ear-map.webp)
 

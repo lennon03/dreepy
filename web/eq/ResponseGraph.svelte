@@ -1,11 +1,11 @@
 <script lang="ts">
   // The frequency response preview: the gear's curve with the EQ at `level`, the target, and the same axes whatever the level.
   // Used by the preview and by Set by ear. override: boosts by group id to draw instead of the curves (null = none).
-  import { combinedResponseDb, gearName, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
+  import { combinedResponseDb, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
   import type { CurveData } from "../../shared/types";
   import { app } from "../core";
   import FreqGraph from "./FreqGraph.svelte";
-  import { SR, atLevel, loadCurve, normOffset, previewRange } from "./util";
+  import { SR, atLevel, groupColor, loadCurve, normOffset, offText, previewRange } from "./util";
 
   let { level, override = null }: { level: number; override?: Record<string, number> | null } = $props();
 
@@ -36,15 +36,24 @@
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const respY = $derived(iemY ? iemY.map((v, i) => v + eq[i]!) : null);
   const fixedY = $derived(iemY ? iemY.map((v, i) => v + eqFixed[i]!) : null);
-  const nm = $derived(gearName(app.settings.gear.kind));
-  const eqOn = $derived(app.settings.eqEnabled && app.settings.fixedEnabled);
-  const volumeOn = $derived(app.settings.eqEnabled && app.settings.volumeEqEnabled);
-  // Only what is on is named. The equalizer alone gets its own line only when the volume EQ is on top of it.
+  // With the boost off there is only "Without", and nothing between the two.
+  const boosting = $derived(!offText());
   const lines = $derived([
-    ...(fixedY && eqOn && volumeOn ? [{ key: "fixed", name: `${nm} + EQ`, ys: fixedY, color: "var(--warn)", dash: "" }] : []),
-    ...(respY ? [{ key: "eq", name: [nm, eqOn && "EQ", volumeOn && "volume EQ"].filter(Boolean).join(" + "), ys: respY, color: "var(--toggled)", dash: "" }] : []),
-    ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
+    ...(respY && boosting ? [{ key: "with", name: "With boost", ys: respY, color: "var(--text)" }] : []),
+    ...(fixedY ? [{ key: "without", name: "Without", ys: fixedY, color: "var(--text-off)", thin: true }] : []),
+    ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "3 4", thin: true }] : []),
   ]);
+  // What each group adds, stacked in its colour. A cut would lay one part over another: then one plain area between the two lines.
+  const areas = $derived.by(() => {
+    if (!fixedY || !respY || !boosting) return [];
+    if (res.groups.some((g) => g.boostDb < -0.05)) return [{ key: "all", color: "var(--eq-off)", from: fixedY, to: respY }];
+    let from = fixedY;
+    return res.groups.map((g, i) => {
+      const add = combinedResponseDb(g.filters, freqs, SR), to = from.map((v, j) => v + add[j]!), a = { key: g.id, color: groupColor(i), from, to };
+      from = to;
+      return a;
+    });
+  });
 
   // The axes come from both ends of the level slider with all EQ on, so the graph stays put while the level or a toggle changes.
   const ends = $derived.by(() => {
@@ -59,7 +68,7 @@
 </script>
 
 {#if loadError}<p class="warn">{loadError}</p>{/if}
-<FreqGraph {freqs} {lines} yExtra={ends} />
+<FreqGraph {freqs} {lines} {areas} yExtra={ends} />
 
 <style>
   .warn { font-size: 14px; }

@@ -22,7 +22,7 @@
   import FilterType from "./FilterType.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { removeFilter } from "./remove";
-  import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, SR } from "./util";
+  import { change, clamp, filtersOf, fmt, loadCurve, MAX_FILTERS, MAX_FREQ, MAX_GAIN, MAX_Q, MIN_FREQ, MIN_Q, normOffset, NORM_DB, offText, SR } from "./util";
 
   const s = $derived(app.settings);
   const bands = $derived(filtersOf("fixed"));
@@ -49,12 +49,15 @@
   const offY = $derived(s.eqEnabled && s.fixedEnabled || !bands.length ? null : combinedResponseDb(bands, freqs, SR).map((v, i) => iemY[i]! + v));
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const nm = $derived(gearName(app.settings.gear.kind));
+  // what is on top of the gear's own curve now, by name; with nothing on there is only the gear
+  const added = $derived([s.eqEnabled && s.fixedEnabled && "EQ", !offText() && "boost"].filter(Boolean).join(" and "));
   const lines = $derived([
-    { key: "iem", name: nm, ys: iemY, color: "var(--text2)", dash: "" },
-    { key: "eq", name: `${nm} (equalized)`, ys: eqY, color: "var(--toggled)", dash: "" },
+    ...(added ? [{ key: "eq", name: `With ${added}`, ys: eqY, color: "var(--text)" }] : []),
+    { key: "iem", name: nm, ys: iemY, color: "var(--text-off)", thin: true },
     ...(offY ? [{ key: "off", name: "With the equalizer on", ys: offY, color: "var(--warn)", dash: "3 4" }] : []),
-    ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
+    ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "3 4", thin: true }] : []),
   ]);
+  const areas = $derived(added ? [{ key: "added", color: "var(--eq-off)", from: iemY, to: eqY }] : []);
 
   // ----- bands -----
   const edit = (i: number, fn: (f: Filter) => void) => change("fixed", (l) => { if (l[i]) fn(l[i]!); });
@@ -147,7 +150,7 @@
   <div class="set-card">
     <div class="set-block top"><EqProfileBar /><span class="grow"></span><Switch label="Equalizer" checked={s.fixedEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
 
-    <div class="set-block"><FreqGraph {freqs} {lines} plotHeight={240} /></div>
+    <div class="set-block"><FreqGraph {freqs} {lines} {areas} plotHeight={220} /></div>
 
     <div class="set-block top">
       <b>Preamp</b>
