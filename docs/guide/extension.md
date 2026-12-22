@@ -4,12 +4,12 @@ The extension puts your Dreepy profile and EQ on other tabs, such as YouTube. It
 
 ## Install
 
-1. In Dreepy, open the setup or Settings, **Where it works**, choose **Browser** and press **Download the extension**.
+1. In Dreepy, open the setup or Settings, **Advanced**, **Where it works**, choose **Browser** and press **Download the extension**.
 2. Unpack it into a folder you keep.
 3. Open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the folder.
 4. Open Dreepy's web version once, so it can send your profile and settings to the extension.
 
-To update, unpack the new zip over the old folder and reload the extension on the extensions page. Where it works says "Needs an update" when it is too old.
+To update, unpack the new zip over the old folder and reload the extension on the extensions page. **Where it works** says "Needs an update" when it is too old.
 
 ![Where it works, everything connected](../screenshots/where-tabs.webp)
 
@@ -35,7 +35,7 @@ Open a tab that plays sound, click the Dreepy icon, and turn on the switch. Swit
 
 ## The tab volume
 
-Without the helper, or with **Follow the system volume** switched off, tabs have a volume of their own. Set it in the popup or under Where it works. It is the same % scale as the player's slider.
+Without the helper, or with **Follow the system volume** switched off, tabs have a volume of their own. Set it in the popup or under Settings, Advanced, Where it works. It is the same % scale as the player's slider.
 
 ![Where it works, with the tab volume](../screenshots/where-web.webp)
 

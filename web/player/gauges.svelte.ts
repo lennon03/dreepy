@@ -1,4 +1,4 @@
-// Shared by the sidebar bars and the player bar gauges. Each bar has its own scale: 0 dB at the bottom, the group's full gain at the top;
+// For the player bar gauges. Each bar has its own scale: 0 dB at the bottom, the group's full gain at the top;
 // with a cut anywhere, 0 dB is the midline.
 import type { VolumeGroup } from "../../shared/types";
 import { app } from "../core";

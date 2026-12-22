@@ -1,11 +1,12 @@
 <script lang="ts">
-  // Bottom of the player's sidebar: where Dreepy works (shared/mode.ts) and a menu to change it. A place that lacks something says so and
-  // opens Where it works, which has the steps.
+  // Bottom of the player's sidebar: where Dreepy works (shared/mode.ts) and a menu to change it. A place that lacks something says so;
+  // picking it keeps the present one and opens the Sound page, which shows the steps.
   import { tick } from "svelte";
   import { placeInfo, type Place } from "../../shared/mode";
   import { currentPlace } from "../core/mode.svelte";
-  import { PLACE_ICON, lacks, needsSetup, openPlaces, places, setPlace } from "../core/places.svelte";
+  import { PLACE_ICON, lacks, needsSetup, openPlaces, pickPlace, places } from "../core/places.svelte";
   import { watchExtension } from "../core/ext.svelte";
+  import { nav } from "./nav.svelte";
   import { pop } from "../motion";
   import Icon from "./ui/Icon.svelte";
   import { tip } from "./ui/tip.svelte";
@@ -43,10 +44,10 @@
     all[n]?.focus();
   }
   async function choose(p: Place) {
-    const ok = lacks(p) === null;
+    const ok = p === cur || lacks(p) === null;
     close(ok);
-    if (p !== cur) await setPlace(p);
-    if (!ok) openPlaces();
+    await pickPlace(p);
+    if (!ok) { nav.main.page = "sound"; nav.openTab("main"); } // the Sound page says what is needed
   }
 </script>
 

@@ -40,9 +40,9 @@
   async function next() {
     busy = true;
     try {
-      // the whole computer is only switched on once everything for it is there (the button says so)
-      if (step === 0 && !(place === "computer" && lacks("computer") === null)) await setPlace(place);
-      if (step === 1) await setPlace(place);
+      // a place is only moved to once what it needs is there; the whole computer is switched on by the button that says so
+      if (step === 0 && lacks(place) === null && place !== "computer") await setPlace(place);
+      if (step === 1 && lacks(place) === null) await setPlace(place);
       if (step === 3) markSetUp();
       step++;
     } finally { busy = false; }
@@ -104,9 +104,10 @@
           <div class="vol"><Icon name="volume" size={18} /><Range label="Volume to preview" value={demo} min={0.03} text="{Math.round(demo * 100)}%" oninput={(v) => (demo = v)} /><output>{Math.round(demo * 100)}%</output></div></div>
       {:else}
         <h1 tabindex="-1" use:heading>Dreepy is set up</h1>
-        {#if place === "browser"}<p class="lead">Click the Dreepy icon in each tab that plays sound.</p>
+        {#if missing}<p class="lead">{placeInfo(place).title} is not on yet. Pick it on the Sound page once it is installed.</p>
+        {:else if place === "browser"}<p class="lead">Click the Dreepy icon in each tab that plays sound.</p>
         {:else if place === "computer" && globalMode.status?.active}<p class="lead">Everything this computer plays now goes through Dreepy.</p>
-        {:else if place === "computer"}<p class="lead">Whole computer is not on yet. Finish it under Sound settings, Where it works.</p>
+        {:else if place === "computer"}<p class="lead">Whole computer is not on yet. Pick it on the Sound page.</p>
         {:else}<p class="lead">Add your music folder and press play.</p>{/if}
         <div class="act">
           {#if place === "player"}<a class="btn primary xl" href="/player">Open the player</a><a class="btn xl" href="/settings">Sound settings</a>

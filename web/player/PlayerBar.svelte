@@ -3,11 +3,9 @@
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { dbToPos, posToDb } from "../../shared/taper";
   import { app, player } from "../core";
-  import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
-  import { features } from "../core/platform";
   import { usesSystemVolume } from "../core/mode.svelte";
-  import { systemDb } from "../eq/gain.svelte";
-  import { fmtLevel, fmtPlayerVolume, foldCap } from "../eq/util";
+  import { loud } from "../eq/loud.svelte";
+  import { fmtPlayerVolume } from "../eq/util";
   import { goArtist, toggleLike } from "./actions";
   import { albumKeyOf, lib } from "./library.svelte";
   import { fmtTime, nav, type Menu } from "./nav.svelte";
@@ -52,15 +50,6 @@
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
 
-  // Gain modes: the preamp as High / Mid / Low, or the custom value set under Headphones & volume.
-  const gainMode = $derived(gainModeOf(app.settings, systemDb()));
-  const gainLabel = $derived(GAIN_MODES.find((m) => m.id === gainMode)?.label ?? `${app.settings.preampDb.toFixed(1)} dB`);
-  const gains: Menu = $derived([
-    ...GAIN_MODES.map((m) => ({ label: m.label, checked: gainMode === m.id, run: () => { foldCap(); setGainMode(app.settings, m.id, systemDb()); } })),
-    "sep" as const,
-    { label: gainMode === "custom" ? `Custom: ${app.settings.preampDb.toFixed(1)} dB` : "Custom…", checked: gainMode === "custom", run: () => { nav.main.page = "gear"; nav.openTab("main"); } },
-  ]);
-
   const part = $derived(t ? player.measured[t.id] : undefined);
   let preview = $state(false);
   const rep = $derived(player.repeat);
@@ -70,8 +59,9 @@
     { label: "Repeat One", checked: rep === "one", run: () => (player.repeat = "one") },
   ]);
 
-  // The limit is edited under Headphones & volume.
-  const changeLimit = () => { nav.main.page = "gear"; nav.openTab("main"); };
+  const openVolume = () => { nav.main.page = "gear"; nav.openTab("main"); };
+  // The limit is under Advanced there.
+  const changeLimit = () => { nav.toRange = "limit"; openVolume(); };
 </script>
 <!-- over the volume limit the sound is cut: say why, where the person is -->
 {#if app.overWarning !== null}
@@ -104,7 +94,7 @@
   <Handle panel="right" side="right" />
   <div class="panel right" style:width="{nav.ui.size.right + 140}px">
     <div class="in">
-      <button class="gain" data-tour="gain" onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>
+      <button class="gain" data-tour="gain" onclick={openVolume} aria-label="Volume: {loud.spoken}" use:tip={loud.spoken}>{loud.text}</button>
       <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
       <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
         <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
@@ -121,7 +111,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{loud.spoken}{#if usesSystemVolume()}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.live.capCutDb < 0}<br />Held at your volume limit{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

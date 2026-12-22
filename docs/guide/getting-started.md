@@ -10,7 +10,7 @@ To install it as an app, press **Install** under **Install app** on the home pag
 
 ## 2. Add music
 
-1. Click the books button in the player bar, or open Settings and choose **Library**.
+1. Click the books button in the player bar, or open Settings, **Advanced**, **Library**.
 2. Click **Add Folders** to pick a folder, or **Add Songs** to pick files.
 3. Dreepy scans them. Your files are never changed.
 
@@ -26,16 +26,23 @@ Click an album, then a song. Search, playlists, liked songs and the queue are in
 
 The slider in the player bar is the player volume, in %. The more you turn it down, the more bass and treble Dreepy adds. At full volume it adds nothing.
 
-## 5. Gain
+## 5. Say what is loud
 
-The **Gain** button next to the slider picks how loud the music is at full player volume: **High**, **Mid** (10 dB lower), **Low** (20 dB lower), or **Custom**. Pick the one you would call loud, and keep the system volume where you set it. Gain is one number, the EQ preamp.
+Click the **%** next to the volume slider (or open Settings, **Loudness**). It says how loud it is now against your loud, which is 100%. The picture shows what Dreepy adds: the line sinks as you turn down, and bass and treble are held up. Drag it up or down, or use the arrow keys.
 
-![The Gain menu](../screenshots/gain-menu.webp)
+![The Volume page](../screenshots/volume.webp)
 
-It is also under Settings, **Headphones & volume**. When Dreepy follows your system volume, that page has a **Volume limit** too (60% by default): above it the sound is cut.
+Press **Set**, turn the slider until the music is loud to you, and press **This is loud**. That is now 100%, with nothing added there; **Undo** puts it back. Keep the system volume where it was when you said it. If you used Dreepy before, your old gain is your loud and nothing sounds different.
+
+**Why this loud** lists each step from the song to your ear: the song, how it is evened out, your loud, the system volume, your volume, and what holds the sound back, if anything does.
+
+**Advanced** on the same page has the headphones' numbers, the **Volume limit** (60% by default: above it the sound is cut), the preamp in dB and your volume markers.
 
 ## Next
 
-By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Where it works](modes.md). All effects are on one page: Settings, **Sound**.
+By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Where it works](modes.md). Settings (the gear button in the player bar) opens one page, **Sound**:
+
+- On the left, the graph, **Boost** and its switch, and **Hold for original**: hold it (mouse, finger, Space or Enter) to hear the music without the boost, the equalizer and the convolution. It is there with the music player, not for Browser or Whole computer.
+- On the right, where Dreepy works, what you listen on, **Loudness**, **Set by ear**, **Equalizer**, **Spatial audio**, and **Advanced** with everything else.
 
 ![Settings, Sound](../screenshots/sound.webp)

@@ -14,11 +14,11 @@ To make your own:
 
 The files describe your head and ears, so keep them to yourself.
 
-Load it in Dreepy for Atmos songs: Settings, **Spatial & convolution**, **Load .sofa**. The tool below can use it for stereo music.
+Load it in Dreepy for Atmos songs: Settings, **Spatial audio**, **All options**, **Load .sofa**. The tool below can use it for stereo music.
 
 ## Room sound for stereo music
 
-[dsp.kamikami.eu](https://dsp.kamikami.eu/) is a browser tool that builds a 4-channel impulse response (a BRIR) from a SOFA head model and room settings. Make one there, for example from the SOFA file above. Then load it in Dreepy: Settings, **Spatial & convolution**, **Load file**, and turn **Convolution** on. The WAV needs 4 channels in the order LL, LR, RL, RR.
+[dsp.kamikami.eu](https://dsp.kamikami.eu/) is a browser tool that builds a 4-channel impulse response (a BRIR) from a SOFA head model and room settings. Make one there, for example from the SOFA file above. Then load it in Dreepy: Settings, **Spatial audio**, **All options**, **Load file**, and turn **Convolution** on. The WAV needs 4 channels in the order LL, LR, RL, RR.
 
 With **Whole computer** on, it applies to everything the computer plays:
 

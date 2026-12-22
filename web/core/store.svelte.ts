@@ -2,8 +2,9 @@
 import { untrack } from "svelte";
 import { DEFAULT_SETTINGS, REFERENCE_LUFS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { activeLab } from "../../shared/loudness/config";
-import { neutralLevel } from "../../shared/global";
-import { computeLevel, flatAt, unreadSystemDb } from "../../shared/math";
+import { neutralLevel, originalLevel } from "../../shared/global";
+import { original } from "./original.svelte";
+import { computeLevel, headroomPeakDb, flatAt, unreadSystemDb } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
 import { cleanSettings, mergeSettings } from "../../shared/settings";
 import { hasPlayer, syncGear as syncGearFor } from "../../shared/mode";
@@ -21,7 +22,7 @@ import { testSong } from "./testsong";
 import { renderOf } from "./web/spatial-sw";
 import { chooseSpatial, ensureDefaultHead, loadHeads, onSpatialPick, spatialUi } from "./spatial-state.svelte";
 import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
-import { needsRenderSwitch, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
+import { needsRenderSwitch, needsSpatialGain, spatialGain, loadPeakDb } from "../../shared/spatial/config";
 import type { Solo, SpatialRender } from "../../shared/openjoc";
 
 export const engine = new Engine();
@@ -87,6 +88,16 @@ class App {
     return w.available && !w.muted && pct > this.settings.volumeWarnPercent ? pct : null;
   });
 
+  /** The player's convolution is in its chain (brir.svelte.ts). */
+  convolving = $state(false);
+
+  /** The peak headroom is kept for, dBFS. The song's is the one known when it was loaded (`playPeak`): one found later counts from the next play. */
+  peakDb: number = $derived.by(() => {
+    const p = player.playPeak, lab = activeLab(this.settings)?.mode;
+    if (player.testing || !p || p.id !== player.current?.id) return 0;
+    return headroomPeakDb(p.db, { labGain: lab === "dynamic" || lab === "hybrid", convolution: this.convolving && !player.forHeadphones, solo: !!player.solo });
+  });
+
   /** What the audio chain is using now. */
   live: MathResult = $derived.by(() =>
     computeLevel(
@@ -99,6 +110,7 @@ class App {
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : unreadSystemDb(this.settings),
         track: player.testing ? TEST_TRACK : labTrack(spatialTrack(player.current)),
         sampleRate,
+        peakDb: this.peakDb,
       },
       player.boostOverride,
     ),
@@ -110,7 +122,7 @@ class App {
   /** What the audio chain is given: `live`, or the neutral chain while all system sound is active (player volume stays). In "Already
    * evened out" the helper leaves the loudness alone, so the song's ReplayGain stays here, up to what cannot clip. */
   audio: MathResult = $derived.by(() => {
-    if (!this.globalNeutral) return this.live;
+    if (!this.globalNeutral) return original.held ? originalLevel(this.live) : this.live;
     const songGain = globalMode.status?.loudness === false ? Math.min(this.live.replayGainDb - this.settings.preampDb, -this.live.playerVolumeDb) : 0;
     return neutralLevel(this.live, songGain);
   });
@@ -259,6 +271,8 @@ class Player {
 
   /** The Atmos song that plays: the render it was loaded in and the gain it plays with (provisional until its render is measured). Web only. */
   spatialPlay = $state<{ id: number; render: SpatialRender; gainDb: number } | null>(null);
+  /** The peak of the song that was loaded, as known then (app.peakDb). */
+  playPeak = $state.raw<{ id: number; db: number | null } | null>(null);
   private tried = new Set<string>(); // "id:render" of Atmos songs measured (or tried) this session
   private heard: boolean[] = []; // aligned with queue, for shuffle
   private history: number[] = []; // positions played, for prev in shuffle
@@ -577,6 +591,7 @@ class Player {
     this.reloadAt = null;
     let render: SpatialRender | undefined;
     this.spatialPlay = null;
+    this.playPeak = null;
     // Access first, while the click still counts (the prompt needs one): measuring cannot ask, and without it would guess the gain
     try { await backend.askAccess(t.id); }
     catch (e) { if (token === this.token) { this.gaining = false; this.fail(token, e, (e as Error).message); } return; }
@@ -625,6 +640,7 @@ class Player {
     if (this.resumeAt > 0) { at = this.resumeAt; this.resumeAt = 0; } // moved while it was loading
     const from = at;
     this.loadedId = t.id;
+    this.playPeak = { id: t.id, db: loadPeakDb(t, render ?? null) };
     engine.el.src = src;
     engine.el.load();
     if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(from); }, { once: true });
@@ -730,6 +746,7 @@ class Player {
       if (token !== this.token || seq !== this.switchSeq) return false;
       engine.setBrirBypass(this.forHeadphones = binaural);
       this.spatialPlay = { id: t.id, render, gainDb: spatialGain(t, render).gainDb }; // (the engine follows through spatialTrack)
+      this.playPeak = { id: t.id, db: loadPeakDb(t, render) };
       this.switching = null;
       void this.measureSpatial(t);
       return true;
@@ -825,6 +842,7 @@ export async function init(): Promise<void> {
       const live = app.audio;
       untrackedUpdate(live);
     });
+    $effect(() => engine.setBrirHeld(original.held));
     // songs in the queue without a gain are measured in the background
     $effect(() => {
       player.queue.map((t) => t.id);
@@ -924,6 +942,7 @@ function labTick(direct = false) {
     timeSec: engine.el.currentTime,
     levelDb: app.live.levelDb,
     flatDb: flatAt(app.settings),
+    flat: original.held,
   }, direct);
 }
 

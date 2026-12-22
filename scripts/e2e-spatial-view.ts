@@ -325,6 +325,10 @@ try {
     await page.locator(".room.living").waitFor();
     await drawn(10);
     check((await v(page, "__workers")) === 1 && (await page.evaluate(() => (window as any).__gl.filter((g: any) => !g.isContextLost()).length)) === 1, "the living room: still one worker and one WebGL context");
+    // slow pictures lower the sharpness; it must never give the picture up, which after a few seconds left a canvas of 0x0
+    await sleep(9000);
+    const wide = await page.evaluate(() => (document.querySelector(".room canvas") as HTMLCanvasElement).width);
+    check(wide > 0, "the living room: the picture is still there after 9 s", `${wide} px wide`);
     {
       const { box, eye } = await looking(true), b = eye.cover(LFE), x = box.x + box.width / 2 + ((b.left + b.right) / 2 - eye.mx) / eye.k, y = box.y + box.height / 2 - (b.bottom + 0.3 - eye.my) / eye.k;
       await page.mouse.click(x, y);
