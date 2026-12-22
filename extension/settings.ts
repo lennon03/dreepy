@@ -15,6 +15,7 @@ export function cleanSettings(x: unknown): Settings | null {
   const d = structuredClone(DEFAULT_SETTINGS);
   const s = { ...d, ...(x as unknown as Settings), gear: { ...d.gear, ...(x.gear as object) } };
   if ((x.gear as { estimated?: unknown }).estimated === undefined) s.gear.estimated = false; // from a page older than the estimated default
+  if (typeof x.fixedEnabled !== "boolean") s.fixedEnabled = true; // as shared/settings.ts: settings without the switch were heard with it on
   if (!Number.isFinite(s.preampDb)) s.preampDb = d.preampDb;
   if (!Number.isFinite(s.volumeWarnPercent)) s.volumeWarnPercent = d.volumeWarnPercent;
   s.playerVolumeDb = 0;

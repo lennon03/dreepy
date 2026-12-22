@@ -53,7 +53,7 @@
     </div>
     <div class="fx">
       <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution{#if !globalMode.status?.active}<i>Player only</i>{/if}</b><small>{brir.name ?? "No file yet"}</small></div>
-        {@render link("spatial", brir.name ? "Open" : "Add a file")}{#if brir.name}<Switch label="Convolution" checked={brir.enabled} onchange={(v) => void setBrir({ enabled: v }).catch(report)} />{/if}</div>
+        {@render link("spatial", brir.name ? "Open" : "Add a file")}{#if brir.name}<Switch label="Convolution" checked={brir.enabled} disabled={!s.eqEnabled} onchange={(v) => void setBrir({ enabled: v }).catch(report)} />{/if}</div>
     </div>
   </div>
 </section>

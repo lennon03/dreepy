@@ -40,17 +40,19 @@
     return () => { live = false; };
   });
   const freqs = logFreqs(300, MIN_FREQ, MAX_FREQ);
-  // What is heard: the fixed filters and the volume groups as applied at the level now. Off means not drawn.
+  // What is heard: the fixed filters and the volume groups as applied at the level now. While the equalizer is off, its bands get a dashed line of their own.
   const drawn = $derived([...app.live.fixed, ...app.live.groups.flatMap((g) => g.filters)]);
   const eq = $derived(combinedResponseDb(drawn, freqs, SR));
   const offset = $derived(normOffset(iem));
   const iemY = $derived(iem ? interpolateCurve(iem.points, freqs).map((v) => v + offset) : freqs.map(() => NORM_DB));
   const eqY = $derived(iemY.map((v, i) => v + eq[i]!));
+  const offY = $derived(s.eqEnabled && s.fixedEnabled || !bands.length ? null : combinedResponseDb(bands, freqs, SR).map((v, i) => iemY[i]! + v));
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const nm = $derived(gearName(app.settings.gear.kind));
   const lines = $derived([
     { key: "iem", name: nm, ys: iemY, color: "var(--text2)", dash: "" },
     { key: "eq", name: `${nm} (equalized)`, ys: eqY, color: "var(--toggled)", dash: "" },
+    ...(offY ? [{ key: "off", name: "With the equalizer on", ys: offY, color: "var(--warn)", dash: "3 4" }] : []),
     ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
   ]);
 
