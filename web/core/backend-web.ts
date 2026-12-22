@@ -13,7 +13,7 @@ import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGai
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
-import { asHeard } from "./web/measuring";
+import { asHeard, failureMemory } from "./web/measuring";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
 import { parseLyrics } from "../../shared/lyrics";
 import { spatialMeasurer } from "./web/spatial-client";
@@ -95,6 +95,7 @@ async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string,
           hasArt: key !== null, art: key, format: ext(f.path), addedAt: was?.addedAt ?? Date.now(), loudnessLufs: null, measured: false, handle: f.handle,
         };
         t = (was ? { ...rec, id: was.id } : rec) as WebTrack; // a new record gets its id from the store
+        if (was) for (const k of [`${was.id}`, `${was.id}:${targetRender()}`]) unmeasurable.delete(k); // a changed file is tried again
       }
       if (!f.handle) delete t.handle;
       t.id = Number(await idb.put("tracks", t));
@@ -222,6 +223,7 @@ const needsGain = (t: WebTrack): boolean => (t.spatial ? needsSpatialGain(t, tar
 onSpatialChange(() => spatialMeasurer.keepOnly(targetRender())); // another head model: measures for the old one are of no use
 
 const inflight = new Map<string, Promise<GainResult>>(); // by song, and by render for an Atmos one
+const unmeasurable = failureMemory(); // by the same key
 function measureTrack(id: number): Promise<GainResult> {
   const t = tracks.get(id);
   if (!t) return Promise.reject(new Error("song not found"));
@@ -230,7 +232,8 @@ function measureTrack(id: number): Promise<GainResult> {
   let p = inflight.get(key);
   if (!p) {
     p = (async () => {
-      const r = await measureFile(await fileOf(id, false), t);
+      const file = await fileOf(id, false);
+      const r = await unmeasurable.run(key, () => measureFile(file, t));
       const r2 = (x: number) => Math.round(x * 100) / 100;
       const now = tracks.get(id);
       if (now && needsGain(now)) {
@@ -404,6 +407,7 @@ export const webBackend: Backend = {
     const ids = [...tracks.values()].filter(needsGain).map((t) => t.id);
     measuring = { running: true, done: 0, total: ids.length, failed: [] };
     cancel = false;
+    unmeasurable.clear(); // asked for by hand: what failed before is tried again
     const needed = new Set(ids.map((id) => folders.get(tracks.get(id)!.folderId)?.handle));
     await Promise.all([...needed].map((h) => h && allowed(h, true).catch(() => false))); // asks now, inside the click
     void (async () => {
