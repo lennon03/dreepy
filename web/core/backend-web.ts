@@ -13,6 +13,7 @@ import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGai
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
+import { asHeard } from "./web/measuring";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
 import { parseLyrics } from "../../shared/lyrics";
 import { spatialMeasurer } from "./web/spatial-client";
@@ -208,7 +209,7 @@ async function measureFile(file: File, t: WebTrack): Promise<{ gain: number; luf
     return spatialMeasurer.measure(t.id, file, targetRender(), t.title);
   }
   const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
-  const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+  const channels = asHeard(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)));
   const { default: replaygain } = await import("@audio/loudness-replaygain");
   const r = replaygain(channels, { fs: audio.sampleRate });
   if (!r) throw new Error("the song is silent");
@@ -257,7 +258,7 @@ function trackProfile(id: number): Promise<LoudnessProfile> {
       if (t.spatial) profile = (await spatialMeasurer.measure(id, file, targetRender(), t.title)).profile; // (the gain's own measure, when that is on its way)
       else {
         const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
-        const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+        const channels = asHeard(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)));
         const a = new LoudnessAnalyzer(audio.sampleRate, channels.length);
         const slice = audio.sampleRate * 2;
         for (let at = 0; at < audio.length; at += slice) {
