@@ -101,7 +101,7 @@ export function atLevel(
   // a what-if at a chosen level: the volume cap would move the base and give the wrong level
   const base = computeLevel({ settings, windowsVolumeDb: 0, track: player.current, sampleRate: SR, noCap: true }).levelDb;
   return computeLevel(
-    { settings, windowsVolumeDb: levelDb - base, track: player.current, sampleRate: SR, noCap: true },
+    { settings, windowsVolumeDb: levelDb - base, track: player.current, sampleRate: SR, noCap: true, peakDb: app.peakDb },
     opts.override ?? null,
   );
 }

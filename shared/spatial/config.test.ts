@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_SETTINGS, FALLBACK_GAIN_DB } from "../defaults";
-import { BINAURAL_GUARD_DB, DREEPY_GUARD_DB, cleanSpatialMode, gainCounts, needsRenderSwitch, needsSpatialGain, playRender, spatialError, spatialGain } from "./config";
+import { BINAURAL_GUARD_DB, DREEPY_GUARD_DB, cleanSpatialMode, gainCounts, needsRenderSwitch, needsSpatialGain, playRender, spatialError, spatialGain, loadPeakDb } from "./config";
 
 test("the setting: absent or invalid is the default (Dreepy head); a saved KU100 or KEMAR stays", () => {
   expect(DEFAULT_SETTINGS.spatialMode).toBe("binaural-dreepy");
@@ -56,4 +56,13 @@ test("needsRenderSwitch: only when a render plays and differs from the target", 
     expect(needsRenderSwitch(null, "stereo")).toBe(false);
     expect(needsRenderSwitch(undefined, "stereo")).toBe(false);
   }
+});
+
+test("an Atmos song's peak counts only in the render it was measured in", () => {
+  const t = { trackGainDb: -5, spatialRender: "binaural-ku100" as const, peakDb: -3 };
+  expect(loadPeakDb(t, "binaural-ku100")).toBe(-3);
+  expect(loadPeakDb(t, "stereo")).toBe(null);
+  expect(loadPeakDb({ trackGainDb: null, peakDb: -3 }, "stereo")).toBe(null);
+  expect(loadPeakDb({ trackGainDb: -5, peakDb: -3 }, null)).toBe(-3);
+  expect(loadPeakDb({ trackGainDb: -5 }, null)).toBe(null);
 });
