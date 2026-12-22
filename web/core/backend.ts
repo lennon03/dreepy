@@ -1,7 +1,7 @@
 // The one place the UI talks to its storage and library: the browser itself (backend-web.ts: IndexedDB, picked files, localStorage).
 import type { IrUpload } from "../../shared/convolution";
 import type { Lyrics } from "../../shared/lyrics";
-import type { GlobalReply, GlobalPatch, GlobalTable } from "../../shared/global";
+import type { GlobalOutput, GlobalReply, GlobalPatch, GlobalTable } from "../../shared/global";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ServerMessage, Settings, Track } from "../../shared/types";
 import type { Solo, SpatialRender } from "../../shared/openjoc";
 import { webBackend } from "./backend-web";
@@ -63,6 +63,7 @@ export interface Backend {
 
   /** All system sound (shared/global.ts), through the helper. Never throw: a reply says "none" (no helper), "old" or "error". */
   globalGet(): Promise<GlobalReply>;
+  globalOutput(): Promise<GlobalOutput | "none" | "old">;
   globalSet(patch: GlobalPatch): Promise<GlobalReply>;
   globalIr(file: IrUpload): Promise<GlobalReply>;
   globalTable(table: GlobalTable): Promise<GlobalReply>;

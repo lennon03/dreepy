@@ -291,6 +291,7 @@ namespace Dreepy
                     if (method == "OPTIONS") { Reply(s, 204, origin, ""); return; }
                     if (method == "GET" && path == "/ws") { Socket(s, headers, origin); return; }
                     if (method == "GET" && path == "/api/global") { Reply(s, 200, origin, Global.I.StatusJson()); return; }
+                    if (method == "GET" && path == "/api/global/output") { Reply(s, 200, origin, Global.I.OutputJson()); return; }
                     if (method == "GET" && path == "/api/status") { Reply(s, 200, origin, "{\"version\":\"" + Version + "\",\"autostart\":" + (Autostart() ? "true" : "false") + "}"); return; }
                     if (method != "PUT") { Reply(s, 404, origin, "{\"error\":\"not found\"}"); return; }
 

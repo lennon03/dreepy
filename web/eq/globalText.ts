@@ -1,3 +1,5 @@
+import { globalMode } from "../core/global.svelte";
+
 // What to download for this computer, and how it is called.
 export const RELEASES = "https://github.com/lennon03/dreepy/releases";
 export const APO_URL = "https://sourceforge.net/projects/equalizerapo/";
@@ -14,3 +16,5 @@ export const helperFile = linux ? "DreepyHelper-linux-x64" : mac ? "DreepyHelper
 export const helperUrl = `${RELEASES}/latest/download/${helperFile}`;
 /** The EQ software the helper writes to. */
 export const where = linux ? "EasyEffects" : "Equalizer APO";
+/** The one the helper found, or what this system would use. */
+export const eqName = (): string => { const b = globalMode.status?.backend; return b === "easyeffects" ? "EasyEffects" : b === "equalizerapo" ? "Equalizer APO" : where; };

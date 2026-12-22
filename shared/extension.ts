@@ -19,8 +19,8 @@ export interface ExtensionStatus { ok: true; version: string; liveCorrection: bo
 /** What the volume helper's GET /api/status answers (the tray helper; the older helper of Linux and macOS has no such route). */
 export interface HelperStatus { version: string; autostart: boolean }
 
-export type GlobalPath = "/api/global" | "/api/global/table" | "/api/global/convolution";
-export const GLOBAL_PATHS: readonly string[] = ["/api/global", "/api/global/table", "/api/global/convolution"];
+export type GlobalPath = "/api/global" | "/api/global/table" | "/api/global/convolution" | "/api/global/output";
+export const GLOBAL_PATHS: readonly string[] = ["/api/global", "/api/global/table", "/api/global/convolution", "/api/global/output"];
 
 /** The port named VOLUME_PORT, opened by the PWA's own origin only. Requests carry an id and get a "reply"; "ping" keeps the worker awake. */
 export const VOLUME_PORT = "volume";

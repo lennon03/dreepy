@@ -3,14 +3,14 @@
 // Dreepy's own Equalizer effect in EasyEffects (easyeffects.ts). Mirrors helper/Global.cs; the audio never passes through Dreepy.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appliedGain, easePeak, FLAT_ROW, globalX, lookupRow, IR_HOLD_MS, movedEnough, parseGlobalTable, type GlobalPatch, type GlobalStatus, type GlobalTable } from "../shared/global";
+import { appliedGain, easePeak, FLAT_ROW, globalX, lookupRow, IR_HOLD_MS, movedEnough, parseGlobalTable, type GlobalOutput, type GlobalPatch, type GlobalPregain, type GlobalStatus, type GlobalTable } from "../shared/global";
 import { parseConvolution, parseIrUpload, type Convolution } from "../shared/convolution";
 import { REFERENCE_LUFS } from "../shared/defaults";
 import { LiveMeter, LiveTracker } from "../shared/liveCorrection";
 import { NO_READING } from "../shared/loudness";
 import { CAPTURE_RATE, type CaptureFactory, type CaptureHandle } from "./linux-capture";
 import {
-  convolverOff, convolverOn, EE_GAIN_MAX, EE_GAIN_MIN, EeError, flatLines, foundInstances, IR_PREFIX, NEED_CONVOLVER, NEED_SECOND, NOT_RUNNING, parseReply, pickConvolver, pickInstance, planCommands, probeAll, probeKernels, probeLine,
+  convolverOff, convolverOn, EE_GAIN_MAX, EE_GAIN_MIN, EeError, flatLines, foundInstances, IR_PREFIX, NEED_CONVOLVER, NEED_SECOND, NOT_RUNNING, parseReply, pickConvolver, pickInstance, planCommands, setLine, probeAll, probeKernels, probeLine,
   TOO_OLD, type Transport, type Wanted,
 } from "./easyeffects";
 
@@ -58,6 +58,10 @@ export class GlobalController {
   private convLooked = -Infinity;
   private convProblem: string | null = null;
   private holdUntil = -Infinity;
+
+  // what it was last given (output)
+  private wrote: { at: number; lines: string[]; pregain: GlobalPregain | null; filters: Wanted["filters"] } | null = null;
+  private convLines: string[] = [];
 
   // writing
   private force = false;
@@ -113,7 +117,8 @@ export class GlobalController {
     this.lastWritten = null;
     this.statusGain = 0;
     if (this.instance === null || !this.d.transport) { this.sent.clear(); return; }
-    try { await this.d.transport([...flatLines(this.instance), probeLine(this.instance)], 1); } catch { /* not running: nothing to reset */ }
+    const lines = flatLines(this.instance);
+    try { await this.d.transport([...lines, probeLine(this.instance)], 1); this.wrote = { at: this.now(), lines, pregain: null, filters: [] }; } catch { /* not running: nothing to reset */ }
     this.sent.clear();
   }
 
@@ -177,7 +182,7 @@ export class GlobalController {
   private async convolverQuiet(): Promise<void> {
     this.convolving = null;
     if (this.convolver === null || !this.d.transport || this.instance === null) return;
-    try { await this.d.transport([...convolverOff(this.convolver), probeLine(this.instance)], 1); } catch { /* not running */ }
+    try { await this.d.transport([...convolverOff(this.convolver), probeLine(this.instance)], 1); this.convLines = convolverOff(this.convolver); } catch { /* not running */ }
   }
   /** Loads or bypasses the response as wanted; looks for its effect again every few seconds. */
   private async convolve(): Promise<void> {
@@ -194,6 +199,7 @@ export class GlobalController {
     try {
       await this.d.transport!([...convolverOn(this.convolver, want), probeLine(this.instance)], 1);
       this.convolving = want;
+      this.convLines = convolverOn(this.convolver, want);
     } catch { /* the next tick tries again */ }
   }
 
@@ -225,6 +231,15 @@ export class GlobalController {
       convolution: { id: this.s.convolution?.id ?? null, name: this.s.convolution?.name ?? null, on: !!this.s.convolution?.on, active: active && this.convolving !== null, problem: active ? this.convProblem : null },
     };
   }
+  /** What EasyEffects was last given: every property Dreepy set, as the commands that set it. */
+  output(): GlobalOutput {
+    const w = this.wrote;
+    return {
+      backend: this.supported ? "easyeffects" : null, on: !!w?.pregain, secondsAgo: w ? Math.max(0, Math.round((this.now() - w.at) / 1000)) : null,
+      pregain: w?.pregain ?? null, filters: w?.filters ?? [], convolution: this.convolving !== null ? this.s.convolution?.name ?? null : null,
+      texts: w ? [{ name: "Commands", where: "EasyEffectsServer", text: [...w.lines, ...this.convLines].join("") }] : [],
+    };
+  }
   message(): string { return JSON.stringify({ type: "global", status: this.status() }); }
 
   private problem(): string | null {
@@ -240,7 +255,7 @@ export class GlobalController {
   }
 
   // ---------- EasyEffects ----------
-  private resetLink() { this.convolver = this.convolving = null; this.convLooked = -Infinity; this.instance = null; this.sent.clear(); this.lastWritten = null; this.force = true; }
+  private resetLink() { this.wrote = null; this.convLines = []; this.convolver = this.convolving = null; this.convLooked = -Infinity; this.instance = null; this.sent.clear(); this.lastWritten = null; this.force = true; }
 
   /** Finds EasyEffects and Dreepy's Equalizer, and notices a restart (a new socket) or a vanished effect. */
   private async link(now: boolean): Promise<void> {
@@ -270,13 +285,14 @@ export class GlobalController {
     }
   }
 
-  private async write(want: Wanted): Promise<boolean> {
+  private async write(want: Wanted, pregain: GlobalPregain): Promise<boolean> {
     if (this.instance === null || !this.d.transport) return false;
     const { lines, sent } = planCommands(this.instance, want, this.sent);
     try {
       const [r] = await this.d.transport([...lines, probeLine(this.instance)], 1); // the last line proves the batch arrived and the effect is there
       if (parseReply(r ?? "").kind === "error") { this.resetLink(); this.linkProblem = NEED_SECOND; return false; }
       this.sent = sent;
+      this.wrote = { at: this.now(), lines: [...sent].map(([k, v]) => setLine(this.instance!, k, v)), pregain, filters: want.filters };
       this.writeProblem = null;
       this.lastAlive = this.now();
       return true;
@@ -312,7 +328,8 @@ export class GlobalController {
     const useTable = this.eqOn && this.table !== null;
     const row = useTable ? lookupRow(this.table!, x) : FLAT_ROW;
     this.heldPeakDb = this.s.loudness ? easePeak(this.heldPeakDb, peakDb) : 0;
-    const gain = Math.max(EE_GAIN_MIN, Math.min(EE_GAIN_MAX, appliedGain(correction, row, this.heldPeakDb + (this.convolving ? this.s.convolution!.peakDb : 0))));
+    const convPeakDb = this.convolving ? this.s.convolution!.peakDb : 0;
+    const gain = Math.max(EE_GAIN_MIN, Math.min(EE_GAIN_MAX, appliedGain(correction, row, this.heldPeakDb + convPeakDb)));
     const next = [gain, ...row.filterGains];
 
     this.statusLufs = known ? lufs : null;
@@ -332,7 +349,7 @@ export class GlobalController {
     if (!(this.force || moved || settled)) return;
     this.stable = 0;
     const want: Wanted = { gainDb: gain, filters: useTable ? this.table!.filters.map((f, i) => ({ ...f, gainDb: row.filterGains[i] ?? 0 })) : [] };
-    if (await this.write(want)) { this.force = false; this.lastWritten = next; }
+    if (await this.write(want, { gainDb: gain, correctionDb: correction, tableDb: row.gainDb, songPeakDb: this.heldPeakDb, boostPeakDb: row.responsePeakDb, convPeakDb })) { this.force = false; this.lastWritten = next; }
     else this.force = true;
   }
 

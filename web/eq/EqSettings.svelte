@@ -9,6 +9,7 @@
   import { SIDEBAR_VIS, nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
+  import Seg from "../player/ui/Seg.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
   import { tour } from "../tour/tour.svelte";
@@ -23,6 +24,8 @@
   import LoudnessLab from "./LoudnessLab.svelte";
   import MagicFinder from "./MagicFinder.svelte";
   import Markers from "./Markers.svelte";
+  import { eqName, mac } from "./globalText";
+  import Output from "./Output.svelte";
   import PageTitle from "./PageTitle.svelte";
   import Peq from "./Peq.svelte";
   import Places from "./Places.svelte";
@@ -74,11 +77,14 @@
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Headphones</h3></div><Gear /></section>
         <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">Volume markers</h3></div><p class="sec-sub">Quiet, normal and loud, as you hear them.</p><Markers /></section>
       {:else if part === "advanced"}
+        {#if !mac}<div class="which"><Seg label="Advanced" value={nav.main.advanced} options={[{ id: "general", label: "General" }, { id: "output", label: eqName() }]} onpick={(v) => (nav.main.advanced = v)} /></div>{/if}
+        {#if nav.main.advanced === "output" && !mac}<Output />{:else}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser</div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>
-                <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Loudness lab (experimental)</h3></div><LoudnessLab /></section>
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Loudness lab (experimental)</h3></div><LoudnessLab /></section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Export and reset</h3></div><ExportReset /></section>
         <details><summary><Icon name="chevron-right" size={16} />Live math</summary><div class="fine"><LiveMath /></div></details>
+        {/if}
       {:else if part === "about"}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Dreepy</h3></div><div class="set-card">
           <div class="lab set-row"><div class="t">Setup</div><a class="btn" href="/start">Open setup</a></div>
@@ -115,6 +121,7 @@
   summary > :global(.icon) { color: var(--text2); transition: transform .15s; }
   details[open] > summary > :global(.icon) { transform: rotate(90deg); }
   summary:hover { background: var(--row-hover); }
+  .which { width: 340px; max-width: 100%; }
   .fine { display: flex; flex-direction: column; gap: 32px; margin-top: 24px; }
   .amount { display: flex; align-items: center; gap: 16px; }
   .amount > div { flex: 1; min-width: 60px; }

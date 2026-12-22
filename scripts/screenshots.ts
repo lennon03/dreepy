@@ -48,6 +48,13 @@ function fakes(sc: Sc) {
       tell({ type: "global", status: g });
       return { http: 200, data: g };
     }
+    if (path === "/api/global/output") return { http: 200, data: !g.enabled ? { backend: g.backend, on: false, secondsAgo: null, pregain: null, filters: [], convolution: null, texts: [] } : {
+      backend: g.backend, on: true, secondsAgo: 3, pregain: { gainDb: -9.87, correctionDb: -2.1, tableDb: -1.5, songPeakDb: 0, boostPeakDb: 9.87, convPeakDb: 0 }, convolution: null,
+      filters: [{ type: "lsq", freq: 105, q: 0.7, gainDb: 8.4 }, { type: "pk", freq: 3000, q: 1.2, gainDb: -1.5 }, { type: "hsq", freq: 9000, q: 0.7, gainDb: 3.15 }],
+      texts: [
+        { name: "dreepy.txt", where: "C:\\Program Files\\EqualizerAPO\\config\\dreepy.txt", text: "Stage: post-mix\r\nPreamp: -9.87 dB\r\nFilter 1: ON LSC Fc 105 Hz Gain 8.4 dB Q 0.7\r\nFilter 2: ON PK Fc 3000 Hz Gain -1.5 dB Q 1.2\r\nFilter 3: ON HSC Fc 9000 Hz Gain 3.15 dB Q 0.7\r\nStage: post-mix capture\r\n" },
+        { name: "config.txt", where: "C:\\Program Files\\EqualizerAPO\\config\\config.txt", text: "Include: dreepy.txt\r\nPreamp: -6 dB\r\nInclude: example.txt\r\n" },
+      ] } };
     if (path === "/api/global/table") return { http: 200, data: g };
     if (path === "/api/system-volume") {
       if (typeof body?.scalar === "number") { vol.scalar = body.scalar; vol.db = dbOf(body.scalar); }
@@ -427,6 +434,8 @@ const SCENES: Scene[] = [
   whole("response", eqPage("preview", { view: "response" })),
   whole("eq-bands", eqPage("peq")),
   whole("advanced", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, "Live math"),
+  { name: "advanced-output", opts: { sc: COMPUTER, ls: { "dreepy.mode": "\"computer\"", "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "advanced" }) } }, run: async (p) => { await ready(p); await p.click("button", "Equalizer APO"); await p.until(text("Most without clipping"), "the pregain"); await full(p); } },
+  { name: "advanced-files", opts: { sc: COMPUTER, ls: { "dreepy.mode": "\"computer\"", "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "advanced" }) } }, run: async (p) => { await ready(p); await p.click("button", "Equalizer APO"); await p.until(text("Files"), "the files"); await p.eval(`${sec("Files")}.scrollIntoView({ block: "end" })`); await full(p); } },
   { name: "advanced-lab", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, run: async (p) => { await ready(p); await p.eval(`${sec("Export and reset")}?.scrollIntoView({ block: "end" })`); await full(p); } },
   { name: "auto-fit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await p.click("button.btn", "Fit"); await sleep(600); await p.eval(`${sec("Automatic fit")}.scrollIntoView({ block: "center" })`); await full(p); } },
   whole("set-by-ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-a\"" } }),

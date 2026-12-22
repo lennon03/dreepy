@@ -30,7 +30,7 @@ test("a click finds the object, then the speaker behind it, then nothing", () =>
 });
 
 test("what stands on a speaker", () => {
-  for (const p of [[0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1], [0.23, 0.77, 1]] as const) expect(onSpeaker(...p, false)).toBe(true);
-  for (const p of [[0, 0.16, 0], [0, 0.5, 1]] as const) expect([onSpeaker(...p, false), onSpeaker(...p, true)]).toEqual([false, true]); // wide and top middle
-  for (const p of [[0.5, 0.5, 0], [0, 0, 0.5], [0.3, 0, 0], [0.5, 0.5, 1]] as const) expect(onSpeaker(...p, true)).toBe(false);
+  for (const p of [[0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1], [0.23, 0.77, 1]] as [number, number, number][]) expect(onSpeaker(...p, false)).toBe(true);
+  for (const p of [[0, 0.16, 0], [0, 0.5, 1]] as [number, number, number][]) expect([onSpeaker(...p, false), onSpeaker(...p, true)]).toEqual([false, true]); // wide and top middle
+  for (const p of [[0.5, 0.5, 0], [0, 0, 0.5], [0.3, 0, 0], [0.5, 0.5, 1]] as [number, number, number][]) expect(onSpeaker(...p, true)).toBe(false);
 });

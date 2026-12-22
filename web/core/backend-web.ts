@@ -9,7 +9,7 @@ import { cleanSpatialMode, needsSpatialGain } from "../../shared/spatial/config"
 import { isGainCapped } from "../../shared/math";
 import { RAW_EAC3_EXTENSIONS, eac3Metadata, tagsOf } from "../../shared/tags";
 import { MIN_THUMB_BYTES, THUMB_SIZES, makeQueue, parseThumbKey, pickSize, thumbKey } from "./web/thumbs";
-import { helperGlobal, helperPutVolume, startHelper } from "./helper.svelte";
+import { helperGlobal, helperOutput, helperPutVolume, startHelper } from "./helper.svelte";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
@@ -508,6 +508,7 @@ export const webBackend: Backend = {
   // Only through the volume helper (web/core/helper.svelte.ts); without it the player volume is set instead (web/eq/util.ts setListeningLevel).
   setSystemVolumeScalar: (scalar) => helperPutVolume({ scalar }),
   setSystemVolume: (db) => helperPutVolume({ db }),
+  globalOutput: () => helperOutput(),
   globalGet: () => helperGlobal("GET", "/api/global"),
   globalSet: (patch) => helperGlobal("PUT", "/api/global", patch),
   globalIr: (file) => helperGlobal("PUT", "/api/global/convolution", file),

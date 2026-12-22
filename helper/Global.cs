@@ -160,6 +160,8 @@ namespace Dreepy
         bool force;
         double[] lastWritten;             // gain, then the filter gains
         DateTime lastWriteAt = DateTime.MinValue;
+        DateTime outputAt = DateTime.MinValue;   // the last write, flat or not
+        string outputPregain = "null", outputFilters = "[]"; // what it was made of, for the page to show (GlobalOutput in shared/global.ts)
         double[] previous;
         int stable;
         DateTime holdUntil = DateTime.MinValue; // no convolution while Dreepy's player renders a song for headphones itself
@@ -217,7 +219,9 @@ namespace Dreepy
             lastWritten = null;
             appliedGain = 0;
             statusGain = 0;
-            if (apo != null && apo.Exists && File.Exists(apo.DreepyPath)) apo.WriteFlat();
+            outputPregain = "null";
+            outputFilters = "[]";
+            if (apo != null && apo.Exists && File.Exists(apo.DreepyPath)) { apo.WriteFlat(); outputAt = DateTime.UtcNow; }
         }
 
         // ---------- the switches and the table ----------
@@ -329,6 +333,32 @@ namespace Dreepy
                        ",\"convolution\":{\"id\":" + Json.Q(settings.ConvId) + ",\"name\":" + Json.Q(settings.ConvName) + ",\"on\":" + Json.B(settings.ConvOn) +
                        ",\"active\":" + Json.B(active && convWritten != "") + ",\"problem\":null}}";
             }
+        }
+
+        /// <summary>What Equalizer APO was last given: the parts of the pregain, the filters, and the files as they are on the disk.</summary>
+        public string OutputJson()
+        {
+            lock (sync)
+            {
+                var supported = apo != null && apo.Exists;
+                return "{\"backend\":" + (supported ? "\"equalizerapo\"" : "null") + ",\"on\":" + Json.B(outputPregain != "null") +
+                       ",\"secondsAgo\":" + (outputAt == DateTime.MinValue ? "null" : Json.N(Math.Max(0, (DateTime.UtcNow - outputAt).TotalSeconds), 0)) +
+                       ",\"pregain\":" + outputPregain + ",\"filters\":" + outputFilters + ",\"convolution\":" + (convWritten != "" ? Json.Q(settings.ConvName) : "null") +
+                       ",\"texts\":" + (supported ? apo.TextsJson() : "[]") + "}";
+            }
+        }
+
+        /// <summary>GlobalPregain and the filters, rounded as they are written.</summary>
+        void Remember(double gain, double correction, TableRow row, double convPeak, IList<GlobalFilter> filters)
+        {
+            outputAt = DateTime.UtcNow;
+            outputPregain = "{\"gainDb\":" + Json.N(gain, 2) + ",\"correctionDb\":" + Json.N(correction, 2) + ",\"tableDb\":" + Json.N(row.Gain, 2) +
+                            ",\"songPeakDb\":" + Json.N(heldPeakDb, 2) + ",\"boostPeakDb\":" + Json.N(row.Peak, 2) + ",\"convPeakDb\":" + Json.N(convPeak, 2) + "}";
+            var list = new List<string>();
+            if (filters != null)
+                for (var i = 0; i < filters.Count; i++)
+                    list.Add("{\"type\":" + Json.Q(filters[i].Type) + ",\"freq\":" + Json.N(filters[i].Freq, 1) + ",\"q\":" + Json.N(filters[i].Q, 3) + ",\"gainDb\":" + Json.N(row.FilterGains[i], 2) + "}");
+            outputFilters = "[" + string.Join(",", list.ToArray()) + "]";
         }
 
         public string Message() { return "{\"type\":\"global\",\"status\":" + StatusJson() + "}"; }
@@ -470,7 +500,8 @@ namespace Dreepy
             var row = useTable ? table.Lookup(x) : new TableRow { FilterGains = new double[0] };
             heldPeakDb = settings.Loudness ? Math.Max(peakDb ?? 0, heldPeakDb - PeakFallDb) : 0;
             var conv = Convolving(now) ? apo.IrLines(settings.ConvId, settings.ConvChannels) : "";
-            var gain = Math.Max(-60, Math.Min(30, Math.Min(correction + row.Gain, -heldPeakDb - row.Peak - (conv != "" ? settings.ConvPeak : 0))));
+            var convPeak = conv != "" ? settings.ConvPeak : 0;
+            var gain = Math.Max(-60, Math.Min(30, Math.Min(correction + row.Gain, -heldPeakDb - row.Peak - convPeak)));
 
             var next = new double[1 + row.FilterGains.Length];
             next[0] = gain;
@@ -499,7 +530,7 @@ namespace Dreepy
             force = false;
             stable = 0;
             writeProblem = apo.Write(gain, useTable ? table.Filters : null, row.FilterGains, conv);
-            if (writeProblem == null) { convWritten = conv; lastWritten = next; lastWriteAt = now; appliedGain = (float)gain; }
+            if (writeProblem == null) { convWritten = conv; lastWritten = next; lastWriteAt = now; appliedGain = (float)gain; Remember(gain, correction, row, convPeak, useTable ? table.Filters : null); }
         }
 
         static bool Differs(double[] a, double[] b, double by)

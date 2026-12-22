@@ -245,6 +245,9 @@ namespace Dreepy
                 apo.ClearIrs(null);
                 Check(!apo.HasIr(id) && File.Exists(Path.Combine(dir, "dreepy-ir-mine.wav")), "only Dreepy's responses are deleted");
 
+                var texts = Json.Arr(Json.Parse(apo.TextsJson()));
+                Check(texts.Count == 2 && (string)G(texts[0], "text") == File.ReadAllText(apo.DreepyPath) && (string)G(texts[1], "name") == "config.txt", "the page is shown the files as they are");
+                Check(ConfigText.Text(new byte[] { 0x23, 0xC3, 0xA9 }) == "#\u00e9" && ConfigText.Text(new byte[] { 0x23, 0xE9 }) == "#\u00e9", "text without a mark: UTF-8, else ANSI");
                 Check(apo.WriteFlat() == null && File.ReadAllText(apo.DreepyPath).StartsWith("Stage: post-mix\r\nPreamp: 0 dB"), "flat again (a shorter file)");
                 Check(File.ReadAllText(apo.DreepyPath).Length == "Stage: post-mix\r\nPreamp: 0 dB\r\nStage: post-mix capture\r\n".Length, "nothing of the longer file is left");
                 Check(apo.Uninstall() == null, "uninstall");

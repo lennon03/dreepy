@@ -47,6 +47,28 @@ export const IR_HOLD_MS = 15_000;
 /** While it convolves, Equalizer APO starts the response over at every write: fewer of them. */
 export const IR_MIN_MOVE_DB = 1, IR_MIN_WRITE_MS = 1000;
 
+/** GET /api/global/output: what the EQ software was last given, exactly. Nothing is worked out again on the page. */
+export interface GlobalOutput {
+  backend: "equalizerapo" | "easyeffects" | null;
+  on: boolean; // false: nothing filters
+  secondsAgo: number | null; // since the last write
+  pregain: GlobalPregain | null; // null while off
+  filters: (GlobalFilter & { gainDb: number })[];
+  convolution: string | null; // the file's name while it is used
+  texts: { name: string; where: string; text: string }[]; // the files, or the commands
+}
+/** gainDb = min(correctionDb + tableDb, -songPeakDb - boostPeakDb - convPeakDb), as it was written. tableDb: the preamp and the volume limit. */
+export interface GlobalPregain { gainDb: number; correctionDb: number; tableDb: number; songPeakDb: number; boostPeakDb: number; convPeakDb: number }
+/** A file longer than this is cut. */
+export const OUTPUT_MAX_TEXT = 32_000;
+
+/** The helper's answer, or why there is none. */
+export function outputReply(http: number, body: unknown): GlobalOutput | "none" | "old" {
+  const b = body as Partial<GlobalOutput> | null;
+  if (http === 200 && b && Array.isArray(b.filters) && Array.isArray(b.texts)) return b as GlobalOutput;
+  return http === 0 || http === 503 ? "none" : "old"; // 404: an older helper; 400: an older extension does not pass it on
+}
+
 /** What the EQ file is made of at one moment: the preamp (the applied gain) and the filters' gains. */
 export interface GlobalRow { gainDb: number; responsePeakDb: number; filterGains: number[] }
 

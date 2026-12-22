@@ -27,6 +27,8 @@ Dreepy writes only these things, and only after you turn Whole computer on:
 - One line, `Include: dreepy.txt`, added at the top of `config.txt` there.
 - A backup of `config.txt` before the first change, `config-before-dreepy.txt`. It is made once and never overwritten.
 
+To see exactly what is sent, open **Settings → Advanced → Equalizer APO** (or **EasyEffects**): the pregain and what it is made of, every filter, and the files or commands themselves.
+
 The EQ goes flat (nothing applied) when the helper starts or quits, when you turn Whole computer off, and when Windows ends your session. The line and the file are removed when you choose **Uninstall** in the tray menu. If another program keeps removing the line, the helper says so.
 
 ![Where it works, Whole computer](../screenshots/where-computer.webp)

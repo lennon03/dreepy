@@ -45,6 +45,15 @@ namespace Dreepy
             return list;
         }
 
+        /// <summary>The text for reading: UTF-8 when it is that, even without a mark.</summary>
+        public static string Text(byte[] b)
+        {
+            int bom;
+            var enc = Detect(b, out bom);
+            if (bom == 0) try { return new UTF8Encoding(false, true).GetString(b); } catch (DecoderFallbackException) { }
+            return enc.GetString(b, bom, b.Length - bom);
+        }
+
         static bool Active(string line) { return !line.TrimStart().StartsWith("#"); }
 
         static string Eol(List<string[]> lines)
@@ -273,6 +282,28 @@ namespace Dreepy
             }
             catch (UnauthorizedAccessException) { return "Dreepy cannot write to the Equalizer APO config folder. Give your Windows user write access to it."; }
             catch (Exception e) { return "Dreepy could not write dreepy.txt: " + e.Message; }
+        }
+
+        /// <summary>dreepy.txt and config.txt as they are on the disk, for the page to show. A file that cannot be read is left out.</summary>
+        public string TextsJson()
+        {
+            const int max = 32000; // OUTPUT_MAX_TEXT in shared/global.ts
+            var list = new List<string>();
+            foreach (var path in new[] { DreepyPath, ConfigPath })
+            {
+                try
+                {
+                    if (!File.Exists(path)) continue;
+                    byte[] bytes;
+                    using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    using (var m = new MemoryStream()) { f.CopyTo(m); bytes = m.ToArray(); }
+                    var text = ConfigText.Text(bytes);
+                    if (text.Length > max) text = text.Substring(0, max);
+                    list.Add("{\"name\":" + Json.Q(Path.GetFileName(path)) + ",\"where\":" + Json.Q(path) + ",\"text\":" + Json.Q(text) + "}");
+                }
+                catch (Exception) { }
+            }
+            return "[" + string.Join(",", list.ToArray()) + "]";
         }
 
         byte[] written; // what dreepy.txt should hold

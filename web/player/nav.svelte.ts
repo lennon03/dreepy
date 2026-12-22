@@ -50,7 +50,7 @@ class Nav {
   /** Where the equalizer is, kept between visits. */
   eq = $state<{ tab: EqTab }>({ tab: "preview" });
   /** Which of the main pages shows. */
-  main = $state<{ page: MainPage }>({ page: "sound" });
+  main = $state<{ page: MainPage; advanced: "general" | "output" }>({ page: "sound", advanced: "general" });
   /** Headphones & volume should scroll to the volume markers when it shows; that page takes the flag. */
   toRange = $state(false);
   searchOpen = $state(false);

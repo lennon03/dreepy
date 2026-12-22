@@ -91,11 +91,18 @@ test("controller against a fake EasyEffects: setup problem, enable, EQ written, 
     await (c as unknown as { tick(): Promise<void> }).tick();
     expect(two.props.get("1:outputGain")).toBe("-3"); // evened out: gain from the row, no peak known: min(-3, -1)
     expect(two.props.get("1:left:band0Gain")).toBe("2");
+    // what the page is shown is what arrived
+    const o = c.output(), said = new Map(o.texts[0]!.text.trim().split("\n").map((l) => { const m = /^set_property:output:equalizer:(\d+:.+):([^:]*)$/.exec(l)!; return [m[1]!, m[2]!]; }));
+    expect(o).toMatchObject({ backend: "easyeffects", on: true, pregain: { gainDb: -3, tableDb: -3, songPeakDb: 0 } });
+    expect(o.filters[0]).toMatchObject({ gainDb: 2 });
+    for (const [k, v] of said) expect([k, two.props.get(k)]).toEqual([k, v]);
+    expect(said.get("1:outputGain")).toBe("-3");
     expect([...two.props.keys()].some((k) => k.startsWith("0:"))).toBe(false);
     expect(JSON.parse(readFileSync(join(dir, "global.json"), "utf8"))).toMatchObject({ enabled: true, loudness: false });
     await c.set({ enabled: false });
     expect(two.props.get("1:outputGain")).toBe("0");
     expect(two.props.get("1:left:band0Type")).toBe("0");
+    expect(c.output()).toMatchObject({ on: false, pregain: null, filters: [] });
     await c.shutdown();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

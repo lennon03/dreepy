@@ -3,7 +3,7 @@
 // helper on localhost, but only for someone who asked for it or has used it: reaching localhost can make the browser ask a question,
 // which a music player alone must not do. The helper may come and go: the link is retried quietly and slowly, and on focus.
 import { EXTENSION_ID, VOLUME_PORT, type BridgeMessage, type BridgeRequest, type GlobalPath, type HelperStatus } from "../../shared/extension";
-import { globalReply, type GlobalReply } from "../../shared/global";
+import { globalReply, outputReply, type GlobalOutput, type GlobalReply } from "../../shared/global";
 import { HELPER_PORT } from "../../shared/helper";
 import type { ServerMessage, WindowsVolume } from "../../shared/types";
 import { extensionRuntime, type Port } from "./extension-link";
@@ -158,13 +158,22 @@ export async function helperAutostart(on: boolean): Promise<boolean> {
 
 /** One of the helper's global routes (all system sound), through the extension or straight. Never throws. */
 export async function helperGlobal(method: "GET" | "PUT", path: GlobalPath, body?: unknown): Promise<GlobalReply> {
-  if (!helper.connected) return globalReply(0, null);
+  const r = await askGlobal(method, path, body);
+  return globalReply(r.http, r.data);
+}
+/** What the helper last gave the EQ software. */
+export async function helperOutput(): Promise<GlobalOutput | "none" | "old"> {
+  const r = await askGlobal("GET", "/api/global/output");
+  return outputReply(r.http, r.data);
+}
+async function askGlobal(method: "GET" | "PUT", path: GlobalPath, body?: unknown): Promise<{ http: number; data: unknown }> {
+  if (!helper.connected) return { http: 0, data: null };
   if (helper.via === "extension") {
     const r = await ask({ type: "global", method, path, body });
-    return r ? globalReply(r.http ?? 0, r.data) : globalReply(0, null);
+    return { http: r?.http ?? 0, data: r?.data ?? null };
   }
   try {
     const r = await fetch(`http://${BASE}${path}`, { method, headers: body === undefined ? undefined : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-    return globalReply(r.status, await r.json().catch(() => null));
-  } catch { return globalReply(0, null); }
+    return { http: r.status, data: await r.json().catch(() => null) };
+  } catch { return { http: 0, data: null }; }
 }

@@ -1,7 +1,7 @@
 // The helper (`server/main.ts`): serves the system volume on localhost, for the web version (PWA) and the extension, which cannot read it. Safety: the volume is set only on Windows, only by PUT /api/system-volume (the Gain feature).
 import type { ServerMessage } from "../shared/types";
 import { IR_MAX_BODY } from "../shared/convolution";
-import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalPatch, type GlobalStatus } from "../shared/global";
+import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalOutput, type GlobalPatch, type GlobalStatus } from "../shared/global";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { HELPER_PORT, helperOriginAllowed } from "../shared/helper";
@@ -76,6 +76,7 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
           return withCors(fail(400, "websocket upgrade required"), o);
         }
         if (path === "/api/global" && req.method === "GET") return withCors(json(globalStatus()), o);
+        if (path === "/api/global/output" && req.method === "GET") return withCors(json(ctl?.output() ?? { backend: null, on: false, secondsAgo: null, pregain: null, filters: [], convolution: null, texts: [] } satisfies GlobalOutput), o);
         if (path === "/api/global" && req.method === "PUT") {
           const b = await readJson(req, SMALL_BODY);
           if (typeof b === "string" || Array.isArray(b)) return withCors(fail(400, typeof b === "string" ? b : "body must be an object"), o);
