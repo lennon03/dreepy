@@ -66,9 +66,9 @@ The table and the switches are kept on disk by the helper, so global mode works 
 - `--capture-test`: prints loudness and peak of both taps every second. Read only.
 - `--feedback-test`: for the user. Asks first, then while music plays alternates `dreepy.txt` between 0 and -12 dB a few times and says whether each tap hears it, then restores everything. Saves which tap to trust.
 - Equalizer APO: config folder from `HKLM\SOFTWARE\EqualizerAPO` `ConfigPath` (64-bit view), or `DREEPY_APO_CONFIG`. On enable: back up `config.txt` to `config-before-dreepy.txt` (once, never overwritten), then put `Include: dreepy.txt` as its **first** line (a `Device:` line further down must not limit it), keeping the other bytes and the encoding. If another program (Peace) drops the line, put it back at most a few times, then report a problem instead of fighting.
-- `dreepy.txt`: `Stage: post-mix` first (microphones stay untouched), `Preamp:`, `Filter n:` lines as in `shared/peqtext.ts` (shelves as `LSC` / `HSC`: Equalizer APO skips `LSQ` / `HSQ`), then `Stage: post-mix capture` to restore the default. Invariant culture numbers.
+- `dreepy.txt`: `Device: {endpoint guid}` first (only the output being followed; it ends with the file), then `Stage: post-mix` (microphones stay untouched), `Preamp:`, `Filter n:` lines as in `shared/peqtext.ts` (shelves as `LSC` / `HSC`: Equalizer APO skips `LSQ` / `HSQ`), then `Stage: post-mix capture` to restore the default. Invariant culture numbers.
 - Flat (`Preamp: 0 dB`, no filters) on start, quit, disable, uninstall, session end and unhandled errors. Disable leaves the include line; uninstall removes it.
-- Is Equalizer APO on the default output device? Read it from the registry; if not, `active` is false and `problem` says to turn it on in the Device Selector.
+- Is Equalizer APO on the default output device? Read it from the registry; if not, `active` is false and `problem` says to turn it on in the Device Selector. `active` also needs a table (while the EQ is on) and a last write that worked.
 - Tray menu: a checked item for global mode, with the applied gain in the status line.
 
 ## Linux (`Dreepy --volume-helper`)
