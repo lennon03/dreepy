@@ -26,8 +26,11 @@ export const barsOf = (c: number): number => (c === LFE ? 1 : NB);
 
 // on the picture, in room units at the middle of the room
 export const METER = { h: 0.72, bar: 0.076, step: 0.1 };
-/** The name's middle, below the bars' foot, and the room it takes. */
-export const LABEL = { y: -0.13, w: 0.36, h: 0.2 };
+/** The name's middle, below the bars' foot (at least so many pixels), and the room it takes. */
+export const LABEL = { y: -0.13, w: 0.36, h: 0.2, px: -11 };
+
+/** An object's logo: its middle below the diamond's, clear of a loud one. In pixels its size, and what `below` adds for it. */
+export const LOGO = { y: -0.07, px: 16, gap: 10 };
 
 /** Objects are placed a little inside the speakers. A room box position (x right, y back, z up) to the room's units. */
 const INSIDE_X = 0.8, INSIDE_Z = 0.64;
@@ -52,9 +55,18 @@ export const EYE: P3 = [0, LOOK_AT + sp * DISTANCE, cp * DISTANCE];
 export const TARGET: P3 = [0, LOOK_AT, 0];
 /** Where a point falls on the picture. */
 export function project([x, y, z]: P3): [number, number] {
-  const up = (y - LOOK_AT) * cp - z * sp, k = DISTANCE / (DISTANCE - (y - LOOK_AT) * sp - z * cp);
-  return [x * k, up * k];
+  const at: [number, number] = [0, 0];
+  projectTo(at, 0, x, y, z);
+  return at;
 }
+export function projectTo(out: { [i: number]: number }, at: number, x: number, y: number, z: number): void {
+  const k = DISTANCE / depth(y, z);
+  out[at] = x * k;
+  out[at + 1] = ((y - LOOK_AT) * cp - z * sp) * k;
+}
+const depth = (y: number, z: number): number => DISTANCE - (y - LOOK_AT) * sp - z * cp;
+/** How far down in the room a point is that stands `on` lower on the picture. */
+export const below = (y: number, z: number, on: number): number => (on * depth(y, z)) / DISTANCE / cp;
 
 export type Box = { left: number; right: number; bottom: number; top: number };
 /** What a speaker's bars and name cover on the picture; `raised`: the bars stand on its loudspeaker, which counts too. */
@@ -62,6 +74,13 @@ export function cover(c: number, raised = false): Box {
   const p = SPEAKERS[c]!, [x, y] = project(p), foot = raised ? project([p[0], p[1] + RAISE[c]!, p[2]])[1] : y, half = Math.max((barsOf(c) * METER.step) / 2, LABEL.w / 2);
   return { left: x - half, right: x + half, bottom: y + LABEL.y - LABEL.h / 2, top: foot + METER.h };
 }
+/** Would a logo cover a speaker's name? `x`, `y`: its diamond on the picture; `px`: room units per pixel. */
+export function onName(x: number, y: number, px: number): boolean {
+  const at = y + LOGO.y - LOGO.gap * px;
+  for (let c = 0; c < NCH; c++) if (Math.abs(NAME_AT[c]![0] - x) < 18 * px && Math.abs(NAME_AT[c]![1] + Math.min(LABEL.y, LABEL.px * px) - at) < 11 * px) return true;
+  return false;
+}
+const NAME_AT = SPEAKERS.map(project);
 const frame = (raised: boolean): Box => {
   const all = Array.from({ length: NCH }, (_, c) => cover(c, raised));
   for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, ROOM.h]) {

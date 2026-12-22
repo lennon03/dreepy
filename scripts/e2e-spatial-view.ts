@@ -2,12 +2,12 @@
 // Checks the Spatial audio view in Chromium against the built PWA (dist/pwa), with the OpenJOC fixture as the song and a made WAV as the
 // stereo one: it opens and closes from the badge, loads three.js only then, follows play, pause, seeks, render switches and song changes,
 // and leaves nothing running behind. Needs `playwright` and Chrome like scripts/e2e-spatial.ts (BROWSER=<path>).
-// --shots writes pictures instead. The fixture is nearly silent on every speaker but one, so there the server hands out a stand-in for the
-// levels worker that sends MADE-UP levels, shaped like the measured songs in docs/next/VISUALISER.md. Nothing of it is in the app.
+// --shots writes pictures instead. The fixture is nearly silent on every speaker but one, so there, and for the objects' coming and going,
+// the server hands out a stand-in for the levels worker that sends MADE-UP levels, shaped like the measured songs in docs/next/VISUALISER.md. Nothing of it is in the app.
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { cover, FRAME, TALL } from "../web/player/spatial/layout";
+import { cover, FRAME, objectPlace, project, TALL, view } from "../web/player/spatial/layout";
 
 const ROOT = join(import.meta.dir, ".."), PWA = join(ROOT, "dist", "pwa");
 const args = process.argv.slice(2), at = args.indexOf("--shots"), shots = at >= 0 ? args[at + 1]! : null;
@@ -33,7 +33,8 @@ function standIn(song: string) {
       frames[f * 60 + c * 5 + b] = Math.max(0, Math.min(255, Math.round((LEVEL[c]! + TILT[c]![b]! + hit + slow + grain - 33 + 100) / 0.4)));
     }
   }
-  const P = [[0, 0, 0], [1, 0, 0], [0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 0.5, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1], [0.25, 0.5, 0.63], [0.62, 0.62, 0.38]];
+  const P = [[0, 0, 0], [1, 0, 0], [0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 0.5, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1], [0.25, 0.5, 0.63], [0.62, 0.62, 0.38], [0.5, 0.35, 0.5]];
+  const PAUSES = 14, NEVER = 15; // one is silent from 30 s to 40 s, one always
   const OBJECT = song === "money" ? [0, -1, -8, -10, -22, -20, -21, -5, -6, -24, -25, -26, -45, -14, -18] : [-2, -1, -12, -16, 0, -21, -23, -20, -22, -26, -25, -44, -46, -7, -15];
   // a sub-bass, a bass, an instrument, a voice, a shimmer and a mix, as Ear hears them (-1: a slide now and then)
   const EAR = [[170, 120, 60, 0, 0, 0, 0], [130, 170, 150, 60, 0, 60, 0], [60, 150, 170, 130, 60, 80, 0], [60, 140, 170, 140, 100, 70, -1], [0, 20, 60, 120, 170, 5, 0], [140, 165, 160, 140, 140, 10, 0]];
@@ -46,8 +47,8 @@ function standIn(song: string) {
       // one of them goes round now and then, as in the one measured song with motion
       if (song === "pit" && au % 8 === 0) { const a = (au * 0.032) * 0.9; r.splice(13 * 7, 7, 13, au * 1536, 8 * 1536, 0.5 + 0.38 * Math.cos(a), 0.5 + 0.38 * Math.sin(a), 0.63, 1); }
       const levels = new Uint8Array(64), ear = new Uint8Array(112); // 2 halves of 16 objects: level, extent; then what the ear keeps: 5 bands, tone, slides
-      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; levels[(h * 16 + s) * 2] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); });
-      P.forEach((_, s) => { EAR[[1, 1, 2, 2, 3, 2, 2, 5, 5, 4, 4, 4, 4, 3, 0][s]!]!.forEach((v, i) => { ear[s * 7 + i] = v < 0 ? au % 8 ? 0 : 1 : v; }); });
+      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; if (s !== NEVER && !(s === PAUSES && t % 40 >= 30)) levels[(h * 16 + s) * 2] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); });
+      P.forEach((_, s) => { EAR[[1, 1, 2, 2, 3, 2, 2, 5, 5, 4, 4, 4, 4, 3, 0, 5][s]!]!.forEach((v, i) => { ear[s * 7 + i] = v < 0 ? au % 8 ? 0 : 1 : v; }); });
       objects.push({ au, records: new Float64Array(r), levels, ear });
     }
     (self as any).postMessage({ type: "song", job, samples: secs * SR, sampleRate: SR, units });
@@ -55,12 +56,12 @@ function standIn(song: string) {
   };
 }
 const three = "/" + readdirSync(PWA).find((f) => /^chunk-.*js$/.test(f) && readFileSync(join(PWA, f), "utf8").includes("THREE.WebGLRenderer"));
-let song = "money", noThree = false;
+let song = "money", noThree = false, made = !!shots;
 const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
   fetch(r) {
     const p = new URL(r.url).pathname;
-    if (shots && p === "/spatial-levels.js") return new Response(`(${standIn})(${JSON.stringify(song)})`, { headers: { "content-type": "text/javascript", "cache-control": "no-store" } });
+    if (made && p === "/spatial-levels.js") return new Response(`(${standIn})(${JSON.stringify(song)})`, { headers: { "content-type": "text/javascript", "cache-control": "no-store" } });
     if (noThree && p === three) return new Response("not found", { status: 404 });
     const f = Bun.file(join(PWA, p === "/" || !/\.\w+$/.test(p) ? "index.html" : p.slice(1)));
     return f.size ? new Response(f, { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
@@ -335,6 +336,39 @@ try {
     check(await page.evaluate(async (u: string) => !!(await caches.match(u)), three), "three.js is kept for next time");
     check(!errors.length, "no errors in the page", errors.join(" | "));
     await ctx.close();
+    // objects that pause or never sound (the stand-in's)
+    made = true;
+    {
+      const { ctx, page, row } = await open(1280, 800);
+      await row.dblclick();
+      await playing(page, "/spatial/1");
+      await badge(page).click();
+      await page.getByRole("button", { name: "Isolate", exact: true }).click();
+      const box = (await page.locator(".room .stage").boundingBox())!, v = view(box.width, box.height), tab = page.locator("aside[aria-label=Isolation]"), chip = (i: number) => tab.getByRole("button", { name: new RegExp(`^Object ${i}\\b`) });
+      const over = async (i: number, x: number, y: number, z: number) => {
+        const at = [0, 0, 0] as unknown as Float32Array;
+        objectPlace(x, y, z, at, 0);
+        const [px, py] = project([at[0]!, at[1]! + 0.05, at[2]!]);
+        await page.mouse.move(5, 5);
+        await page.mouse.move(box.x + box.width / 2 + (px - v.x) / v.k, box.y + box.height / 2 - (py - v.y) / v.k);
+        return (await page.locator(".room .what", { hasText: `Object ${i}` }).count()) === 1;
+      };
+      const go = async (t: number) => { await page.evaluate((t: number) => { (window as any).__el.currentTime = t; }, t); await playing(page, "/spatial/1", t + 0.3); await page.waitForFunction(() => !document.querySelector(".room .stage.waiting")); await sleep(700); };
+      await chip(14).waitFor();
+      await sleep(500);
+      check((await over(14, 0.62, 0.62, 0.38)) && !(await over(15, 0.5, 0.35, 0.5)) && (await chip(15).count()) === 0, "an object that never sounds is neither in the room nor in the tab");
+      check(/, sub-bass$/.test((await chip(14).getAttribute("aria-label"))!) && (await chip(14).locator("svg").count()) === 1 && (await chip(7).locator("svg").count()) === 0, "the tab shows the logo of its kind, and none for a mix");
+      await go(35);
+      check(!(await over(14, 0.62, 0.62, 0.38)) && (await chip(14).count()) === 1, "one that pauses leaves the room and stays in the tab");
+      await tab.getByRole("button", { name: "Only objects", exact: true }).click();
+      await page.waitForFunction((m: number) => (window as any).__el.src.includes(`objects=${m}&`), 0b111 << 13, { timeout: 15000 });
+      check((await chip(15).count()) === 0, "only the objects: the one not heard yet is among them, and still not listed");
+      await page.locator("footer button.alone").click();
+      await go(41);
+      check(await over(14, 0.62, 0.62, 0.38), "it is back when it sounds again");
+      await ctx.close();
+    }
+    made = false;
     // three.js can not be fetched
     noThree = true;
     const two = await open(1280, 800);

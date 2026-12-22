@@ -13,6 +13,8 @@ class Monitor {
   readonly display = new Display();
   /** The song's objects, a bit each. */
   known = $state(0);
+  /** The objects that made a sound so far. */
+  heard = $state(0);
   /** The objects that are placed in the room rather than on a speaker. */
   loose = $state(0);
   error = $state<string | null>(null);
@@ -34,7 +36,7 @@ class Monitor {
       this.feed = new Feed(this.display);
       this.feed.onwake = this.wake;
       this.feed.onerror = (m) => { this.error = m; };
-      this.known = this.loose = this.last = this.since = 0;
+      this.known = this.heard = this.loose = this.last = this.since = 0;
       this.waiting = false;
       this.feed.follow(player.current);
     }
@@ -60,6 +62,7 @@ class Monitor {
     this.display.reduced = this.still.matches || reduced();
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.016, change = this.feed.step(dt);
     if (this.feed.known !== this.known) this.known = this.feed.known;
+    if (this.feed.heard !== this.heard) this.heard = this.feed.heard;
     const render = player.spatialPlay?.render, loose = this.feed.loose(!!render && isWide(render));
     if (loose !== this.loose) this.loose = loose;
     this.last = now;

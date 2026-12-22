@@ -1,8 +1,8 @@
 // What the Spatial audio view draws, eased from what is measured: bar lengths, speaker levels, objects and their trails. Pure, and it
 // allocates nothing while it runs.
-import { MIX, NK } from "../../../shared/spatial/kinds";
+import { MIX } from "../../../shared/spatial/kinds";
 import { NB, NCH } from "../../../shared/spatial/levels";
-import { objectPlace } from "./layout";
+import { LOGO, objectPlace, onName, projectTo } from "./layout";
 import { type Objects, SLOTS } from "./timeline";
 
 /** The scale: from the loudest second of a speaker (a little over it is the top) down this many dB. */
@@ -12,7 +12,7 @@ const ATTACK = 0.03, RELEASE = 0.22, CALM = 1; // seconds
 const QUIET_S = 3, FAINT = 0.25;
 export const TRAIL = 32;
 const TRAIL_STEP = 1.5 / TRAIL;
-const APART = 0.13; // room units between objects at one place
+const APART = 0.15; // room units between objects at one place
 
 const scaleTop = (loudest: number): number => Math.max(QUIETEST_DB, loudest > 0 ? 10 * Math.log10(loudest) : QUIETEST_DB) + HEADROOM_DB;
 const ease = (from: number, to: number, dt: number): number => (Number.isNaN(from) ? to : from + (to - from) * (1 - Math.exp(-dt / 0.4)));
@@ -24,7 +24,7 @@ function lean(tone: Float32Array, power: Float64Array, i: number, k: number): vo
   for (let b = 0; b < NB; b++) if (power[i + b]! > most) { most = power[i + b]!; best = b; }
   if (best >= 0) for (let b = 0; b < NB; b++) tone[i + b] = tone[i + b]! + ((b === best ? 1 : 0) - tone[i + b]!) * k;
 }
-const TONE = 0.18, KIND = 0.5; // seconds
+const TONE = 0.18, SWAP = 0.1, CALMED = 1; // seconds
 const UNLIT = 0.22;
 
 export class Display {
@@ -43,9 +43,15 @@ export class Display {
   readonly loud = new Float32Array(SLOTS);
   /** The band with the most energy, eased: near 1 for that band, near 0 for the others. Per speaker. */
   readonly tone = new Float32Array(NCH * NB);
-  /** What kind of sound each object carries (KINDS in kinds.ts), and that eased like `tone`: SLOTS x NK. */
+  /** What kind of sound each object carries (KINDS in kinds.ts). */
   readonly kind = new Uint8Array(SLOTS).fill(MIX);
-  readonly kindTone = new Float32Array(SLOTS * NK);
+  /** The kind whose logo is drawn, which follows `kind` once it has faded, and how much of it, 0..1. */
+  readonly sign = new Uint8Array(SLOTS).fill(MIX);
+  readonly logo = new Float32Array(SLOTS);
+  /** Fainter for a quiet object, too slow to follow the beat. */
+  readonly strength = new Float32Array(SLOTS);
+  /** What a logo takes on the picture, in room units. */
+  logoSize = 0.1;
   /** Its size in the room, as the file gives it. */
   readonly extent = new Float32Array(SLOTS);
   /** The last places of each object, oldest overwritten: SLOTS x TRAIL x 3. */
@@ -57,13 +63,18 @@ export class Display {
   readonly objectLit = new Float32Array(SLOTS).fill(1);
   reduced = false;
   private quiet = new Float32Array(NCH).fill(QUIET_S);
+  private on = new Uint8Array(SLOTS);
+  private used = new Uint8Array(SLOTS);
+  private put = new Uint8Array(SLOTS);
+  private free = new Uint8Array(SLOTS);
   private side = new Float32Array(SLOTS);
+  private spot = new Float32Array(SLOTS * 2);
   private top = NaN;
   private objectTop = NaN;
   private trailTime = 0;
 
   /** A new song: the scale starts over, and the objects do not glide in from the old one's places. */
-  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.kind.fill(MIX); }
+  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.kind.fill(MIX); this.on.fill(0); this.used.fill(0); this.put.fill(0); }
 
   /** Shows only these (a bit each) at full strength; null shows everything. `speakers`: these objects are the speakers' own sounds. */
   only(solo: { objects: number; speakers: number } | null, speakers = false): void {
@@ -99,7 +110,7 @@ export class Display {
 
   /** `o`: null for a song without objects. Returns the largest change. */
   objects(o: Objects | null, dt: number): number {
-    const fade = 1 - Math.exp(-dt / 0.15);
+    const fade = 1 - Math.exp(-dt / 0.15), back = 1 - Math.exp(-dt / 0.04); // it is there with its first note
     const up = 1 - Math.exp(-dt / (this.reduced ? CALM : ATTACK)), down = 1 - Math.exp(-dt / (this.reduced ? CALM : RELEASE));
     let change = 0;
     if (o) {
@@ -111,32 +122,35 @@ export class Display {
     const step = this.trailTime >= TRAIL_STEP;
     if (step) { this.trailTime = this.trailTime > 1 ? 0 : this.trailTime - TRAIL_STEP; this.trailHead = (this.trailHead + 1) % TRAIL; }
     for (let s = 0; s < SLOTS; s++) {
-      // one that is moved while it is silent is put somewhere else, not a sound that moves: it goes out and comes back there
-      const on = !!o && o.visible(s) && !(o.speed[s]! > 0.05 && this.loud[s]! < 0.02 && length(o.power[s]!, this.objectTop) <= 0), d = (on ? 1 : 0) - this.shown[s]!;
-      this.shown[s] = this.shown[s]! + d * fade;
+      if (!o || !o.visible(s)) { this.on[s] = 0; continue; }
+      // one that is moved while it is silent is put somewhere else, not a sound that moves: it goes out and comes back there when it sounds
+      if (o.power[s]! > o.limit) this.put[s] = 0;
+      else if (o.speed[s]! > 0.05 && this.loud[s]! < 0.02) this.put[s] = 1;
+      if (o.sounds[s]! >= 0) this.used[s] = o.sounds[s]!; // not known after a seek: as it was
+      this.on[s] = this.put[s] ? 0 : this.used[s]!;
+    }
+    for (let s = 0; s < SLOTS; s++) {
+      const on = !!this.on[s], d = (on ? 1 : 0) - this.shown[s]!, fresh = this.shown[s]! < 0.05;
+      if (fresh) { this.logo[s] = 0; this.strength[s] = 1; }
+      this.shown[s] = this.shown[s]! + d * (on ? back : fade);
       change = Math.max(change, Math.abs(d));
       if (!on) { this.trailLength[s] = 0; this.moving[s] = 0; continue; }
-      if (o.kind[s]! >= 0) this.kind[s] = o.kind[s]!; // unknown for a moment after a seek: the last one stays
-      for (let k = 0, soon = this.shown[s]! < 0.05 ? 1 : 1 - Math.exp(-dt / KIND); k < NK; k++) {
-        const t = s * NK + k, e = (k === this.kind[s] ? 1 : 0) - this.kindTone[t]!;
-        this.kindTone[t] = this.kindTone[t]! + e * soon;
-        change = Math.max(change, Math.abs(e));
-      }
-      const l = length(o.power[s]!, this.objectTop) - this.loud[s]!, e = o.extent[s]! - this.extent[s]!;
+      if (o!.kind[s]! >= 0) this.kind[s] = o!.kind[s]!; // unknown for a moment after a seek: the last one stays
+      const l = length(o!.power[s]!, this.objectTop) - this.loud[s]!, e = o!.extent[s]! - this.extent[s]!;
       this.loud[s] = this.loud[s]! + l * (l > 0 ? up : down);
       this.extent[s] = this.extent[s]! + e * fade;
       change = Math.max(change, Math.abs(l), Math.abs(e));
-      const i = s * 3, x = o.at[i]!, y = o.at[i + 1]!, z = o.at[i + 2]!;
-      // objects at one place stand side by side
-      let same = 0;
-      for (let q = 0; q < s; q++) if (o.visible(q) && Math.abs(o.at[q * 3]! - x) + Math.abs(o.at[q * 3 + 1]! - y) + Math.abs(o.at[q * 3 + 2]! - z) < 0.06) same++;
-      const side = (same & 1 ? 1 : -1) * ((same + 1) >> 1) * APART;
-      const jump = o.jumped[s] || this.shown[s]! < 0.05;
+      const i = s * 3, x = o!.at[i]!, y = o!.at[i + 1]!, z = o!.at[i + 2]!;
+      // objects at one place stand in a row around it, in their order: they close up when one goes
+      let before = 0, all = 1;
+      for (let q = 0; q < SLOTS; q++) if (q !== s && this.on[q] && Math.abs(o!.at[q * 3]! - x) + Math.abs(o!.at[q * 3 + 1]! - y) + Math.abs(o!.at[q * 3 + 2]! - z) < 0.06) { all++; if (q < s) before++; }
+      const side = (before - (all - 1) / 2) * APART;
+      const jump = o!.jumped[s] || fresh;
       this.side[s] = jump ? side : this.side[s]! + (side - this.side[s]!) * fade;
       change = Math.max(change, Math.abs(side - this.side[s]!));
       objectPlace(x, y, z, this.place, i);
       this.place[i] = this.place[i]! + this.side[s]!;
-      const m = o.speed[s]! > 0.05 ? 1 : 0;
+      const m = o!.speed[s]! > 0.05 ? 1 : 0;
       this.moving[s] = this.moving[s]! + (m - this.moving[s]!) * (1 - Math.exp(-dt / (m ? 0.1 : 0.9)));
       change = Math.max(change, this.moving[s]! > 0.01 ? 1 : 0);
       if (jump || this.reduced) this.trailLength[s] = 0;
@@ -145,6 +159,27 @@ export class Display {
         this.trail[t] = this.place[i]!; this.trail[t + 1] = this.place[i + 1]!; this.trail[t + 2] = this.place[i + 2]!;
         this.trailLength[s] = Math.min(TRAIL, this.trailLength[s]! + 1);
       }
+    }
+    return Math.max(change, this.logos(dt));
+  }
+
+  /** Fades the logos in and out. One that would lie on another's, or on a speaker's name, gives way to it. */
+  private logos(dt: number): number {
+    const swap = 1 - Math.exp(-dt / SWAP), calm = 1 - Math.exp(-dt / CALMED), { spot, place, free, logoSize } = this;
+    let change = 0;
+    for (let s = 0; s < SLOTS; s++) {
+      const was = free[s]!, x = s * 2;
+      free[s] = 0;
+      if (!this.on[s]) continue; // it goes with its object
+      if (this.logo[s]! < 0.03) this.sign[s] = this.kind[s]!;
+      projectTo(spot, x, place[s * 3]!, place[s * 3 + 1]!, place[s * 3 + 2]!);
+      const near = logoSize * (was ? 0.8 : 0.9); // it does not come and go at the edge
+      free[s] = this.kind[s] === MIX || onName(spot[x]!, spot[x + 1]!, logoSize / LOGO.px) ? 0 : 1;
+      for (let q = 0; q < s; q++) if (free[q] && Math.abs(spot[q * 2]! - spot[x]!) < near && Math.abs(spot[q * 2 + 1]! - spot[x + 1]!) < near) free[s] = 0;
+      const d = (free[s] && this.sign[s] === this.kind[s] ? 1 : 0) - this.logo[s]!, e = 0.5 + 0.5 * Math.min(1, this.loud[s]! / 0.3) - this.strength[s]!;
+      this.logo[s] = this.logo[s]! + d * swap;
+      this.strength[s] = this.strength[s]! + e * calm;
+      change = Math.max(change, Math.abs(d), Math.abs(e));
     }
     return change;
   }

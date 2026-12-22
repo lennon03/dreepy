@@ -12,7 +12,7 @@ import { AU_SAMPLES } from "./units";
 
 export const KINDS = ["sub", "bass", "instrument", "vocals", "shimmer", "mix"] as const;
 export const SUB = 0, BASS = 1, INSTRUMENT = 2, VOCALS = 3, SHIMMER = 4, MIX = 5;
-export const NK = KINDS.length;
+const NK = KINDS.length;
 /** Bytes per object and access unit: five band levels, tone (0..255), sliding octaves (0..3). */
 export const EAR_STEP = NB + 2;
 

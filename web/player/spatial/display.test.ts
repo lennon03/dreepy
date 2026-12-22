@@ -39,7 +39,7 @@ test("objects at one place stand apart, and only a moving one leaves a trail tha
   for (let a = 0; a < 200; a++) s.addObjects(a, new Float64Array(a === 0 ? [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1] : a === 60 ? [1, 60 * 1536, 96000, 1, 1, 1, 1] : []), loud());
   const to = (from: number, end: number) => { for (let t = from; t < end; t += 0.016) { o.seek(s, t * 48000); d.objects(o, 0.016); } };
   to(0, 1.5);
-  expect(Math.abs(d.place[0]! - d.place[3]!)).toBeCloseTo(0.13, 3);
+  expect(Math.abs(d.place[0]! - d.place[3]!)).toBeCloseTo(0.15, 3);
   to(1.5, 3);
   expect(d.moving[0]).toBe(0);
   expect(d.moving[1]).toBeGreaterThan(0.9);
@@ -64,9 +64,11 @@ test("an object is as big as its own sound, on the objects' own scale, and takes
   expect(d.loud[0]).toBeCloseTo(1 - 4 / 50, 2);
   expect(d.loud[0]! - d.loud[1]!).toBeCloseTo(0.4, 2);
   expect(d.extent[1]).toBeCloseTo(0.2, 2);
-  to(2, 5.5);
+  to(2, 5);
   expect(d.loud[1]).toBeLessThan(0.01);
-  expect(d.shown[1]).toBeGreaterThan(0.9); // silent, but still in its place
+  expect(d.shown[1]).toBeGreaterThan(0.95); // it may only be between two notes
+  to(5, 6.3);
+  expect(d.shown[1]).toBeLessThan(0.01);
 });
 
 /** Every object with a sound of its own. */
@@ -76,16 +78,42 @@ test("an object that is put somewhere else leaves no trail: at once, in a blink,
   for (const [ramp, sound] of [[0, true], [1536, true], [48000, false]] as const) {
     const s = new Song(1536 * 300, 48000, 300), o = new Objects(), d = new Display();
     for (let a = 0; a < 300; a++) s.addObjects(a, new Float64Array(a === 0 ? [0, 0, 0, 0, 0, 0, 1] : a === 100 ? [0, 100 * 1536, ramp, 1, 1, 1, 1] : []), sound ? loud() : new Uint8Array(OBJ_BYTES));
-    let trail = 0, seen = 0;
+    let trail = 0;
     for (let t = 0; t < 6; t += 0.016) {
       o.seek(s, t * 48000);
       d.objects(o, 0.016);
       if (d.moving[0]! > 0.02) for (let i = 1; i < d.trailLength[0]!; i++) trail = Math.max(trail, Math.abs(d.trail[((d.trailHead - i + TRAIL) % TRAIL) * 3]! - d.trail[d.trailHead * 3]!));
-      if (t > 3.8 && t < 4.1) seen = Math.max(seen, d.shown[0]!);
     }
     expect(trail).toBeLessThan(0.01);
-    if (!sound) expect(seen).toBeLessThan(0.1); // out while it is moved
+    if (!sound) { expect(d.shown[0]).toBe(0); continue; } // never heard
     expect(d.shown[0]).toBeGreaterThan(0.95);
     expect(d.place[0]).toBeGreaterThan(0);
   }
+});
+
+test("an object shows once it sounds and two seconds longer; what is not known is no silence", () => {
+  const s = new Song(1536 * 700, 48000, 700), o = new Objects(), d = new Display(), n = OBJ_STEP;
+  // 0: always there; 1: noise at -90 dB; 2: 50 dB under the first; 3: one note at 3.2 s. All at one place
+  const at = [0, 1, 2, 3].flatMap((i) => [i, 0, 0, 0, 0, 0, 1]);
+  for (let a = 0; a < 400; a++) {
+    const l = new Uint8Array(OBJ_BYTES);
+    for (const h of [0, SLOTS * n]) { l[h] = toByte(0.01); l[h + n] = toByte(1e-9); l[h + 2 * n] = toByte(1e-7); l[h + 3 * n] = toByte(a >= 100 && a < 104 ? 0.01 : 0); }
+    s.addObjects(a, new Float64Array(a ? [] : at), l);
+  }
+  s.addObjects(430, new Float64Array(at.map((v, i) => (i % 7 === 1 ? 430 * 1536 : v))), null);
+  const to = (from: number, end: number) => { for (let t = from; t < end; t += 0.016) { o.seek(s, t * 48000); d.objects(o, 0.016); } }, shown = () => [0, 1, 2, 3].map((i) => Math.round(d.shown[i]!));
+  to(0, 3);
+  expect(shown()).toEqual([1, 0, 1, 0]);
+  expect(s.heard).toBe(0b101);
+  expect(d.place[6]! - d.place[0]!).toBeCloseTo(0.15, 2); // no gap for the silent one
+  to(3, 3.35);
+  expect(shown()).toEqual([1, 0, 1, 1]);
+  to(3.35, 5.2);
+  expect(shown()).toEqual([1, 0, 1, 1]);
+  to(5.2, 6.5);
+  expect(shown()).toEqual([1, 0, 1, 0]);
+  expect(s.heard).toBe(0b1101);
+  for (let a = 431; a < 480; a++) s.addObjects(a, new Float64Array(0), null);
+  to(14, 15); // the places are known there, the levels are not
+  expect(shown()).toEqual([1, 0, 1, 0]);
 });

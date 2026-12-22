@@ -3,12 +3,15 @@
 import { player } from "../../core";
 import type { Solo } from "../../../shared/openjoc";
 import { LFE } from "../../../shared/spatial/levels";
+import { KIND_SIGNS } from "./colors";
 import { NAMES } from "./layout";
 import { monitor } from "./monitor.svelte";
 
 export type Kind = "objects" | "speakers";
 export const LONG = ["Front left", "Front right", "Center", "Subwoofer (LFE)", "Back left", "Back right", "Side left", "Side right", "Top front left", "Top front right", "Top back left", "Top back right"] as const;
 export const nameOf = (kind: Kind, i: number): string => (kind === "speakers" ? LONG[i]! : `Object ${i}`);
+/** With the kind of sound it carries (KINDS in kinds.ts). */
+export const objectName = (i: number, kind: number): string => nameOf("objects", i) + (KIND_SIGNS[kind] ? `, ${KIND_SIGNS[kind].name.toLowerCase()}` : "");
 
 /** `several`: a click adds to what is heard instead of taking its place. */
 /** `only`: the sounds that stand on a speaker, or the others. */
@@ -22,6 +25,8 @@ export function hears(kind: Kind, i: number): boolean {
   if (s && isolation.only === "speakers") return kind === "speakers" && !silent(kind, i);
   return !!s && (s[kind] & (1 << i)) !== 0;
 }
+/** The objects to choose from: those that made a sound so far, and any that was picked. */
+export const listed = (): number => (monitor.known & monitor.heard) | (isolation.only ? 0 : player.solo?.objects ?? 0);
 /** All of these that can be heard. */
 function audible(kind: Kind, mask: number): number {
   for (let i = 0; i < 16; i++) if (silent(kind, i)) mask &= ~(1 << i);
