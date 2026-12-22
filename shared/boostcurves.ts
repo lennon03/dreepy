@@ -92,14 +92,22 @@ function lutAt(lut: [number, number][] | undefined, u: number): number {
   return b[0] === a[0] ? b[1] : a[1] + ((b[1] - a[1]) * (u - a[0])) / (b[0] - a[0]);
 }
 
+// A few dots say little about how sharply a curve turns: with fewer than MANY levels below flat, `gentle` keeps these values inside
+// limits, so two equal dots do not give a step at flat.
+const GENTLE: Partial<Record<ParamKey, [number, number]>> = { exponent: [0.4, 3], decay: [0.1, 6], gamma: [0.5, 12] };
+const MANY = 4;
+/** Exponents a boost usually has: free inside, and outside `gentle` asks for that many dB^2 per octave^2, shared by the dots. */
+const USUAL: [number, number] = [0.8, 2], USUAL_PULL = 1;
+
 export interface ShapeFit { gain: number; params: CurveParams; sse: number }
 /**
  * Least squares fit of gain * shape(kind, params, u) to boosts b, in dB (the domain you hear). For given params the best
  * gain is closed form, sum(f b) / sum(f^2), clamped to +-maxGain. The `fit` params are searched on a grid, then refined by
  * a pattern search inside their bounds. With fewer points than unknowns, a tiny pull towards the defaults picks one answer
- * (not for the exponent). Look up table: the points themselves, scaled by the largest boost. null without points.
+ * (not for the exponent). `gentle` (dots set by ear): see GENTLE and USUAL. Look up table: the points themselves, scaled by the
+ * largest boost. null without points.
  */
-export function fitShape(kind: CurveKind, pts: { u: number; b: number }[], maxGain = 20): ShapeFit | null {
+export function fitShape(kind: CurveKind, pts: { u: number; b: number }[], maxGain = 20, gentle = false): ShapeFit | null {
   if (!pts.length) return null;
   if (kind === "lut") {
     const big = pts.reduce((m, p) => (Math.abs(p.b) > Math.abs(m) ? p.b : m), 0);
@@ -110,6 +118,13 @@ export function fitShape(kind: CurveKind, pts: { u: number; b: number }[], maxGa
   }
   // the output offset only moves when a point at or above flat asks for a boost there; otherwise flat stays at 0
   const keys = curveInfo(kind).fit.filter((k) => k !== "outOffset" || pts.some((p) => p.u <= 0 && Math.abs(p.b) >= 0.05));
+  const below = pts.filter((p) => p.u > 0).length;
+  const lim = (k: ParamKey): [number, number] => (gentle && below < MANY && GENTLE[k]) || [P[k].min, P[k].max];
+  const odd = (q: CurveParams) => {
+    if (!gentle || !keys.includes("exponent")) return 0;
+    const e = val(q, "exponent"), off = Math.max(0, Math.log2(USUAL[0] / e), Math.log2(e / USUAL[1]));
+    return (USUAL_PULL / below) * off * off;
+  };
   const scale = pts.reduce((a, p) => a + p.b * p.b, 0) / pts.length + 1e-6;
   const evalAt = (q: CurveParams) => {
     const f = pts.map((p) => shape(kind, q, p.u));
@@ -117,7 +132,7 @@ export function fitShape(kind: CurveKind, pts: { u: number; b: number }[], maxGa
     const gain = den > 1e-12 ? clamp(f.reduce((a, x, i) => a + x * pts[i]!.b, 0) / den, -maxGain, maxGain) : 0;
     const sse = f.reduce((a, x, i) => a + (gain * x - pts[i]!.b) ** 2, 0);
     const pull = keys.reduce((a, k) => a + (k === "exponent" ? 0 : ((val(q, k) - P[k].def) / (P[k].max - P[k].min)) ** 2), 0);
-    return { gain, sse, cost: sse + 1e-4 * scale * pull };
+    return { gain, sse, cost: sse + 1e-4 * scale * pull + odd(q) };
   };
   const start: CurveParams = {};
   for (const k of curveInfo(kind).fit) start[k] = P[k].def;
@@ -125,18 +140,18 @@ export function fitShape(kind: CurveKind, pts: { u: number; b: number }[], maxGa
   if (keys.length) {
     // grid: 40 steps for one param, 20 for two (the exponent on a log scale, so slow and fast curves get the same care)
     const n = keys.length === 1 ? 40 : 20;
-    const at = (k: ParamKey, i: number) => (k === "exponent" ? P[k].min * Math.pow(P[k].max / P[k].min, i / n) : P[k].min + ((P[k].max - P[k].min) * i) / n);
+    const at = (k: ParamKey, i: number) => { const [lo, hi] = lim(k); return k === "exponent" ? lo * Math.pow(hi / lo, i / n) : lo + ((hi - lo) * i) / n; };
     const walk = (d: number, q: CurveParams) => {
       if (d === keys.length) { const r = evalAt(q); if (r.cost < best.cost - 1e-12) best = { ...r, params: { ...q } }; return; }
       for (let i = 0; i <= n; i++) walk(d + 1, { ...q, [keys[d]!]: at(keys[d]!, i) });
     };
     walk(0, start);
     // pattern search: a step up and down on each param, halve the steps when nothing helps
-    const step: Partial<Record<ParamKey, number>> = Object.fromEntries(keys.map((k) => [k, (P[k].max - P[k].min) / n]));
+    const step: Partial<Record<ParamKey, number>> = Object.fromEntries(keys.map((k) => [k, (lim(k)[1] - lim(k)[0]) / n]));
     for (let it = 0; it < 300 && keys.some((k) => step[k]! > 1e-6); it++) {
       let moved = false;
       for (const k of keys) for (const dir of [1, -1]) {
-        const q = { ...best.params, [k]: clamp(val(best.params, k) + dir * step[k]!, P[k].min, P[k].max) };
+        const q = { ...best.params, [k]: clamp(val(best.params, k) + dir * step[k]!, ...lim(k)) };
         const r = evalAt(q);
         if (r.cost < best.cost - 1e-12) { best = { ...r, params: q }; moved = true; }
       }
@@ -147,4 +162,31 @@ export function fitShape(kind: CurveKind, pts: { u: number; b: number }[], maxGa
   for (const k of keys) out[k] = +(Math.round(val(out, k) / P[k].step) * P[k].step).toFixed(4);
   const r = evalAt(out);
   return { gain: r.gain, params: out, sse: r.sse };
+}
+
+/**
+ * The same curve with its end `k` times (k >= 1) as far below flat: the boost up to the old end stays as it was, and beyond it the
+ * curve goes on instead of being held. null for shapes that do not go on by themselves (they level off, or are a table).
+ */
+export function extend(kind: CurveKind, params: CurveParams, k: number): { factor: number; params: CurveParams } | null {
+  switch (kind) {
+    case "steady": return { factor: k, params };
+    case "power": {
+      const o = val(params, "outOffset"), top = (1 - o) * Math.pow(k, val(params, "exponent"));
+      return { factor: o + top, params: { ...params, outOffset: o / (o + top) } };
+    }
+    case "linear": case "classic": {
+      const o = val(params, "offset");
+      return { factor: Math.pow((k - o) / (1 - o), kind === "linear" ? 1 : val(params, "exponent")), params: { ...params, offset: o / k } };
+    }
+    default: return null;
+  }
+}
+
+/** The level a next dot tells most about: the middle of the widest gap between `lo`, the dots and `hi`. null when no gap is wider than `min`. */
+export function widestGap(dots: number[], lo: number, hi: number, min: number): number | null {
+  const at = [lo, ...dots.filter((l) => l > lo && l < hi).toSorted((a, b) => a - b), hi];
+  let best = 0;
+  for (let i = 1; i < at.length; i++) if (at[i]! - at[i - 1]! > at[best + 1]! - at[best]!) best = i - 1;
+  return at[best + 1]! - at[best]! > min ? (at[best]! + at[best + 1]!) / 2 : null;
 }
