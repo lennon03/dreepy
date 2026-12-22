@@ -49,6 +49,7 @@ export function foundInstances(replies: string[]): number[] {
 export const probeAll = (): string[] => Array.from({ length: MAX_ID + 1 }, (_, id) => probeLine(id));
 
 export const NEED_SECOND = "Add a second Equalizer effect at the end of the output effects in EasyEffects: Dreepy only controls the last Equalizer and overwrites its settings.";
+export const EQ_IN_USE = "The last Equalizer in EasyEffects has your own settings: add a new, empty one after it for Dreepy.";
 export const NOT_RUNNING = `EasyEffects is not running. Start EasyEffects ${EE_MIN_VERSION} or newer and Dreepy will connect by itself.`;
 export const TOO_OLD = `EasyEffects does not answer Dreepy. It needs version ${EE_MIN_VERSION} or newer.`;
 
@@ -58,6 +59,31 @@ export const TOO_OLD = `EasyEffects does not answer Dreepy. It needs version ${E
  */
 export function pickInstance(found: number[]): { id: number } | { problem: string } {
   return found.length >= 2 ? { id: Math.max(...found) } : { problem: NEED_SECOND };
+}
+
+// ---------- pure: may it be overwritten ----------
+const SIDES = ["left", "right"] as const;
+const stateKeys = [
+  "numBands", "mode", "splitChannels", "inputGain", "outputGain",
+  ...SIDES.flatMap((s) => Array.from({ length: EE_MAX_BANDS }, (_, n) => ["Type", "Gain", "Mode"].map((p) => `${s}:band${n}${p}`)).flat()),
+];
+export const stateLines = (id: number): string[] => stateKeys.map((k) => `get_property:output:equalizer:${id}:${k}\n`);
+
+/**
+ * Whether the instance (replies to stateLines) holds nothing of the user's: it still changes nothing (a new one, or Dreepy's after it
+ * went flat), or it has the shape Dreepy writes (its own, left with values by a crash). Read again after every restart, nothing is stored.
+ */
+export function mayOverwrite(replies: string[]): boolean {
+  if (replies.length !== stateKeys.length || replies.some((r) => parseReply(r).kind === "error")) return false;
+  const at = new Map(stateKeys.map((k, i) => [k, replies[i]!.trim()]));
+  const n = (k: string) => Number(at.get(k));
+  const split = at.get("splitChannels") === "true" || at.get("splitChannels") === "1";
+  const bands = (split ? SIDES : SIDES.slice(0, 1)).flatMap((s) => Array.from({ length: EE_MAX_BANDS }, (_, i) => `${s}:band${i}`));
+  const shelfOrBell = (b: string) => [TYPE_BELL, TYPE_HI_SHELF, TYPE_LO_SHELF].includes(n(`${b}Type`));
+  const off = (b: string) => n(`${b}Type`) === TYPE_OFF;
+  if (n("inputGain") !== 0) return false;
+  if (n("outputGain") === 0 && bands.every((b) => off(b) || (shelfOrBell(b) && n(`${b}Gain`) === 0))) return true;
+  return !split && n("numBands") === EE_MAX_BANDS && n("mode") === 0 && bands.every((b) => off(b) || (shelfOrBell(b) && n(`${b}Mode`) === MODE_APO));
 }
 
 // ---------- pure: what to send ----------

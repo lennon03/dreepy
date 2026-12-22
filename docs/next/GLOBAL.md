@@ -74,7 +74,7 @@ The table and the switches are kept on disk by the helper, so global mode works 
 ## Linux (`Dreepy --volume-helper`)
 
 - Socket: `$XDG_RUNTIME_DIR/EasyEffectsServer`, text lines. `get_property:output:equalizer:<id>:<prop>\n` answers a value or `error_...`; `set_property:output:equalizer:<id>:[left|right:]<prop>:<value>\n` answers nothing. Properties: `inputGain`, `outputGain` (dB, -36..36), and per channel `band<N>Gain|Frequency|Q|Type|Mode`.
-- The user adds a second Equalizer effect in EasyEffects' output chain; Dreepy controls only that one (never `equalizer#0` when it is the only one). When it is missing, `problem` says what to add. Reset it to flat on quit and disable.
+- The user adds a second Equalizer effect in EasyEffects' output chain; Dreepy controls only that one (never `equalizer#0` when it is the only one, and never one that holds the user's own settings: `mayOverwrite`). When it is missing, `problem` says what to add. Reset it to flat on quit and disable.
 - Capture: the monitor of `easyeffects_sink`, before the effects, with `parec`, or `pw-record` as fallback, as a child process. Only while enabled.
 
 ## Apps

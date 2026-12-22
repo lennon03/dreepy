@@ -295,10 +295,10 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
 
   const fixed: Filter[] = s.eqEnabled && s.fixedEnabled ? s.fixedFilters.map((f) => ({ freq: f.freq, q: f.q, type: f.type, gainDb: f.enabled === false ? 0 : f.gainDb })) : [];
 
-  // Clip cut, one pass
+  // Clip cut, one pass: only what the volume cap has not already cut, so only the larger of the two needs is met
   const all = [...fixed, ...groups.flatMap((g) => g.filters)];
   const peakBoostDb = peakBoostOf(all, sampleRate);
-  const clipCutDb = Math.min(0, -(peakBoostDb + replayGain + playerVolumeDb)) + 0;
+  const clipCutDb = Math.min(0, -(peakBoostDb + replayGain + playerVolumeDb + capCutDb)) + 0;
 
   return {
     rows,

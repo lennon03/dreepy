@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { DEFAULT_SETTINGS as SHIPPED, PLAYER_MIN_DB } from "./defaults";
 import { KNOWN_GEAR as DEFAULT_SETTINGS } from "./test-settings";
 import type { Settings } from "./types";
 import {
-  combinedResponseDb, computeLevel, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,
+  combinedResponseDb, computeLevel, unreadSystemDb, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,
 } from "./math";
 
 const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [], playerVolumeDb: -40 }); // no markers, player at -40 dB so the volume cap does not hold the level
@@ -212,6 +213,33 @@ test("the system volume warning caps the volume, not a marker", () => {
   expect(loudestDb([])).toBeNull();
   expect(sortedMarkers([{ id: "b", name: "B", db: 2 }, { id: "a", name: "A", db: 1 }])[0]!.id).toBe("a");
 });
+
+test("turning the volume down never makes it louder, whatever the preamp, song and volume groups", () => {
+  // a song's gain and loudness: loud, at the reference, quiet, not measured
+  const tracks = [{ trackGainDb: -10, loudnessLufs: -8 }, { trackGainDb: 0, loudnessLufs: -18 }, { trackGainDb: 10, loudnessLufs: -28 }, null];
+  let capped = 0, cut = 0;
+  // estimated gear at its unread system volume and at 100%, known gear at 100%
+  for (const [base, windowsVolumeDb] of [[SHIPPED, unreadSystemDb(SHIPPED)], [SHIPPED, 0], [DEFAULT_SETTINGS, 0]] as const)
+    for (const volumeEqEnabled of [true, false])
+      for (const preampDb of [0, 3, 6])
+        for (const track of tracks) {
+          const s = { ...structuredClone(base), volumeEqEnabled, preampDb };
+          let above = Infinity; // the output one step up
+          for (let pv = 0; pv >= PLAYER_MIN_DB; pv -= 0.25) {
+            const r = computeLevel({ settings: { ...s, playerVolumeDb: pv }, windowsVolumeDb, track, sampleRate: 48000 });
+            const out = r.replayGainDb + r.playerVolumeDb + r.clipCutDb + r.capCutDb; // what the engine applies
+            expect(out).toBeLessThanOrEqual(above + 1e-9);
+            expect(out + r.peakBoostDb).toBeLessThanOrEqual(1e-9);
+            expect(r.levelDb).toBeLessThanOrEqual(volumeCapDb(s) + 1e-9);
+            expect(r.finalLevelDb).toBeLessThanOrEqual(volumeCapDb(s) + 1e-9);
+            above = out;
+            if (r.capCutDb < 0) capped++;
+            if (r.clipCutDb < 0) cut++;
+          }
+        }
+  expect(capped).toBeGreaterThan(0);
+  expect(cut).toBeGreaterThan(0);
+}, 30_000); // thousands of computeLevel calls
 
 test("percent needs two markers at different levels", () => {
   expect(percentRange([])).toBeNull();

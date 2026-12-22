@@ -48,6 +48,8 @@ details .row { min-height: 32px; padding-block: 4px; }
 .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text2); transition: transform .2s; }
 .sw:checked { background: var(--primary); }
 .sw:checked::after { transform: translateX(12px); background: var(--text); }
+.sw:disabled { opacity: .4; cursor: default; }
+.power:has(:disabled) { cursor: default; }
 .sw.big { width: 44px; height: 26px; border-radius: 13px; }
 .sw.big::after { width: 22px; height: 22px; }
 .sw.big:checked::after { transform: translateX(18px); }
