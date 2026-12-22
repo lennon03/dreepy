@@ -501,7 +501,7 @@ export class Room {
     this.pace = this.seen ? this.pace + (gap - this.pace) * 0.08 : gap;
     if (++this.seen < WATCH) return;
     this.seen = 0;
-    if (this.before && this.pace > this.before * 0.9) { this.quality--; this.before = -1; this.sharpen(); return; } // it was not the drawing
+    if (this.before > 0 && this.pace > this.before * 0.9) { this.quality--; this.before = -1; this.sharpen(); return; } // it was not the drawing
     if (this.pace < SLOW_MS || this.before < 0 || this.quality + 1 >= STEPS.length) { this.before = this.before < 0 ? -1 : 0; return; }
     this.before = this.pace;
     this.quality++;
