@@ -8,7 +8,7 @@
     ["Equalizer", ["player", "browser", "computer"]],
     ["Even loudness", ["player", "browser", "computer"]],
     ["Spatial audio", ["player"]],
-    ["Convolution", ["player"]],
+    ["Convolution", ["player", "computer"]],
   ];
 </script>
 <table>

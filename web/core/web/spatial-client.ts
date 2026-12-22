@@ -10,7 +10,7 @@ import { joinParts, partsOf, type Part, type PartReply, type PartRequest, type S
 interface WorkerLike { postMessage(m: PartRequest): void; terminate(): void; onmessage: ((e: MessageEvent<PartReply>) => void) | null; onerror: ((e: ErrorEvent) => void) | null }
 interface Job {
   id: number; render: SpatialRender; file: File; title: string;
-  units: Units | null; parts: Part[]; next: number; done: number; hops: Hop[][];
+  units: Units | null; parts: Part[]; todo: number[]; tried: Set<number>; done: number; hops: Hop[][];
   end(error: Error | null, r?: SpatialMeasure): void;
 }
 /** The measure was dropped because another render plays now. */
@@ -32,7 +32,7 @@ export class SpatialMeasurer {
     if (!p) {
       p = new Promise<SpatialMeasure>((resolve, reject) => {
         const job: Job = {
-          id, render, file, title, units: null, parts: [], next: 0, done: 0, hops: [],
+          id, render, file, title, units: null, parts: [], todo: [], tried: new Set(), done: 0, hops: [],
           end: (error, r) => {
             const at = this.jobs.indexOf(job);
             if (at < 0) return; // ended before
@@ -48,6 +48,7 @@ export class SpatialMeasurer {
         void auTable(async (o, n) => new Uint8Array(await file.slice(o, o + n).arrayBuffer())).then((u) => {
           job.units = u;
           job.parts = partsOf(u);
+          job.todo = job.parts.map((_, i) => i);
           this.run();
         }).catch((e) => this.fail(job, e));
       });
@@ -70,11 +71,20 @@ export class SpatialMeasurer {
 
   private run(): void {
     while (this.busy < this.max) {
-      const job = this.jobs.find((j) => j.next < j.parts.length);
+      const job = this.jobs.find((j) => j.todo.length);
       if (!job) break;
-      this.start(job, job.next++);
+      this.start(job, job.todo.shift()!);
     }
     if (!this.busy) for (const w of this.idle.splice(0)) w.terminate();
+  }
+
+  /** A part that failed is tried once more, in a fresh worker and with only one of them: the browser may have been short of memory. */
+  private retry(job: Job, i: number, why: string): void {
+    if (!this.jobs.includes(job)) return;
+    if (job.tried.has(i)) return this.fail(job, new Error(why));
+    job.tried.add(i);
+    job.todo.unshift(i);
+    this.max = 1;
   }
 
   private start(job: Job, i: number): void {
@@ -82,8 +92,8 @@ export class SpatialMeasurer {
     this.busy++;
     const back = (ok: boolean) => { this.busy--; w.onmessage = w.onerror = null; if (ok) this.idle.push(w); else w.terminate(); };
     w.onmessage = ({ data: r }) => {
-      back(true);
-      if (!r.ok) this.fail(job, new Error(r.error));
+      back(r.ok);
+      if (!r.ok) this.retry(job, i, r.error);
       else if (this.jobs.includes(job)) {
         job.hops[i] = r.hops;
         job.done++;
@@ -96,7 +106,7 @@ export class SpatialMeasurer {
       }
       this.run();
     };
-    w.onerror = (e) => { back(false); this.fail(job, new Error(e.message || "could not start the measuring decoder")); this.run(); };
+    w.onerror = (e) => { back(false); this.retry(job, i, e.message || "could not start the measuring decoder"); this.run(); };
     w.postMessage({ file: job.file, units: job.units!, render: job.render, part: job.parts[i]! });
   }
 }

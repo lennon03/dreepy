@@ -46,7 +46,7 @@ test("error texts are short and plain", () => {
   expect(spatialError("A", "Atmos songs ... service worker, which is not running yet")).toContain("Reload");
   expect(spatialError("A", "no E-AC-3 track in the file")).toContain("not supported");
   expect(spatialError("A", "OpenJOC: bad stream")).toContain("copy-protected");
-  expect(spatialError("A", "weird")).toBe('Cannot play "A"');
+  expect(spatialError("A", "weird")).toBe('Cannot play "A": weird');
 });
 
 test("needsRenderSwitch: only when a render plays and differs from the target", () => {

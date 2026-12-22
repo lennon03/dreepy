@@ -105,7 +105,7 @@
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
       <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
-      {#if t?.spatial}<button class="sq room" class:on={nav.view.kind === "spatial" && !nav.settings} aria-pressed={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} use:tip={"Spatial view"}><Icon name="cube" size={16} /></button>{/if}
+      {#if t?.spatial}<button class="sq cube" class:on={nav.view.kind === "spatial" && !nav.settings} aria-pressed={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} use:tip={"Spatial view"}><Icon name="cube" size={16} /></button>{/if}
       <button class="sq" class:on={nav.panel === "lyrics"} aria-pressed={nav.panel === "lyrics"} onclick={() => nav.togglePanel("lyrics")} use:tip={"Lyrics"}><Icon name="microphone-2" size={16} /></button>
       <button class="sq" class:on={nav.panel === "queue"} aria-pressed={nav.panel === "queue"} onclick={() => nav.togglePanel("queue")} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
       <GainGauges />
@@ -127,7 +127,7 @@
   .ar { font-size: 14px; color: var(--text2); }
   .sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .pct { flex: none; font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; }
-  @media (max-width: 1000px) { .room { display: none; } } /* no room for it: the Spatial mark next to the title does the same */
+  @media (max-width: 1000px) { .cube { display: none; } } /* no room for it: the Spatial mark next to the title does the same */
   .star { flex: none; margin: 6px 0 auto; padding: 5px; border-radius: 4px; color: var(--text2); }
   .star:hover { background: var(--nav-hover); }
   .star.liked { color: var(--primary); }

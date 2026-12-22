@@ -50,7 +50,7 @@ export const BINAURAL_GUARD_DB = -6;
 export const DREEPY_GUARD_DB = -3;
 
 /**
- * The gain a spatial song plays with at once, while the real one is measured in the background (a binaural measure takes about 90 s,
+ * The gain a spatial song plays with at once, while the real one is measured in the background (a binaural measure takes about a minute,
  * and playing never waits for it). The measured gain of this render when there is one; else the stereo gain with a guard when
  * only a stereo gain exists and a binaural render plays; else a gain measured in another render as it is (not raised, so a wrong guess is
  * never louder); else the fixed gain of songs that could not be measured.
@@ -78,7 +78,8 @@ export function spatialError(title: string, raw: string): string {
   if (/did not hand over|not available/.test(m)) return `Cannot open "${title}". Pick its folder again in Library settings.`;
   if (/no e-ac-3 track|not e-ac-3|lost sync|no samples|not an e-ac-3|openjoc|too short/.test(m)) return `Cannot play "${title}". Its Atmos stream is not supported yet, or the file is copy-protected.`;
   if (/decoder|wasm/.test(m)) return "Could not load the Atmos decoder. Check your connection and reload the page.";
-  return `Cannot play "${title}"`;
+  if (/could not be read|notreadable|i\/o read/.test(m)) return `Cannot read "${title}". The file changed or its folder is not available: rescan the library.`;
+  return `Cannot play "${title}": ${raw || "unknown reason"}`;
 }
 
 /** Why a SOFA file cannot be a head, in the app's tone. `raw` is the decoder's message. */

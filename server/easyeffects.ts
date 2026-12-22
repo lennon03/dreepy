@@ -107,6 +107,22 @@ export function flatLines(id: number): string[] {
   return [...wantedProps("flat")].filter(([k]) => k === "outputGain" || k.endsWith("Type")).map(([k, v]) => setLine(id, k, v));
 }
 
+// ---------- the Convolver ----------
+// Checked in the same sources: `set_property:output:convolver:<id>:<key>:<value>`. The response is chosen by name (`kernelName`) from
+// <data folder>/easyeffects/irs/<name>.irs, a WAV with 1, 2 or 4 channels (L>L, L>R, R>L, R>R). EasyEffects resamples it.
+export const NEED_CONVOLVER = "Add a Convolver effect to the output effects in EasyEffects and leave it empty: Dreepy loads your file into it.";
+export const IR_PREFIX = "dreepy-";
+const convLine = (id: number, key: string, value: string) => `set_property:output:convolver:${id}:${key}:${value}\n`;
+export const probeKernels = (): string[] => Array.from({ length: MAX_ID + 1 }, (_, id) => `get_property:output:convolver:${id}:kernelName\n`);
+/** Dreepy's Convolver: the last one that is empty or already holds Dreepy's file; one with the user's own file is never touched. */
+export function pickConvolver(replies: string[]): number | null {
+  const free = replies.flatMap((r, id) => (/^error_/.test(r.trim()) || (r.trim() !== "" && !r.trim().startsWith(IR_PREFIX)) ? [] : [id]));
+  return free.length ? Math.max(...free) : null;
+}
+export const convolverOn = (id: number, ir: string): string[] =>
+  Object.entries({ kernelName: IR_PREFIX + ir, irWidth: "100", autogain: "0", inputGain: "0", outputGain: "0", dry: "-100", wet: "0", bypass: "0" }).map(([k, v]) => convLine(id, k, v));
+export const convolverOff = (id: number): string[] => [convLine(id, "bypass", "1")];
+
 // ---------- the socket ----------
 /** Sends lines and returns `replies` answer lines. Rejects with an EeError. */
 export type Transport = (lines: string[], replies: number) => Promise<string[]>;

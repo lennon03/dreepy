@@ -3,6 +3,7 @@
 // With a MediaStream (tab capture) instead of the element, the song's loudness is estimated live (shared/liveCorrection.ts) and fed to
 // computeLevel through liveTrack(). A cut goes through ReplayGain like a song's own; a boost goes through the live gain and limiter:
 // element or stream -> ReplayGain -> [live boost -> limiter -> makeup trim, streams only] -> ... (the rest is the same).
+import { wavRate } from "../../shared/convolution";
 import { PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
 import { LiveTracker } from "../../shared/liveCorrection";
 import { shelfParts } from "../../shared/math";
@@ -403,7 +404,7 @@ export class Engine {
       if (this.brirRaw) {
         const buf = await ctx.decodeAudioData(this.brirRaw.slice(0)); // resampled to the context's rate
         if (seq !== this.brirSeq) return; // a newer call took over
-        const n = buf.numberOfChannels;
+        const n = buf.numberOfChannels, level = wavRate(this.brirRaw, buf.sampleRate) / buf.sampleRate; // the same level at every rate
         if (![1, 2, 4].includes(n)) throw new Error(`The file has ${n} channels. Use 4 (LL, LR, RL, RR), 2 or 1.`);
         const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2), wet = ctx.createGain();
         // [source ear channel, destination ear channel, channel of the file]; the file's order is LL, LR, RL, RR
@@ -412,7 +413,7 @@ export class Engine {
           const c = ctx.createConvolver();
           c.normalize = false; // before the buffer, or the response is scaled
           const mono = ctx.createBuffer(1, buf.length, buf.sampleRate);
-          mono.copyToChannel(buf.getChannelData(ch), 0);
+          mono.copyToChannel(buf.getChannelData(ch).map((x) => x * level), 0);
           c.buffer = mono;
           split.connect(c, from).connect(merge, 0, to);
         }
@@ -430,6 +431,13 @@ export class Engine {
     if (this.ctx) this.routeBrir();
   }
   get brirBypassed(): boolean { return this.brirBypass; }
+  /** True while the helper convolves all sound of the computer: this player's sound goes through that one. */
+  setBrirElsewhere(on: boolean): void {
+    if (on === this.brirElsewhere) return;
+    this.brirElsewhere = on;
+    if (this.ctx) this.routeBrir();
+  }
+  private brirElsewhere = false;
 
   private routeBrir(): void {
     if (this.brirWet) {
@@ -437,7 +445,7 @@ export class Engine {
       // off: nothing feeds the convolvers, so they cost nothing and the signal goes the plain way
       try { this.brirIn.disconnect(this.brirSplit!); } catch {}
       try { this.brirIn.disconnect(this.brirOut); } catch {}
-      if (this.brirOn && !this.brirBypass) this.brirIn.connect(this.brirSplit!);
+      if (this.brirOn && !this.brirBypass && !this.brirElsewhere) this.brirIn.connect(this.brirSplit!);
       else this.brirIn.connect(this.brirOut);
     } else {
       try { this.brirIn.disconnect(this.brirOut); } catch {}

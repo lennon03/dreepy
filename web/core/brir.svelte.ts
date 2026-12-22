@@ -5,6 +5,7 @@ import { idb } from "./web/idb";
 
 export const brir = $state({ name: null as string | null, enabled: false, gainDb: 0 });
 let raw: ArrayBuffer | null = null;
+export const brirFile = (): ArrayBuffer | null => raw;
 
 const push = () => engine.setBrir(raw, brir.enabled, 0); // no trim: the level is set with the EQ preamp
 const take = (s: { name: string | null; enabled: boolean; gainDb: number }) => { brir.name = s.name; brir.enabled = s.enabled; brir.gainDb = s.gainDb; };
@@ -29,8 +30,9 @@ export async function chooseBrir(file: File): Promise<void> {
   await Engine.brirChannels(bytes); // throws if it is not audio we can use
   await idb.put("brir", { name: file.name.slice(0, 200) || "impulse.wav", bytes }, "file");
   await idb.put("brir", { enabled: true, gainDb: brir.gainDb }, "opts");
+  raw = bytes; // before the state: what follows the state reads it
+  brir.name = null; // the same name may be another file
   take(await webState());
-  raw = bytes;
   await push();
 }
 

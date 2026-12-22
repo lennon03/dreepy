@@ -11,6 +11,9 @@
   {#if app.error}
     <div class="toast error" role="alert" use:enter={{ x: 24 }}><span>{app.error}</span><button class="nav-btn" onclick={() => (app.error = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
   {/if}
+  {#if install.updated}
+    <div class="toast" role="status" use:enter={{ x: 24 }}><span>Dreepy was updated</span><button class="btn sm" onclick={() => location.reload()}>Reload</button></div>
+  {/if}
   {#if install.help}
     <div class="toast" role="status" use:enter={{ x: 24 }}><span>{install.help}</span><button class="nav-btn" onclick={() => (install.help = null)} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>
   {/if}

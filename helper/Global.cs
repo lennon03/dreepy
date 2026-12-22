@@ -15,7 +15,7 @@ namespace Dreepy
     /// <summary>Just enough JSON: System.Web.Extensions ships with Windows.</summary>
     static class Json
     {
-        static readonly JavaScriptSerializer S = new JavaScriptSerializer { MaxJsonLength = 1 << 20 };
+        static readonly JavaScriptSerializer S = new JavaScriptSerializer { MaxJsonLength = 20 << 20 };
         public static object Parse(string s) { return S.DeserializeObject(s); }
         public static string Write(object o) { return S.Serialize(o); }
         public static Dictionary<string, object> Obj(object o) { return o as Dictionary<string, object>; }
@@ -124,6 +124,10 @@ namespace Dreepy
     {
         public bool Enabled, Loudness = true, Eq = true;
         public string Tap;                 // "process", "endpoint" or null: which tap --feedback-test said to trust
+        public string ConvId, ConvName;    // the response for the convolution, null: none
+        public int ConvChannels;
+        public double ConvPeak;
+        public bool ConvOn;
         public bool? SubtractProcess, SubtractEndpoint; // does the tap hear our own gain (from --feedback-test)?
     }
 
@@ -158,6 +162,8 @@ namespace Dreepy
         DateTime lastWriteAt = DateTime.MinValue;
         double[] previous;
         int stable;
+        DateTime holdUntil = DateTime.MinValue; // no convolution while Dreepy's player renders a song for headphones itself
+        string convWritten = "";                // the convolution lines in dreepy.txt
         volatile bool stop;
 
         // the listening
@@ -207,6 +213,7 @@ namespace Dreepy
 
         void Flat()
         {
+            convWritten = "";
             lastWritten = null;
             appliedGain = 0;
             statusGain = 0;
@@ -242,6 +249,51 @@ namespace Dreepy
             }
         }
 
+        /// <summary>One file of a response. Null when stored, else a sentence.</summary>
+        public string StoreIr(object raw)
+        {
+            var d = Json.Obj(raw);
+            var id = Json.Get(d, "id") as string;
+            var data = Json.Get(d, "data") as string;
+            double rate;
+            if (!EqualizerApo.IrId(id)) return "bad id";
+            if (!Json.Num(Json.Get(d, "rate"), out rate) || Array.IndexOf(EqualizerApo.IrRates, (int)rate) < 0) return "bad rate";
+            if (data == null) return "no data";
+            byte[] wav;
+            try { wav = Convert.FromBase64String(data); } catch (FormatException) { return "data must be base64"; }
+            if (!EqualizerApo.IrOk(wav, (int)rate)) return "not the WAV file Dreepy makes";
+            lock (sync) return apo == null || !apo.Exists ? NotFound : apo.SaveIr(id, (int)rate, wav);
+        }
+
+        /// <summary>Which stored response is used, null for none. False when it is not a valid one.</summary>
+        public bool SetConvolution(object raw)
+        {
+            var d = Json.Obj(raw);
+            double channels = 0, peakDb = 0;
+            if (raw != null && (d == null || !EqualizerApo.IrId(Json.Get(d, "id") as string) || !(Json.Get(d, "name") is string) || !(Json.Get(d, "on") is bool) ||
+                !Json.Num(Json.Get(d, "channels"), out channels) || (channels != 2 && channels != 4) || !Json.Num(Json.Get(d, "peakDb"), out peakDb) || peakDb < 0 || peakDb > 24)) return false;
+            lock (sync)
+            {
+                var id = Json.Get(d, "id") as string;
+                if (apo == null || !apo.HasIr(id)) id = null; // its files never came
+                settings.ConvId = id;
+                settings.ConvName = id == null ? null : (string)Json.Get(d, "name");
+                if (settings.ConvName != null && settings.ConvName.Length > 100) settings.ConvName = settings.ConvName.Substring(0, 100);
+                settings.ConvChannels = (int)channels;
+                settings.ConvPeak = peakDb;
+                settings.ConvOn = id != null && (bool)Json.Get(d, "on");
+                if (settings.Enabled) Tick(); // dreepy.txt stops naming the old files before they go
+                if (apo != null && apo.Exists) apo.ClearIrs(id);
+                Save();
+            }
+            return true;
+        }
+
+        /// <summary>Dreepy's player renders a song for headphones itself: no second convolution. It says so again every few seconds.</summary>
+        public void HoldConvolution(bool on) { lock (sync) holdUntil = on ? DateTime.UtcNow.AddSeconds(15) : DateTime.MinValue; }
+
+        bool Convolving(DateTime now) { return settings.ConvOn && settings.ConvId != null && now >= holdUntil; }
+
         public string SetTable(object raw)
         {
             string error;
@@ -273,7 +325,9 @@ namespace Dreepy
                        ",\"active\":" + Json.B(active) + ",\"problem\":" + Json.Q(problem) +
                        ",\"lufs\":" + (statusLufs > Loudness.NoReading ? Json.N(statusLufs, 1) : "null") +
                        ",\"correctionDb\":" + Json.N(statusCorrection, 1) + ",\"gainDb\":" + Json.N(statusGain, 1) +
-                       ",\"peakDb\":" + (double.IsNaN(statusPeak) ? "null" : Json.N(statusPeak, 1)) + "}";
+                       ",\"peakDb\":" + (double.IsNaN(statusPeak) ? "null" : Json.N(statusPeak, 1)) +
+                       ",\"convolution\":{\"id\":" + Json.Q(settings.ConvId) + ",\"name\":" + Json.Q(settings.ConvName) + ",\"on\":" + Json.B(settings.ConvOn) +
+                       ",\"active\":" + Json.B(active && convWritten != "") + ",\"problem\":null}}";
             }
         }
 
@@ -415,7 +469,8 @@ namespace Dreepy
             var useTable = EqOn && table != null;
             var row = useTable ? table.Lookup(x) : new TableRow { FilterGains = new double[0] };
             heldPeakDb = settings.Loudness ? Math.Max(peakDb ?? 0, heldPeakDb - PeakFallDb) : 0;
-            var gain = Math.Max(-60, Math.Min(30, Math.Min(correction + row.Gain, -heldPeakDb - row.Peak)));
+            var conv = Convolving(now) ? apo.IrLines(settings.ConvId, settings.ConvChannels) : "";
+            var gain = Math.Max(-60, Math.Min(30, Math.Min(correction + row.Gain, -heldPeakDb - row.Peak - (conv != "" ? settings.ConvPeak : 0))));
 
             var next = new double[1 + row.FilterGains.Length];
             next[0] = gain;
@@ -427,7 +482,10 @@ namespace Dreepy
             statusPeak = peakDb ?? double.NaN;
 
             // at most one write per tick; only for a move of 0.3 dB, plus one last write once things settle
-            var moved = lastWritten == null || lastWritten.Length != next.Length || Differs(lastWritten, next, MinMove);
+            // Equalizer APO starts a response over at every write: with one, fewer and larger moves
+            if (conv != convWritten) force = true;
+            var minMove = conv != "" ? 1.0 : MinMove;
+            var moved = lastWritten == null || lastWritten.Length != next.Length || Differs(lastWritten, next, minMove);
             var settled = false;
             if (!moved && Differs(lastWritten, next, 0.01))
             {
@@ -437,10 +495,11 @@ namespace Dreepy
             else stable = 0;
             previous = next;
             if (!(force || moved || settled)) return;
+            if (!force && conv != "" && now - lastWriteAt < TimeSpan.FromSeconds(1)) return;
             force = false;
             stable = 0;
-            writeProblem = apo.Write(gain, useTable ? table.Filters : null, row.FilterGains);
-            if (writeProblem == null) { lastWritten = next; lastWriteAt = now; appliedGain = (float)gain; }
+            writeProblem = apo.Write(gain, useTable ? table.Filters : null, row.FilterGains, conv);
+            if (writeProblem == null) { convWritten = conv; lastWritten = next; lastWriteAt = now; appliedGain = (float)gain; }
         }
 
         static bool Differs(double[] a, double[] b, double by)
@@ -530,6 +589,16 @@ namespace Dreepy
                 if (Json.Get(d, "enabled") is bool) settings.Enabled = (bool)Json.Get(d, "enabled");
                 if (Json.Get(d, "loudness") is bool) settings.Loudness = (bool)Json.Get(d, "loudness");
                 if (Json.Get(d, "eq") is bool) settings.Eq = (bool)Json.Get(d, "eq");
+                double n;
+                var conv = Json.Get(d, "convId") as string;
+                if (apo != null && apo.HasIr(conv))
+                {
+                    settings.ConvId = conv;
+                    settings.ConvName = Json.Get(d, "convName") as string;
+                    settings.ConvChannels = Json.Num(Json.Get(d, "convChannels"), out n) && n == 4 ? 4 : 2;
+                    settings.ConvPeak = Json.Num(Json.Get(d, "convPeak"), out n) ? Math.Max(0, Math.Min(24, n)) : 0;
+                    settings.ConvOn = Json.Get(d, "convOn") is bool && (bool)Json.Get(d, "convOn");
+                }
                 var tap = Json.Get(d, "tap") as string;
                 settings.Tap = tap == "process" || tap == "endpoint" ? tap : null;
                 if (Json.Get(d, "subtractProcess") is bool) settings.SubtractProcess = (bool)Json.Get(d, "subtractProcess");
@@ -550,6 +619,7 @@ namespace Dreepy
                 {
                     { "enabled", settings.Enabled }, { "loudness", settings.Loudness }, { "eq", settings.Eq },
                     { "tap", settings.Tap }, { "subtractProcess", settings.SubtractProcess }, { "subtractEndpoint", settings.SubtractEndpoint },
+                    { "convId", settings.ConvId }, { "convName", settings.ConvName }, { "convChannels", settings.ConvChannels }, { "convPeak", settings.ConvPeak }, { "convOn", settings.ConvOn },
                     { "table", tableRaw }
                 };
                 var tmp = SettingsFile + ".tmp";

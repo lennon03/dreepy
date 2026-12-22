@@ -24,13 +24,13 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Dreepy Helper")]
 [assembly: AssemblyProduct("Dreepy Helper")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace Dreepy
 {
     static class Program
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         const string Pwa = "https://dreepy-inky.vercel.app";                 // shared/helper.ts HELPER_PWA_ORIGINS
         const string Extension = "chrome-extension://depnoddbcanhpfncccgaineijccpedlg"; // shared/extension.ts EXTENSION_ID
         const string Protocol = "dreepy-helper";
@@ -296,7 +296,7 @@ namespace Dreepy
 
                     string length;
                     int n;
-                    if (!headers.TryGetValue("content-length", out length) || !int.TryParse(length, out n) || n < 1 || n > (path == "/api/global/table" ? 64 * 1024 : 1024)) { Reply(s, 400, origin, "{\"error\":\"bad body\"}"); return; }
+                    if (!headers.TryGetValue("content-length", out length) || !int.TryParse(length, out n) || n < 1 || n > (path == "/api/global/convolution" ? 18 * 1024 * 1024 : path == "/api/global/table" ? 64 * 1024 : 1024)) { Reply(s, 400, origin, "{\"error\":\"bad body\"}"); return; }
                     var bytes = new byte[n];
                     for (var got = 0; got < n;)
                     {
@@ -327,7 +327,10 @@ namespace Dreepy
                             if (v is bool) flags[i] = (bool)v; else if (v != null) bad = true;
                         }
                         if (bad) { Reply(s, 400, origin, "{\"error\":\"enabled, loudness and eq must be true or false\"}"); return; }
-                        Global.I.Set(flags[0], flags[1], flags[2]);
+                        object hold = Json.Get(d, "convolutionHold");
+                        if (hold is bool) Global.I.HoldConvolution((bool)hold);
+                        if (d.ContainsKey("convolution") && !Global.I.SetConvolution(d["convolution"])) { Reply(s, 400, origin, "{\"error\":\"bad convolution\"}"); return; }
+                        if (flags[0] != null || flags[1] != null || flags[2] != null) Global.I.Set(flags[0], flags[1], flags[2]);
                         Reply(s, 200, origin, Global.I.StatusJson());
                     }
                     else if (path == "/api/global/table")
@@ -335,6 +338,14 @@ namespace Dreepy
                         object parsed = null;
                         try { parsed = Json.Parse(body); } catch (Exception) { }
                         var error = parsed == null ? "not JSON" : Global.I.SetTable(parsed);
+                        if (error != null) Reply(s, 400, origin, "{\"error\":" + Json.Q(error) + "}");
+                        else Reply(s, 200, origin, Global.I.StatusJson());
+                    }
+                    else if (path == "/api/global/convolution")
+                    {
+                        object parsed = null;
+                        try { parsed = Json.Parse(body); } catch (Exception) { }
+                        var error = parsed == null ? "not JSON" : Global.I.StoreIr(parsed);
                         if (error != null) Reply(s, 400, origin, "{\"error\":" + Json.Q(error) + "}");
                         else Reply(s, 200, origin, Global.I.StatusJson());
                     }

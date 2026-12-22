@@ -1,15 +1,16 @@
 // Global mode on Linux (docs/next/GLOBAL.md), the controller: listens to the system sound (linux-capture.ts), estimates its loudness
 // (shared/liveCorrection.ts, as is), looks up the EQ in the table the app pushed (shared/global.ts) and sets the gain and filters of
 // Dreepy's own Equalizer effect in EasyEffects (easyeffects.ts). Mirrors helper/Global.cs; the audio never passes through Dreepy.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appliedGain, easePeak, FLAT_ROW, globalX, lookupRow, movedEnough, parseGlobalTable, type GlobalStatus, type GlobalTable } from "../shared/global";
+import { appliedGain, easePeak, FLAT_ROW, globalX, lookupRow, IR_HOLD_MS, movedEnough, parseGlobalTable, type GlobalPatch, type GlobalStatus, type GlobalTable } from "../shared/global";
+import { parseConvolution, parseIrUpload, type Convolution } from "../shared/convolution";
 import { REFERENCE_LUFS } from "../shared/defaults";
 import { LiveMeter, LiveTracker } from "../shared/liveCorrection";
 import { NO_READING } from "../shared/loudness";
 import { CAPTURE_RATE, type CaptureFactory, type CaptureHandle } from "./linux-capture";
 import {
-  EE_GAIN_MAX, EE_GAIN_MIN, EeError, flatLines, foundInstances, NEED_SECOND, NOT_RUNNING, parseReply, pickInstance, planCommands, probeAll, probeLine,
+  convolverOff, convolverOn, EE_GAIN_MAX, EE_GAIN_MIN, EeError, flatLines, foundInstances, IR_PREFIX, NEED_CONVOLVER, NEED_SECOND, NOT_RUNNING, parseReply, pickConvolver, pickInstance, planCommands, probeAll, probeKernels, probeLine,
   TOO_OLD, type Transport, type Wanted,
 } from "./easyeffects";
 
@@ -26,10 +27,11 @@ export interface GlobalDeps {
   socketId: () => string | null; // identifies the running EasyEffects' socket file; null when there is none
   capture: CaptureFactory;
   volumeDb: () => number;
+  irDir?: string; // where EasyEffects keeps impulse responses
   now?: () => number;
 }
 
-interface Saved { enabled: boolean; loudness: boolean; eq: boolean }
+interface Saved { enabled: boolean; loudness: boolean; eq: boolean; convolution?: Convolution | null }
 
 const differs = (a: number[], b: number[], by: number) => movedEnough(a, b, by);
 
@@ -49,6 +51,13 @@ export class GlobalController {
   private lastDetect = -Infinity;
   private lastAlive = 0;
   private enabledAt = 0;
+
+  // the Convolver
+  private convolver: number | null = null;
+  private convolving: string | null = null; // the response it was given
+  private convLooked = -Infinity;
+  private convProblem: string | null = null;
+  private holdUntil = -Infinity;
 
   // writing
   private force = false;
@@ -88,7 +97,7 @@ export class GlobalController {
   async start(): Promise<void> {
     this.load();
     // flat on start: a crash may have left a gain behind
-    if (this.s.enabled) { this.enabledAt = this.now(); await this.run(async () => { await this.link(true); await this.flat(); }); }
+    if (this.s.enabled) { this.enabledAt = this.now(); await this.run(async () => { await this.link(true); await this.flat(); await this.findConvolver(); await this.convolverQuiet(); }); }
     this.timer = setInterval(() => { if (this.queued === 0) void this.run(() => this.tick()).catch(() => {}); }, TICK_MS);
   }
 
@@ -96,7 +105,7 @@ export class GlobalController {
   async shutdown(): Promise<void> {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
-    await this.run(async () => { this.stopCapture(); await this.flat(); }).catch(() => {});
+    await this.run(async () => { this.stopCapture(); await this.convolverQuiet(); await this.flat(); }).catch(() => {});
   }
 
   /** Sets the gain to 0 and every band off. Best effort: EasyEffects may be gone. */
@@ -109,7 +118,7 @@ export class GlobalController {
   }
 
   // ---------- switches and table ----------
-  async set(p: { enabled?: boolean; loudness?: boolean; eq?: boolean }): Promise<void> {
+  async set(p: GlobalPatch): Promise<void> {
     await this.run(async () => {
       if (typeof p.loudness === "boolean") this.s.loudness = p.loudness;
       if (typeof p.eq === "boolean") this.s.eq = p.eq;
@@ -122,11 +131,70 @@ export class GlobalController {
         this.setupProblem = null;
         this.stopCapture();
         this.resetMeasuring();
+        await this.convolverQuiet();
         await this.flat();
+      }
+      if (typeof p.convolutionHold === "boolean") this.holdUntil = p.convolutionHold ? this.now() + IR_HOLD_MS : -Infinity;
+      if (p.convolution !== undefined) {
+        const c = p.convolution && parseConvolution(p.convolution);
+        if (c && !existsSync(this.irFile(c.id))) this.s.convolution = null; // its file never came
+        else this.s.convolution = c;
+        if (this.s.convolution?.id !== this.convolving) await this.convolverQuiet();
+        this.clearIrs(this.s.convolution?.id);
+        this.convLooked = -Infinity;
       }
       this.force = true;
       this.save();
     });
+  }
+
+  private irFile(id: string) { return join(this.d.irDir ?? "", `${IR_PREFIX}${id}.irs`); }
+  /** Dreepy's own files but this one's. */
+  private clearIrs(keep?: string) {
+    if (!this.d.irDir) return;
+    try { for (const f of readdirSync(this.d.irDir)) if (/^dreepy-[0-9a-f]{16}\.irs$/.test(f) && f !== `${IR_PREFIX}${keep}.irs`) unlinkSync(join(this.d.irDir, f)); } catch { /* no folder */ }
+  }
+  /** One file of a response; only the 48 kHz one is kept, EasyEffects resamples it. Returns a sentence when it cannot be used. */
+  storeIr(raw: unknown): string | null {
+    const f = parseIrUpload(raw);
+    if (typeof f === "string") return f;
+    if (f.rate !== 48000) return null;
+    if (!this.d.irDir) return "There is no folder for impulse responses.";
+    try {
+      mkdirSync(this.d.irDir, { recursive: true });
+      const to = this.irFile(f.id);
+      writeFileSync(to + ".tmp", f.bytes);
+      renameSync(to + ".tmp", to);
+      return null;
+    } catch (e) { return `Dreepy could not save the file for EasyEffects: ${(e as Error).message}`; }
+  }
+
+  private async findConvolver(): Promise<void> {
+    this.convLooked = this.now();
+    if (!this.d.transport || this.linkProblem) return;
+    try { this.convolver = pickConvolver(await this.d.transport(probeKernels(), probeKernels().length)); } catch { this.convolver = null; }
+  }
+  private async convolverQuiet(): Promise<void> {
+    this.convolving = null;
+    if (this.convolver === null || !this.d.transport || this.instance === null) return;
+    try { await this.d.transport([...convolverOff(this.convolver), probeLine(this.instance)], 1); } catch { /* not running */ }
+  }
+  /** Loads or bypasses the response as wanted; looks for its effect again every few seconds. */
+  private async convolve(): Promise<void> {
+    const c = this.s.convolution, want = c?.on && this.now() >= this.holdUntil ? c.id : null;
+    if (!c?.on) this.convProblem = null;
+    if (want === null) { if (this.convolving !== null) await this.convolverQuiet(); return; }
+    if (this.now() - this.convLooked >= DETECT_MS) {
+      const was = this.convolver;
+      await this.findConvolver();
+      if (this.convolver !== was) this.convolving = null;
+    }
+    this.convProblem = this.convolver === null ? NEED_CONVOLVER : null;
+    if (this.convolver === null || this.convolving === want || this.instance === null) return;
+    try {
+      await this.d.transport!([...convolverOn(this.convolver, want), probeLine(this.instance)], 1);
+      this.convolving = want;
+    } catch { /* the next tick tries again */ }
   }
 
   /** Returns a sentence when the table is not valid. */
@@ -154,6 +222,7 @@ export class GlobalController {
       problem: this.problem(), lufs: this.statusLufs === null ? null : Math.round(this.statusLufs * 10) / 10,
       correctionDb: Math.round(this.statusCorrection * 10) / 10, gainDb: Math.round(this.statusGain * 10) / 10,
       peakDb: this.statusPeak === null ? null : Math.round(this.statusPeak * 10) / 10,
+      convolution: { id: this.s.convolution?.id ?? null, name: this.s.convolution?.name ?? null, on: !!this.s.convolution?.on, active: active && this.convolving !== null, problem: active ? this.convProblem : null },
     };
   }
   message(): string { return JSON.stringify({ type: "global", status: this.status() }); }
@@ -171,7 +240,7 @@ export class GlobalController {
   }
 
   // ---------- EasyEffects ----------
-  private resetLink() { this.instance = null; this.sent.clear(); this.lastWritten = null; this.force = true; }
+  private resetLink() { this.convolver = this.convolving = null; this.convLooked = -Infinity; this.instance = null; this.sent.clear(); this.lastWritten = null; this.force = true; }
 
   /** Finds EasyEffects and Dreepy's Equalizer, and notices a restart (a new socket) or a vanished effect. */
   private async link(now: boolean): Promise<void> {
@@ -224,6 +293,8 @@ export class GlobalController {
     await this.link(false);
     if (this.linkProblem || this.instance === null) { this.stopCapture(); return; }
 
+    await this.convolve();
+
     // "Already evened out" (loudness off): nothing is captured or measured, the songs count as the reference loudness
     let lufs = NO_READING, correction = 0, peakDb: number | null = null;
     if (this.s.loudness) {
@@ -241,7 +312,7 @@ export class GlobalController {
     const useTable = this.eqOn && this.table !== null;
     const row = useTable ? lookupRow(this.table!, x) : FLAT_ROW;
     this.heldPeakDb = this.s.loudness ? easePeak(this.heldPeakDb, peakDb) : 0;
-    const gain = Math.max(EE_GAIN_MIN, Math.min(EE_GAIN_MAX, appliedGain(correction, row, this.heldPeakDb)));
+    const gain = Math.max(EE_GAIN_MIN, Math.min(EE_GAIN_MAX, appliedGain(correction, row, this.heldPeakDb + (this.convolving ? this.s.convolution!.peakDb : 0))));
     const next = [gain, ...row.filterGains];
 
     this.statusLufs = known ? lufs : null;
@@ -303,6 +374,8 @@ export class GlobalController {
       if (typeof d.enabled === "boolean") this.s.enabled = d.enabled;
       if (typeof d.loudness === "boolean") this.s.loudness = d.loudness;
       if (typeof d.eq === "boolean") this.s.eq = d.eq;
+      this.s.convolution = parseConvolution(d.convolution);
+      if (this.s.convolution && !existsSync(this.irFile(this.s.convolution.id))) this.s.convolution = null;
       const t = parseGlobalTable(d.table);
       if (typeof t !== "string") { this.table = t; this.tableRaw = d.table; this.tracker.setReference(t.referenceLufs); }
     } catch { /* a damaged file is as good as none */ }

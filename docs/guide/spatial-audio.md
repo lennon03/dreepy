@@ -23,19 +23,25 @@ Settings, **Spatial & convolution**. Switch while a song plays: it goes on at th
 | **KEMAR head** | The same with the KEMAR dummy head. Try it if the others sound odd. |
 | **Stereo** | A plain stereo mix, with no head model. |
 
+**Load .sofa** adds a head of your own from a SOFA file (SimpleFreeFieldHRIR). It stays in your browser.
+
+**Virtual speakers** sets how many speakers are placed around you: 7.1.4, or 9.1.6 with wide and top middle speakers.
+
 The heads are for headphones. On speakers, choose **Stereo**.
 
 A song that is already mixed for headphones is not run through the room sound (BRIR) again.
 
 ## Seeing it
 
-Click **Spatial** next to the song's name in the player bar. Click it again, or press Escape, to close.
+Click the cube button in the player bar, or **Spatial** next to the song's name. Click it again, or press Escape, to close.
 
 ![The Spatial audio view, with example levels](../screenshots/spatial-view.webp)
 
 - You look into a room from behind the listener. The front is at the top.
 - Each group of bars is a speaker. The bars go from low to high sound, and longer is louder. T is for the speakers on the ceiling.
 - Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. One that moves leaves a trail.
+- The colour shows where most of the energy is, from low to high sound. The key is at the bottom.
+- To hear only some objects or speakers, press **Isolate** and pick them.
 - A stereo song lights only the left and right speakers.
 
 The song is decoded a second time for this, so it uses more power while it is open. The first opening needs a connection.
@@ -48,7 +54,7 @@ If the download fails, Dreepy says so and plays in stereo until it works. Press 
 
 ## Loudness
 
-Dreepy measures each song so all songs sound equally loud. For Atmos songs this takes a minute or two, so the song starts at once with a safe guess, and the real value is used the next time you play it. Songs are measured again when you change the choice above. This happens in the background and does not slow the page.
+Dreepy measures each song so all songs sound equally loud. For Atmos songs this takes about a minute, with the progress next to the artist, so the song starts at once with a safe guess, and the real value is used the next time you play it. Songs are measured again when you change the choice above. This happens in the background and does not slow the page.
 
 ## Limits
 

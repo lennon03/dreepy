@@ -79,10 +79,12 @@ test("a failed part fails the song only; another render drops the old measures",
   while (!asked.length) await wait();
   await wait();
   asked[0]!.answer({ ok: false, error: "OpenJOC: bad frame" });
+  expect(asked[1]!.m.file.name).toBe("a"); // once more, in a fresh worker
+  asked[1]!.answer({ ok: false, error: "OpenJOC: bad frame" });
   expect((await ea).message).toContain("Atmos stream is not supported");
   q.keepOnly("binaural-dreepy");
   expect(await eb).toBeInstanceOf(Dropped);
-  asked[1]!.answer({ ok: true, hops: [hop] }); // a late answer is ignored
+  asked[2]!.answer({ ok: true, hops: [hop] }); // a late answer is ignored
   expect(open()).toBe(0);
   await expect(q.measure(3, new File([new Uint8Array(20)], "c"), "stereo", "C")).rejects.toThrow();
 });

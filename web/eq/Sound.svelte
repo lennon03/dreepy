@@ -6,6 +6,7 @@
   import { renderName, cleanSpatialMode } from "../../shared/spatial/config";
   import { app } from "../core";
   import { brir, setBrir } from "../core/brir.svelte";
+  import { globalMode } from "../core/global.svelte";
   import { currentMode, currentPlace, usesSystemVolume } from "../core/mode.svelte";
   import { PLACE_ICON, needsSetup } from "../core/places.svelte";
   import { report } from "../player/actions";
@@ -51,7 +52,7 @@
       <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>{renderName(cleanSpatialMode(s.spatialMode))}</small></div>{@render link("spatial", "Open")}</div>
     </div>
     <div class="fx">
-      <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution<i>Player only</i></b><small>{brir.name ?? "No file yet"}</small></div>
+      <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution{#if !globalMode.status?.active}<i>Player only</i>{/if}</b><small>{brir.name ?? "No file yet"}</small></div>
         {@render link("spatial", brir.name ? "Open" : "Add a file")}{#if brir.name}<Switch label="Convolution" checked={brir.enabled} onchange={(v) => void setBrir({ enabled: v }).catch(report)} />{/if}</div>
     </div>
   </div>

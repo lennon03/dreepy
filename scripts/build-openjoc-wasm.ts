@@ -30,7 +30,7 @@ if (!existsSync(join(src, "crates", "openjoc-wasm"))) { console.error("not an Op
 const commit = run(["git", "rev-parse", "HEAD"], src);
 if (process.argv[2] && commit !== PINNED) console.warn(`warning: checkout is ${commit}, pinned is ${PINNED}`);
 
-// Dreepy's one change: the level and size of each object, for the Spatial audio view. The sound is the same bit for bit.
+// Dreepy's changes: the level and size of each object for the Spatial audio view, isolating objects or speakers, and the 9.1.6 virtual layout. Without those options the sound is the same bit for bit.
 const PATCH = "object-levels.patch";
 if (!readFileSync(join(src, "crates/openjoc-wasm/src/ffi.rs"), "utf8").includes("object_levels_ptr")) run(["git", "apply", join(out, PATCH)], src);
 

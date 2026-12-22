@@ -4,6 +4,7 @@
 // helper/DreepyHelper's C# twins are checked against them by helper/global-vectors.json.
 import { REFERENCE_LUFS } from "./defaults";
 import { computeLevel, gearBaseDb, volumeCapDb } from "./math";
+import type { Convolution, ConvolutionStatus, IrUpload } from "./convolution";
 import type { MathResult, Settings } from "./types";
 
 export const GLOBAL_MAX_FILTERS = 32;
@@ -37,7 +38,14 @@ export interface GlobalStatus {
   correctionDb: number;
   gainDb: number;
   peakDb: number | null;
+  convolution?: ConvolutionStatus; // missing: a helper from before it
 }
+/** PUT /api/global. `convolution` null removes it. `convolutionHold`: a player that already renders for headphones plays; lasts IR_HOLD_MS. */
+export interface GlobalPatch { enabled?: boolean; loudness?: boolean; eq?: boolean; convolution?: Convolution | null; convolutionHold?: boolean }
+export type GlobalUpload = IrUpload;
+export const IR_HOLD_MS = 15_000;
+/** While it convolves, Equalizer APO starts the response over at every write: fewer of them. */
+export const IR_MIN_MOVE_DB = 1, IR_MIN_WRITE_MS = 1000;
 
 /** What the EQ file is made of at one moment: the preamp (the applied gain) and the filters' gains. */
 export interface GlobalRow { gainDb: number; responsePeakDb: number; filterGains: number[] }

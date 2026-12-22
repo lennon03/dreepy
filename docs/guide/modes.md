@@ -25,7 +25,8 @@ To keep Dreepy's own slider while the helper runs, switch off **Follow the syste
 | Effect | Player | Browser | Whole computer |
 |---|---|---|---|
 | Volume boost, equalizer, even loudness | Yes | Yes | Yes |
-| Spatial audio, convolution | Yes | No | No |
+| Convolution | Yes | No | Yes |
+| Spatial audio | Yes | No | No |
 
 ## Exact gear
 

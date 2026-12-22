@@ -126,7 +126,7 @@ function ask(req: Ask): Promise<Extract<BridgeMessage, { type: "reply" }> | null
   const id = ++ids;
   return new Promise((resolve) => {
     waiting.set(id, resolve);
-    setTimeout(() => { if (waiting.delete(id)) resolve(null); }, 5_000);
+    setTimeout(() => { if (waiting.delete(id)) resolve(null); }, req.type === "global" && req.path === "/api/global/convolution" ? 60_000 : 5_000);
     p.postMessage({ ...req, id });
   });
 }

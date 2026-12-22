@@ -510,6 +510,7 @@ export const webBackend: Backend = {
   setSystemVolume: (db) => helperPutVolume({ db }),
   globalGet: () => helperGlobal("GET", "/api/global"),
   globalSet: (patch) => helperGlobal("PUT", "/api/global", patch),
+  globalIr: (file) => helperGlobal("PUT", "/api/global/convolution", file),
   globalTable: (table) => helperGlobal("PUT", "/api/global/table", table),
 
   listen(on) {

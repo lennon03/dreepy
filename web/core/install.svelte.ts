@@ -10,6 +10,8 @@ export const install = $state({
   show: !matchMedia("(display-mode: standalone)").matches && !(navigator as { standalone?: boolean }).standalone,
   /** The toast that says how to install by hand. */
   help: null as string | null,
+  /** A newer version runs behind this page: it needs a reload. */
+  updated: false,
 });
 
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e as InstallEvent; install.help = null; });

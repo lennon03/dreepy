@@ -14,12 +14,17 @@ To make your own:
 
 The files describe your head and ears, so keep them to yourself.
 
-Dreepy cannot load your own SOFA file yet. For now the file is for other tools, such as the one below.
+Load it in Dreepy for Atmos songs: Settings, **Spatial & convolution**, **Load .sofa**. The tool below can use it for stereo music.
 
 ## Room sound for stereo music
 
 [dsp.kamikami.eu](https://dsp.kamikami.eu/) is a browser tool that builds a 4-channel impulse response (a BRIR) from a SOFA head model and room settings. Make one there, for example from the SOFA file above. Then load it in Dreepy: Settings, **Spatial & convolution**, **Load file**, and turn **Convolution** on. The WAV needs 4 channels in the order LL, LR, RL, RR.
 
-It applies to normal stereo music only. Spatial (Atmos) songs are already mixed for headphones by [OpenJOC](https://github.com/chyinan/OpenJOC), and Dreepy does not run them through the BRIR. See [Spatial audio](spatial-audio.md).
+With **Whole computer** on, it applies to everything the computer plays:
+
+- **Windows:** nothing more to do.
+- **Linux:** add a **Convolver** to the output effects in EasyEffects and leave it empty. Dreepy loads the file into it. If your output runs at 96 kHz, EasyEffects plays it about 6 dB louder.
+
+In the player it applies to normal stereo music only. Spatial (Atmos) songs are already mixed for headphones by [OpenJOC](https://github.com/chyinan/OpenJOC), and Dreepy does not run them through the BRIR. See [Spatial audio](spatial-audio.md).
 
 Back to the [guide](README.md).

@@ -1,7 +1,7 @@
 // All system sound (docs/next/GLOBAL.md), the page's side: the helper's status (pushed, and asked for), the switches, and the table
 // built from the settings (shared/global.ts buildGlobalTable) which is pushed when the settings change and when the helper (re)connects.
 // The call goes to the extension or the helper.
-import { buildGlobalTable, globalActive, type GlobalReply, type GlobalStatus } from "../../shared/global";
+import { buildGlobalTable, globalActive, type GlobalPatch, type GlobalReply, type GlobalStatus } from "../../shared/global";
 import type { Settings } from "../../shared/types";
 import { backend } from "./backend";
 import { modeState } from "./mode.svelte";
@@ -41,7 +41,7 @@ export function onGlobalStatus(s: GlobalStatus | null): void {
 
 export async function refreshGlobal(): Promise<void> { take(await backend.globalGet()); }
 
-export async function setGlobal(patch: { enabled?: boolean; loudness?: boolean; eq?: boolean }): Promise<void> {
+export async function setGlobal(patch: GlobalPatch): Promise<void> {
   if (patch.enabled === true) await pushTableNow(); // the table first, so enabling starts with the user's own curve
   take(await backend.globalSet(patch));
 }

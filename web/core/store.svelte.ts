@@ -212,6 +212,8 @@ class Player {
   index = $state(-1);
   current: Track | null = $derived(this.queue[this.index] ?? null);
   playing = $state(false);
+  /** The song is an Atmos one rendered for headphones: no convolution on top. */
+  forHeadphones = $state(false);
   timeSec = $state(0);
   durationSec = $state(0);
   shuffle = $state(false);
@@ -551,7 +553,7 @@ class Player {
       catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
       if (token !== this.token) return;
     }
-    engine.setBrirBypass(binaural);
+    engine.setBrirBypass(this.forHeadphones = binaural);
     lab.off(); // silent here
     if (activeLab(app.settings) && t.spatial) void this.wantProfile(t); // it takes a while for an Atmos song: the lab joins in when it is there
     else if (activeLab(app.settings)) { // loudness lab on: the song's profile before it plays (cached after the first time)
@@ -665,7 +667,7 @@ class Player {
       try { binaural = ((await renderOf(src, t.title)) ?? "stereo") !== "stereo"; }
       catch (e) { if (token === this.token && seq === this.switchSeq) { this.switching = null; this.fail(token, e, (e as Error).message); } return false; }
       if (token !== this.token || seq !== this.switchSeq) return false;
-      engine.setBrirBypass(binaural);
+      engine.setBrirBypass(this.forHeadphones = binaural);
       this.spatialPlay = { id: t.id, render, gainDb: spatialGain(t, render).gainDb }; // (the engine follows through spatialTrack)
       this.switching = null;
       void this.measureSpatial(t);
@@ -814,7 +816,7 @@ export async function init(): Promise<void> {
 
   while (!(await loadSettings())) await new Promise((r) => setTimeout(r, 2000));
   await Promise.allSettled([refreshLibrary(), refreshCurves()]);
-  void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
+  void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}).then(() => import("./convolution.svelte")).then((c) => c.startConvolution()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
   restorePlayback();
   startGlobal(() => app.settings);
   startExtensionWatch();

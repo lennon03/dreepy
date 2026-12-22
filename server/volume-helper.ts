@@ -1,6 +1,9 @@
 // The helper (`server/main.ts`): serves the system volume on localhost, for the web version (PWA) and the extension, which cannot read it. Safety: the volume is set only on Windows, only by PUT /api/system-volume (the Gain feature).
 import type { ServerMessage } from "../shared/types";
-import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalStatus } from "../shared/global";
+import { IR_MAX_BODY } from "../shared/convolution";
+import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalPatch, type GlobalStatus } from "../shared/global";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { HELPER_PORT, helperOriginAllowed } from "../shared/helper";
 import { fail, isLocalHost, json } from "./http-util";
 import { DATA_DIR } from "./config";
@@ -37,6 +40,7 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
       socketId: () => { try { const st = sock ? statSync(sock) : null; return st ? `${st.ino}:${st.ctimeMs}` : null; } catch { return null; } },
       capture: startCapture,
       volumeDb: () => getSystemVolume().db,
+      irDir: join(env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "easyeffects", "irs"),
     });
   }
   const globalStatus = (): GlobalStatus => ctl?.status() ?? UNSUPPORTED;
@@ -59,7 +63,7 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
     server = Bun.serve<Record<string, never>>({
       hostname: HOST,
       port,
-      maxRequestBodySize: GLOBAL_MAX_BODY, // 64 KB for PUT /api/global/table only: the other routes are held to SMALL_BODY below
+      maxRequestBodySize: IR_MAX_BODY, // for PUT /api/global/convolution only: the other routes are held to their own limits below
       async fetch(req, srv) {
         const origin = req.headers.get("origin");
         // Host must be us (DNS rebinding); Origin must be listed (other websites stay out).
@@ -76,13 +80,18 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
           const b = await readJson(req, SMALL_BODY);
           if (typeof b === "string" || Array.isArray(b)) return withCors(fail(400, typeof b === "string" ? b : "body must be an object"), o);
           const bool = (v: unknown) => (typeof v === "boolean" ? v : undefined);
-          if (ctl) await ctl.set({ enabled: bool(b.enabled), loudness: bool(b.loudness), eq: bool(b.eq) });
+          if (ctl) await ctl.set({ enabled: bool(b.enabled), loudness: bool(b.loudness), eq: bool(b.eq), convolution: b.convolution as GlobalPatch["convolution"], convolutionHold: bool(b.convolutionHold) });
           return withCors(json(globalStatus()), o);
         }
         if (path === "/api/global/table" && req.method === "PUT") {
           const b = await readJson(req, GLOBAL_MAX_BODY);
           if (typeof b === "string") return withCors(fail(400, b), o);
           const error = ctl ? ctl.setTable(b) : typeof parseGlobalTable(b) === "string" ? (parseGlobalTable(b) as string) : null;
+          return withCors(error ? fail(400, error) : json(globalStatus()), o);
+        }
+        if (path === "/api/global/convolution" && req.method === "PUT") {
+          const b = await readJson(req, IR_MAX_BODY);
+          const error = typeof b === "string" ? b : ctl ? ctl.storeIr(b) : null;
           return withCors(error ? fail(400, error) : json(globalStatus()), o);
         }
         if (path === "/api/system-volume" && req.method === "PUT") {
@@ -123,6 +132,7 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
 
 /** The JSON body of a request, at most `limit` bytes; a sentence when it is not fine. */
 async function readJson(req: Request, limit: number): Promise<Record<string, unknown> | unknown[] | string> {
+  if (Number(req.headers.get("content-length") ?? 0) > limit) return "body too large";
   const text = await req.text();
   if (text.length > limit) return "body too large";
   try {

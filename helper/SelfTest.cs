@@ -194,6 +194,17 @@ namespace Dreepy
             Check(Same(ConfigText.AddInclude(low), Enc("Include: dreepy.txt\r\nDevice: all\r\n", "utf8")), "it moves to the top");
         }
 
+        static byte[] Wav(int channels, int rate, int frames)
+        {
+            var m = new MemoryStream();
+            var w = new BinaryWriter(m);
+            var size = channels * frames * 4;
+            w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + size); w.Write(Encoding.ASCII.GetBytes("WAVEfmt ")); w.Write(16);
+            w.Write((short)3); w.Write((short)channels); w.Write(rate); w.Write(rate * channels * 4); w.Write((short)(channels * 4)); w.Write((short)32);
+            w.Write(Encoding.ASCII.GetBytes("data")); w.Write(size); w.Write(new byte[size]);
+            return m.ToArray();
+        }
+
         static void ApoFolder(GlobalTable table)
         {
             var dir = Path.Combine(Path.GetTempPath(), "dreepy-selftest-" + Guid.NewGuid().ToString("N"));
@@ -218,6 +229,22 @@ namespace Dreepy
                 var expected = "Stage: post-mix\r\nPreamp: -3.46 dB\r\nFilter 1: ON LSC Fc 100 Hz Gain 5 dB Q 0.7\r\nFilter 2: ON PK Fc 1000 Hz Gain 1.5 dB Q 1.2\r\n" +
                                "Filter 3: ON HSC Fc 8000 Hz Gain 0.75 dB Q 0.7\r\nStage: post-mix capture\r\n";
                 Check(File.ReadAllText(apo.DreepyPath) == expected, "dreepy.txt text: " + File.ReadAllText(apo.DreepyPath).Replace("\r\n", "|"));
+                // convolution: only files that are there are named, the device's rate picks one, the user's own files stay
+                const string id = "0123456789abcdef";
+                Check(apo.IrLines(id, 4) == "" && !apo.HasIr(id), "no files, no lines");
+                var wav = Wav(4, 48000, 2);
+                Check(EqualizerApo.IrOk(wav, 48000) && !EqualizerApo.IrOk(wav, 44100) && !EqualizerApo.IrOk(Wav(3, 48000, 2), 48000) && !EqualizerApo.IrOk(new byte[60], 48000), "the check of a response");
+                Check(!EqualizerApo.IrId("../../x") && !EqualizerApo.IrId(id + "\n") && EqualizerApo.IrId(id), "the check of an id");
+                Check(apo.SaveIr(id, 48000, wav) == null && apo.HasIr(id), "a response is stored");
+                File.WriteAllText(Path.Combine(dir, "dreepy-ir-mine.wav"), "x");
+                var four = apo.IrLines(id, 4);
+                Check(four == "If: (outputChannelCount >= 2) and (sampleRate == 48000)\r\nCopy: DLL=L DLR=L DRL=R DRR=R\r\nChannel: DLL DLR DRL DRR\r\nConvolution: dreepy-ir-" + id +
+                    "-48000.wav\r\nChannel: all\r\nCopy: L=DLL+DRL R=DLR+DRR\r\nEndIf:\r\n", "4 channels: " + four);
+                Check(apo.IrLines(id, 2).Contains("Channel: L R\r\nConvolution: "), "2 channels");
+                Check(apo.Write(-3, table.Filters, row.FilterGains, four) == null && File.ReadAllText(apo.DreepyPath).EndsWith("EndIf:\r\nStage: post-mix capture\r\n"), "convolution after the filters");
+                apo.ClearIrs(null);
+                Check(!apo.HasIr(id) && File.Exists(Path.Combine(dir, "dreepy-ir-mine.wav")), "only Dreepy's responses are deleted");
+
                 Check(apo.WriteFlat() == null && File.ReadAllText(apo.DreepyPath).StartsWith("Stage: post-mix\r\nPreamp: 0 dB"), "flat again (a shorter file)");
                 Check(File.ReadAllText(apo.DreepyPath).Length == "Stage: post-mix\r\nPreamp: 0 dB\r\nStage: post-mix capture\r\n".Length, "nothing of the longer file is left");
                 Check(apo.Uninstall() == null, "uninstall");

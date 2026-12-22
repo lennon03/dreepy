@@ -82,7 +82,9 @@ The table and the switches are kept on disk by the helper, so global mode works 
 - Settings gets the Whole computer rows (the Mode page in the web version, the "All system sound" page in the desktop app): on/off, the choice "Measure and even out" / "Already evened out", the EQ switch, live readings, the problem line, and setup help.
 - The table is pushed whenever the settings change, as the extension's settings push does. The web version goes through the extension's bridge or straight to the helper, like the volume. The desktop server forwards to the helper on 4478.
 - While `active`, the player and captured tabs turn off their own EQ, preamp, song gain and live correction, or everything would be applied twice. Player volume stays. In "Already evened out" the player also keeps its song gain, as the helper leaves the loudness alone.
-- Convolution (BRIR) is not part of global mode.
+- Convolution (`shared/convolution.ts`): the page sends the player's impulse response as float WAVs (`PUT /api/global/convolution`, one per sample rate) and then chooses it with `PUT /api/global { convolution: { id, name, channels, peakDb, on } }`; `null` removes it. `GET /api/global` has `convolution: { id, name, on, active, problem }`; without that field the helper is older. While the player renders an Atmos song for headphones it sends `convolutionHold: true` every 5 s, and the hold ends by itself after 15 s.
+  - Equalizer APO: `dreepy-ir-<id>-<rate>.wav` next to `dreepy.txt`, one `If:` block per rate, as APO does not resample. Every write starts the response over, so with convolution a write needs a move of 1 dB and comes at most once a second.
+  - EasyEffects: `irs/dreepy-<id>.irs`, loaded into the last Convolver that is empty or already holds a Dreepy file.
 
 ## Progress
 

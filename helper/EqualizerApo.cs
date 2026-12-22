@@ -168,6 +168,7 @@ namespace Dreepy
                     if (next != bytes) Retry(() => { File.WriteAllBytes(ConfigPath, next); return 0; });
                 }
                 if (File.Exists(DreepyPath)) File.Delete(DreepyPath);
+                ClearIrs(null);
                 return null;
             }
             catch (Exception e) { return "Dreepy could not remove its line from Equalizer APO: " + e.Message; }
@@ -182,20 +183,80 @@ namespace Dreepy
         /// <summary>Equalizer APO's names: LSC and HSC are its shelves with a centre frequency and Q. It skips a line with a name it does not know (LSQ, HSQ).</summary>
         static string TypeName(string type) { return type == "lsq" ? "LSC" : type == "hsq" ? "HSC" : "PK"; }
 
+        // ---------- convolution ----------
+        // Equalizer APO does not resample a response, and skips the filter when the rates differ: one file per rate, the device picks.
+        // The copies need a second channel to exist: on a mono device APO would take the missing one for a constant.
+        public static readonly int[] IrRates = { 44100, 48000, 88200, 96000, 176400, 192000 };
+        static readonly Regex IrName = new Regex(@"^dreepy-ir-([0-9a-f]{16})-\d+\.wav$");
+        static string IrFile(string id, int rate) { return "dreepy-ir-" + id + "-" + rate + ".wav"; }
+        public static bool IrId(string id) { return id != null && Regex.IsMatch(id, "^[0-9a-f]{16}\\z"); }
+
+        /// <summary>Stores one file of a response. Null when done, else a sentence.</summary>
+        public string SaveIr(string id, int rate, byte[] wav)
+        {
+            try { Retry(() => { File.WriteAllBytes(Path.Combine(Folder, IrFile(id, rate)), wav); return 0; }); return null; }
+            catch (UnauthorizedAccessException) { return "Dreepy cannot write to the Equalizer APO config folder. Give your Windows user write access to it."; }
+            catch (Exception e) { return "Dreepy could not save the file for Equalizer APO: " + e.Message; }
+        }
+
+        /// <summary>Exactly the WAV the page makes (irWav in shared/convolution.ts): float32, 2 or 4 channels, this rate, 3 s at most.</summary>
+        public static bool IrOk(byte[] b, int rate)
+        {
+            if (b == null || b.Length <= 44) return false;
+            var ch = BitConverter.ToUInt16(b, 22);
+            var size = b.Length - 44;
+            return Encoding.ASCII.GetString(b, 0, 4) == "RIFF" && Encoding.ASCII.GetString(b, 8, 8) == "WAVEfmt " && Encoding.ASCII.GetString(b, 36, 4) == "data" &&
+                   BitConverter.ToUInt32(b, 16) == 16 && BitConverter.ToUInt16(b, 20) == 3 && (ch == 2 || ch == 4) && BitConverter.ToUInt32(b, 24) == rate &&
+                   BitConverter.ToUInt16(b, 34) == 32 && BitConverter.ToUInt32(b, 40) == size && size % (ch * 4) == 0 && size / (ch * 4) <= 3 * rate;
+        }
+
+        public bool HasIr(string id) { return IrId(id) && File.Exists(Path.Combine(Folder, IrFile(id, 48000))); }
+
+        /// <summary>Deletes Dreepy's own responses, but not the one of `keep`.</summary>
+        public void ClearIrs(string keep)
+        {
+            try
+            {
+                foreach (var f in Directory.GetFiles(Folder, "dreepy-ir-*.wav"))
+                {
+                    var m = IrName.Match(Path.GetFileName(f));
+                    if (m.Success && m.Groups[1].Value != keep) try { File.Delete(f); } catch (Exception) { }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>The lines that convolve with a stored response, "" for none.</summary>
+        public string IrLines(string id, int channels)
+        {
+            var sb = new StringBuilder();
+            if (!IrId(id)) return "";
+            foreach (var rate in IrRates)
+            {
+                if (!File.Exists(Path.Combine(Folder, IrFile(id, rate)))) continue;
+                sb.Append("If: (outputChannelCount >= 2) and (sampleRate == " + rate + ")\r\n");
+                if (channels == 4)
+                    sb.Append("Copy: DLL=L DLR=L DRL=R DRR=R\r\nChannel: DLL DLR DRL DRR\r\nConvolution: " + IrFile(id, rate) + "\r\nChannel: all\r\nCopy: L=DLL+DRL R=DLR+DRR\r\n");
+                else sb.Append("Channel: L R\r\nConvolution: " + IrFile(id, rate) + "\r\nChannel: all\r\n");
+                sb.Append("EndIf:\r\n");
+            }
+            return sb.ToString();
+        }
+
         /// <summary>The text of dreepy.txt, in the format of shared/peqtext.ts. Stage lines keep microphones out of it and restore the default after.</summary>
-        public static string Format(double preampDb, IList<GlobalFilter> filters, IList<double> gains)
+        public static string Format(double preampDb, IList<GlobalFilter> filters, IList<double> gains, string convolution)
         {
             var sb = new StringBuilder("Stage: post-mix\r\nPreamp: " + N(preampDb, 2) + " dB\r\n");
             if (filters != null)
                 for (var i = 0; i < filters.Count; i++)
                     sb.Append("Filter " + (i + 1) + ": ON " + TypeName(filters[i].Type) + " Fc " + N(filters[i].Freq, 1) + " Hz Gain " + N(gains[i], 2) + " dB Q " + N(filters[i].Q, 3) + "\r\n");
-            return sb.Append("Stage: post-mix capture\r\n").ToString();
+            return sb.Append(convolution).Append("Stage: post-mix capture\r\n").ToString();
         }
 
         /// <summary>One small write of the whole file, retried when Equalizer APO has it open. Null when done, else a sentence.</summary>
-        public string Write(double preampDb, IList<GlobalFilter> filters, IList<double> gains)
+        public string Write(double preampDb, IList<GlobalFilter> filters, IList<double> gains, string convolution = "")
         {
-            var bytes = new UTF8Encoding(false).GetBytes(Format(preampDb, filters, gains));
+            var bytes = new UTF8Encoding(false).GetBytes(Format(preampDb, filters, gains, convolution));
             try
             {
                 Retry(() =>

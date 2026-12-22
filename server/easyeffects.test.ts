@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { flatLines, foundInstances, parseReply, pickInstance, planCommands, probeLine, unixTransport, wantedProps, NEED_SECOND, type Transport } from "./easyeffects";
+import { NEED_CONVOLVER, pickConvolver, flatLines, foundInstances, parseReply, pickInstance, planCommands, probeLine, unixTransport, wantedProps, NEED_SECOND, type Transport } from "./easyeffects";
 import { Feeder } from "./linux-capture";
 import { GlobalController } from "./global-linux";
+import { irWav } from "../shared/convolution";
 import type { GlobalTable } from "../shared/global";
 
 test("replies", () => {
@@ -95,6 +96,60 @@ test("controller against a fake EasyEffects: setup problem, enable, EQ written, 
     await c.set({ enabled: false });
     expect(two.props.get("1:outputGain")).toBe("0");
     expect(two.props.get("1:left:band0Type")).toBe("0");
+    await c.shutdown();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("convolution: only an empty Convolver or Dreepy's own, held back for the player, off with the rest", async () => {
+  expect(pickConvolver(["Hall", "", "error_plugin_not_found"])).toBe(1);
+  expect(pickConvolver(["dreepy-1", "Hall"])).toBe(0);
+  expect(pickConvolver(["Hall", "error_plugin_not_found"])).toBeNull();
+
+  const dir = mkdtempSync(join(tmpdir(), "dreepy-conv-")), id = "0123456789abcdef", file = join(dir, `dreepy-${id}.irs`);
+  try {
+    const ee = fakeEe([0, 1]), kernels = new Map([[0, "Hall"]]), conv = new Map<string, string>();
+    const t: Transport = async (lines, replies) => {
+      const out: string[] = [];
+      for (const l of lines) {
+        const m = /^(set|get)_property:output:convolver:(\d+):(\w+)(?::(.*))?\n$/.exec(l);
+        if (!m) { out.push(...await ee.t([l], 1)); continue; }
+        const n = Number(m[2]);
+        if (m[1] === "get") { out.push(kernels.has(n) ? kernels.get(n)! : "error_plugin_not_found"); continue; }
+        conv.set(`${n}:${m[3]}`, m[4]!);
+        if (m[3] === "kernelName") kernels.set(n, m[4]!);
+      }
+      return out.slice(0, replies);
+    };
+    let now = 0;
+    const c = new GlobalController({ dataDir: dir, irDir: dir, transport: t, socketId: () => "1", now: () => now, capture: () => ({ stop() {}, running: true, error: null }), volumeDb: () => -20 });
+    const tick = async (ms = 250) => { now += ms; await (c as unknown as { tick(): Promise<void> }).tick(); };
+    c.setTable(table);
+    await c.start();
+    await c.set({ enabled: true, loudness: false });
+    const want = { id, name: "Room", channels: 4, peakDb: 5, on: true };
+    await c.set({ convolution: want });
+    expect(c.status().convolution!.id).toBeNull(); // its file never came
+    expect(c.storeIr({ id, rate: 48000, data: "AAAA" })).toContain("WAV");
+    expect(c.storeIr({ id, rate: 48000, data: Buffer.from(irWav([0, 1, 2, 3].map(() => Float32Array.of(1)), 48000)).toString("base64") })).toBeNull();
+    writeFileSync(join(dir, "Mine.irs"), "x");
+    await c.set({ convolution: want });
+    await tick(20_000);
+    expect(c.status().convolution).toMatchObject({ on: true, active: false, problem: NEED_CONVOLVER });
+    expect(conv.size).toBe(0); // the user's own response is never touched
+
+    kernels.set(1, "");
+    await tick(20_000);
+    expect(c.status().convolution).toMatchObject({ active: true, problem: null });
+    expect([conv.get("1:kernelName"), conv.get("1:bypass"), conv.get("1:autogain")]).toEqual([`dreepy-${id}`, "0", "0"]);
+    await c.set({ convolutionHold: true }); await tick();
+    expect(conv.get("1:bypass")).toBe("1");
+    await tick(16_000); // the player is gone without a word
+    expect(conv.get("1:bypass")).toBe("0");
+    await c.set({ enabled: false });
+    expect(conv.get("1:bypass")).toBe("1");
+    await c.set({ convolution: null });
+    expect([existsSync(file), existsSync(join(dir, "Mine.irs"))]).toEqual([false, true]);
+    expect([...conv.keys()].some((k) => k.startsWith("0:"))).toBe(false);
     await c.shutdown();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
