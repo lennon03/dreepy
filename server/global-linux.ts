@@ -10,7 +10,7 @@ import { LiveMeter, LiveTracker } from "../shared/liveCorrection";
 import { NO_READING } from "../shared/loudness";
 import { CAPTURE_RATE, type CaptureFactory, type CaptureHandle } from "./linux-capture";
 import {
-  convolverOff, convolverOn, EE_GAIN_MAX, EE_GAIN_MIN, EeError, flatLines, foundInstances, IR_PREFIX, NEED_CONVOLVER, NEED_SECOND, NOT_RUNNING, parseReply, pickConvolver, pickInstance, planCommands, setLine, probeAll, probeKernels, probeLine,
+  convolverOff, convolverOn, EE_GAIN_MAX, EE_GAIN_MIN, EeError, EQ_IN_USE, mayOverwrite, stateLines, flatLines, foundInstances, IR_PREFIX, NEED_CONVOLVER, NEED_SECOND, NOT_RUNNING, parseReply, pickConvolver, pickInstance, planCommands, setLine, probeAll, probeKernels, probeLine,
   TOO_OLD, type Transport, type Wanted,
 } from "./easyeffects";
 
@@ -269,6 +269,8 @@ export class GlobalController {
         this.lastDetect = t;
         const found = pickInstance(foundInstances(await this.d.transport(probeAll(), probeAll().length)));
         if ("problem" in found) { this.linkProblem = found.problem; return; }
+        const state = stateLines(found.id);
+        if (!mayOverwrite(await this.d.transport(state, state.length))) { this.linkProblem = EQ_IN_USE; return; }
         this.instance = found.id;
         this.sent.clear();
         this.force = true;
