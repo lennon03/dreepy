@@ -30,6 +30,7 @@ describe.skipIf(!existsSync(WASM))("a song in parts", () => {
     expect(Math.abs(got.lufs - rg.lufs)).toBeLessThan(0.02);
     expect(Math.abs(got.gain - rg.gain)).toBeLessThan(0.02);
     expect(got.profile.durationSec).toBe(whole.durationSec);
+    expect(Math.abs(got.peakDb! - whole.maxTruePeakDb)).toBeLessThan(0.1);
     expect(got.profile.frames.momentary.length).toBe(whole.frames.momentary.length);
     expect(Math.max(...got.profile.frames.momentary.map((v, i) => Math.abs(v - whole.frames.momentary[i]!)))).toBeLessThan(0.11);
   });

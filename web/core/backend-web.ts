@@ -14,7 +14,7 @@ import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGai
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
-import { failureMemory } from "./web/measuring";
+import { failureMemory, knownPeakDb } from "./web/measuring";
 import { measureSong, measureSongFirst } from "./web/measure-client";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
 import { parseLyrics } from "../../shared/lyrics";
@@ -63,7 +63,7 @@ const publicFolder = (f: WebFolder): Folder => ({ id: f.id, path: f.path });
 const publicTrack = (t: WebTrack): Track => ({
   id: t.id, title: t.title, artist: t.artist, albumArtist: t.albumArtist, album: t.album, trackNo: t.trackNo, discNo: t.discNo,
   year: t.year, genre: t.genre, durationSec: t.durationSec, trackGainDb: t.trackGainDb, albumGainDb: t.albumGainDb, hasArt: t.art !== null,
-  format: t.format, addedAt: t.addedAt, loudnessLufs: t.loudnessLufs ?? null, capped: !t.measured && isGainCapped(t.trackGainDb, t.trackPeak),
+  format: t.format, addedAt: t.addedAt, peakDb: knownPeakDb(t), loudnessLufs: t.loudnessLufs ?? null, capped: !t.measured && isGainCapped(t.trackGainDb, t.trackPeak),
   ...(t.spatial ? { spatial: true, ...(t.spatialRender ? { spatialRender: t.spatialRender } : {}) } : {}),
 });
 
@@ -216,20 +216,24 @@ const unmeasurable = failureMemory(); // by the same key
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const hasProfile = (t: WebTrack) => t.profile?.v === PROFILE_VERSION;
 
+const resultOf = (t: WebTrack): GainResult => ({ trackGainDb: t.trackGainDb, loudnessLufs: t.loudnessLufs ?? null, peakDb: knownPeakDb(t), ...(t.spatialRender ? { spatialRender: t.spatialRender } : {}) });
+
 /** Saves what a measure found, on the record as it is now. A gain that is there stays. */
 async function keep(id: number, gain: GainResult | null, profile?: LoudnessProfile): Promise<void> {
   const now = tracks.get(id);
   if (!now) return;
-  if (gain && needsGain(now)) Object.assign(now, { ...gain, measured: true });
+  const { peakDb = null, ...rest } = gain ?? { trackGainDb: null, loudnessLufs: null };
+  if (gain && needsGain(now)) Object.assign(now, { ...rest, peakDb, measured: true });
+  else if (peakDb !== null && now.spatialRender === gain?.spatialRender) now.peakDb = peakDb; // (no render for a song that is not Atmos)
   else if (!profile) return;
   if (profile) now.profile = profile;
   await idb.put("tracks", now);
 }
 
-/** A song the browser decodes: its gain, and the lab's profile with it when `profile` is set, from one decode. */
+/** A song the browser decodes: its gain and peak, and the lab's profile with them when `profile` is set, from one decode. */
 async function measureDecoded(t: WebTrack, file: File, profile: boolean): Promise<GainResult> {
   const got = await measureSong(t.id, file, profile && !hasProfile(t));
-  const gain = got.lufs === null ? null : { trackGainDb: r2(REFERENCE_LUFS - got.lufs), loudnessLufs: r2(got.lufs) };
+  const gain = got.lufs === null ? null : { trackGainDb: r2(REFERENCE_LUFS - got.lufs), loudnessLufs: r2(got.lufs), peakDb: got.peakDb };
   await keep(t.id, gain, got.profile);
   if (!gain) throw new Error("the song is silent");
   return gain;
@@ -238,21 +242,24 @@ async function measureDecoded(t: WebTrack, file: File, profile: boolean): Promis
 /** An Atmos song (OpenJOC decodes it) is measured in workers, in the render that will play. */
 async function measureSpatial(t: WebTrack, file: File): Promise<GainResult> {
   const r = await spatialMeasurer.measure(t.id, file, targetRender(), t.title);
-  const gain = { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), spatialRender: r.render };
+  const gain = { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), peakDb: r.peakDb, spatialRender: r.render };
   await keep(t.id, gain, r.profile);
   return gain;
 }
 
-function measureTrack(id: number): Promise<GainResult> {
+/** `peak`: a song with a gain but no known peak (measured before peaks were kept, or tags without one) is measured for it. */
+function measureTrack(id: number, peak = false): Promise<GainResult> {
   const t = tracks.get(id);
   if (!t) return Promise.reject(new Error("song not found"));
-  if (!needsGain(t)) return Promise.resolve({ trackGainDb: t.trackGainDb, loudnessLufs: t.loudnessLufs ?? null, ...(t.spatialRender ? { spatialRender: t.spatialRender } : {}) });
+  if (!needsGain(t) && !(peak && knownPeakDb(t) === null)) return Promise.resolve(resultOf(t));
   const key = t.spatial ? `${id}:${targetRender()}` : String(id);
   let p = inflight.get(key);
   if (!p) {
     p = (async () => {
       const file = await fileOf(id, false);
-      return unmeasurable.run(key, () => (t.spatial ? measureSpatial(t, file) : measureDecoded(t, file, labOn)));
+      const got = await unmeasurable.run(key, () => (t.spatial ? measureSpatial(t, file) : measureDecoded(t, file, labOn)));
+      const now = tracks.get(id);
+      return now && !needsGain(now) ? resultOf(now) : got;
     })().finally(() => inflight.delete(key));
     inflight.set(key, p);
   }
@@ -278,7 +285,7 @@ function trackProfile(id: number): Promise<LoudnessProfile> {
         return profile;
       }
       const got = await measureSong(id, file, true);
-      await keep(id, got.lufs === null ? null : { trackGainDb: r2(REFERENCE_LUFS - got.lufs), loudnessLufs: r2(got.lufs) }, got.profile);
+      await keep(id, got.lufs === null ? null : { trackGainDb: r2(REFERENCE_LUFS - got.lufs), loudnessLufs: r2(got.lufs), peakDb: got.peakDb }, got.profile);
       return got.profile!;
     })().finally(() => profiling.delete(id));
     profiling.set(id, p);
@@ -437,6 +444,7 @@ export const webBackend: Backend = {
   getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
   askAccess: async (id) => { await load(); await fileOf(id, true); },
   trackGain: async (id) => { await load(); return measureTrack(id); },
+  trackPeak: async (id) => { await load(); return (await measureTrack(id, true)).peakDb ?? null; },
   measureFirst: (id) => { measureSongFirst(id); spatialMeasurer.first(id); },
   onMeasuring: (f) => { spatialMeasurer.onProgress = f; },
   loudnessProfile: async (id) => { await load(); return trackProfile(id); },

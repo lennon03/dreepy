@@ -48,10 +48,12 @@ export class TruePeak {
     for (let k = 1; k < TAPS; k++) w[TAPS - 1 - k] = this.buf[(this.pos - k + TAPS) % TAPS]!;
     for (let i = 0; i < n; i++) w[TAPS - 1 + i] = x[from + i]!;
     let peak = this.peak;
+    // the highest sample first: then most of what follows cannot reach it and is skipped
+    for (let i = TAPS - 1; i < n + TAPS - 1; i++) { const v = Math.abs(w[i]!); if (v > peak) peak = v; }
     for (let from = TAPS - 1, end = n + TAPS - 1; from < end; from += STRIDE) {
       const to = Math.min(end, from + STRIDE);
       let max = 0;
-      for (let i = from - TAPS + 1; i < to; i++) { const v = Math.abs(w[i]!); if (v > max) max = v; if (i >= from && v > peak) peak = v; }
+      for (let i = from - TAPS + 1; i < to; i++) { const v = Math.abs(w[i]!); if (v > max) max = v; }
       if (max * REACH <= peak) continue; // nothing between these samples can be higher than the peak so far
       for (let i = from; i < to; i++) {
         for (let p = 0; p < KERNELS.length; p++) {

@@ -22,6 +22,11 @@ export interface Track {
   hasArt: boolean;
   format: string; // "flac", "mp3", ...
   addedAt: number; // epoch ms
+  /**
+   * The song's true peak (4x oversampled) in dBFS, null when not known; above 0 for some lossy songs. From the tags
+   * where the gain is from the tags. For an Atmos song it is the peak of the render in `spatialRender`.
+   */
+  peakDb?: number | null;
   /** Measured loudness, known only for songs the app measured. */
   loudnessLufs?: number | null;
   /** Clipping protection held this song's gain back, so it plays below the reference. */

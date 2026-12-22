@@ -47,3 +47,18 @@ export function makeLanes(limit: () => number, rest: () => void = () => {}) {
     },
   };
 }
+
+const hundredth = (x: number) => Math.round(x * 100) / 100;
+
+/** A linear peak in dBFS; null for none (silence). */
+export const peakDbOf = (peak: number): number | null => (peak > 0 ? hundredth(20 * Math.log10(peak)) : null);
+
+/**
+ * A song's peak as far as it is known without measuring: what a measure kept, else the lab's profile has it, else the tags'
+ * peak where the gain is the tags' too (not for an Atmos song: the file's tags say nothing about the render).
+ */
+export function knownPeakDb(t: { peakDb?: number | null; profile?: { maxTruePeakDb: number }; spatial?: boolean; measured: boolean; trackGainDb: number | null; trackPeak: number | null }): number | null {
+  if (typeof t.peakDb === "number") return t.peakDb;
+  if (t.profile && t.profile.maxTruePeakDb > -99) return t.profile.maxTruePeakDb;
+  return !t.spatial && !t.measured && t.trackGainDb !== null ? peakDbOf(t.trackPeak ?? 0) : null;
+}

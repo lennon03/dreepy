@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { analyze, integratedLoudness } from "../../../shared/loudness";
 import { measureJob, type JobReply } from "./measure-job";
-import { makeLanes } from "./measuring";
+import { knownPeakDb, makeLanes } from "./measuring";
 
 const tone = (n: number, a: number) => Float32Array.from({ length: n }, (_, i) => a * Math.sin(i / 7));
 
@@ -14,6 +14,32 @@ test("a song sent in pieces gives its loudness and, when asked, its profile; a m
     expect(done.lufs).toBeCloseTo(integratedLoudness([x, x], 48000)!, 9);
     expect(done.profile).toEqual(profile ? analyze([x, x], 48000) : undefined);
   }
+});
+
+test("the true peak: between the samples, above 0 dBFS, and of 5.1 mixed to two speakers too", () => {
+  const peak = (channels: Float32Array[]) => {
+    const job = measureJob();
+    job({ type: "start", sampleRate: 48000, channels: channels.length, profile: false });
+    job({ type: "pcm", channels });
+    return (job({ type: "end" }) as Extract<JobReply, { type: "done" }>).peakDb;
+  };
+  // a quarter of the rate, sampled at 45 degrees: the samples are at 0 dBFS, the wave 3 dB higher
+  const between = Float32Array.from({ length: 48000 }, (_, i) => Math.SQRT2 * Math.sin((Math.PI / 2) * i + Math.PI / 4));
+  expect(peak([between])!).toBeGreaterThan(2.8);
+  expect(peak([between])!).toBeLessThan(3.3);
+  const flat = new Float32Array(48000).fill(0.5), none = new Float32Array(48000);
+  expect(peak([flat, none, flat, none, flat, none])!).toBeCloseTo(peak([flat, none])! + 20 * Math.log10(1 + Math.SQRT2), 1);
+  expect(peak([none, none])).toBeNull();
+});
+
+test("the peak known without measuring: kept, the profile's, or the tags' where the gain is theirs", () => {
+  const tagged = { measured: false, trackGainDb: -6, trackPeak: 0.5 };
+  expect(knownPeakDb(tagged)).toBeCloseTo(-6.02, 2);
+  expect(knownPeakDb({ ...tagged, peakDb: 1.2 })).toBe(1.2);
+  expect(knownPeakDb({ ...tagged, measured: true })).toBeNull();
+  expect(knownPeakDb({ ...tagged, spatial: true })).toBeNull();
+  expect(knownPeakDb({ ...tagged, trackGainDb: null })).toBeNull();
+  expect(knownPeakDb({ ...tagged, measured: true, profile: { maxTruePeakDb: -0.4 } })).toBe(-0.4);
 });
 
 describe("songs side by side", () => {

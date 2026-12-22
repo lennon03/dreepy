@@ -276,6 +276,7 @@ class Player {
   private ownError = false;
   private measureBusy = false; // the background loop is running
   private gainFailed = new Set<number>(); // could not be measured this session: not tried again
+  private peakTried = new Set<number>(); // asked for their peak this session
   private profileFailed = new Set<number>(); // the lab could not analyse these this session: not tried again
   private locked = new Set<number>(); // no access to read these for now: skipped by the background measure, not failed
   private resumeAt = 0; // a restored position (after a reload): the next load of that song starts there
@@ -478,9 +479,20 @@ class Player {
     const lib = app.tracks.find((x) => x.id === t.id);
     for (const x of [t, lib]) {
       if (!x) continue;
+      if (typeof g.peakDb === "number") x.peakDb = g.peakDb;
       if (x.spatial && g.spatialRender) Object.assign(x, { trackGainDb: g.trackGainDb, loudnessLufs: g.loudnessLufs, spatialRender: g.spatialRender });
       else if (x.trackGainDb === null) { x.trackGainDb = g.trackGainDb; x.loudnessLufs = g.loudnessLufs; }
     }
+  }
+
+  /** A song with a gain but no known peak (measured before peaks were kept) gets one while it is loaded, in the background. */
+  private wantPeak(t: Track) {
+    if (typeof t.peakDb === "number" || t.trackGainDb === null || this.peakTried.has(t.id)) return;
+    this.peakTried.add(t.id);
+    void backend.trackPeak(t.id).then((db) => {
+      if (db === null) return;
+      for (const x of [t, app.tracks.find((x) => x.id === t.id)]) if (x) x.peakDb = db;
+    }, (e) => { if (noAccess(e) || (e as Error)?.name === "Dropped") this.peakTried.delete(t.id); });
   }
 
   /** The song still has to be measured: it has no gain, or (an Atmos song in the web version) none for the render that plays now. Not tried yet this session. */
@@ -619,6 +631,7 @@ class Player {
     // the new song's ReplayGain and clip cut are set while the output is still silent
     if (engine.ready) { engine.applyDirect(app.audio); labTick(true); }
     this.syncMediaSession();
+    this.wantPeak(t);
     if (!autoplay) return;
     await this.resume();
   }

@@ -23,7 +23,7 @@ const queue = makeLanes(lanes, () => { for (const w of idle.splice(0)) w.termina
 /** This song goes before the others from now on. */
 export const measureSongFirst = (id: number) => queue.first(id);
 
-export function measureSong(id: number, file: File, profile: boolean): Promise<{ lufs: number | null; profile?: LoudnessProfile }> {
+export function measureSong(id: number, file: File, profile: boolean): Promise<{ lufs: number | null; peakDb: number | null; profile?: LoudnessProfile }> {
   return queue.run(id, async () => {
     const { parseBlob } = await import("music-metadata");
     const rate = await parseBlob(file, { skipCovers: true }).then((md) => md.format.sampleRate, () => undefined);
@@ -44,7 +44,7 @@ export function measureSong(id: number, file: File, profile: boolean): Promise<{
       }
       const done = (await ask({ type: "end" })) as Extract<JobReply, { type: "done" }>;
       idle.push(worker);
-      return { lufs: done.lufs, ...(done.profile ? { profile: done.profile } : {}) };
+      return { lufs: done.lufs, peakDb: done.peakDb, ...(done.profile ? { profile: done.profile } : {}) };
     } catch (e) {
       worker.terminate();
       throw e;
