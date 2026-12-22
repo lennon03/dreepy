@@ -5,6 +5,8 @@
   import { parseRoute } from "./router";
   import { route, standalone } from "./router.svelte";
 
+  // the Settings button of older extensions opens /#extension
+  if (route.now.view === "hub" && location.hash === "#extension") { history.replaceState(null, "", "/settings/where"); route.now = parseRoute("/settings/where"); }
   if (route.now.view === "hub" && standalone()) { history.replaceState(null, "", "/player"); route.now = parseRoute("/player"); }
   const r = $derived(route.now);
 </script>

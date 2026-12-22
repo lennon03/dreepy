@@ -55,6 +55,6 @@ The page also shows the gain applied and the loudest peak. A line in red says wh
 Download the file for your system from the [latest release](https://github.com/lennon03/dreepy/releases/latest): `DreepyHelper-linux-x64` or `DreepyHelper-linux-arm64`, `DreepyHelper-macos-arm64` (Apple silicon) or `DreepyHelper-macos-x64` (Intel). Run `chmod +x` on it, then start it in a terminal. On macOS it is not signed: run `xattr -d com.apple.quarantine <file>` first. It keeps running until you close it; `--allow-origin=<origin>` lets another page talk to it (see [the extension notes](../../extension/README.md) for starting it at login). Linux support has not been tried on a real Linux PC; macOS has a volume reader only, no Whole computer.
 
 - It works through [EasyEffects](https://github.com/wwmm/easyeffects) 8.2.8 or newer.
-- Add a second **Equalizer** effect at the end of its output effects. Dreepy controls only the last Equalizer, and only when there are two or more.
+- Add a second **Equalizer** effect at the end of its output effects. Dreepy controls only the last Equalizer, and only when there are two or more. Leave it empty: one with your own settings is not taken over.
 - It needs `parec` or `pw-record` to listen to the sound.
 - Start the Linux helper yourself (see above) before you choose Whole computer.
