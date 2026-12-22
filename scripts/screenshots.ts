@@ -490,7 +490,7 @@ SCENES.push(
 );
 
 /** What docs/screenshots holds: the scenes the guide and the README use. The others run by name. */
-const DOC_SCENES = ["albums", "lyrics", "library", "volume", "place-menu", "place-menu-ready", "hub", "start-where", "sound", "sound-need", "settings-page", "where-missing", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
+const DOC_SCENES = ["albums", "lyrics", "library", "volume", "place-menu", "place-menu-ready", "hub", "start-where", "sound", "sound-need", ""where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
   "boost", "boost-out", "response", "markers", "ear-start", "ear-markers", "ear-map", "ear-result", "ear-saved", "popup-web", "popup-system"];
 
 // ---------- running ----------

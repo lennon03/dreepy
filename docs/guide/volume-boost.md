@@ -1,6 +1,6 @@
 # Volume boost
 
-Quiet music sounds thin. Dreepy adds bass and treble as the volume goes down, and adds nothing at full volume. The page for this is Settings, **Volume boost**.
+Quiet music sounds thin. Dreepy adds bass and treble as the volume goes down, and adds nothing at full volume. The page for this is Settings, **Advanced**, **Volume boost**.
 
 ## Volumes are in %
 
@@ -14,7 +14,7 @@ The number in the header, next to the **All effects** switch, is the level you h
 
 ## Amount
 
-The **Amount** slider makes the whole boost weaker or stronger, from off to 150%. It is also on the Sound page. For most people this is the only setting to touch.
+The **Amount** slider makes the whole boost weaker or stronger, from off to 150%. It is also on the Sound page, as **Boost**. For most people this is the only setting to touch.
 
 ## The two previews
 
@@ -42,7 +42,7 @@ If you saved a [Set by ear](set-by-ear.md) result, pick it under **Set by ear do
 
 ## Markers
 
-Markers are levels at your ear that you name yourself. Set them under Settings, **Volume**, **Advanced**, **Volume markers**.
+Markers are levels at your ear that you name yourself. Set them under Settings, **Loudness**, **Advanced**, **Volume markers**.
 
 ![Volume markers](../screenshots/markers.webp)
 
@@ -72,4 +72,4 @@ The default profile has **Bass** and **Treble**. Each has a switch and one slide
 
 ## Loud
 
-Your loud (100%) is where the boost ends. Say what it is under Settings, **Volume** (see [Getting started](getting-started.md)), before you measure markers or run Set by ear. The percentages on this page run over your markers, so they are not the same numbers as "% of loud".
+Your loud (100%) is where the boost ends. Say what it is under Settings, **Loudness** (see [Getting started](getting-started.md)), before you measure markers or run Set by ear. The percentages on this page run over your markers, so they are not the same numbers as "% of loud".
