@@ -71,9 +71,9 @@ What branch `claude/compassionate-franklin-doufnl` did, what was read and judged
 
 1. **Colours by kind of sound**: done, on `main` (`shared/spatial/kinds.ts`, `docs/next/VISUALISER.md` section 8). Tried on free instrument samples and synthetic speech only:
    how well it names real singing is open until it is tried on real songs. Known weak spots: held choir notes, and a voice inside a full mix.
-   Asked for next (before the player extras): small logos under the objects in place of the colours (microphone, guitar, bass clef, low wave, sparkle; none for a mix), diamonds neutral, also in the key and the
-   Isolation tab, speakers' bars unchanged; and hide an object that makes no sound (never heard, or silent for about 2 s), in the Isolation tab one never heard so far.
-2. The reviews under "Never properly reviewed", in that order.
+   The kinds show as small logos under the objects (`KIND_SIGNS` in `web/player/spatial/colors.ts`), not as colours. An object that is silent for 2 s is hidden: the limit is `SILENT` in `timeline.ts`,
+   tried on made-up levels only.
+2. The reviews under "Never properly reviewed", in that order. For the player: two open windows both write `dreepy.playback` every 2 s, so an idle one can overwrite the other's queue and position.
 3. The user: a new `v*` release (the helper's convolution and Advanced view need it), the updated extension, the Last.fm keys, a try on Windows.
 
 ## 6. Checks
