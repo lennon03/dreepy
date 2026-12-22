@@ -132,6 +132,12 @@
   .parts button.lit { background: #ffffff33; color: #fff; }
   .parts button:hover { border-color: #ffffff66; }
   .looks { width: 170px; }
+  @container (max-width: 560px) {
+    .room .key { padding-inline: 8px; font-size: 11px; }
+    .living .key { max-width: calc(100% - 12px); }
+    .key div { gap: 4px 7px; }
+    .key span { gap: 4px; }
+  }
   @container (max-width: 560px) { .looks { position: absolute; z-index: 1; top: 64px; left: 50%; transform: translateX(-50%); } .parts { top: 52px; left: 50%; transform: translateX(-50%); } }
   .room { position: relative; container-type: inline-size; display: flex; flex-direction: column; background: var(--bg1); }
   .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }

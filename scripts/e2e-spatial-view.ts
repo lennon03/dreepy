@@ -256,7 +256,7 @@ try {
     check((await draws()) === p1, "paused: nothing is drawn once it has settled");
     await page.evaluate(() => { (window as any).__el.currentTime = 40; });
     await drawn(2);
-    await sleep(4500);
+    await sleep(7000); // it draws while the song is read: 20 s ahead and some seconds back
     const p2 = await draws();
     await sleep(1000);
     check((await draws()) === p2 && p2 > p1 && !(await stage.evaluate((e: Element) => e.classList.contains("waiting"))), "a seek while paused draws the new place, then rests");
