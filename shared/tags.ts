@@ -34,9 +34,23 @@ function matroska(md: IAudioMetadata, name: string): number | null {
   return tag ? fin(parseFloat(String(tag.value))) : null;
 }
 
+/**
+ * What a ReplayGain tag's gain lacks to the -18 LUFS reference, from the reference the file declares in LUFS (some taggers
+ * aim at -23). A reference in dB is the old 89 dB SPL one, which stands for -18, and a file that declares none is taken so.
+ */
+function toReference(md: IAudioMetadata): number {
+  for (const tags of Object.values(md.native)) for (const t of tags) {
+    if (!t.id.toUpperCase().endsWith("REPLAYGAIN_REFERENCE_LOUDNESS")) continue;
+    const lufs = /^\s*(-\d+(?:\.\d*)?)\s*LUFS\s*$/i.exec(String(t.value))?.[1];
+    if (lufs) return -18 - Number(lufs);
+  }
+  return 0;
+}
+const moved = (md: IAudioMetadata, gain: number | null): number | null => (gain === null ? null : Math.round((gain + toReference(md)) * 100) / 100);
+
 /** The track gain tag of a parsed file, against the -18 LUFS reference. */
 export function gainTag(md: IAudioMetadata): number | null {
-  return fin(md.common.replayGainTrackGain?.dB) ?? matroska(md, "REPLAYGAIN_GAIN") ?? r128(md.native as never, "R128_TRACK_GAIN");
+  return moved(md, fin(md.common.replayGainTrackGain?.dB) ?? matroska(md, "REPLAYGAIN_GAIN")) ?? r128(md.native as never, "R128_TRACK_GAIN");
 }
 
 /** `fileTitle`: the file name without extension, used when the song has no title. `ext`: the file's extension, lower case. */
@@ -49,7 +63,7 @@ export function tagsOf(md: IAudioMetadata, fileTitle: string, ext = ""): Tags {
     durationSec: fin(md.format.duration) ?? 0,
     spatial: md.format.codec === "E-AC-3" || RAW_EAC3_EXTENSIONS.has(ext), // decoded by OpenJOC
     trackGainDb: gainTag(md),
-    albumGainDb: fin(c.replayGainAlbumGain?.dB) ?? r128(md.native as never, "R128_ALBUM_GAIN"),
+    albumGainDb: moved(md, fin(c.replayGainAlbumGain?.dB)) ?? r128(md.native as never, "R128_ALBUM_GAIN"),
     trackPeak: fin(c.replayGainTrackPeak?.ratio) ?? matroska(md, "REPLAYGAIN_PEAK"),
     hasPicture: (c.picture?.length ?? 0) > 0,
   };
