@@ -15,7 +15,7 @@ The tray menu has **Start with Windows**, **All system sound**, **Uninstall** an
 
 ## Whole computer with Equalizer APO
 
-Whole computer puts your gain, EQ and volume boost on everything the computer plays.
+Whole computer puts your loud, EQ and volume boost on everything the computer plays.
 
 1. Install [Equalizer APO](https://sourceforge.net/projects/equalizerapo/).
 2. In its Configurator, enable it for your output device (the Device Selector). If it is not on your device, Dreepy says so: open its Device Selector and tick the device.
