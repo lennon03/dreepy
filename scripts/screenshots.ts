@@ -401,17 +401,18 @@ const range = (p: Page, frac: number) => p.eval(`(() => { const e = __f(${JSON.s
 const sec = (title: string) => `[...document.querySelectorAll(".set-sec")].find((s) => s.querySelector("h3")?.textContent.trim() === ${JSON.stringify(title)})`;
 
 
-// Set by ear steps: Start, the 10 s loop, Next (map), Plot values at two volumes, Save.
-const earStart = async (p: Page) => { await p.click("button", "Start Set by ear"); await sleep(400); await p.click("button", "Loop 10 s from here"); await sleep(300); };
+// Set by ear steps: Start, Next (map), Plot values at three volumes (levels in dB; the system volume of the scenes reaches them), Use this sound.
+const earOpts = { ...eqPage("ear"), sc: { ...READY, vol: 0.55 } };
+const earStart = async (p: Page) => { await p.click("button", "Start Set by ear"); await sleep(400); };
 const earNext = async (p: Page) => { await p.click("button", "Next: map the sound"); await sleep(500); };
 const toastOff = (p: Page) => p.eval(`document.querySelectorAll("[role=alert] button, .toast button").forEach((b) => b.click())`);
-const earDot = async (p: Page, vol: number, bass: number, treble: number) => {
-  await p.setValue(".ear input[aria-label='Player volume']", vol);
+const earDot = async (p: Page, level: number, bass: number, treble: number) => {
+  await p.setValue(".ear input[aria-label='Volume']", level);
   await p.setValue("input[aria-label='Bass boost, dB']", bass); await p.setValue("input[aria-label='Treble boost, dB']", treble);
   await p.click("button", "Plot values"); await sleep(200);
 };
-const earPlot = async (p: Page) => { await earDot(p, -4, 2.6, 1.4); await earDot(p, -12, 6, 3.6); await earDot(p, -20, 9, 5.5); };
-const earSave = async (p: Page) => { await p.click("button", "Save result"); await sleep(500); };
+const earPlot = async (p: Page) => { await earDot(p, 78, 2.6, 1.4); await earDot(p, 68, 6, 3.6); await earDot(p, 58, 9, 5.5); };
+const earUse = async (p: Page) => { await p.click("button", "Use this sound"); await sleep(500); };
 
 const SCENES: Scene[] = [
   whole("albums", { ...MUSIC, ls: { ...MUSIC.ls, ...play } }),
@@ -430,7 +431,7 @@ const SCENES: Scene[] = [
   { name: "boost-fine", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "boost-edit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.click('[aria-label="Edit Bass"]'); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "boost", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.top(); await full(p); } },
-  { name: "boost-out", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await sleep(1500); await p.drag(LEVEL, -0.5); await sleep(2500); await p.top(); await sleep(300); await full(p); } },
+  { name: "boost-out", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await sleep(1500); await p.drag(LEVEL, 1.5); await sleep(2500); await p.top(); await sleep(300); await full(p); } },
   whole("response", eqPage("preview", { view: "response" })),
   whole("eq-bands", eqPage("peq")),
   whole("advanced", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, "Live math"),
@@ -447,10 +448,10 @@ const SCENES: Scene[] = [
   whole("library", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("library") } }),
   { name: "gain-menu", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play } }, run: async (p) => { await ready(p); await p.click("button[data-tour=gain]"); await p.settle(500); await p.shot(); } },
   { name: "ear-start", opts: { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"\"" } }, run: async (p) => { await ready(p); await full(p); } },
-  { name: "ear-markers", opts: eqPage("ear"), run: async (p) => { await ready(p); await earStart(p); await toastOff(p); await full(p); } },
-  { name: "ear-map", opts: eqPage("ear"), run: async (p) => { await ready(p); await earStart(p); await earNext(p); await toastOff(p); await full(p); } },
-  { name: "ear-result", opts: eqPage("ear"), run: async (p) => { await ready(p); await earStart(p); await earNext(p); await earPlot(p); await toastOff(p); await p.eval(`__f("table.dots").scrollIntoView({ block: "end" })`); await full(p); } },
-  { name: "ear-saved", opts: eqPage("ear"), run: async (p) => { await ready(p); await earStart(p); await earNext(p); await earPlot(p); await earSave(p); await p.click("button", "Result"); await toastOff(p); await p.top(); await full(p); } },
+  { name: "ear-markers", opts: earOpts, run: async (p) => { await ready(p); await earStart(p); await toastOff(p); await full(p); } },
+  { name: "ear-map", opts: earOpts, run: async (p) => { await ready(p); await earStart(p); await earNext(p); await toastOff(p); await full(p); } },
+  { name: "ear-result", opts: earOpts, run: async (p) => { await ready(p); await earStart(p); await earNext(p); await earPlot(p); await toastOff(p); await p.eval(`__f("table.dots").scrollIntoView({ block: "end" })`); await full(p); } },
+  { name: "ear-saved", opts: earOpts, run: async (p) => { await ready(p); await earStart(p); await earNext(p); await earPlot(p); await earUse(p); await toastOff(p); await p.top(); await full(p); } },
   { name: "popup-web", opts: { sc: { helper: false } }, popup: { mode: "web", webDb: -12, on: true }, run: async (p) => { await p.settle(); await p.shot(["body"], 0); } },
   { name: "popup-off", opts: { sc: { helper: false } }, popup: { mode: "web", webDb: -12, on: false }, run: async (p) => { await p.settle(); await p.shot(["body"], 0); } },
   { name: "popup-system", opts: { sc: { helper: true, vol: 0.62 } }, popup: { mode: "tabs", webDb: 0, on: true }, run: async (p) => { await p.until(text("62%")); await p.settle(); await p.shot(["body"], 0); } },
@@ -648,7 +649,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await range(p, 0.2); await sleep(2000);
     const t0 = maxTick(await ticks(p)), n0 = await nowIn(p);
     check("(e) mid slider: now line inside the plot", n0.x >= 52 && n0.x <= n0.w - 24, `x=${n0.x.toFixed(0)} of ${n0.w}`);
-    await p.drag(LEVEL, -0.5); await sleep(2500);
+    await p.drag(LEVEL, 1.5); await sleep(2500);
     const t1 = await ticks(p), n1 = await nowIn(p);
     check("(e) loudest: now line inside the plot", n1.x >= 52 && n1.x <= n1.w - 24, `x=${n1.x.toFixed(0)} of ${n1.w}`);
     check("(e) loudest: the axis still ends at 100%", t0 === 100 && maxTick(t1) === 100, `${t0}% -> ${maxTick(t1)}%`);
