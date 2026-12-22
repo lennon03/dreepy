@@ -214,6 +214,7 @@
   .parts button:hover { border-color: #ffffff4d; }
   .looks { width: 220px; }
   .spots { position: absolute; z-index: 3; bottom: 14px; left: 50%; width: 220px; transform: translateX(-50%); }
+  .ring { bottom: 48px !important; height: auto !important; }
   .ring, .ring :global(canvas), .ring :global(.names) { position: absolute; inset: 0; width: 100%; height: 100%; }
   .ring :global(canvas) { cursor: grab; touch-action: none; outline-offset: -3px; }
   .ring :global(canvas.held) { cursor: grabbing; }

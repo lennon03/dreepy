@@ -30,6 +30,7 @@
   import Peq from "./Peq.svelte";
   import Places from "./Places.svelte";
   import Preview from "./Preview.svelte";
+  import EarCompare from "./EarCompare.svelte";
   import SetByEar from "./SetByEar.svelte";
   import Sound from "./Sound.svelte";
   import Spatial from "./Spatial.svelte";
@@ -102,7 +103,7 @@
           </div></details>
         {#if !nav.standalone && s.earResults.length}<EarHistory />{/if}
       {:else}
-        <section use:reveal class="set-sec"><SetByEar /></section>
+        <section use:reveal class="set-sec"><div class="way"><Seg label="Way" value={nav.ui.earWay} options={[{ id: "plot", label: "Plot" }, { id: "compare", label: "Compare" }]} onpick={(v) => (nav.ui.earWay = v)} /></div>{#if nav.ui.earWay === "compare"}<EarCompare />{:else}<SetByEar />{/if}</section>
       {/if}
     </div></Scroll>
   </section>
@@ -110,6 +111,7 @@
 <style>
   a.btn { text-decoration: none; }
   .hd { flex: none; }
+  .way { width: 180px; margin-bottom: 12px; }
   .gnote { flex: none; margin: 0; padding: 6px 16px; }
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .warn { display: flex; flex: none; color: var(--error); }

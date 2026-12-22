@@ -15,6 +15,7 @@
     points: { levelDb: number; name: string; boosts: Record<string, number> }[];
     groups: string[]; // the ids that are tuned
     curve: (id: string, levelDb: number) => number;
+    blind?: boolean; // the values now are the curve's, not what plays: A and B are being compared
     open?: { levelDb: number; boosts: Record<string, number> } | null; // set, not plotted yet
     next?: number | null; // where another dot would help most
     ondrag?: (levelDb: number, id: string, boost: number) => void;
@@ -130,7 +131,7 @@
   const flat = $derived(flatAt(app.settings));
   // the level of the preview's slider (or the playing volume), with its boosts
   const level = $derived(levelProp ?? previewLevel());
-  const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: ear ? player.boostOverride : null }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: g.boostDb })).filter((g) => !ear || ear.groups.includes(g.id)) });
+  const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: ear ? player.boostOverride : null }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: ear?.blind ? ear.curve(g.id, level) : g.boostDb })).filter((g) => !ear || ear.groups.includes(g.id)) });
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
   const bright = (c: string) => `color-mix(in srgb, ${c} 75%, #fff)`; // the markers' lines and names

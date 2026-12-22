@@ -44,7 +44,7 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
 - Drag to turn the room, scroll or pinch to zoom, double-click an empty place to go back. Point at a speaker or a diamond to read what it is.
 - A sound that stands exactly on a speaker has no diamond: its logo is under the speaker's name. Stereo songs show their two speakers, larger and closer.
 - The small logo under a diamond is the kind of sound it carries, judged over a few seconds: sub-bass, bass, instrument, vocals or shimmer (cymbals, chimes). A mix of several has none. It is a good guess, not a fact: a guitar with many bent notes can pass for a voice.
-- **Studio** and **Living room** at the top are two looks of the same room. They show the same things. In the living room, **Speakers** and **Walls** show or hide the loudspeakers and the walls.
+- **Studio** and **Living room** at the top are two looks of the same room. They show the same things. In the living room, **Speakers** and **Walls** show or hide the loudspeakers and the walls. **Ring** shows the same song as lines of light around the listener, seen from the room, from the listener or from above.
 - A stereo song lights only the left and right speakers.
 
 ## Hearing one part

@@ -47,6 +47,16 @@ export function loadResult(r: EarResult) {
   ear.draft = d; ear.activeId = r.id;
 }
 
+const MAX_RESULTS = 30;
+/** Saves a result, the newest first, and puts it in use. */
+export function keepResult(r: EarResult) {
+  const list = app.settings.earResults, i = list.findIndex((x) => x.id === r.id);
+  if (i >= 0) list.splice(i, 1);
+  list.unshift(r);
+  if (list.length > MAX_RESULTS) list.length = MAX_RESULTS;
+  ear.activeId = r.id;
+  useResult(r);
+}
 /** Puts a result in this profile's groups: from then on it is what you hear. */
 export function useResult(r: EarResult) {
   player.boostOverride = null;

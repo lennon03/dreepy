@@ -6,6 +6,8 @@ Open Settings, **Set by ear**. You need a song in the player and **All effects**
 
 ![Set by ear, start](../screenshots/ear-start.webp)
 
+**Plot** and **Compare** at the top are two ways to do it. The rest of this page is about Plot. In **Compare** you choose a quiet and a loud volume, and a few seconds of the song play at the loud one, then as A and B at a quieter one. Press the one that sounds closer to Loud. After the last question you can still move the boosts, then press **Use this sound**. Undo is on the card that shows then.
+
 Press **Start Set by ear**. The volume slider, the graph and the number at the top of the page use the same scale, with quiet on the left and loud on the right. The dimmed end of the slider is louder than the player can go at this system volume.
 
 ## 1. Markers
