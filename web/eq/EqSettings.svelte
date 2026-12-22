@@ -3,8 +3,10 @@
   // "main": Sound, Where it works, Headphones & volume, Spatial & convolution, Advanced, About. "tweak": Volume boost, Equalizer, Set by ear.
   import { tick } from "svelte";
   import { MAX_BOOST_AMOUNT, boostAmountOf } from "../../shared/math";
+  import { hasPlayer } from "../../shared/mode";
   import { app } from "../core";
   import { install, installApp } from "../core/install.svelte";
+  import { currentPlace } from "../core/mode.svelte";
   import { reveal } from "../motion";
   import { SIDEBAR_VIS, nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -24,6 +26,7 @@
   import LoudnessLab from "./LoudnessLab.svelte";
   import MagicFinder from "./MagicFinder.svelte";
   import Markers from "./Markers.svelte";
+  import NeedsPlayer from "./NeedsPlayer.svelte";
   import { eqName, mac } from "./globalText";
   import Output from "./Output.svelte";
   import PageTitle from "./PageTitle.svelte";
@@ -40,6 +43,7 @@
   const part = $derived(page === "tweak" ? null : nav.main.page);
   const tab = $derived(page === "tweak" ? nav.eq.tab : null);
   const s = $derived(app.settings);
+  const there = $derived(hasPlayer(currentPlace()));
   let rangeEl = $state<HTMLElement>();
   // "Set markers" in the preview opens Headphones & volume and leaves a flag: this page takes it once it shows
   $effect(() => {
@@ -64,7 +68,6 @@
   </div>{/if}
 </div></header>
 {#if page === "tweak" && !nav.standalone}<AbStrip always={tab === "ear"} />{/if}
-{#if page === "tweak" && app.globalNeutral}<p class="sec-sub gnote" role="status">Whole computer is on: your effects are applied to all sound, so this player does not apply them again.</p>{/if}
 {#if tab === "peq"}
   <Peq />
 {:else}
@@ -80,9 +83,9 @@
       {:else if part === "advanced"}
         {#if !mac}<div class="which"><Seg label="Advanced" value={nav.main.advanced} options={[{ id: "general", label: "General" }, { id: "output", label: eqName() }]} onpick={(v) => (nav.main.advanced = v)} /></div>{/if}
         {#if nav.main.advanced === "output" && !mac}<Output />{:else}
-        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser</div>
-          <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>
-        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Loudness lab (experimental)</h3></div><LoudnessLab /></section>
+        {#if there}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser</div>
+          <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
+        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Loudness lab (experimental)</h3></div>{#if there}<LoudnessLab />{:else}<NeedsPlayer at="advanced" />{/if}</section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Export and reset</h3></div><ExportReset /></section>
         <details><summary><Icon name="chevron-right" size={16} />Live math</summary><div class="fine"><LiveMath /></div></details>
         {/if}
@@ -102,6 +105,8 @@
             <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Automatic fit</h3></div><MagicFinder /></section>
           </div></details>
         {#if !nav.standalone && s.earResults.length}<EarHistory />{/if}
+      {:else if nav.standalone}
+        <section use:reveal class="set-sec"><NeedsPlayer at="ear" /></section>
       {:else}
         <section use:reveal class="set-sec"><div class="way"><Seg label="Way" value={nav.ui.earWay} options={[{ id: "plot", label: "Plot" }, { id: "compare", label: "Compare" }]} onpick={(v) => (nav.ui.earWay = v)} /></div>{#if nav.ui.earWay === "compare"}<EarCompare />{:else}<SetByEar />{/if}</section>
       {/if}
@@ -112,7 +117,6 @@
   a.btn { text-decoration: none; }
   .hd { flex: none; }
   .way { width: 180px; margin-bottom: 12px; }
-  .gnote { flex: none; margin: 0; padding: 6px 16px; }
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .warn { display: flex; flex: none; color: var(--error); }
   .now { font-size: var(--fs-readout); font-weight: var(--fw-readout); line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -63,6 +63,8 @@ class Nav {
   /** Stops the flow that is running on a settings page (a measurement, Set by ear). Escape calls it before it leaves the page. */
   stop = $state<(() => void) | null>(null);
   ui = $state<Saved>(load());
+  /** The page was opened to show one settings page (a "Needs the music player" button): the first-launch tour waits, as it would close it. */
+  sent = false;
   /** The settings shown as a page of their own (/settings): no player, no library, no Set by ear. */
   standalone = $state(false);
   /** A phone's width: the sidebar is a drawer, and the queue or the lyrics take the main area while open. */
@@ -105,6 +107,14 @@ class Nav {
     if (location.hash === "#extension") {
       this.settings = "main";
       this.main.page = "where";
+      history.replaceState(null, "", location.pathname);
+    }
+    // back from "Needs the music player" (core/places.svelte.ts openPlayer)
+    const to = location.hash.slice(1);
+    if (to === "ear" || to === "spatial" || to === "advanced") {
+      this.sent = true;
+      if (to === "ear") { this.eq.tab = "ear"; this.settings = "equalizer"; }
+      else { this.main.page = to; this.settings = "main"; }
       history.replaceState(null, "", location.pathname);
     }
   }

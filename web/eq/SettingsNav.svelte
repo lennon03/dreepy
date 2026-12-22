@@ -23,8 +23,6 @@
   ];
   /** Opens a page by its id (an address, a link on another page). */
   export const openEntry = (id: string) => entries.find((e) => e.id === id)?.open();
-  /** What needs the player or the library: not on the page of its own (/settings). */
-  const NEEDS_PLAYER = ["library", "ear"];
   /** The breadcrumb after "Settings": its parents (with a way back) and the page. */
   export function crumbs(): { parents: { label: string; open?: () => void }[]; page: string } {
     const e = entries.find((x) => x.on());
@@ -32,11 +30,21 @@
   }
 </script>
 <script lang="ts">
+  import { hasPlayer, hiddenEntries } from "../../shared/mode";
+  import { currentPlace } from "../core/mode.svelte";
+  import { openPlayer } from "../core/places.svelte";
   import Icon from "../player/ui/Icon.svelte";
 
   let width = $state(innerWidth);
   const rail = $derived(width < 1000); // at 800 px the column needs the room: icons only, names in tooltips
-  const shown = $derived(entries.filter((e) => !(nav.standalone && NEEDS_PLAYER.includes(e.id))));
+  const hidden = $derived(hiddenEntries(nav.standalone, currentPlace()));
+  const shown = $derived(entries.filter((e) => !hidden.includes(e.id)));
+  // outside the player's place, "Music player" first switches back to it
+  function music(ev: MouseEvent) {
+    if (hasPlayer(currentPlace()) || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    void openPlayer();
+  }
   const top = $derived(shown.filter((e) => !e.bottom));
   const bottom = $derived(shown.filter((e) => e.bottom));
   // in the rail the name shows to the right of the icon, as in the player's collapsed sidebar
@@ -59,9 +67,9 @@
   {#if nav.standalone}
     {#each [["/", "Home", "arrow-left"], ["/player", "Music player", "music"]] as const as [href, label, icon]}
       {#if rail}
-        <a class="item" {href} aria-label={label} onpointerenter={(ev) => enter(ev, label)} onpointerleave={() => (fly = null)}><Icon name={icon} size={16} /></a>
+        <a class="item" {href} aria-label={label} onclick={href === "/player" ? music : undefined} onpointerenter={(ev) => enter(ev, label)} onpointerleave={() => (fly = null)}><Icon name={icon} size={16} /></a>
       {:else}
-        <a class="item" {href}><Icon name={icon} size={16} /><span class="ellipsis">{label}</span></a>
+        <a class="item" {href} onclick={href === "/player" ? music : undefined}><Icon name={icon} size={16} /><span class="ellipsis">{label}</span></a>
       {/if}
     {/each}
   {:else}{@render item(null)}{/if}

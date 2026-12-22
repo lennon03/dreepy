@@ -1,9 +1,11 @@
 <script lang="ts">
   // The page at `/`: what Dreepy is for in one line, six boxes (player, sound settings, install, extension, helper, better binaural sound), then two outside tools.
   import { HELPER_LAUNCH_URL } from "../../shared/extension";
+  import { hasPlayer } from "../../shared/mode";
   import { mobile } from "../core/mobile";
   import { ext, watchExtension } from "../core/ext.svelte";
   import { helper, startHelper, useHelper } from "../core/helper.svelte";
+  import { currentPlace } from "../core/mode.svelte";
   import { install, installApp } from "../core/install.svelte";
   import { EXTENSION_ZIP, RELEASES, linux } from "../eq/globalText";
   import Icon from "../player/ui/Icon.svelte";
@@ -25,6 +27,12 @@
   $effect(() => watchExtension());
   const x = $derived(ext.status);
   const setUp = isSetUp();
+  // "Music player" switches back to the player's place first (the switch is loaded only then)
+  async function music(e: MouseEvent) {
+    if (hasPlayer(currentPlace()) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    await (await import("../core/places.svelte")).openPlayer();
+  }
 </script>
 
 <svelte:window onclick={follow} />
@@ -42,7 +50,7 @@
       <section class="box">
         <span class="ic"><Icon name="music" size={22} /></span>
         <h2>Music player</h2>
-        <span class="act"><a class="btn primary" href="/player">Open</a></span>
+        <span class="act"><a class="btn primary" href="/player" onclick={music}>Open</a></span>
       </section>
 
       <section class="box">

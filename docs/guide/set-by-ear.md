@@ -2,7 +2,7 @@
 
 Set by ear tunes the boost by listening. You pick a few volumes, set how much bass and treble sounds right at each, and Dreepy works out the curve between them. Only the differences between levels matter, so errors in your gear specs cancel out.
 
-Open Settings, **Set by ear**. You need a song in the player and **All effects** switched on. The volume only goes up when you move the slider or press a button that says so.
+Open Settings, **Set by ear**. It needs the music player: in another [place](modes.md), press **Music player** there first. You need a song in the player and **All effects** switched on. The volume only goes up when you move the slider or press a button that says so.
 
 ![Set by ear, start](../screenshots/ear-start.webp)
 

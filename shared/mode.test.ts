@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { computeLevel } from "./math";
-import { fromMode, isMode, isPlace, modeOf, syncGear, type Mode } from "./mode";
+import { fromMode, hasPlayer, hiddenEntries, isMode, isPlace, modeOf, PLACES, syncGear, type Mode } from "./mode";
 import { KNOWN_GEAR } from "./test-settings";
 
 const fresh = () => structuredClone(KNOWN_GEAR);
@@ -44,4 +44,15 @@ test("a gear the user made estimated themselves stays so", () => {
   expect(syncGear(true, s, [])).toBeNull();
   expect(syncGear(true, s, ["other"])).toBeNull();
   expect(s.gear.estimated).toBe(true);
+});
+
+test("the music player is there in its own place only", () => {
+  expect(PLACES.filter((p) => hasPlayer(p.id)).map((p) => p.id)).toEqual(["player"]);
+});
+
+test("settings entries: inside the player all, without it no Library, and Set by ear only where it can say what it needs", () => {
+  for (const p of PLACES) expect(hiddenEntries(false, p.id)).toEqual([]);
+  expect(hiddenEntries(true, "player")).toEqual(["library", "ear"]);
+  expect(hiddenEntries(true, "browser")).toEqual(["library"]);
+  expect(hiddenEntries(true, "computer")).toEqual(["library"]);
 });

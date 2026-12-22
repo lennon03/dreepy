@@ -23,7 +23,7 @@ Load it as in [the extension page](extension.md): Developer mode, **Load unpacke
 - Raise the **Amount** on the Sound page.
 - Settings from before the setup existed can have markers that never fit your gear. Settings, Advanced, **Reset to defaults** gives you the new ones.
 - Check the markers and the groups under Volume boost.
-- While Whole computer is on, the player and the extension add nothing of their own: the helper does it all.
+- While Whole computer is on, the extension adds nothing of its own: the helper does it all.
 
 ## The sound is cut
 
@@ -31,7 +31,7 @@ The system volume is above your volume limit (60% by default, under Headphones &
 
 ## Double EQ (too much bass, or a doubled sound)
 
-Dreepy never applies its EQ twice itself: while Whole computer is on, the player and the extension are left flat. Check that nothing else applies an EQ too: another EQ in Equalizer APO's `config.txt` or on the same device, a headphone app, or the same profile in two extensions.
+Dreepy never applies its EQ twice itself: while Whole computer is on, the extension is left flat. Check that nothing else applies an EQ too: another EQ in Equalizer APO's `config.txt` or on the same device, a headphone app, or the same profile in two extensions.
 
 ## The sound is flat after I quit the helper
 

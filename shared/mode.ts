@@ -12,11 +12,15 @@ export type Need = "extension" | "helper" | "apo";
 
 export const PLACES: readonly { id: Place; title: string; line: string; needs: readonly Need[] }[] = [
   { id: "player", title: "Dreepy player", line: "Your music files", needs: [] },
-  { id: "browser", title: "Browser", line: "Every tab, and the player", needs: ["extension"] },
+  { id: "browser", title: "Browser", line: "Every tab", needs: ["extension"] },
   { id: "computer", title: "Whole computer", line: "Every app", needs: ["helper", "apo"] },
 ];
 export const placeInfo = (p: Place) => PLACES.find((x) => x.id === p)!;
 export const isPlace = (x: unknown): x is Place => x === "player" || x === "browser" || x === "computer";
+/** The music player (library, queue, lyrics, visualiser, play bar) is there only in the player's own place. Elsewhere only the settings show. */
+export const hasPlayer = (p: Place): boolean => p === "player";
+/** The settings entries left out. `alone`: the settings as a page without the player. Outside the player's place Set by ear stays, to say what it needs. */
+export const hiddenEntries = (alone: boolean, p: Place): readonly string[] => (!alone ? [] : hasPlayer(p) ? ["library", "ear"] : ["library"]);
 
 /** music: tabs are left alone. tabs: tabs follow the system volume. web: tabs have a volume of their own. computer: everything, through the helper. */
 export type Mode = "music" | "tabs" | "web" | "computer";

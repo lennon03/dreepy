@@ -1,22 +1,30 @@
 # Where it works
 
-Dreepy can improve the sound in three places. You pick one in the [setup](https://dreepy-inky.vercel.app/start), later under Settings, **Where it works**, or with the button at the bottom left of the player.
+Dreepy can improve the sound in three places. You pick one in the [setup](https://dreepy-inky.vercel.app/start), later under Settings, **Where it works**, or, while you are in the music player, with the button at its bottom left.
 
 ![The menu in the player](../screenshots/place-menu-ready.webp)
 
 | Place | What it changes | What it needs |
 |---|---|---|
 | Dreepy player | The music files you play in Dreepy | Nothing to install |
-| Browser | Browser tabs such as YouTube, and the Dreepy player | The [extension](extension.md) |
+| Browser | Browser tabs such as YouTube | The [extension](extension.md) |
 | Whole computer | Everything the computer plays | The [helper](helper.md) and Equalizer APO (Linux: EasyEffects) |
 
-If a place lacks something, picking it opens **Where it works**, which lists the missing part with the steps to get it. Each part turns green by itself once it is there. If a part goes away later (you quit the helper, say), the button in the player shows a red dot.
+If a place lacks something, picking it opens **Where it works**, which lists the missing part with the steps to get it. Each part turns green by itself once it is there. If a part goes away later (you quit the helper, say), the Sound page says so.
 
 ![A part is missing](../screenshots/where-missing.webp)
 
+## The music player
+
+The music player is there only while the place is **Dreepy player**. In **Browser** and **Whole computer** Dreepy shows the sound settings instead: no library, queue, lyrics, visualiser or play bar. A song that plays is paused.
+
+Press **Music player** (in the settings, or **Open** under Music player on the home page) to go back. That switches the place to Dreepy player at once. Your library, queue, position and settings are as you left them.
+
+Set by ear, spatial audio and the loudness lab need the music player. Where you meet one of them in another place, it says so and has a button that takes you there.
+
 ## Which volume the boost follows
 
-You do not have to choose. If the helper is connected, the boost follows your **system volume**, so your volume keys work as always. If it is not, the boost follows Dreepy's own slider: the one in the player, or the **Volume** slider in the extension for browser tabs. Then set the system volume once to the loudest you would want, and leave it there.
+You do not have to choose. If the helper is connected, the boost follows your **system volume**, so your volume keys work as always. If it is not, the boost follows Dreepy's own slider: the one in the music player, or the **Volume** slider in the extension for browser tabs. Then set the system volume once to the loudest you would want, and leave it there.
 
 To keep Dreepy's own slider while the helper runs, switch off **Follow the system volume**. Whole computer always follows the system volume.
 
@@ -34,4 +42,4 @@ The exact numbers of your gear (Headphones & volume) only count while the system
 
 ## Nothing is applied twice
 
-While Whole computer is on, the player and the extension do not apply their own effects. The helper does it once, for everything. Leaving Whole computer turns it off at the helper first.
+While Whole computer is on, the extension does not apply its own effects. The helper does it once, for everything. Leaving Whole computer turns it off at the helper first.
