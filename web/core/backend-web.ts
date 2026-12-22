@@ -14,7 +14,7 @@ import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGai
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
-import { failureMemory, knownPeakDb } from "./web/measuring";
+import { failureMemory, knownPeakDb, measuredPeakDb } from "./web/measuring";
 import { measureSong, measureSongFirst } from "./web/measure-client";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
 import { parseLyrics } from "../../shared/lyrics";
@@ -26,7 +26,7 @@ interface WebFolder extends Folder { handle?: DirHandle; single?: boolean } // s
 interface WebTrack extends Track {
   folderId: number; path: string; size: number; mtime: number;
   art: string | null; // key in the art store
-  handle?: FileHandle; trackPeak: number | null; measured: boolean;
+  handle?: FileHandle; trackPeak: number | null; measured: boolean; channels?: number;
   webLyrics?: string; // the text lrclib.net gave, kept with the song
   profile?: LoudnessProfile; // the loudness lab's analysis, kept with the song; a changed file is a new record without it
 }
@@ -93,7 +93,7 @@ async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string,
         const rec = {
           folderId: folder.id, path: f.path, size: file.size, mtime: file.lastModified, title: tags.title, artist: tags.artist,
           albumArtist: tags.albumArtist, album: tags.album, trackNo: tags.trackNo, discNo: tags.discNo, year: tags.year, genre: tags.genre,
-          durationSec: tags.durationSec, spatial: tags.spatial, trackGainDb: tags.trackGainDb, albumGainDb: tags.albumGainDb, trackPeak: tags.trackPeak,
+          durationSec: tags.durationSec, spatial: tags.spatial, trackGainDb: tags.trackGainDb, albumGainDb: tags.albumGainDb, trackPeak: tags.trackPeak, channels: tags.channels,
           hasArt: key !== null, art: key, format: ext(f.path), addedAt: was?.addedAt ?? Date.now(), loudnessLufs: null, measured: false, handle: f.handle,
         };
         t = (was ? { ...rec, id: was.id } : rec) as WebTrack; // a new record gets its id from the store
@@ -263,11 +263,11 @@ async function measureSpatial(t: WebTrack, file: File): Promise<GainResult> {
   return gain;
 }
 
-/** `peak`: a song with a gain but no known peak (measured before peaks were kept, or tags without one) is measured for it. */
+/** `peak`: a song with a gain but no measured peak (measured before peaks were kept, or gain from tags) is measured for it. */
 function measureTrack(id: number, peak = false): Promise<GainResult> {
   const t = tracks.get(id);
   if (!t) return Promise.reject(new Error("song not found"));
-  if (!needsGain(t) && !(peak && knownPeakDb(t) === null)) return Promise.resolve(resultOf(t));
+  if (!needsGain(t) && !(peak && measuredPeakDb(t) === null)) return Promise.resolve(resultOf(t));
   const key = t.spatial ? `${id}:${targetRender()}` : String(id);
   let p = inflight.get(key);
   if (!p) {
@@ -475,6 +475,8 @@ export const webBackend: Backend = {
     await load();
     const file = await fileOf(id, true);
     const t = tracks.get(id);
+    // a peak from the tags is an estimate with a margin: the song that plays is measured in the background
+    if (t && !t.spatial && !needsGain(t) && measuredPeakDb(t) === null && knownPeakDb(t) !== null) void measureTrack(id, true).catch(() => {});
     if (t?.spatial) { // an Atmos song is rendered by the service worker, which is given the file first
       const want = render ?? targetRender();
       played.set(id, { render: want, solo });

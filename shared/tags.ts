@@ -11,7 +11,7 @@ export const COVER_EXTS = ["jpg", "jpeg", "png", "webp"];
 export interface Tags {
   title: string; artist: string; albumArtist: string; album: string;
   trackNo: number | null; discNo: number | null; year: number | null; genre: string | null;
-  durationSec: number; spatial: boolean; trackGainDb: number | null; albumGainDb: number | null; trackPeak: number | null; hasPicture: boolean;
+  durationSec: number; spatial: boolean; trackGainDb: number | null; albumGainDb: number | null; trackPeak: number | null; hasPicture: boolean; channels?: number;
 }
 
 const fin = (x: number | null | undefined): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -61,6 +61,7 @@ export function tagsOf(md: IAudioMetadata, fileTitle: string, ext = ""): Tags {
     title: c.title || fileTitle, artist, albumArtist: c.albumArtist || artist, album: c.album || "Unknown Album",
     trackNo: int(c.trackNumber), discNo: int(c.discNumber), year: int(c.year), genre: c.genres?.[0] ?? null,
     durationSec: fin(md.format.duration) ?? 0,
+    channels: fin(md.format.numberOfChannels) ?? undefined,
     spatial: md.format.codec === "E-AC-3" || RAW_EAC3_EXTENSIONS.has(ext), // decoded by OpenJOC
     trackGainDb: gainTag(md),
     albumGainDb: moved(md, fin(c.replayGainAlbumGain?.dB)) ?? r128(md.native as never, "R128_ALBUM_GAIN"),
