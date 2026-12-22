@@ -33,6 +33,7 @@ namespace Dreepy
             Validation(G(vectors, "table"));
             ConfigEdits();
             ApoFolder(table);
+            Controller(G(vectors, "table"));
             Console.WriteLine(failures == 0 ? "self-test ok: " + checks + " checks" : "self-test FAILED: " + failures + " of " + checks + " checks");
             return failures == 0 ? 0 : 1;
         }
@@ -203,6 +204,50 @@ namespace Dreepy
             w.Write((short)3); w.Write((short)channels); w.Write(rate); w.Write(rate * channels * 4); w.Write((short)(channels * 4)); w.Write((short)32);
             w.Write(Encoding.ASCII.GetBytes("data")); w.Write(size); w.Write(new byte[size]);
             return m.ToArray();
+        }
+
+        static bool Active(Global g) { return (bool)G(Json.Parse(g.StatusJson()), "active"); }
+
+        /// <summary>The controller on a temp folder, stepped by hand. Loudness off: nothing is captured.</summary>
+        static void Controller(object table)
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "dreepy-selftest-" + Guid.NewGuid().ToString("N"));
+            var before = Environment.GetEnvironmentVariable("DREEPY_APO_CONFIG");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Environment.SetEnvironmentVariable("DREEPY_APO_CONFIG", dir); // the output device is then not looked up in the registry
+                var apo = new EqualizerApo(dir);
+                File.WriteAllText(apo.ConfigPath, "Preamp: -3 dB\r\n");
+                var g = new Global(Path.Combine(dir, "data"), apo);
+                g.Set(true, false, null);
+                Check(g.Enabled && !Active(g), "switched on, nothing written yet: not active");
+                g.Tick();
+                Check(!Active(g) && g.Problem() != null && g.Problem().StartsWith("Your EQ"), "no table: not active, and said so: " + g.Problem());
+                Check(g.SetTable(table) == null, "the table");
+                g.Tick();
+                Check(Active(g) && g.Problem() == null, "written: active. " + g.Problem());
+                g.Tick();
+                Check(Active(g), "nothing new to write: still active");
+
+                File.Delete(apo.DreepyPath);
+                Directory.CreateDirectory(apo.DreepyPath); // a write now fails
+                g.SetTable(table);
+                g.Tick();
+                Check(!Active(g) && g.Problem() != null, "a failed write: not active, and said so");
+                Directory.Delete(apo.DreepyPath);
+                g.Tick();
+                Check(Active(g) && File.Exists(apo.DreepyPath), "the failed write is tried again");
+
+                g.Set(false, null, null);
+                Check(!Active(g), "off: not active");
+                g.Shutdown();
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("DREEPY_APO_CONFIG", before);
+                try { Directory.Delete(dir, true); } catch (Exception) { }
+            }
         }
 
         static void ApoFolder(GlobalTable table)

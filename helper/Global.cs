@@ -323,7 +323,10 @@ namespace Dreepy
             {
                 var supported = apo != null && apo.Exists;
                 var problem = Problem(supported);
-                var active = !stop && supported && settings.Enabled && setupProblem == null && covered != false && restores < MaxRestores;
+                // the player drops its own effects on "active", so only when dreepy.txt really holds them. covered == null (Windows cannot
+                // tell) counts: the file is written all the same, and if the device has Equalizer APO the effects would be applied twice
+                var active = !stop && supported && settings.Enabled && setupProblem == null && covered != false && restores < MaxRestores &&
+                             lastWritten != null && writeProblem == null && !NoTable;
                 return "{\"supported\":" + Json.B(supported) + ",\"backend\":" + (supported ? "\"equalizerapo\"" : "null") +
                        ",\"enabled\":" + Json.B(settings.Enabled) + ",\"loudness\":" + Json.B(settings.Loudness) + ",\"eq\":" + Json.B(EqOn) +
                        ",\"active\":" + Json.B(active) + ",\"problem\":" + Json.Q(problem) +
@@ -374,7 +377,7 @@ namespace Dreepy
             if (writeProblem != null) return writeProblem;
             if (settings.Loudness && DateTime.UtcNow - enabledAt > TimeSpan.FromSeconds(8) && !Listening())
                 return "Dreepy cannot listen to the system sound" + (ListenError() != null ? " (" + ListenError() + ")" : "") + ". It tries again every few seconds.";
-            if (EqOn && table == null) return "Your EQ is not applied yet. Open Dreepy once so it can send it.";
+            if (NoTable) return "Your EQ is not applied yet. Open Dreepy once so it can send it.";
             if (covered == null && !EqualizerApo.Overridden) return "Dreepy could not check that Equalizer APO is on your output device. If you hear no change, turn it on in its Device Selector.";
             return null;
         }
@@ -397,6 +400,9 @@ namespace Dreepy
 
         /// <summary>The EQ is applied: its switch, and always in "Already evened out" (where the EQ is all there is).</summary>
         bool EqOn { get { return settings.Eq || !settings.Loudness; } }
+
+        /// <summary>The EQ should be applied but the app has not sent it yet.</summary>
+        bool NoTable { get { return EqOn && table == null; } }
 
         bool measuring;
 
@@ -431,7 +437,7 @@ namespace Dreepy
             }
         }
 
-        void Tick()
+        internal void Tick() // internal: the self-test steps it
         {
             if (stop || apo == null || !apo.Exists) return;
             var now = DateTime.UtcNow;
@@ -499,7 +505,7 @@ namespace Dreepy
             var useTable = EqOn && table != null;
             var row = useTable ? table.Lookup(x) : new TableRow { FilterGains = new double[0] };
             heldPeakDb = settings.Loudness ? Math.Max(peakDb ?? 0, heldPeakDb - PeakFallDb) : 0;
-            var conv = Convolving(now) ? apo.IrLines(settings.ConvId, settings.ConvChannels) : "";
+            var conv = Convolving(now) && !NoTable ? apo.IrLines(settings.ConvId, settings.ConvChannels) : "";
             var convPeak = conv != "" ? settings.ConvPeak : 0;
             var gain = Math.Max(-60, Math.Min(30, Math.Min(correction + row.Gain, -heldPeakDb - row.Peak - convPeak)));
 
@@ -525,7 +531,7 @@ namespace Dreepy
             }
             else stable = 0;
             previous = next;
-            if (!(force || moved || settled)) return;
+            if (!(force || moved || settled || writeProblem != null)) return; // a failed write is tried again
             if (!force && conv != "" && now - lastWriteAt < TimeSpan.FromSeconds(1)) return;
             force = false;
             stable = 0;
