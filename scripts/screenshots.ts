@@ -442,12 +442,12 @@ const SCENES: Scene[] = [
   { name: "advanced-lab", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, run: async (p) => { await ready(p); await p.eval(`${sec("Export and reset")}?.scrollIntoView({ block: "end" })`); await full(p); } },
   { name: "auto-fit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await p.click("button.btn", "Fit"); await sleep(600); await p.eval(`${sec("Automatic fit")}.scrollIntoView({ block: "center" })`); await full(p); } },
   whole("set-by-ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-a\"" } }),
-  { name: "markers", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.eval(`${sec("Volume markers")}?.scrollIntoView({ block: "start" })`); await full(p); } },
+  { name: "markers", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.click("button.fold", "Advanced"); await p.eval(`${sec("Volume markers")}.scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "long-names", opts: eqPage("preview", { view: "volume", earId: "ear-long" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.eval(`__f(".ear select").scrollIntoView({ block: "end" })`); await full(p); } },
   whole("gain-bars-other", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { sidebarVis: "wave" } } }),
   whole("gain-bars-collapsed", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { collapsed: true } } }),
   whole("library", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("library") } }),
-  { name: "gain-menu", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play } }, run: async (p) => { await ready(p); await p.click("button[data-tour=gain]"); await p.settle(500); await p.shot(); } },
+  { name: "volume", opts: { sc: { ...READY, vol: 0.5 }, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.click("button.fold", "Why this loud"); await p.settle(600); await p.top(); await full(p); } },
   { name: "ear-start", opts: { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"\"" } }, run: async (p) => { await ready(p); await full(p); } },
   { name: "ear-markers", opts: earOpts, run: async (p) => { await ready(p); await earStart(p); await toastOff(p); await full(p); } },
   { name: "ear-map", opts: earOpts, run: async (p) => { await ready(p); await earStart(p); await earNext(p); await toastOff(p); await full(p); } },
@@ -482,7 +482,7 @@ SCENES.push(
 );
 
 /** What docs/screenshots holds: the scenes the guide and the README use. The others run by name. */
-const DOC_SCENES = ["albums", "lyrics", "library", "gain-menu", "place-menu", "place-menu-ready", "hub", "start-where", "sound", "where-missing", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
+const DOC_SCENES = ["albums", "lyrics", "library", "volume", "place-menu", "place-menu-ready", "hub", "start-where", "sound", "where-missing", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
   "boost", "boost-out", "response", "markers", "ear-start", "ear-markers", "ear-map", "ear-result", "ear-saved", "popup-web", "popup-system"];
 
 // ---------- running ----------
@@ -663,7 +663,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   // (f) no volume in dB on the main pages
   const dbText = (p: Page) => p.eval<Record<string, string>>(`(() => {
     const top = [...document.querySelectorAll("*")].filter((e) => /^Settings \\//.test(e.innerText ?? "") && ![...e.children].some((c) => /^Settings \\//.test(c.innerText ?? ""))).at(0)?.parentElement;
-    return { "player volume": __f("[aria-label='Player volume']")?.getAttribute("aria-valuetext") ?? "", "preview readout": __f(".numbers strong")?.innerText ?? "", header: top?.innerText ?? "" }; // the Gain button keeps dB on purpose
+    return { "player volume": __f("[aria-label='Player volume']")?.getAttribute("aria-valuetext") ?? "", "preview readout": __f(".numbers strong")?.innerText ?? "", header: top?.innerText ?? "" };
   })()`);
   const dbCheck = async (label: string, p: Page) => { for (const [k, v] of Object.entries(await dbText(p))) check(`(f) ${label}: ${k} has no dB`, !/\bdB\b/.test(v), JSON.stringify(v)); };
   for (const [label, o] of [["albums", { ...TABS, ls: { ...TABS.ls, ...play } }], ["volume boost", eqPage("preview", { view: "volume" })], ["frequency response", eqPage("preview", { view: "response" })], ["music mode", { ...eqPage("preview", { view: "volume" }), ls: { ...eqPage("preview", { view: "volume" }).ls, "dreepy.mode": "\"music\"" } }]] as const)
