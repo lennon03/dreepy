@@ -2,7 +2,7 @@
 // The speakers' bars are its lamps: twelve lights worked out in the shaders, per corner in the studio, whose floor and walls are finely
 // divided for it, and per pixel of the living room's small picture. Nothing blooms. What moves is instanced.
 import {
-  AdditiveBlending, BackSide, BoxGeometry, type BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, ConeGeometry, CylinderGeometry, DepthTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FloatType, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, LinearSRGBColorSpace, LineBasicMaterial, LineSegments, type Material, Matrix4, Mesh, NearestFilter, type Object3D, OctahedronGeometry, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  AdditiveBlending, BackSide, BoxGeometry, type BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, ConeGeometry, CylinderGeometry, DepthTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, LinearSRGBColorSpace, LineBasicMaterial, LineSegments, type Material, Matrix4, Mesh, NearestFilter, type Object3D, OctahedronGeometry, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { NB, NCH } from "../../../shared/spatial/levels";
@@ -36,7 +36,7 @@ vec3 glow(vec3 p,vec3 n){vec3 s=vec3(0.);for(int i=0;i<${NCH};i++){vec3 d=lamp[i
 /** Half a step of a screen's 256, scattered, so that slow gradients show no bands. */
 const GRAIN = "vec3 grain(vec3 c){return c+(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5)/255.;}";
 
-/** Flat pieces of a room, divided so finely that light worked out at their corners looks smooth. */
+/** Flat pieces of a room, divided as asked: finely, light worked out at their corners looks smooth. */
 function plane(out: { p: number[]; n: number[]; i: number[] }, at: Vector3, u: Vector3, v: Vector3, nu: number, nv: number): void {
   const from = out.p.length / 3, n = new Vector3().crossVectors(u, v).normalize();
   for (let b = 0; b <= nv; b++) for (let a = 0; a <= nu; a++) { out.p.push(at.x + (u.x * a) / nu + (v.x * b) / nv, at.y + (u.y * a) / nu + (v.y * b) / nv, at.z + (u.z * a) / nu + (v.z * b) / nv); out.n.push(n.x, n.y, n.z); }
@@ -44,12 +44,15 @@ function plane(out: { p: number[]; n: number[]; i: number[] }, at: Vector3, u: V
 }
 const ROOMY = 0.42; // from a side speaker to its wall
 const FRONT = 3.4, RISE = 1.9; // how far the floor comes towards us and the walls go up, fading
-function shell({ w, d, h }: Shape): BufferGeometry {
+/** `fine`: for the light; without it each face is one piece, enough for what is worked out per pixel. */
+function shell({ w, d, h }: Shape, fine = false): BufferGeometry {
   const o = { p: [] as number[], n: [] as number[], i: [] as number[] }, x = w / 2 + ROOMY, back = -d / 2 - 0.3, deep = d / 2 + FRONT - back, high = h + RISE;
-  plane(o, new Vector3(-x, 0, back + deep), new Vector3(2 * x, 0, 0), new Vector3(0, 0, -deep), 72, 84);
-  plane(o, new Vector3(-x, 0, back), new Vector3(2 * x, 0, 0), new Vector3(0, high, 0), 72, 34);
-  plane(o, new Vector3(-x, 0, back + deep), new Vector3(0, 0, -deep), new Vector3(0, high, 0), 72, 30);
-  plane(o, new Vector3(x, 0, back), new Vector3(0, 0, deep), new Vector3(0, high, 0), 72, 30);
+  // the walls take only the speakers' smooth glow; the floor also their shadows, which need it twice as fine
+  const cut = (n: number) => (fine ? n : 1);
+  plane(o, new Vector3(-x, 0, back + deep), new Vector3(2 * x, 0, 0), new Vector3(0, 0, -deep), cut(72), cut(84));
+  plane(o, new Vector3(-x, 0, back), new Vector3(2 * x, 0, 0), new Vector3(0, high, 0), cut(36), cut(17));
+  plane(o, new Vector3(-x, 0, back + deep), new Vector3(0, 0, -deep), new Vector3(0, high, 0), cut(36), cut(15));
+  plane(o, new Vector3(x, 0, back), new Vector3(0, 0, deep), new Vector3(0, high, 0), cut(36), cut(15));
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(o.p, 3));
   g.setAttribute("normal", new Float32BufferAttribute(o.n, 3));
@@ -129,7 +132,8 @@ export class Room {
   private hue = { value: new Float32Array(NCH * 3) };
   private size = { value: new Vector3() }; // of the room
   private colors: Color[];
-  private walls: Mesh | null = null;
+  /** The studio's floor and walls: what stays as it is until the view changes, the speakers' light on them (small, it is soft), and the two put together. */
+  private walls: { mesh: Mesh; base: Mesh; light: Mesh; still: WebGLRenderTarget; glow: WebGLRenderTarget; stale: boolean } | null = null;
   private decor: { scene: Scene; camera: PerspectiveCamera; plain: WebGLRenderTarget; lit: WebGLRenderTarget; light: { scene: Scene; back: Matrix4; near: Vector2 }; texel: { value: number }; size: { value: number }; things: Furniture; stale: boolean } | null = null;
   private parts: Parts = { walls: true, speakers: true };
   private shaped = "";
@@ -148,23 +152,38 @@ export class Room {
     const SPK = `uniform vec4 spk[${NCH}];uniform float reach[${NCH}];uniform vec2 lean[${NCH}];`;
     if (!look.furnish) {
       const { size } = this;
-      // floor and walls: a soft light from above, the speakers' light, and the dark along the edges. Past the room they fade into the page
-      this.walls = new Mesh(new BufferGeometry(), new ShaderMaterial({
-        uniforms: { ...light, size },
-        vertexShader: `${GLOW}varying vec3 o;varying vec3 l;varying vec3 f;void main(){o=position;f=normal;l=glow(o,f);
+      // floor and walls: a soft light from above, the speakers' light, and the dark along the edges. Past the room they fade into the page.
+      // A pixel is `still.rgb + light * still.a`, so only the light is worked out for every picture
+      const still = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
+      const glow = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+      const light3 = new Mesh(new BufferGeometry(), new ShaderMaterial({
+        depthTest: false, depthWrite: false, uniforms: { ...light },
+      vertexShader: `${GLOW}varying vec3 o;varying vec3 l;varying vec3 f;void main(){o=position;f=normal;l=glow(o,f);
           if(f.y>.5){vec3 s=vec3(0.);for(int i=0;i<${NCH};i++){vec3 d=lamp[i].xyz-o;float r=dot(d,d),v=1.;
             if(lamp[i].y<1.2){vec2 a=lamp[i].xz,b=o.xz-a;float t=clamp(-dot(a,b)/dot(b,b),0.,1.),q=length(a+b*t),k=length(o.xz);v=mix(1.,smoothstep(.1,.24+.16*k,q),(1.-smoothstep(.3,2.6,k))*step(t,.999));}
             s+=hue[i]*(lamp[i].w*v*max(0.,.12+.88*d.y/sqrt(r+1e-4))/(.28+r+.32*r*r));}l=s;}
           gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);}`,
-        fragmentShader: `${GRAIN}uniform vec3 size;varying vec3 o;varying vec3 l;varying vec3 f;
+        fragmentShader: "varying vec3 l;void main(){gl_FragColor=vec4(l,1.);}",
+      }));
+      const base = new Mesh(new BufferGeometry(), new ShaderMaterial({
+        depthTest: false, depthWrite: false, uniforms: { size },
+        vertexShader: "varying vec3 o;varying vec3 f;void main(){o=position;f=normal;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);}",
+        fragmentShader: `uniform vec3 size;varying vec3 o;varying vec3 f;
           float seam(float x){float d=abs(fract(x+.5)-.5)/fwidth(x);return 1.-clamp(d,0.,1.);}
           void main(){float x=size.x*.5+${num(ROOMY)},b=-size.z*.5-.3,z=1.-smoothstep(size.z*.5+.1,size.z*.5+${FRONT.toFixed(1)}-.2,o.z),wall=x-abs(o.x),back=o.z-b,k,line,ao;
             if(f.y>.5){k=.62+.5*exp(-dot(o.xz,o.xz)*.13);ao=(1.-.42*exp(-wall*3.6))*(1.-.42*exp(-back*3.6));line=max(seam(o.x/.9),seam((o.z-b)/.9));}
             else{float side=step(.5,abs(f.x));k=mix(.6,.46,side);ao=(1.-.45*exp(-o.y*3.))*(1.-.3*exp(-mix(wall,back,side)*3.6));z*=1.-smoothstep(size.y*.35,size.y+${RISE.toFixed(1)}-.25,o.y);line=seam(mix(o.x/1.8+.5,(o.z-b)/1.8,side))*.8;}
-            vec3 c=vec3(.158,.16,.17)*k*ao+l*ao*(f.y>.5?.38:.24);
-            c*=1.-.2*line;gl_FragColor=vec4(grain(mix(${vec(look.bg)},c,z)),1.);}`,
+            gl_FragColor=vec4(mix(${vec(look.bg)},vec3(.158,.16,.17)*k*ao*(1.-.2*line),z),ao*(f.y>.5?.38:.24)*(1.-.2*line)*z);}`,
       }));
-      this.put(this.walls, 0);
+      const mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({
+        uniforms: { still: { value: still.texture }, glow: { value: glow.texture } },
+        vertexShader: "void main(){gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}",
+        fragmentShader: `${GRAIN}uniform sampler2D still,glow;void main(){vec4 s=texelFetch(still,ivec2(gl_FragCoord.xy),0);
+          gl_FragColor=vec4(grain(s.rgb+texture2D(glow,gl_FragCoord.xy/vec2(textureSize(still,0))).rgb*s.a),1.);}`,
+      }));
+      for (const m of [light3, base]) m.frustumCulled = false;
+      this.walls = { mesh, base, light: light3, still, glow, stale: true };
+      this.put(mesh, 0);
       // the shade where something stands on the floor
       const shade = quad(TOP + 5);
       fixed(shade, "who", Array.from({ length: TOP + 5 }, (_, i) => (i < TOP ? [i, plateOf(i) / 2, METER.deep / 2] : i < TOP + 4 ? [i, 0.03, 0.03] : [-1, 0.15, 0.13])).flat(), 3);
@@ -338,7 +357,7 @@ export class Room {
 
   /** Shows or hides parts of the furnished room, from the next picture on. */
   show(parts: Parts): void { this.parts = parts; if (this.decor?.things) { this.decor.things.show(parts); this.restage(); } }
-  private restage(): void { if (this.decor) { this.decor.stale = true; this.renderer.shadowMap.needsUpdate = true; } }
+  private restage(): void { if (this.walls) this.walls.stale = true; if (this.decor) { this.decor.stale = true; this.renderer.shadowMap.needsUpdate = true; } }
 
   /** Fits a picture of this size (css pixels). Returns what a logo takes there, in room units. */
   resize(eye: Eye, w: number, h: number, dpr: number): number {
@@ -349,7 +368,12 @@ export class Room {
     if (key !== this.shaped) {
       this.shaped = key;
       this.size.value.set(shape.w, shape.h, shape.d);
-      if (this.walls) { this.walls.geometry.dispose(); this.walls.geometry = shell(shape); }
+      if (this.walls) {
+        const { mesh, base, light } = this.walls;
+        for (const m of [mesh, base, light]) m.geometry.dispose();
+        mesh.geometry = base.geometry = shell(shape);
+        light.geometry = shell(shape, true);
+      }
       if (this.decor) {
         free(this.decor.scene);
         this.decor.scene.clear();
@@ -377,6 +401,7 @@ export class Room {
     this.px.value = k * scaleOf(k * now.zoom);
     for (let c = 0; c < NCH; c++) { this.spk.value.set([eye.at[c * 3]!, eye.at[c * 3 + 1]!, eye.at[c * 3 + 2]!, size[c]!], c * 4); this.reach.value[c] = eye.reach[c]!; }
     this.lean.value.set(eye.lean);
+    if (this.walls) this.walls.stale = true;
     if (!decor) return;
     // whole screen pixels each, about as large in the room at every size of the picture
     const r = this.renderer.getPixelRatio(), step = Math.max(1, Math.round((0.0175 / (k * now.zoom)) * r)), cols = Math.ceil((w * r) / step), rows = Math.ceil((h * r) / step), t = (step * k) / r, left = mx - (w * k) / 2, foot = my - (h * k) / 2;
@@ -438,6 +463,7 @@ export class Room {
     this.drawTrails(d);
     for (const a of this.moved) a.needsUpdate = true;
     this.renderer.info.reset();
+    this.drawWalls();
     if (this.decor) {
       const { decor, renderer } = this;
       if (decor.stale) { decor.stale = false; renderer.setRenderTarget(decor.plain); renderer.render(decor.scene, decor.camera); }
@@ -446,6 +472,25 @@ export class Room {
       renderer.setRenderTarget(null);
     }
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private drawn = new Vector2();
+  private drawWalls(): void {
+    const { walls, renderer, camera, drawn } = this;
+    if (!walls) return;
+    const { still, glow, base, light } = walls, { x: w, y: h } = renderer.getDrawingBufferSize(drawn);
+    renderer.setClearColor(this.look.bg, 0); // where there is no wall, the page's colour takes no light
+    if (walls.stale) {
+      walls.stale = false;
+      still.setSize(w, h);
+      glow.setSize(Math.ceil(w / 3), Math.ceil(h / 3));
+      renderer.setRenderTarget(still);
+      renderer.render(base, camera);
+    }
+    renderer.setRenderTarget(glow);
+    renderer.render(light, camera);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(this.look.bg, 1);
   }
 
   /** Counts the time between pictures while they follow each other, and lowers the sharpness when they are slow and that helps. */
@@ -490,6 +535,7 @@ export class Room {
   }
 
   dispose(): void {
+    if (this.walls) { const { base, light, still, glow } = this.walls; for (const m of [base, light]) { m.geometry.dispose(); (m.material as Material).dispose(); } still.dispose(); glow.dispose(); }
     if (this.decor) { this.decor.plain.depthTexture?.dispose(); this.decor.plain.dispose(); this.decor.lit.dispose(); free(this.decor.scene); free(this.decor.light.scene); }
     free(this.scene);
     this.renderer.dispose();

@@ -146,10 +146,11 @@ export class Eye {
       at[i] = mix((px - 0.5) * shape.w, (c ? 1 : -1) * PAIR.x, two);
       at[i + 1] = (c >= TOP ? shape.h : 0) + (this.raised ? RAISE[c]! * size[c]! : 0);
       at[i + 2] = mix((pz - 0.5) * shape.d, PAIR.z, two);
-      // perspective makes near bars longer, and looking down on them shorter: what is left of both is taken out
-      const x = at[i]!, y = at[i + 1]!, z = at[i + 2]!;
-      this.project(this.p, 0, x, y, z); this.project(this.q, 0, x, y + METER.h, z);
-      this.reach[c] = (METER.h * METER.h * this.cp) / Math.max(0.05, this.q[1] - this.p[1]);
+      // perspective makes near bars longer, and looking down on them shorter: the length that shows the same is solved for, since
+      // turned far down a first guess is far off
+      const x = at[i]!, y = at[i + 1]!, z = at[i + 2]!, seen = METER.h * this.cp;
+      this.project(this.p, 0, x, y, z);
+      this.reach[c] = (seen * this.depth(x, y, z)) / Math.max(0.05, DISTANCE * this.cp + (this.p[1] + seen) * this.sp);
       const aside = ((x * this.ca - z * this.sa) * (this.depth(x, y + METER.h, z) / this.depth(x, y, z) - 1)) / METER.h;
       this.lean[c * 2] = aside * this.ca; this.lean[c * 2 + 1] = -aside * this.sa;
     }

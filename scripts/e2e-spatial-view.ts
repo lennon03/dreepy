@@ -347,6 +347,27 @@ try {
       await b.click();
     }
     await page.locator("button.pb[aria-label=Play]").click();
+    // Ring: drawn while something changes, at rest otherwise
+    await look("Ring");
+    await page.locator(".room .ring .name.on").first().waitFor({ timeout: 15000 });
+    await page.locator("button.pb[aria-label=Pause]").click();
+    await sleep(8000);
+    const rests = async () => { await sleep(3000); const a = await draws(); await sleep(1000); return (await draws()) === a; };
+    check(await rests(), "Ring: nothing is drawn while paused");
+    for (const [what, act] of [
+      ["turned", () => page.locator(".room .ring canvas").press("ArrowLeft")],
+      ["another view", () => page.locator(".room .spots").getByText("Above", { exact: true }).click()],
+      ["resized", () => page.setViewportSize({ width: 1200, height: 760 })],
+      ["a part isolated", () => page.locator(".room .ring .name.speaker.on").first().click()],
+    ] as const) {
+      const d = await draws();
+      await act();
+      await sleep(600);
+      check((await draws()) > d && (await rests()), `Ring, paused: ${what}, it is drawn and rests again`);
+    }
+    await page.locator("footer button.alone").click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator("button.pb[aria-label=Play]").click();
     await look("Studio");
     await drawn(5);
     // closing
