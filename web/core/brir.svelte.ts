@@ -23,31 +23,35 @@ export async function loadBrir(): Promise<void> {
   await push();
 }
 
-/** Choose a WAV: checked here, then stored and switched on. */
-export async function chooseBrir(file: File): Promise<void> {
+// One after another: with two quick choices the last one stays, and a switch in between reads what is really stored.
+let last: Promise<unknown> = Promise.resolve();
+const inTurn = (run: () => Promise<void>): Promise<void> => { const p = last.then(run); last = p.catch(() => {}); return p; };
+
+/** Choose a WAV: checked here, then stored and switched on. When either fails, the old one stays. */
+export const chooseBrir = (file: File): Promise<void> => inTurn(async () => {
   const bytes = await file.arrayBuffer();
   if (bytes.byteLength < 44 || bytes.byteLength > MAX_BYTES) throw new Error("The file is empty or larger than 15 MB");
   await Engine.brirChannels(bytes); // throws if it is not audio we can use
-  await idb.put("brir", { name: file.name.slice(0, 200) || "impulse.wav", bytes }, "file");
-  await idb.put("brir", { enabled: true, gainDb: brir.gainDb }, "opts");
+  await idb.putAll("brir", [["file", { name: file.name.slice(0, 200) || "impulse.wav", bytes }], ["opts", { enabled: true, gainDb: brir.gainDb }]])
+    .catch(() => { throw new Error("There is no room to keep this file. Free some space and try again."); });
   raw = bytes; // before the state: what follows the state reads it
   brir.name = null; // the same name may be another file
   take(await webState());
   await push();
-}
+});
 
-export async function removeBrir(): Promise<void> {
+export const removeBrir = (): Promise<void> => inTurn(async () => {
   await idb.del("brir", "file");
   await idb.put("brir", { enabled: false, gainDb: brir.gainDb }, "opts");
   take(await webState());
   raw = null;
   await push();
-}
+});
 
 /** Switch on or off, or change the trim (dB). */
-export async function setBrir(p: { enabled?: boolean; gainDb?: number }): Promise<void> {
+export const setBrir = (p: { enabled?: boolean; gainDb?: number }): Promise<void> => inTurn(async () => {
   const cur = await webState();
   await idb.put("brir", { enabled: typeof p.enabled === "boolean" ? p.enabled && cur.name !== null : cur.enabled, gainDb: typeof p.gainDb === "number" && Number.isFinite(p.gainDb) ? clampDb(p.gainDb) : cur.gainDb }, "opts");
   take(await webState());
   await push();
-}
+});

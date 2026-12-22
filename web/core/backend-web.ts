@@ -1,11 +1,10 @@
 // Web backend (PWA, no server): the library and playlists in IndexedDB, settings in localStorage, music read from
 // files the user picked, loudness measured in the page. Same behaviour as the server routes, kept simple.
 import { BUILTIN_CURVES, curveId, parseCurve } from "../../shared/curves";
-import { DEFAULT_SETTINGS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { LoudnessAnalyzer, PROFILE_VERSION } from "../../shared/loudness";
 import { activeLab } from "../../shared/loudness/config";
 import type { Solo, SpatialRender } from "../../shared/openjoc";
-import { cleanSpatialMode, needsSpatialGain } from "../../shared/spatial/config";
+import { needsSpatialGain } from "../../shared/spatial/config";
 import { isGainCapped } from "../../shared/math";
 import { RAW_EAC3_EXTENSIONS, eac3Metadata, tagsOf } from "../../shared/tags";
 import { MIN_THUMB_BYTES, THUMB_SIZES, makeQueue, parseThumbKey, pickSize, thumbKey } from "./web/thumbs";
@@ -293,7 +292,16 @@ async function builtinPoints(id: string, rel: string) {
 }
 
 let audioUrl: string | null = null;
-let settingsRead = false;
+let settingsText: string | null = null; // the stored settings as this window last read or wrote them
+/** Settings another window of the app saved are passed on. Not when they are gone or damaged: this window's own are better then. */
+function lookAtSettings() {
+  try {
+    const now = localStorage.getItem(SETTINGS_KEY);
+    if (now === null || now === settingsText) return;
+    settingsText = now;
+    push({ type: "settings", settings: JSON.parse(now) });
+  } catch {}
+}
 
 // a restarted service worker asks for the file of the song it was rendering
 const played = new Map<number, { render: SpatialRender; solo: Solo | null }>(); // how each song was last handed over
@@ -304,23 +312,30 @@ answerWorker(async (id) => {
 });
 
 /** What the backend reads from the settings: how Atmos songs play, and whether the loudness lab is on. */
-function noteSettings(s: Settings) {
-  setSpatialMode(s.spatialMode);
+function noteSettings(s: Partial<Settings> | null) {
+  setSpatialMode(s?.spatialMode);
 }
 
 export const webBackend: Backend = {
   async getSettings() {
-    let s: Settings;
-    try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") ?? structuredClone(DEFAULT_SETTINGS); }
-    catch { s = structuredClone(DEFAULT_SETTINGS); }
-    if (!settingsRead) s.playerVolumeDb = START_MAX_PLAYER_DB; // once per launch, as the server does
-    settingsRead = true;
-    s.spatialMode = cleanSpatialMode(s.spatialMode);
-    noteSettings(s);
+    let s: Partial<Settings> | null | undefined = null;
+    try {
+      settingsText = localStorage.getItem(SETTINGS_KEY);
+      s = JSON.parse(settingsText ?? "null");
+      if (settingsText !== null && (typeof s !== "object" || s === null || Array.isArray(s))) throw new Error("not settings");
+    } catch {
+      if (settingsText !== null) { // damaged: moved to a key of its own, or the next save would be the end of it
+        try { localStorage.setItem(`${SETTINGS_KEY}.damaged.${Date.now()}`, settingsText); localStorage.removeItem(SETTINGS_KEY); } catch {}
+        s = undefined;
+      }
+    }
+    noteSettings(s ?? null);
     return s;
   },
   async putSettings(s) {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    const text = JSON.stringify(s);
+    localStorage.setItem(SETTINGS_KEY, text);
+    settingsText = text;
     noteSettings(s);
     return s;
   },
@@ -516,6 +531,9 @@ export const webBackend: Backend = {
 
   listen(on) {
     push = on;
+    window.addEventListener("storage", (e) => { if (e.key === SETTINGS_KEY) lookAtSettings(); });
+    addEventListener("pageshow", lookAtSettings); // a page the browser had put to sleep heard nothing
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lookAtSettings(); });
     on({ type: "scan", status: scanStatus });
     startHelper(on);
   },

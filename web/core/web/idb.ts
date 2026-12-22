@@ -27,12 +27,19 @@ function done<T>(req: IDBRequest<T>): Promise<T> {
 async function store(name: Store, mode: IDBTransactionMode): Promise<IDBObjectStore> {
   return (await open()).transaction(name, mode).objectStore(name);
 }
+/** Written once the transaction is complete: a full disk can still undo it after the request itself went well. */
+async function write<T>(name: Store, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const s = await store(name, "readwrite"), req = run(s);
+  return new Promise((resolve, reject) => { s.transaction.oncomplete = () => resolve(req.result); s.transaction.onabort = () => reject(s.transaction.error ?? new Error("The browser could not save this.")); });
+}
 
 export const idb = {
   all: async <T>(name: Store): Promise<T[]> => done((await store(name, "readonly")).getAll() as IDBRequest<T[]>),
   keys: async (name: Store): Promise<IDBValidKey[]> => done((await store(name, "readonly")).getAllKeys()),
   get: async <T>(name: Store, key: IDBValidKey): Promise<T | undefined> => done((await store(name, "readonly")).get(key) as IDBRequest<T | undefined>),
   /** Returns the key (a new number for a record without an id in an autoIncrement store). */
-  put: async (name: Store, value: unknown, key?: IDBValidKey): Promise<IDBValidKey> => done((await store(name, "readwrite")).put(value, key)),
-  del: async (name: Store, key: IDBValidKey): Promise<void> => { await done((await store(name, "readwrite")).delete(key)); },
+  put: (name: Store, value: unknown, key?: IDBValidKey): Promise<IDBValidKey> => write(name, (s) => s.put(value, key)),
+  /** Several records of one store: all of them or none. */
+  putAll: async (name: Store, records: [key: IDBValidKey, value: unknown][]): Promise<void> => { await write(name, (s) => records.map(([k, v]) => s.put(v, k)).at(-1)!); },
+  del: (name: Store, key: IDBValidKey): Promise<void> => write(name, (s) => s.delete(key)),
 };

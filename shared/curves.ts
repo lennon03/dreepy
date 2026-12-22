@@ -7,13 +7,15 @@ export const BUILTIN_CURVES: { id: string; name: string; kind: "iem" | "target";
   { id: "iem-df", name: "IEM diffuse field", kind: "target", rel: "targets/iem-df.txt" },
 ];
 
-/** Lines starting with a number; separators are commas, tabs or spaces. Other lines are ignored. */
+/** Two numbers with a decimal comma in either of them ("20,5 65,3", "20;65,3"). */
+const DECIMAL_COMMA = /^[+-]?\d+(,\d+)?[;\s]\s*[+-]?\d+(,\d+)?(?=[;\s]|$)/;
+/** Lines starting with a number; separators are commas, semicolons, tabs or spaces. Other lines are ignored. */
 export function parseCurve(text: string): [number, number][] {
   const pts: [number, number][] = [];
   for (const line of text.split(/\r?\n/)) {
     const t = line.trim();
     if (!/^[+-]?(\d|\.\d)/.test(t)) continue;
-    const parts = t.split(/[,\t ]+/).filter(Boolean);
+    const parts = (DECIMAL_COMMA.test(t) ? t.replaceAll(",", ".") : t).split(/[,;\t ]+/).filter(Boolean);
     if (parts.length < 2) continue;
     const f = Number(parts[0]);
     const d = Number(parts[1]);
