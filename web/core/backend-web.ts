@@ -195,7 +195,8 @@ async function fileOf(id: number, ask: boolean): Promise<File> {
   const folder = t ? folders.get(t.folderId) : undefined;
   if (!t || !folder) throw new Error("song not found");
   if (t.handle && folder.handle) {
-    if (!(await allowed(folder.handle, ask))) throw noAccess(`Dreepy needs access to "${folder.path}" again. Press play once more and allow it.`);
+    // asking outside a click throws: that is no access too, not a broken song
+    if (!(await allowed(folder.handle, ask).catch(() => false))) throw noAccess(`Dreepy needs access to "${folder.path}" again. Press play once more and allow it.`);
     return t.handle.getFile();
   }
   throw noAccess(`Pick "${folder.path}" again in Library settings: this browser forgets picked files when the page reloads.`);
@@ -402,6 +403,8 @@ export const webBackend: Backend = {
     const ids = [...tracks.values()].filter(needsGain).map((t) => t.id);
     measuring = { running: true, done: 0, total: ids.length, failed: [] };
     cancel = false;
+    const needed = new Set(ids.map((id) => folders.get(tracks.get(id)!.folderId)?.handle));
+    await Promise.all([...needed].map((h) => h && allowed(h, true).catch(() => false))); // asks now, inside the click
     void (async () => {
       for (const id of ids) {
         if (cancel) break;
@@ -416,6 +419,7 @@ export const webBackend: Backend = {
   async stopMeasuring() { cancel = true; return rgStatus(); },
 
   getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
+  askAccess: async (id) => { await load(); await fileOf(id, true); },
   trackGain: async (id) => { await load(); return measureTrack(id); },
   measureFirst: (id) => spatialMeasurer.first(id),
   onMeasuring: (f) => { spatialMeasurer.onProgress = f; },

@@ -26,7 +26,9 @@ export interface Backend {
   stopMeasuring(): Promise<ReplayGainStatus>;
 
   getTracks(): Promise<Track[]>;
-  /** The gain of a song, measured first if it has none. */
+  /** Read access to the song's folder. It may prompt, which needs a click: call it early in one, before measuring. Throws NoAccess. */
+  askAccess(id: number): Promise<void>;
+  /** The gain of a song, measured first if it has none. Never prompts: throws NoAccess without access. */
   trackGain(id: number): Promise<GainResult>;
   /** An Atmos song that is being measured goes before the others (the one that plays). */
   measureFirst(id: number): void;

@@ -59,6 +59,9 @@ function spatialTrack(t: Track | null): Track | null {
   return t && p && p.id === t.id ? { ...t, trackGainDb: p.gainDb } : t;
 }
 
+/** The song could not be read because the browser wants a click first: not a failure of the song. */
+const noAccess = (e: unknown) => (e as Error | null)?.name === "NoAccess";
+
 const NO_VOLUME: WindowsVolume = { available: false, db: 0, scalar: 0, muted: false, minDb: -60, maxDb: 0 };
 
 class App {
@@ -274,6 +277,7 @@ class Player {
   private measureBusy = false; // the background loop is running
   private gainFailed = new Set<number>(); // could not be measured this session: not tried again
   private profileFailed = new Set<number>(); // the lab could not analyse these this session: not tried again
+  private locked = new Set<number>(); // no access to read these for now: skipped by the background measure, not failed
   private resumeAt = 0; // a restored position (after a reload): the next load of that song starts there
 
   /** After a reload: the saved queue, song and position, paused. Nothing loads until play is pressed. */
@@ -487,7 +491,7 @@ class Player {
   private nextToMeasure(): Track | undefined {
     const at = this.index;
     const order = [...this.queue.slice(at + 1), ...this.queue.slice(0, Math.max(0, at))];
-    return order.find((t) => this.wantsGain(t) && t.id !== this.current?.id);
+    return order.find((t) => this.wantsGain(t) && !this.locked.has(t.id) && t.id !== this.current?.id);
   }
 
   /** An Atmos song is measured in the background (it is decoded whole) and never waited for. Its gain applies from its next play. */
@@ -495,7 +499,10 @@ class Player {
     if (!this.wantsGain(t)) return Promise.resolve();
     const key = `${t.id}:${targetRender()}`;
     this.tried.add(key);
-    return backend.trackGain(t.id).then((got) => this.setGain(t, got), (e) => { if ((e as Error)?.name === "Dropped") this.tried.delete(key); });
+    return backend.trackGain(t.id).then((got) => this.setGain(t, got), (e) => {
+      if (noAccess(e)) this.locked.add(t.id);
+      if (noAccess(e) || (e as Error)?.name === "Dropped") this.tried.delete(key);
+    });
   }
 
   /** Measures the queue's songs without a gain in the background, one at a time. Run again when the queue or the song changes; it picks the next song from the queue as it is then. */
@@ -503,10 +510,13 @@ class Player {
     if (this.current?.spatial) { void this.measureSpatial(this.current); backend.measureFirst(this.current.id); } // the song that plays (also after a change of the setting)
     if (this.measureBusy) return;
     this.measureBusy = true;
+    this.locked.clear();
     try {
       for (let t = this.nextToMeasure(); t; t = this.nextToMeasure()) {
         if (t.spatial) { await this.measureSpatial(t); continue; }
-        const got = await backend.trackGain(t.id).catch(() => null);
+        let locked = false;
+        const got = await backend.trackGain(t.id).catch((e) => { locked = noAccess(e); return null; });
+        if (locked) { this.locked.add(t.id); continue; }
         if (!got || got.trackGainDb === null) { this.gainFailed.add(t.id); continue; }
         // by id: the queue may have moved. The song that is playing keeps the gain it has.
         if (t.id === this.current?.id) continue;
@@ -524,10 +534,10 @@ class Player {
       try {
         const profile = await backend.loudnessProfile(t.id);
         if (this.current?.id === t.id) this.labProfile = { id: t.id, profile };
-      } catch (e) { if ((e as Error)?.name !== "Dropped") this.profileFailed.add(t.id); }
+      } catch (e) { if ((e as Error)?.name !== "Dropped" && !noAccess(e)) this.profileFailed.add(t.id); }
     }
     const next = this.queue[this.index + 1];
-    if (next && t.id === this.current?.id && !this.profileFailed.has(next.id)) void backend.loudnessProfile(next.id).catch((e) => { if ((e as Error)?.name !== "Dropped") this.profileFailed.add(next.id); });
+    if (next && t.id === this.current?.id && !this.profileFailed.has(next.id)) void backend.loudnessProfile(next.id).catch((e) => { if ((e as Error)?.name !== "Dropped" && !noAccess(e)) this.profileFailed.add(next.id); });
   }
 
   private async load(i: number, autoplay: boolean) {
@@ -553,6 +563,12 @@ class Player {
     this.reloadAt = null;
     let render: SpatialRender | undefined;
     this.spatialPlay = null;
+    // Access first, while the click still counts (the prompt needs one): measuring cannot ask, and without it would guess the gain
+    try { await backend.askAccess(t.id); }
+    catch (e) { if (token === this.token) { this.gaining = false; this.fail(token, e, (e as Error).message); } return; }
+    if (token !== this.token) return;
+    this.locked.clear();
+    void this.measureQueue(); // the songs ahead could not be read before
     if (t.spatial) {
       // An Atmos song never waits for its measure: it plays at once with the gain it has for this render, or a provisional one
       render = targetRender();
@@ -565,10 +581,11 @@ class Player {
       this.loadedId = null;
       this.syncMediaSession();
       this.gaining = true;
-      const got = await backend.trackGain(t.id).catch(() => null);
+      let locked = false;
+      const got = await backend.trackGain(t.id).catch((e) => { locked = noAccess(e); return null; });
       if (token !== this.token) return; // a newer load wins and owns the flag
       this.gaining = false;
-      if (got) this.setGain(t, got); else this.gainFailed.add(t.id);
+      if (got) this.setGain(t, got); else if (!locked) this.gainFailed.add(t.id);
     }
     let src: string;
     try { src = await backend.audioSrc(t.id, render); }
