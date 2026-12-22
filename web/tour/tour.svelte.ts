@@ -34,7 +34,7 @@ const all: Step[] = [
   },
   { target: "sidebar", title: "Your library", text: "Browse by album, artist or track, with your playlists and liked songs. Ctrl+K searches." },
   { target: "volume", title: "Volume", text: "The boost follows this slider: the lower it is, the more bass and treble are added." },
-  { target: "gain", title: "Loudness", text: "High, Mid or Low: how loud Dreepy plays at full volume." },
+  { target: "gain", title: "Volume", text: "How loud it is, against your loud. Click to see why, or to say what loud is." },
   { target: "equalizer", title: "Volume boost and equalizer", text: "See the curve at any volume, change the amount, or add your own bands." },
   { target: "settings", title: "Sound settings", text: "Every effect with its switch, and where Dreepy works: this player, your browser or the whole computer." },
 ];

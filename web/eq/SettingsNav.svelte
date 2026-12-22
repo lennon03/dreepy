@@ -12,7 +12,7 @@
   export const entries: Entry[] = [
     { id: "sound", label: "Sound", icon: "home", on: isMain("sound"), open: main("sound") },
     { id: "where", label: "Where it works", icon: "layout-grid", on: isMain("where"), open: main("where") },
-    { id: "gear", label: "Headphones & volume", icon: "headphones", on: isMain("gear"), open: main("gear") },
+    { id: "gear", label: "Volume", icon: "volume", on: isMain("gear"), open: main("gear") },
     { id: "library", label: "Library", icon: "books", on: () => nav.settings === "library", open: () => nav.openTab("library") },
     { id: "preview", label: "Volume boost", icon: "chart-line", group: "Effects", on: isEq("preview"), open: eq("preview") },
     { id: "peq", label: "Equalizer", icon: "adjustments-horizontal", group: "Effects", on: isEq("peq"), open: eq("peq") },

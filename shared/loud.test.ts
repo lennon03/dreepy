@@ -45,6 +45,16 @@ describe("This is loud", () => {
     }
   }, 30_000);
 
+  test("undo after the volume was turned down does not turn it back up", () => {
+    const s = { ...structuredClone(DEFAULT_SETTINGS), playerVolumeDb: -15 };
+    const undo = thisIsLoud(s, level(s), { ownVolume: true });
+    s.playerVolumeDb = -30;
+    const heard = loudness(level(s));
+    undo();
+    expect([s.preampDb, s.playerVolumeDb]).toEqual([0, -45]);
+    expect(loudness(level(s))).toBeCloseTo(heard, 6);
+  });
+
   test("on the default gear it really moves loud: a quieter volume called loud loses its boost", () => {
     const s = structuredClone(DEFAULT_SETTINGS);
     s.playerVolumeDb = -10;

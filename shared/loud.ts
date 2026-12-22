@@ -30,7 +30,7 @@ export function keepLoud(s: Settings): () => void {
   const groups = [...new Set([s.groups, ...s.profiles.map((p) => p.groups)].flat())];
   const was = {
     preamp: s.preampDb, player: s.playerVolumeDb, loud: s.gear.loud && { ...s.gear.loud }, flat: s.gear.flatAtDb,
-    markers: s.markers.map((m) => m.db), full: groups.map((g) => g.fullAtLevelDb),
+    markers: new Map(s.markers.map((m) => [m.id, m.db])), full: groups.map((g) => g.fullAtLevelDb),
   };
   return () => {
     s.preampDb = was.preamp;
@@ -38,7 +38,7 @@ export function keepLoud(s: Settings): () => void {
     s.gear.flatAtDb = was.flat;
     if (was.loud) s.gear.loud = { ...was.loud };
     else delete s.gear.loud;
-    s.markers.forEach((m, i) => (m.db = was.markers[i] ?? m.db));
+    for (const m of s.markers) m.db = was.markers.get(m.id) ?? m.db;
     groups.forEach((g, i) => { if (was.full[i] !== undefined) g.fullAtLevelDb = was.full[i]; });
   };
 }
@@ -52,7 +52,8 @@ function moveLoud(s: Settings, delta: number, was: number, systemDb: number | nu
 /**
  * What plays now (`r`, computed from `s`) becomes 100 % at the same loudness, so its boost is 0. The gain takes over what the volume
  * limit and the song's ceiling (the room its boost needed) took off, and with `ownVolume` (the music player) the player volume too,
- * which goes back to full. `systemDb`: the system volume while it is followed, else null. Returns the undo.
+ * which goes back to full. `systemDb`: the system volume while it is followed, else null. Returns the undo, which never ends louder
+ * than a volume turned down since.
  */
 export function thisIsLoud(s: Settings, r: MathResult, { ownVolume = false, systemDb = null as number | null } = {}): () => void {
   const undo = keepLoud(s), was = s.preampDb, delta = r.finalLevelDb - flatAt(s);
@@ -61,7 +62,12 @@ export function thisIsLoud(s: Settings, r: MathResult, { ownVolume = false, syst
   s.preampDb = r2(clamp(total, -PREAMP_LIMIT_DB, PREAMP_LIMIT_DB));
   if (ownVolume) s.playerVolumeDb = clamp(r2(total - s.preampDb), PLAYER_MIN_DB, 0); // only what is past the gain's range stays on the volume
   moveLoud(s, delta, was, systemDb);
-  return undo;
+  const after = s.playerVolumeDb;
+  return () => {
+    const down = Math.min(0, s.playerVolumeDb - after);
+    undo();
+    s.playerVolumeDb = clamp(r2(s.playerVolumeDb + down), PLAYER_MIN_DB, 0);
+  };
 }
 
 /** Another gain as loud: loud moves with it, so the boost at this volume stays. Used while loud is being set. */
@@ -72,12 +78,12 @@ export function setLoudGain(s: Settings, db: number, systemDb: number | null = n
 }
 
 /** Back to the scale from before loud was set, at the same loudness as far as the volume has room (never louder). */
-export function resetLoud(s: Settings) {
+export function resetLoud(s: Settings, ownVolume = true) {
   const l = s.gear.loud;
   if (!l) return;
   shiftLevels(s, -l.shiftDb);
-  s.playerVolumeDb = clamp(r2(s.playerVolumeDb + s.preampDb - l.gainDb), PLAYER_MIN_DB, 0);
-  s.preampDb = l.gainDb;
+  if (ownVolume) s.playerVolumeDb = clamp(r2(s.playerVolumeDb + s.preampDb - l.gainDb), PLAYER_MIN_DB, 0);
+  s.preampDb = ownVolume ? l.gainDb : Math.min(s.preampDb, l.gainDb); // elsewhere there is no volume to take it up
   delete s.gear.loud;
 }
 
