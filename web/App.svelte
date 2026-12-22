@@ -5,7 +5,6 @@
   import { tour } from "./tour/tour.svelte";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
-  import SettingsNav from "./eq/SettingsNav.svelte";
   import AlbumView from "./player/AlbumView.svelte";
   import ArtistView from "./player/ArtistView.svelte";
   import { nav } from "./player/nav.svelte";
@@ -50,11 +49,10 @@
 <svelte:window onkeydown={onkey} onpointerdowncapture={(e) => (down = e.target as Node)}
   onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
 <div class="app">
-  <!-- G0: one Settings window with a left nav -->
-  <!-- The settings are whole pages of their own; the player bar stays. -->
+  <!-- The settings are whole pages of their own, reached from the Sound page; the player bar stays. -->
   {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else}<LibraryPage />{/if}{/snippet}
   {#if nav.settings}
-  <div class="frame"><SettingsNav /><div class="tabpage" use:enter>{@render page()}</div></div>
+  <div class="tabpage" use:enter>{@render page()}</div>
   {:else}
   <div class="main" use:enter>
     {#if !nav.phone}<Sidebar />{#if nav.ui.collapsed}<div class="gap"></div>{:else}<Handle panel="sidebar" side="left" />{/if}{/if}
@@ -92,9 +90,8 @@
   .main { flex: 1; min-height: 0; display: flex; }
   .gap { flex: none; width: 6px; }
   .tabpage { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .frame { flex: 1; min-height: 0; display: flex; gap: 6px; }
-  :is(.tabpage, .frame) :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
-  :is(.tabpage, .frame) :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
+  .tabpage :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
+  .tabpage :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
   main { flex: 1; min-width: 0; }
   .view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
   .view > :global(*) { flex: 1; min-height: 0; }

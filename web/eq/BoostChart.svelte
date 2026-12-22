@@ -3,6 +3,7 @@
   import { Spring } from "svelte/motion";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { original } from "../core/original.svelte";
   import { reduced } from "../motion";
   import { dbScale, dbTick, fitNames, nameCut, passedMark, PL, PR, signed, type DbScale } from "./graphScale";
   import NumberRow from "./NumberRow.svelte";
@@ -83,6 +84,7 @@
   const yr = $derived(held ?? yWanted);
   const x = (l: number) => X0 + ((l - range[0]) / (range[1] - range[0])) * PW;
   const y = (v: number) => T + PH - ((v - yr.low) / (yr.top - yr.low)) * PH;
+  const yc = (v: number) => y(original.held ? 0 : v); // the curves are flat while the original is held; the axis stays
   const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.low; v <= yr.top + 1e-6; v += yr.step) a.push(v); return a; });
   // ticks at round percent values, left to right, skipping any whose label would run into the last
   const xt = $derived.by(() => {
@@ -154,7 +156,7 @@
     {#each named as n (n.i)}<text x={n.x} y={T + PH + 40 + n.row * 18} text-anchor="middle" class:cur={n.i === current}>{n.text}</text>{/each}
     <line x1={nowX} x2={nowX} y1={T} y2={T + PH} class="now-line" />
     {#each curves.groups as g (g.id)}
-      <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" class:faint={ear && !ear.points.length} stroke={groupColor(g.ci)} />
+      <path d={path(curves.levels.map(x), g.ys.map(yc))} class="line" class:faint={ear && !ear.points.length} stroke={groupColor(g.ci)} />
     {/each}
     {#each fits as f (f.id)}<path d={path(curves.levels.map(x), f.ys.map(y))} class="line fit" stroke={groupColor(f.ci)} />{/each}
     {#each dots as d}<circle cx={x(d.levelDb)} cy={y(d.boost)} r="6" fill="var(--bg1)" stroke={groupColor(d.ci)} stroke-width="2.5" class="ring" />{/each}
@@ -163,7 +165,7 @@
       {#each curves.groups as g (g.id)}<circle cx={nx} cy={y(ear.curve(g.id, ear.next))} r="6" class="next" stroke={groupColor(g.ci)} />{/each}
     {/if}
     {#each now.groups as g}
-      <circle cx={nowX} cy={y(g.boostDb)} r="5" fill={groupColor(g.ci)} class="dot" />
+      <circle cx={nowX} cy={yc(g.boostDb)} r="5" fill={groupColor(g.ci)} class="dot" />
     {/each}
     {#each rings as d (d.id)}<circle cx={x(d.levelDb)} cy={y(d.boost)} r="6" fill="var(--row-alt)" stroke={groupColor(d.ci)} stroke-width="2.5" />{/each}
     {#each plotted as d (d.id + d.levelDb)}

@@ -10,7 +10,7 @@ To install it as an app, press **Install** under **Install app** on the home pag
 
 ## 2. Add music
 
-1. Click the books button in the player bar, or open Settings and choose **Library**.
+1. Click the books button in the player bar, or open Settings, **Advanced**, **Library**.
 2. Click **Add Folders** to pick a folder, or **Add Songs** to pick files.
 3. Dreepy scans them. Your files are never changed.
 
@@ -28,7 +28,7 @@ The slider in the player bar is the player volume, in %. The more you turn it do
 
 ## 5. Say what is loud
 
-Click the **%** next to the volume slider (or open Settings, **Volume**). It says how loud it is now against your loud, which is 100%. The picture shows what Dreepy adds: the line sinks as you turn down, and bass and treble are held up. Drag it up or down, or use the arrow keys.
+Click the **%** next to the volume slider (or open Settings, **Loudness**). It says how loud it is now against your loud, which is 100%. The picture shows what Dreepy adds: the line sinks as you turn down, and bass and treble are held up. Drag it up or down, or use the arrow keys.
 
 ![The Volume page](../screenshots/volume.webp)
 
@@ -40,6 +40,9 @@ Press **Set**, turn the slider until the music is loud to you, and press **This 
 
 ## Next
 
-By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Where it works](modes.md). All effects are on one page: Settings, **Sound**.
+By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Where it works](modes.md). Settings (the gear button in the player bar) opens one page, **Sound**:
+
+- On the left, the graph, **Boost** and its switch, and **Hold for original**: hold it (mouse, finger, Space or Enter) to hear the music without the boost, the equalizer and the convolution. It is there with the music player, not for Browser or Whole computer.
+- On the right, where Dreepy works, what you listen on, **Loudness**, **Set by ear**, **Equalizer**, **Spatial audio**, and **Advanced** with everything else.
 
 ![Settings, Sound](../screenshots/sound.webp)

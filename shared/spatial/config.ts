@@ -64,6 +64,12 @@ export function spatialGain(t: Measured, play: SpatialRender): { gainDb: number;
   return { gainDb: t.trackGainDb + guard, provisional: true };
 }
 
+/** The peak known for a song loaded in `render` (null: an ordinary song): an Atmos song's peak is only that of the render it was measured in. */
+export function loadPeakDb(t: Measured & { peakDb?: number | null }, render: SpatialRender | null): number | null {
+  if (render && (t.trackGainDb === null || !gainCounts(t.spatialRender, render))) return null;
+  return t.peakDb ?? null;
+}
+
 /** Short names for the UI. */
 const NAMES: Record<string, string> = { dreepy: "Dreepy head", ku100: "KU100 head", kemar: "KEMAR head" };
 export const renderName = (r: SpatialRender): string => {

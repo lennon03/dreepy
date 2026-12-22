@@ -12,7 +12,7 @@ This is experimental. It works with the streams that were tried, and some others
 
 ## How they play
 
-Settings, **Spatial & convolution**. Switch while a song plays: it goes on at the same place with the new head.
+Settings, **Spatial audio** opens the choices in place; **All options** there has the rest. Switch while a song plays: it goes on at the same place with the new head.
 
 ![Spatial & convolution](../screenshots/spatial.webp)
 

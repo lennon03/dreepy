@@ -31,7 +31,7 @@ Quiet music sounds thin, because ears hear less bass and treble at low volume. D
 
 ## Where it works
 
-The setup asks for it, and Settings, Where it works changes it. [All the details](docs/guide/modes.md)
+The setup asks for it, and Settings changes it. [All the details](docs/guide/modes.md)
 
 | Place | What it changes | What it needs |
 |---|---|---|
@@ -44,7 +44,7 @@ With the helper connected, the boost follows your system volume. Without it, it 
 ## Start in 3 steps
 
 1. Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. Press **Set up Dreepy**, or **Open the player** to just play music. The guide is also in the app, at [/docs](https://dreepy-inky.vercel.app/docs).
-2. Add music: Settings, Library, Add Folders.
+2. Add music: the books button in the player bar, Add Folders.
 3. Play a song and use the player volume. Details: [Getting started](docs/guide/getting-started.md).
 
 ## Extension and helper

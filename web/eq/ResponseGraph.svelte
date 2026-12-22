@@ -2,12 +2,14 @@
   // The frequency response preview: the gear's curve with the EQ at `level`, the target, and the same axes whatever the level.
   // Used by the preview and by Set by ear. override: boosts by group id to draw instead of the curves (null = none).
   import { combinedResponseDb, interpolateCurve, logFreqs, targetShift } from "../../shared/math";
+  import { originalLevel } from "../../shared/global";
   import type { CurveData } from "../../shared/types";
   import { app } from "../core";
+  import { original } from "../core/original.svelte";
   import FreqGraph from "./FreqGraph.svelte";
   import { SR, atLevel, groupColor, loadCurve, normOffset, offText, previewRange } from "./util";
 
-  let { level, override = null }: { level: number; override?: Record<string, number> | null } = $props();
+  let { level, override = null, height = 280 }: { level: number; override?: Record<string, number> | null; height?: number } = $props();
 
   const freqs = logFreqs(260, 20, 20000);
   let iem = $state<CurveData | null>(null);
@@ -26,8 +28,9 @@
   const range = $derived(previewRange());
   // The drawing is what is heard: it follows every switch, the one for all effects too.
   const fixedSettings = $derived({ ...app.settings, volumeEqEnabled: false });
-  const res = $derived(atLevel(level, { override }));
-  const fixedRes = $derived(atLevel(level, { settings: fixedSettings, override }));
+  const heard = (r: ReturnType<typeof atLevel>) => (original.held ? originalLevel(r) : r);
+  const res = $derived(heard(atLevel(level, { override })));
+  const fixedRes = $derived(heard(atLevel(level, { settings: fixedSettings, override })));
   const resp = (r: typeof res) => combinedResponseDb([...r.fixed, ...r.groups.flatMap((g) => g.filters)], freqs, SR);
   const eq = $derived(resp(res));
   const eqFixed = $derived(resp(fixedRes));
@@ -68,7 +71,7 @@
 </script>
 
 {#if loadError}<p class="warn">{loadError}</p>{/if}
-<FreqGraph {freqs} {lines} {areas} yExtra={ends} />
+<FreqGraph {freqs} {lines} {areas} yExtra={ends} plotHeight={height} />
 
 <style>
   .warn { font-size: 14px; }
