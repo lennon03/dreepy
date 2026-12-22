@@ -1,10 +1,11 @@
 <script lang="ts">
   import { BOOST_CURVES, curveInfo, type ParamSpec } from "../../shared/boostcurves";
-  import { flatAt, fullAtDbOf } from "../../shared/math";
+  import { flatAt } from "../../shared/math";
   import type { CurveKind, Filter, FilterType as FType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
   import NumInput from "./NumInput.svelte";
   import EqProfileBar from "./EqProfileBar.svelte";
+  import { fullLevelOf, fullMarkOf, setFullLevel, setFullMark, snapMark } from "./fullAt";
   import Icon from "../player/ui/Icon.svelte";
   import FilterType from "./FilterType.svelte";
   import Slider from "../player/ui/Slider.svelte";
@@ -16,13 +17,21 @@
   let { byEar = false }: { byEar?: boolean } = $props();
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
-  // Full at: a marker below flat, or a number of dB below flat. A marker that is no longer below flat shows as Custom, which is what is used.
-  const below = $derived(marksOf(s.markers).filter((m) => m.db < flatAt(s)));
-  const fullPick = (g: VolumeGroup) => below.find((m) => m.id === g.fullAtMarker)?.id ?? "custom";
-  const fullLevel = (g: VolumeGroup) => flatAt(s) - fullAtDbOf(g, s); // the level that is used
-  function pickFull(g: VolumeGroup, v: string) {
-    if (v === "custom") { const at = fullLevel(g); delete g.fullAtMarker; g.fullAtLevelDb = at; } // starts from what was used
-    else { g.fullAtMarker = v; delete g.fullAtLevelDb; g.fullAtDb = fullAtDbOf({ fullAtDb: g.fullAtDb, fullAtMarker: v }, s); } // the distance stays as the fallback
+  // Full at: one slider of the volume, which takes a marker when it comes near one (fullAt.ts).
+  const below = $derived(marksOf(s.markers).filter((m) => m.db < flatAt(s)).map((m) => ({ id: m.id, at: toPercent(m.db) })));
+  let byKey = false;
+  let held = $state<Record<string, number>>({}); // the slider's low end while it is dragged
+  function fullAt(g: VolumeGroup) {
+    const value = toPercent(fullLevelOf(g, s)), pct = Math.round(value) + 0, mark = fullMarkOf(g, s);
+    const text = `Full below ${pct < 0 ? `−${-pct}%` : fmtLevel(fullLevelOf(g, s))}`;
+    // 0% is the quietest marker; a level under it stays reachable. At least 1 dB under flat.
+    const min = held[g.id] ?? Math.min(0, Math.floor(value));
+    const max = Math.max(Math.floor(toPercent(flatAt(s) - 1)), ...below.map((m) => Math.ceil(m.at)));
+    return { value, mark, text, min, max };
+  }
+  function pickFull(g: VolumeGroup, from: number, to: number) {
+    const id = snapMark(from, to, below, byKey);
+    edit(() => { if (id) setFullMark(g, id, s); else if (Math.abs(to - from) > 1e-6) setFullLevel(g, fromPercent(to)); });
   }
   // The one slider of a closed card: the gain of the group's strongest filter; the others keep their share of it.
   let open = $state<Record<string, boolean>>({}); // the cards that show everything
@@ -82,7 +91,7 @@
   {@const on = g.enabled !== false}
   {@const all = byEar || !!open[g.id]}
   <!-- only the switch in the header turns the group off or on; a click on the card does nothing -->
-  <div class="grp" class:off={!on} class:byear={byEar}>
+  <div class="grp" class:off={!on} class:byear={byEar} class:all>
     <div class="title">
       <i style:background={on ? groupColor(gi) : "var(--text-off)"}></i>
       <input class="input name" value={g.name} maxlength="100" aria-label="Group name"
@@ -96,6 +105,13 @@
     <div class="amt"><Slider label={`${g.name} boost`} min={cut ? -MAX_GAIN : 0} max={cut ? 0 : MAX_GAIN} step={0.1} value={strongest(g)} text={`${sgn(strongest(g))} dB`} disabled={!on || !g.filters.length} oninput={(v) => setBoost(g, v)} /><output>{sgn(strongest(g))} dB</output></div>
     {/if}
     {#if !byEar && all}
+    {@const full = fullAt(g)}
+    <div class="amt full" role="presentation" onkeydowncapture={() => (byKey = true)}
+      onpointerdowncapture={() => { byKey = false; held[g.id] = full.min; }}>
+      <Slider label={`${g.name} full at`} min={full.min} max={full.max} step={1} value={full.value} text={full.mark ? `${full.text}, ${full.mark.name}` : full.text}
+        oninput={(v) => pickFull(g, full.value, v)} onrelease={() => delete held[g.id]} />
+      <output>{full.text}{#if full.mark}<small title={full.mark.name}>{full.mark.name}</small>{/if}</output>
+    </div>
     <div class="set">
       <label>Curve
         <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}><button><selectedcontent></selectedcontent></button>
@@ -106,13 +122,6 @@
       {#each extra(g) as p (p.key)}
         <label>{p.label}<NumInput value={g.params?.[p.key] ?? p.def} min={p.min} max={p.max} step={p.step} width="100%" title={p.title} label={`${g.name} ${p.label}`} onchange={(v) => edit(() => (g.params = { ...g.params, [p.key]: v }))} /></label>
       {/each}
-      <label>Full at
-        <select class="input" aria-label={`${g.name} full at`} value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}><button><selectedcontent></selectedcontent></button>
-          {#each below as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-          <option value="custom">Custom</option>
-        </select>
-      </label>
-      {#if fullPick(g) === "custom"}<label>Level (%)<NumInput value={Math.round(toPercent(fullLevel(g)))} min={Math.ceil(toPercent(flatAt(s) - 80))} max={Math.floor(toPercent(flatAt(s) - 1))} step={1} decimals={0} width="100%" title={`Below flat, ${fmtLevel(flatAt(s))}`} label={`${g.name} full at level, %`} onchange={(v) => edit(() => (g.fullAtLevelDb = Math.round(fromPercent(v) * 10) / 10))} /></label>{/if}
     </div>
     {#if g.curve === "lut"}<div class="muted lut">{g.params?.lut?.length ? `Table of ${g.params.lut.length} points from Set by ear` : "No table yet. Make one with Set by ear."}</div>{/if}
     {/if}
@@ -137,6 +146,10 @@
   .title .name:is(:hover, :focus) { border-color: var(--control-border); }
   .amt { display: flex; align-items: center; gap: 12px; }
   .amt output { flex: none; width: 60px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .grp.all .amt output { width: 108px; } /* both sliders equally long */
+  .amt.full { min-height: 32px; }
+  .full output { line-height: 16px; }
+  .full small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text2); }
   .set { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .set label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--text2); }
   .set :global(.input) { width: 100%; min-width: 0; height: 32px; }

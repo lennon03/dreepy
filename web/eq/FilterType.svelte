@@ -18,20 +18,17 @@
   }
 </script>
 
-<div class="ft" class:off={!on} role="group" aria-label={`${label} type`}>
-  <button class="kind" aria-haspopup="menu" aria-label={`${label} type: ${cur[1]}`} title={cur[1]} onclick={menu}>
-    <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={KIND_ICON[cur[0]]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-    <Icon name="chevron-down" size={10} />
-  </button>
-</div>
+<!-- the whole box is the button -->
+<button class="ft" class:off={!on} aria-haspopup="menu" aria-label={`${label} type: ${cur[1]}`} title={cur[1]} onclick={menu}>
+  <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d={KIND_ICON[cur[0]]} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+  <Icon name="chevron-down" size={10} />
+</button>
 
 <style>
-  /* the type sits in the middle */
-  .ft { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 32px; padding: 0 3px; border: 1px solid var(--control-border); border-radius: 8px; color: var(--text); }
-  .kind { position: relative; display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px; color: inherit; }
-  .kind { grid-column: 2; gap: 2px; padding: 0 3px; }
-  .kind:hover { background: var(--nav-hover); color: var(--text); }
+  .ft { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; height: 32px; border: 1px solid var(--control-border); border-radius: 8px; color: var(--text); }
+  .ft:hover { background: var(--nav-hover); }
+  .ft:active { background: var(--secondary-hover); }
   /* off: grey all through, still editable */
   .ft.off { color: var(--text-off); border-color: color-mix(in srgb, var(--text-off) 45%, transparent); }
-  .ft.off .kind:hover { color: var(--text2); }
+  .ft.off:hover { color: var(--text2); }
 </style>
