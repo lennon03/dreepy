@@ -35,17 +35,20 @@ function standIn(song: string) {
   }
   const P = [[0, 0, 0], [1, 0, 0], [0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 0.5, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1], [0.25, 0.5, 0.63], [0.62, 0.62, 0.38]];
   const OBJECT = song === "money" ? [0, -1, -8, -10, -22, -20, -21, -5, -6, -24, -25, -26, -45, -14, -18] : [-2, -1, -12, -16, 0, -21, -23, -20, -22, -26, -25, -44, -46, -7, -15];
+  // a sub-bass, a bass, an instrument, a voice, a shimmer and a mix, as Ear hears them (-1: a slide now and then)
+  const EAR = [[170, 120, 60, 0, 0, 0, 0], [130, 170, 150, 60, 0, 60, 0], [60, 150, 170, 130, 60, 80, 0], [60, 140, 170, 140, 100, 70, -1], [0, 20, 60, 120, 170, 5, 0], [140, 165, 160, 140, 140, 10, 0]];
   self.onmessage = (e: MessageEvent) => {
     if (e.data.type !== "song") return;
-    const job = e.data.job, objects: { au: number; records: Float64Array; levels: Uint8Array }[] = [];
+    const job = e.data.job, objects: { au: number; records: Float64Array; levels: Uint8Array; ear: Uint8Array }[] = [];
     for (let au = 0; au < units; au++) {
       const r: number[] = [];
       if (au % 8 === 0) P.forEach((p, s) => r.push(s, au * 1536, 0, ...p, 1));
       // one of them goes round now and then, as in the one measured song with motion
       if (song === "pit" && au % 8 === 0) { const a = (au * 0.032) * 0.9; r.splice(13 * 7, 7, 13, au * 1536, 8 * 1536, 0.5 + 0.38 * Math.cos(a), 0.5 + 0.38 * Math.sin(a), 0.63, 1); }
-      const levels = new Uint8Array(224); // 2 halves of 16 objects: level, extent, 5 bands
-      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; const i = (h * 16 + s) * 7, l = levels[i] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); for (let b = 0; b < 5; b++) levels[i + 2 + b] = Math.max(0, l - (b === [1, 1, 2, 2, 2, 3, 3, 1, 1, 4, 4, 4, 4, 2, 0][s] ? 2 : 25)); });
-      objects.push({ au, records: new Float64Array(r), levels });
+      const levels = new Uint8Array(64), ear = new Uint8Array(112); // 2 halves of 16 objects: level, extent; then what the ear keeps: 5 bands, tone, slides
+      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; levels[(h * 16 + s) * 2] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); });
+      P.forEach((_, s) => { EAR[[1, 1, 2, 2, 3, 2, 2, 5, 5, 4, 4, 4, 4, 3, 0][s]!]!.forEach((v, i) => { ear[s * 7 + i] = v < 0 ? au % 8 ? 0 : 1 : v; }); });
+      objects.push({ au, records: new Float64Array(r), levels, ear });
     }
     (self as any).postMessage({ type: "song", job, samples: secs * SR, sampleRate: SR, units });
     (self as any).postMessage({ type: "data", job, first: 0, frames, objects });
@@ -253,7 +256,7 @@ try {
     check((await draws()) === p1, "paused: nothing is drawn once it has settled");
     await page.evaluate(() => { (window as any).__el.currentTime = 40; });
     await drawn(2);
-    await sleep(4500);
+    await sleep(7000); // it draws while the song is read: 20 s ahead and some seconds back
     const p2 = await draws();
     await sleep(1000);
     check((await draws()) === p2 && p2 > p1 && !(await stage.evaluate((e: Element) => e.classList.contains("waiting"))), "a seek while paused draws the new place, then rests");

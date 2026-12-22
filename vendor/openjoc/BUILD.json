@@ -18,24 +18,24 @@
   "wasmOpt": "wasm-opt version 132 (version_132)",
   "files": {
     "openjoc-embedded.wasm": {
-      "bytes": 39074815,
-      "gzip9": 28966202
+      "bytes": 39074096,
+      "gzip9": 28965529
     },
     "openjoc-embedded.opt.wasm": {
-      "bytes": 38405532,
-      "gzip9": 28993083
+      "bytes": 38404460,
+      "gzip9": 28992160
     },
     "openjoc-external.wasm": {
-      "bytes": 2324875,
-      "gzip9": 723464
+      "bytes": 2324154,
+      "gzip9": 722899
     },
     "openjoc-external.opt.wasm": {
-      "bytes": 1707916,
-      "gzip9": 672123
+      "bytes": 1706844,
+      "gzip9": 671403
     },
     "openjoc.wasm": {
-      "bytes": 1707916,
-      "gzip9": 672123
+      "bytes": 1706844,
+      "gzip9": 671403
     },
     "sadie-ii-d1-ku100.ojhrtf": {
       "bytes": 18374724,

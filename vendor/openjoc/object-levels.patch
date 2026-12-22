@@ -1,8 +1,8 @@
 diff --git a/crates/openjoc-api/src/lib.rs b/crates/openjoc-api/src/lib.rs
-index 20d2acb..3013cf6 100644
+index 20d2acb..04fdf45 100644
 --- a/crates/openjoc-api/src/lib.rs
 +++ b/crates/openjoc-api/src/lib.rs
-@@ -707,6 +707,79 @@ pub struct OpenJocObjectPosition {
+@@ -707,6 +707,24 @@ pub struct OpenJocObjectPosition {
      pub active: bool,
  }
  
@@ -17,79 +17,25 @@ index 20d2acb..3013cf6 100644
 +    pub mean_square: f64,
 +    /// Largest side of the OAMD object size, 0..1.
 +    pub extent: f64,
-+    /// `mean_square` split at [`OBJECT_BAND_EDGES_HZ`], lowest band first.
-+    pub bands: [f64; OBJECT_BANDS],
-+}
-+
-+/// Upper edges of the bands of [`OpenJocObjectLevel::bands`]; the last band is open.
-+pub const OBJECT_BAND_EDGES_HZ: [f64; 4] = [60.0, 250.0, 2000.0, 6000.0];
-+/// Number of bands per object.
-+pub const OBJECT_BANDS: usize = OBJECT_BAND_EDGES_HZ.len() + 1;
-+
-+/// Fourth-order low passes at the band edges, for one object. The energy of a
-+/// band is the difference between two neighbouring low passes.
-+#[derive(Clone, Debug, Default)]
-+struct ObjectBandFilter {
-+    state: [[[f64; 2]; 2]; 4],
-+}
-+
-+impl ObjectBandFilter {
-+    fn coefficients(sample_rate: u32) -> [[f64; 4]; 4] {
-+        OBJECT_BAND_EDGES_HZ.map(|edge| {
-+            let angle = std::f64::consts::TAU * edge / f64::from(sample_rate.max(1));
-+            let alpha = angle.sin() * std::f64::consts::FRAC_1_SQRT_2;
-+            let scale = 1.0 + alpha;
-+            // b0 (b1 is twice it, b2 equal), a1, a2
-+            [
-+                (1.0 - angle.cos()) / 2.0 / scale,
-+                -2.0 * angle.cos() / scale,
-+                (1.0 - alpha) / scale,
-+                0.0,
-+            ]
-+        })
-+    }
-+
-+    /// Mean squares per band of the next samples.
-+    fn measure(&mut self, block: &[f64], coefficients: &[[f64; 4]; 4]) -> [f64; OBJECT_BANDS] {
-+        let mut below = [0.0; OBJECT_BANDS];
-+        for &sample in block {
-+            for (edge, stages) in self.state.iter_mut().enumerate() {
-+                let [b, a1, a2, _] = coefficients[edge];
-+                let mut value = sample;
-+                for z in stages.iter_mut() {
-+                    let out = b * value + z[0];
-+                    z[0] = 2.0 * b * value - a1 * out + z[1];
-+                    z[1] = b * value - a2 * out;
-+                    value = out;
-+                }
-+                below[edge] += value * value;
-+            }
-+            below[OBJECT_BANDS - 1] += sample * sample;
-+        }
-+        let count = block.len().max(1) as f64;
-+        let mut bands = [0.0; OBJECT_BANDS];
-+        for band in 0..OBJECT_BANDS {
-+            let lower = if band == 0 { 0.0 } else { below[band - 1] };
-+            bands[band] = (below[band] - lower).max(0.0) / count;
-+        }
-+        bands
-+    }
 +}
 +
 +/// Samples per [`OpenJocObjectLevel`] block.
 +pub const OBJECT_LEVEL_SAMPLES: usize = 768;
++/// Objects per access unit of [`OpenJocSession::take_object_pcm`].
++pub const OBJECT_PCM_SLOTS: usize = 16;
 +
  /// Opt-in timing for one successful AU push through the headless session.
  #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
  pub struct OpenJocStageTiming {
-@@ -902,6 +975,16 @@ pub struct OpenJocSession {
+@@ -902,6 +920,17 @@ pub struct OpenJocSession {
      // Opt-in OAMD dynamic-object positions for visualisation; never affects audio.
      object_positions_enabled: bool,
      object_positions: Vec<OpenJocObjectPosition>,
 +    object_levels: Vec<OpenJocObjectLevel>,
 +    /// Linear gain and extent in force per OAMD object, for `object_levels`.
 +    object_states: Vec<(f64, f64)>,
-+    object_filters: Vec<ObjectBandFilter>,
++    /// The objects' own samples of the last access unit, slot after slot.
++    object_pcm: Vec<f32>,
 +    /// Only these OAMD objects (bit per index) are heard; `None` is the whole programme.
 +    solo_objects: Option<u32>,
 +    /// Only these rendered speaker channels (bit per index) are heard.
@@ -99,7 +45,7 @@ index 20d2acb..3013cf6 100644
      #[cfg(not(target_arch = "wasm32"))]
      decode_timing: decode_timing::DecodeTimingState,
      #[cfg(not(target_arch = "wasm32"))]
-@@ -1153,6 +1236,8 @@ struct SpeakerRenderer {
+@@ -1153,6 +1182,8 @@ struct SpeakerRenderer {
      /// Scratch planes reused per access unit so the point presentation does
      /// not allocate the in-phase and quadrature rows for every frame.
      flat7_row_scratch: Vec<Vec<f64>>,
@@ -109,7 +55,7 @@ index 20d2acb..3013cf6 100644
      #[cfg(not(target_arch = "wasm32"))]
      render_timing: render_timing::SpeakerTimingState,
 diff --git a/crates/openjoc-api/src/session.rs b/crates/openjoc-api/src/session.rs
-index c8e1726..91ea4bb 100644
+index c8e1726..49915b9 100644
 --- a/crates/openjoc-api/src/session.rs
 +++ b/crates/openjoc-api/src/session.rs
 @@ -262,6 +262,12 @@ impl OpenJocSession {
@@ -118,14 +64,14 @@ index c8e1726..91ea4bb 100644
              object_positions: Vec::new(),
 +            object_levels: Vec::new(),
 +            object_states: Vec::new(),
-+            object_filters: Vec::new(),
++            object_pcm: Vec::new(),
 +            solo_objects: None,
 +            solo_channels: None,
 +            solo_rows: Vec::new(),
              #[cfg(not(target_arch = "wasm32"))]
              decode_timing: decode_timing::DecodeTimingState::default(),
              #[cfg(not(target_arch = "wasm32"))]
-@@ -491,6 +497,138 @@ impl OpenJocSession {
+@@ -491,6 +497,150 @@ impl OpenJocSession {
          std::mem::take(&mut self.object_positions)
      }
  
@@ -186,6 +132,13 @@ index c8e1726..91ea4bb 100644
 +        std::mem::take(&mut self.object_levels)
 +    }
 +
++    /// Returns and clears the sound of the objects in the last access unit, as
++    /// the levels measure it: [`super::OBJECT_PCM_SLOTS`] slots after each other,
++    /// silent where no object is bound.
++    pub fn take_object_pcm(&mut self) -> Vec<f32> {
++        std::mem::take(&mut self.object_pcm)
++    }
++
 +    /// Visualisation only: measures the reconstruction rows the layout binds to
 +    /// dynamic objects. Reads the frame; never fails the audio path.
 +    fn record_object_levels(
@@ -207,8 +160,9 @@ index c8e1726..91ea4bb 100644
 +            base.apply_dialnorm_to_samples(row);
 +        }
 +        let samples = rows.first().map_or(0, Vec::len);
-+        let coefficients = super::ObjectBandFilter::coefficients(frame.sample_rate);
-+        self.object_filters.resize_with(rows.len(), Default::default);
++        self.object_pcm.clear();
++        self.object_pcm
++            .resize(samples * super::OBJECT_PCM_SLOTS, 0.0);
 +        let mut block_start = frame.sample_range.start_sample;
 +        let mut next_update = 0;
 +        for offset in (0..samples).step_by(super::OBJECT_LEVEL_SAMPLES) {
@@ -248,13 +202,17 @@ index c8e1726..91ea4bb 100644
 +                let block = row.get(offset..end).unwrap_or_default();
 +                let (gain, extent) = self.object_states[binding.oamd_index];
 +                let sum: f64 = block.iter().map(|sample| sample * sample).sum();
-+                let bands = self.object_filters[row_index].measure(block, &coefficients);
++                if binding.oamd_index < super::OBJECT_PCM_SLOTS {
++                    let at = binding.oamd_index * samples + offset;
++                    for (out, sample) in self.object_pcm[at..].iter_mut().zip(block) {
++                        *out = (gain * sample) as f32;
++                    }
++                }
 +                self.object_levels.push(super::OpenJocObjectLevel {
 +                    object_index,
 +                    start_sample: block_start,
 +                    mean_square: gain * gain * sum / block.len().max(1) as f64,
 +                    extent,
-+                    bands: bands.map(|value| gain * gain * value),
 +                });
 +            }
 +            block_start = block_end;
@@ -264,7 +222,7 @@ index c8e1726..91ea4bb 100644
      /// Visualisation only: a frame whose metadata cannot be resolved here
      /// contributes no positions and never fails the audio path.
      fn record_object_positions(&mut self, frame: &openjoc_scene::DecodedPayloadFrame) {
-@@ -698,7 +836,7 @@ impl OpenJocSession {
+@@ -698,7 +848,7 @@ impl OpenJocSession {
          let decode_start = self.stage_timing_enabled.then(clock_now_ms);
          #[cfg(not(target_arch = "wasm32"))]
          let eac3_start = decode_timing::start(self.decode_timing.enabled);
@@ -273,7 +231,7 @@ index c8e1726..91ea4bb 100644
              packet.data,
              &frames,
              unit,
-@@ -748,7 +886,7 @@ impl OpenJocSession {
+@@ -748,7 +898,7 @@ impl OpenJocSession {
              classify_binding_codec_profile_for_frame(&metadata, parsed_oamd, profile, oamd_profile);
          #[cfg(not(target_arch = "wasm32"))]
          let reconstruction_start = decode_timing::start(self.decode_timing.enabled);
@@ -282,7 +240,7 @@ index c8e1726..91ea4bb 100644
              .payload_decoder
              .decode_frame_with_parsed_payloads_to_frame(
                  input,
-@@ -759,6 +897,10 @@ impl OpenJocSession {
+@@ -759,6 +909,10 @@ impl OpenJocSession {
              )?;
          if self.object_positions_enabled {
              self.record_object_positions(&frame);
@@ -293,7 +251,7 @@ index c8e1726..91ea4bb 100644
          }
          #[cfg(not(target_arch = "wasm32"))]
          let detailed_decode_timing = decode_timing::finish(reconstruction_start)
-@@ -788,7 +930,12 @@ impl OpenJocSession {
+@@ -788,7 +942,12 @@ impl OpenJocSession {
          #[cfg(not(target_arch = "wasm32"))]
          self.begin_render_observation();
          let render_start = self.stage_timing_enabled.then(clock_now_ms);
@@ -307,7 +265,7 @@ index c8e1726..91ea4bb 100644
          let rendered =
              self.speaker
                  .render_frame_aligned(&frame, &pcm_planes, splice_tail.as_ref())?;
-@@ -1006,7 +1153,11 @@ impl OpenJocSession {
+@@ -1006,7 +1165,11 @@ impl OpenJocSession {
                  &mut self.payload_decoder,
                  new_payload_decoder(&self.config, self.speaker.reference_screen),
              );
@@ -320,18 +278,18 @@ index c8e1726..91ea4bb 100644
              let rendered = self
                  .speaker
                  .finish_with_reconstruction_tail(&reconstruction_tail)?;
-@@ -1099,6 +1250,10 @@ impl OpenJocSession {
+@@ -1099,6 +1262,10 @@ impl OpenJocSession {
          self.audio_decoder.set_dialnorm_mode(self.config.dialnorm);
          self.payload_decoder = new_payload_decoder(&self.config, self.speaker.reference_screen);
          self.object_positions.clear();
 +        self.object_levels.clear();
 +        self.object_states.clear();
-+        self.object_filters.clear();
++        self.object_pcm.clear();
 +        self.solo_rows.clear();
          #[cfg(not(target_arch = "wasm32"))]
          if self.decode_timing.enabled {
              self.payload_decoder.enable_reconstruction_timing();
-@@ -1207,6 +1362,15 @@ impl OpenJocSession {
+@@ -1207,6 +1374,15 @@ impl OpenJocSession {
      }
  
      fn emit_rendered(&mut self, mut rendered: Vec<RenderedBlock>) -> Result<(), OpenJocError> {
@@ -368,7 +326,7 @@ index 671f967..2032944 100644
              && self.layout.is_stereo()
              && frame.uses_i0_compatibility_stereo()
 diff --git a/crates/openjoc-wasm/src/ffi.rs b/crates/openjoc-wasm/src/ffi.rs
-index 9161f10..bc8fd35 100644
+index 9161f10..b3b7199 100644
 --- a/crates/openjoc-wasm/src/ffi.rs
 +++ b/crates/openjoc-wasm/src/ffi.rs
 @@ -23,7 +23,7 @@ const STATUS_ERROR: i32 = -1;
@@ -449,13 +407,13 @@ index 9161f10..bc8fd35 100644
  /// Pointer to the flattened f64 position records
  /// (`[object_index, start_sample, ramp_samples, x, y, z, active]` each), or 0.
  /// Valid until the next call into this handle.
-@@ -614,6 +664,31 @@ pub extern "C" fn openjoc_wasm_decoder_object_positions_len(handle: u32) -> u32
+@@ -614,6 +664,55 @@ pub extern "C" fn openjoc_wasm_decoder_object_positions_len(handle: u32) -> u32
      .unwrap_or(0)
  }
  
 +/// Pointer to the flattened f64 level records
-+/// (`[object_index, start_sample, mean_square, extent, five band mean squares]` each), or 0. Recorded
-+/// and cleared together with the positions; valid until the next call.
++/// (`[object_index, start_sample, mean_square, extent]` each), or 0. Recorded and
++/// cleared together with the positions; valid until the next call.
 +#[unsafe(no_mangle)]
 +pub extern "C" fn openjoc_wasm_decoder_object_levels_ptr(handle: u32) -> u32 {
 +    with_decoder(handle, |decoder| {
@@ -478,19 +436,43 @@ index 9161f10..bc8fd35 100644
 +    .unwrap_or(0)
 +}
 +
++/// Pointer to the objects' own f32 samples of the last access unit, 16 slots after
++/// each other, or 0. Recorded and cleared together with the positions.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_decoder_object_pcm_ptr(handle: u32) -> u32 {
++    with_decoder(handle, |decoder| {
++        let values = decoder.object_pcm();
++        if values.is_empty() {
++            0
++        } else {
++            values.as_ptr() as usize as u32
++        }
++    })
++    .unwrap_or(0)
++}
++
++/// Number of f32 values behind `object_pcm_ptr`.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_decoder_object_pcm_len(handle: u32) -> u32 {
++    with_decoder(handle, |decoder| {
++        u32::try_from(decoder.object_pcm().len()).unwrap_or(u32::MAX)
++    })
++    .unwrap_or(0)
++}
++
  /// Drops the buffered records after the caller has copied them out.
  #[unsafe(no_mangle)]
  pub extern "C" fn openjoc_wasm_decoder_clear_object_positions(handle: u32) {
 diff --git a/crates/openjoc-wasm/src/lib.rs b/crates/openjoc-wasm/src/lib.rs
-index bbd717e..2e84111 100644
+index bbd717e..56f5f36 100644
 --- a/crates/openjoc-wasm/src/lib.rs
 +++ b/crates/openjoc-wasm/src/lib.rs
 @@ -20,19 +20,37 @@ const MAX_TIMING_SAMPLES: usize = 4096;
  /// f64 values per exported object-position record:
  /// `[object_index, start_sample, ramp_samples, x, y, z, active]`.
  pub const OBJECT_POSITION_STRIDE: usize = 7;
-+/// Values per object level record: object, start sample, mean square, extent, and the mean square of five bands.
-+pub const OBJECT_LEVEL_STRIDE: usize = 9;
++/// Values per object level record: object, start sample, mean square, extent.
++pub const OBJECT_LEVEL_STRIDE: usize = 4;
  /// Bound on buffered object-position values between two caller clears
  /// (records × stride); records beyond it are dropped, never the audio.
  const MAX_BUFFERED_OBJECT_POSITION_VALUES: usize = 262_144 * OBJECT_POSITION_STRIDE;
@@ -526,16 +508,18 @@ index bbd717e..2e84111 100644
  pub const BINAURAL_HRTF_SOURCE: &str = "Built-in SADIE II D1";
  const STEREO_LAYOUT: &str = "2.0";
  
-@@ -172,6 +190,8 @@ pub struct Decoder {
+@@ -172,6 +190,10 @@ pub struct Decoder {
      /// Flattened dynamic-object positions (see [`OBJECT_POSITION_STRIDE`]);
      /// filled only after [`Decoder::enable_object_positions`].
      object_positions: Vec<f64>,
 +    /// Flattened object levels (see [`OBJECT_LEVEL_STRIDE`]), filled with them.
 +    object_levels: Vec<f64>,
++    /// The objects' samples of the last access unit, filled with them.
++    object_pcm: Vec<f32>,
  }
  
  impl Decoder {
-@@ -241,12 +261,12 @@ impl Decoder {
+@@ -241,12 +263,12 @@ impl Decoder {
          }
          let binaural = BinauralConfig::from_sofa_bytes(
              sofa_bytes.to_vec(),
@@ -550,7 +534,7 @@ index bbd717e..2e84111 100644
              downmix: DownmixPolicy::Auto,
              drc: DrcPolicy::Line,
              dialnorm,
-@@ -269,11 +289,11 @@ impl Decoder {
+@@ -269,11 +291,11 @@ impl Decoder {
      ) -> Result<Self, DecoderError> {
          let render_mode = renderer.render_mode();
          let binaural = (renderer == WasmRenderer::Binaural)
@@ -564,23 +548,25 @@ index bbd717e..2e84111 100644
              } else {
                  speaker_layout.to_owned()
              },
-@@ -329,6 +349,7 @@ impl Decoder {
+@@ -329,6 +351,8 @@ impl Decoder {
              end_of_stream: false,
              last_error: None,
              object_positions: Vec::new(),
 +            object_levels: Vec::new(),
++            object_pcm: Vec::new(),
          }
      }
  
-@@ -442,6 +463,7 @@ impl Decoder {
+@@ -442,6 +466,8 @@ impl Decoder {
          self.end_of_stream = false;
          self.last_error = None;
          self.object_positions.clear();
 +        self.object_levels.clear();
++        self.object_pcm.clear();
      }
  
      /// Returns a bounded status snapshot for UI and machine QA.
-@@ -625,6 +647,19 @@ impl Decoder {
+@@ -625,6 +651,22 @@ impl Decoder {
                  if position.active { 1.0 } else { 0.0 },
              ]);
          }
@@ -595,12 +581,15 @@ index bbd717e..2e84111 100644
 +                level.mean_square,
 +                level.extent,
 +            ]);
-+            self.object_levels.extend_from_slice(&level.bands);
++        }
++        let pcm = self.session.take_object_pcm();
++        if !pcm.is_empty() {
++            self.object_pcm = pcm;
 +        }
          while let Some(frame) = self.session.receive_frame() {
              if self.output.len() >= MAX_QUEUED_PCM_FRAMES {
                  return Err(DecoderError {
-@@ -676,6 +711,11 @@ impl Decoder {
+@@ -676,6 +718,11 @@ impl Decoder {
          self.objects
      }
  
@@ -612,7 +601,7 @@ index bbd717e..2e84111 100644
      /// Opt-in: also record OAMD dynamic-object positions for visualisation.
      /// Rendering and PCM are unaffected.
      pub fn enable_object_positions(&mut self) {
-@@ -689,8 +729,16 @@ impl Decoder {
+@@ -689,8 +736,23 @@ impl Decoder {
          &self.object_positions
      }
  
@@ -623,9 +612,16 @@ index bbd717e..2e84111 100644
 +        &self.object_levels
 +    }
 +
++    /// The objects' own samples of the last access unit: 16 slots after each other.
++    #[must_use]
++    pub fn object_pcm(&self) -> &[f32] {
++        &self.object_pcm
++    }
++
      pub fn clear_object_positions(&mut self) {
          self.object_positions.clear();
 +        self.object_levels.clear();
++        self.object_pcm.clear();
      }
  
      pub(crate) fn downmix_index(&self) -> Option<u8> {

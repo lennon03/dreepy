@@ -9,7 +9,7 @@
   import Seg from "../ui/Seg.svelte";
   import { tip } from "../ui/tip.svelte";
   import ViewHeader from "../ViewHeader.svelte";
-  import { BAND_COLORS, BAND_NAMES } from "./colors";
+  import { BAND_NAMES, KIND_COLORS, KIND_NAMES } from "./colors";
   import { hearAll, hearPart, isolation, nameOf } from "./isolate.svelte";
   import { FRAME, pick, TALL } from "./layout";
   import { monitor } from "./monitor.svelte";
@@ -21,7 +21,7 @@
   let over = $state<{ text: string; x: number; y: number } | null>(null);
 
   const living = $derived(nav.ui.room === "living");
-  let colors = $state<readonly string[]>(BAND_COLORS);
+  let colors = $state<readonly string[]>(KIND_COLORS);
   const spatial = $derived(!!player.current?.spatial);
   const isolating = $derived(nav.panel === "queue" && nav.queueTab === "isolate");
   function at(e: MouseEvent) {
@@ -29,7 +29,7 @@
     const hit = spatial ? pick(x, y, r.width, r.height, monitor.display.place, monitor.display.shown, living ? TALL : FRAME, living && nav.ui.roomSpeakers) : null;
     return hit ? { ...hit, x, y } : null;
   }
-  const hover = (e: MouseEvent) => { const h = at(e); over = h ? { text: nameOf(h.kind, h.index), x: h.x, y: h.y } : null; };
+  const hover = (e: MouseEvent) => { const h = at(e); over = h ? { text: nameOf(h.kind, h.index) + (h.kind === "objects" ? `, ${KIND_NAMES[monitor.display.kind[h.index]!]!.toLowerCase()}` : ""), x: h.x, y: h.y } : null; };
   const click = (e: MouseEvent) => {
     const h = at(e);
     if (!h) return;
@@ -57,7 +57,7 @@
     Promise.all([import("./scene"), light ? import("./living") : null]).then(([m, l]) => {
       if (gone) return;
       const look = l?.LIVING ?? m.STUDIO;
-      colors = look.bands;
+      colors = look.colors;
       try { room = new m.Room(el, devicePixelRatio || 1, look); } catch { error = "This view needs WebGL, which this browser does not offer."; return; }
       room.show(untrack(parts));
       made = room;
@@ -108,15 +108,20 @@
     {#if over}<span class="what elev" style:left="{over.x}px" style:top="{over.y}px">{over.text}</span>{/if}
     {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{/if}
   </div>
-  <div class="key">{#each colors as c, i (c)}<span><i style:background={c}></i>{BAND_NAMES[i]}</span>{/each}</div>
+  <div class="key">
+    <div>{#each BAND_NAMES as n, i (n)}<span><i style:background={colors[i]}></i>{n}</span>{/each}</div>
+    {#if spatial}<div>{#each KIND_NAMES as n, i (n)}<span><i class="dia" style:background={colors[i]}></i>{n}</span>{/each}</div>{/if}
+  </div>
 </div>
 <style>
   .on { background: var(--primary); color: var(--primary-text); }
   .hit { cursor: pointer; }
   .what { position: absolute; z-index: 1; transform: translate(12px, -30px); padding: 2px 8px; border-radius: 4px; font-size: 12px; line-height: 18px; pointer-events: none; white-space: nowrap; }
-  .key { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 6px 12px 10px; font-size: 12px; line-height: 16px; color: var(--text2); }
+  .key { flex: none; display: grid; gap: 4px; padding: 6px 12px 10px; font-size: 12px; line-height: 16px; color: var(--text2); }
+  .key div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
   .key span { display: flex; align-items: center; gap: 6px; }
   .key i { width: 8px; height: 8px; border-radius: 2px; }
+  .key .dia { width: 7px; height: 7px; border-radius: 0; transform: rotate(45deg); }
   /* over the living room the controls are frosted glass */
   .living { --bg2: #ffffff1a; --secondary: #ffffff1a; --secondary-hover: #ffffff2e; --secondary-active: #ffffff3d; --control-border: #ffffff26; --primary: #ffffff33; --nav-hover: #ffffff1f; --border: transparent; --text2: #dfe3ee; background: #3d4a6b; }
   .living .key, .living .what { border: 1px solid #ffffff2e; background: #1c233a73; color: #f4f1ea; backdrop-filter: blur(14px) saturate(1.3); box-shadow: 0 4px 20px #0003; }
@@ -127,6 +132,12 @@
   .parts button.lit { background: #ffffff33; color: #fff; }
   .parts button:hover { border-color: #ffffff66; }
   .looks { width: 170px; }
+  @container (max-width: 560px) {
+    .room .key { padding-inline: 8px; font-size: 11px; }
+    .living .key { max-width: calc(100% - 12px); }
+    .key div { gap: 4px 7px; }
+    .key span { gap: 4px; }
+  }
   @container (max-width: 560px) { .looks { position: absolute; z-index: 1; top: 64px; left: 50%; transform: translateX(-50%); } .parts { top: 52px; left: 50%; transform: translateX(-50%); } }
   .room { position: relative; container-type: inline-size; display: flex; flex-direction: column; background: var(--bg1); }
   .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }

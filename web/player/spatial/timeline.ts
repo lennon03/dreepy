@@ -1,5 +1,6 @@
 // What the Spatial audio view knows of one song: its band levels and object positions by song sample, as the worker sends them. Pure.
 import { OBJ_BYTES, OBJ_STEP, REC, SLOTS } from "../../../shared/spatial/level-job";
+import { Judge } from "../../../shared/spatial/kinds";
 import { FRAME_BYTES, HOP, NB, NCH, POWER } from "../../../shared/spatial/levels";
 import { AU_SAMPLES } from "../../../shared/spatial/units";
 
@@ -20,6 +21,8 @@ export class Song {
   levels: (Uint8Array | undefined)[];
   /** The loudest one second mean of an object so far, as a mean square. */
   loudestObject = 0;
+  /** What kind of sound each object carries, from what was heard of it so far. */
+  readonly judge: Judge;
   /** A bit for every object heard of so far. */
   known = 0;
   /** A bit for every object that stood somewhere else than on a speaker, in 7.1.4 and in 9.1.6. */
@@ -30,8 +33,10 @@ export class Song {
     this.have = new Uint8Array(n);
     this.units = new Array<Float64Array | undefined>(units).fill(undefined);
     this.levels = new Array<Uint8Array | undefined>(units).fill(undefined);
+    this.judge = new Judge(units, SLOTS);
   }
-  addObjects(au: number, records: Float64Array, levels: Uint8Array | null): void {
+  addObjects(au: number, records: Float64Array, levels: Uint8Array | null, ear: Uint8Array | null = null): void {
+    if (ear) this.judge.add(au, ear);
     this.units[au] ??= records;
     for (let i = 0; i < records.length; i += REC) {
       if (!records[i + 6] || records[i]! >= SLOTS) continue;
@@ -87,8 +92,8 @@ export class Objects {
   readonly power = new Float64Array(SLOTS);
   /** The size the file gives each object: 0 a point, 1 the whole room. */
   readonly extent = new Float32Array(SLOTS);
-  /** Mean square of each object's sound per band. */
-  readonly bands = new Float64Array(SLOTS * NB);
+  /** The kind of sound each object carries (KINDS in kinds.ts), judged over some seconds; -1 while unknown. */
+  readonly kind = new Int8Array(SLOTS).fill(-1);
   /** The song's scale for `power`. */
   loudest = 0;
   /** Set when the last seek() started over, or a slot jumped: its path so far does not lead here. */
@@ -125,9 +130,10 @@ export class Objects {
     if (l) for (let s = 0, o = (f & 1) * SLOTS * OBJ_STEP; s < SLOTS; s++, o += OBJ_STEP) {
       this.power[s] = POWER[l[o]!]!;
       this.extent[s] = l[o + 1]! / 255;
-      for (let b = 0; b < NB; b++) this.bands[s * NB + b] = POWER[l[o + 2 + b]!]!;
     }
-    else if (fresh) { this.power.fill(0); this.extent.fill(0); this.bands.fill(0); }
+    else if (fresh) { this.power.fill(0); this.extent.fill(0); }
+    const au = Math.floor(sample / AU_SAMPLES);
+    for (let s = 0; s < SLOTS; s++) this.kind[s] = song.judge.at(au, s);
     for (let r = song.units[this.au]; r; r = song.units[this.au]) {
       while (this.rec < r.length && r[this.rec + 1]! <= sample) { this.take(r, this.rec); this.rec += REC; }
       if (this.rec < r.length || this.au + 1 >= song.units.length || (this.au + 1) * AU_SAMPLES > sample) break;

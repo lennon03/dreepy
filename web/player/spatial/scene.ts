@@ -3,8 +3,9 @@
 import {
   AdditiveBlending, type BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, ConeGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, LinearSRGBColorSpace, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, NearestFilter, NormalBlending, type Object3D, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, WebGLRenderer, WebGLRenderTarget,
 } from "three";
+import { NK } from "../../../shared/spatial/kinds";
 import { NB, NCH } from "../../../shared/spatial/levels";
-import { BAND_COLORS } from "./colors";
+import { KIND_COLORS } from "./colors";
 import { type Display, TRAIL } from "./display";
 import { barsOf, DISTANCE, EYE, LABEL, METER, NAMES, RAISE, ROOM, SPEAKERS, TALL, TARGET, TOP, view } from "./layout";
 import { SLOTS } from "./timeline";
@@ -14,8 +15,8 @@ ColorManagement.enabled = false; // colours are the page's, mixed as the page mi
 /** The colours of the room, and what stands in it. The camera, the places and what is measured are the same in every look. */
 /** What of the furnished room is shown. */
 export interface Parts { walls: boolean; speakers: boolean }
-export interface Look { light: boolean; bg: string; edge: string; grid: string; dim: string; object: string; head: string; bands: readonly string[]; /** Bars and diamonds are drawn flat with a line of this colour around them. */ ink?: string; /** Things in the room, drawn in pixels of `texel` room units. */ furnish?: (scene: Scene, renderer: WebGLRenderer, texel: { value: number }) => (parts: Parts) => void }
-export const STUDIO: Look = { light: false, bg: "#121213", edge: "#46464e", grid: "#303035", dim: "#8f8f9b", object: "#f1f2f4", head: "#686871", bands: BAND_COLORS };
+export interface Look { light: boolean; bg: string; edge: string; grid: string; dim: string; object: string; head: string; /** Of the five bands and of a mix, as KIND_COLORS. */ colors: readonly string[]; /** Bars and diamonds are drawn flat with a line of this colour around them. */ ink?: string; /** Things in the room, drawn in pixels of `texel` room units. */ furnish?: (scene: Scene, renderer: WebGLRenderer, texel: { value: number }) => (parts: Parts) => void }
+export const STUDIO: Look = { light: false, bg: "#121213", edge: "#46464e", grid: "#303035", dim: "#8f8f9b", object: "#f1f2f4", head: "#686871", colors: KIND_COLORS };
 const NEAR = 1, FAR = 40;
 const vec = (c: string) => { const { r, g, b } = new Color(c); return `vec3(${r.toFixed(4)},${g.toFixed(4)},${b.toFixed(4)})`; };
 /** Puts a flat thing at a place in the room, facing the camera, with one size wherever it stands. `o`: its offset in room units. */
@@ -89,7 +90,7 @@ export class Room {
 
   constructor(canvas: HTMLCanvasElement, dpr: number, look: Look = STUDIO) {
     const { bg: BG, edge: EDGE, dim: DIM, object: OBJECT, head: HEAD, light } = look;
-    this.colors = look.bands.map((c) => new Color(c));
+    this.colors = look.colors.map((c) => new Color(c));
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.setClearColor(BG, 1);
@@ -190,7 +191,7 @@ export class Room {
     const gem = quad(SLOTS);
     this.spots = this.live(gem, "spot", SLOTS, 4);
     this.glows = this.live(gem, "glow", SLOTS, 2); // how loud it is, how much it moves
-    this.tints = this.live(gem, "tint", SLOTS, 3); // the colour of its loudest band
+    this.tints = this.live(gem, "tint", SLOTS, 3); // the colour of its kind
     this.put(new Mesh(gem, new ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: !light, // never behind the furniture
       vertexShader: `${STAND}attribute vec4 spot;attribute vec2 glow;attribute vec3 tint;varying vec2 q;varying float a;varying vec2 g;varying vec3 c;void main(){q=position.xy*.24;a=spot.w;g=glow;c=tint;gl_Position=stand(spot.xyz,q);}`,
@@ -252,7 +253,7 @@ export class Room {
       spots[i] = rings[i] = x; spots[i + 1] = y; spots[i + 2] = rings[i + 2] = z; spots[i + 3] = rings[i + 3] = a;
       this.glows[s * 2] = d.loud[s]!; this.glows[s * 2 + 1] = d.moving[s]!;
       for (let q = 0; q < 3; q++) this.tints[s * 3 + q] = 0;
-      for (let b = 0; b < NB; b++) { const t = d.objectTone[s * NB + b]!, col = this.colors[b]!; this.tints[s * 3]! += col.r * t; this.tints[s * 3 + 1]! += col.g * t; this.tints[s * 3 + 2]! += col.b * t; }
+      for (let k = 0; k < NK; k++) { const t = d.kindTone[s * NK + k]!, col = this.colors[k]!; this.tints[s * 3]! += col.r * t; this.tints[s * 3 + 1]! += col.g * t; this.tints[s * 3 + 2]! += col.b * t; }
       this.wides[s] = Math.max(0.06, (d.extent[s]! * ROOM.w * 0.8) / 2);
       poles[p] = poles[p + 3] = x; poles[p + 1] = 0; poles[p + 4] = d.shown[s]! > 0.5 ? y : 0; poles[p + 2] = poles[p + 5] = z;
     }

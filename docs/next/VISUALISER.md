@@ -51,7 +51,7 @@ The WASM decoder can output positions: `openjoc_wasm_decoder_enable_object_posit
 
 ### What does not exist
 
-- **What an object is.** Nothing names it, and a slot is a group of merged sounds. Its loudness is not written in the file either, but it can be measured (above); its spectrum could be too, and is not exported.
+- **What an object is.** Nothing names it, and a slot is a group of merged sounds. Its loudness is not written in the file either, but it can be measured (above); so can the kind of sound it carries (section 8).
 - **Per-speaker signals** exist only if we render to a speaker layout. OpenJOC's 7.1.4 channel order (`openjoc-scene`, `SPEAKER_LAYOUT_7_1_4_CHANNELS`) is `FL FR FC LFE Lb Rb Ls Rs TFL TFR TBL TBR`: Lb/Rb are the back surrounds, Ls/Rs the side surrounds, T* the four ceiling speakers. Rendering to speakers in the app means a second decode (speaker mode runs at about 3.7× realtime in Bun, binaural about 2.4×).
 
 ## 4. What real songs contain
@@ -121,3 +121,12 @@ bun scripts/atmos-report.ts song1.m4a song2.m4a --out reports --openjoc-cli /pat
 - Writes `<name>.md`, `<name>.json` and `summary.md`: object activity and motion, height use, per-speaker level, energy share, band energies, spectral centroid, height vs ear-level similarity.
 - `--seconds N` for a quick run, `--ear-z N` to change the assumed ear level.
 - Never commit songs: run it on local files.
+
+## 8. What kind of sound an object carries
+
+`shared/spatial/kinds.ts`. The decoder hands out each object's own samples (`_object_pcm_ptr / _len`: 16 slots of 1536 f32 per access unit). In the levels worker, `Ear` keeps seven bytes per object and access unit: five band levels, how tonal the middle is, and in how many octaves the tones slide. In the page, `Judge` weighs five seconds around each half second and takes the latest clear judgement. After a seek the worker also reads the 8.6 s before it, in one go, once 6 s ahead are known.
+
+- **Vocals against instrument** is the hard part: voices slide in pitch all the time, held notes do not. Bent notes (a guitar solo) can pass for a voice. Drums have no kind of their own: they are a mix.
+- **First author's figures, not checked again** (three private songs): vocals named in 88 to 99% of the sung parts, and wrongly in 14 to 27% of the rest.
+- **Own check** with free sounds (fluid-soundfont-gm, espeak-ng, flite), 16 s each, alone: 29 of 30 pitched instruments above the bass are "instrument" (a glockenspiel is "shimmer"); 9 of 11 basses "bass" (a picked and a slapped one are "instrument"); 9 of 9 cymbals and shakers "shimmer"; 6 of 6 drums "mix"; 8 of 8 spoken voices "vocals". The rules for bass and cymbals were widened after a first round; half of the sounds were tried only then. Sampled choir "aahs" are "instrument": they hold their pitch. A small band is "instrument" and not "mix"; with a voice as loud over it, "vocals" half of the time. The voices are synthetic speech, not singing.
+- **Cost** per access unit (32 ms of sound): `Ear` 1.5 to 2.3 ms with all 16 slots sounding, next to a decode of 3.5 ms for the small fixture and about 8.6 ms for real songs (section 3). `Judge`: about 1 ms in a frame that brings new data, else 0.01 ms.
