@@ -1,83 +1,99 @@
-// EQ profiles and gear profiles. The active one is edited in settings (groups / fixedFilters, or gear / markers / volumeWarnPercent),
-// which is what the audio uses; its saved entry is brought up to date before anything switches away from it.
-import { BUILTIN_ID, DEFAULT_FIXED, DEFAULT_GROUPS, DEFAULT_PROFILE_NAME } from "./defaults";
-import type { EqProfile, GearProfile, Settings } from "./types";
+// Profiles: one holds the equalizer, the volume boost and the headphones with their curves, markers, limit and "your loud". The active
+// one is edited in the settings themselves, which is what the audio uses; its saved entry is brought up to date before anything switches
+// away from it, and when the settings are saved.
+import { BUILTIN_ID, DEFAULT_FIXED, DEFAULT_GEAR, DEFAULT_GROUPS, DEFAULT_MARKERS, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS } from "./defaults";
+import type { Profile, ProfileContent, Settings } from "./types";
 
-/** Limits the New button only: the built-in profile does not count, and a fork ignores it. */
-export const MAX_PROFILES = 20;
+/** Limits adding only: the built-in profile does not count, and a fork or a migration ignores it. */
+export const MAX_PROFILES = 40;
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
-interface Named { id: string; name: string }
-/** One kind of profile: where its list and active id live, what its content is, and how new ones are named. */
-interface Kind<P extends Named> {
-  list: (s: Settings) => P[];
-  active: (s: Settings) => string;
-  content: (s: Settings) => Omit<P, "id" | "name">;
-  load: (s: Settings, p: P) => void;
-  prefix: string;
-  first: number; // the number of the first added profile
-  locked?: (id: string) => boolean; // never changed or removed: the built-in profile
+export const CONTENT = ["groups", "fixedFilters", "gear", "markers", "volumeWarnPercent", "preampDb", "boostAmount", "volumeEqEnabled", "fixedEnabled"] as const satisfies readonly (keyof ProfileContent)[];
+/** What a profile's content is in these settings (the same objects, not copies). */
+export const contentOf = (s: ProfileContent): ProfileContent => Object.fromEntries(CONTENT.map((k) => [k, s[k]])) as unknown as ProfileContent;
+
+/** The active entry takes what is in use. The built-in one keeps its own sound; the headphones and levels on it are the user's. */
+function store(s: Settings) {
+  const p = s.profiles.find((x) => x.id === s.profileId);
+  if (!p) return;
+  const c: Partial<ProfileContent> = copy(contentOf(s));
+  if (p.id === BUILTIN_ID) { delete c.groups; delete c.fixedFilters; }
+  Object.assign(p, c);
+}
+function load(s: Settings, p: Profile) {
+  s.profileId = p.id;
+  const c = contentOf(copy(p));
+  c.boostAmount ??= 1;
+  Object.assign(s, c);
 }
 
-const eq: Kind<EqProfile> = {
-  list: (s) => s.profiles,
-  active: (s) => s.profileId,
-  content: (s) => copy({ groups: s.groups, fixedFilters: s.fixedFilters }),
-  load: (s, p) => { s.profileId = p.id; s.groups = p.groups; s.fixedFilters = p.fixedFilters; },
-  prefix: "Custom", first: 2, locked: (id) => id === BUILTIN_ID,
-};
-const gear: Kind<GearProfile> = {
-  list: (s) => s.gearProfiles,
-  active: (s) => s.gearProfileId,
-  content: (s) => copy({ gear: s.gear, markers: s.markers, volumeWarnPercent: s.volumeWarnPercent }),
-  load: (s, p) => { s.gearProfileId = p.id; s.gear = p.gear; s.markers = p.markers; s.volumeWarnPercent = p.volumeWarnPercent; },
-  prefix: "Gear", first: 2,
-};
-
-function store<P extends Named>(k: Kind<P>, s: Settings) {
-  const p = k.list(s).find((x) => x.id === k.active(s));
-  if (p && !k.locked?.(p.id)) Object.assign(p, k.content(s));
-}
-function switchTo<P extends Named>(k: Kind<P>, s: Settings, id: string) {
-  const p = k.list(s).find((x) => x.id === id);
-  if (!p || id === k.active(s)) return;
-  store(k, s);
-  k.load(s, copy(p));
-}
-/** A new profile starts as a copy of the active one, and becomes active. */
-function add<P extends Named>(k: Kind<P>, s: Settings, id: string) {
-  const list = k.list(s);
-  if (list.filter((p) => !k.locked?.(p.id)).length >= MAX_PROFILES) return;
-  store(k, s);
-  let n = k.first;
-  while (list.some((p) => p.name === `${k.prefix} ${n}`)) n++;
-  list.push({ id, name: `${k.prefix} ${n}`, ...k.content(s) } as unknown as P);
-  k.load(s, copy(list.at(-1)!));
-}
-/** Removes the active profile, and goes to the built-in one if there is one; the last one and the built-in stay. */
-function remove<P extends Named>(k: Kind<P>, s: Settings) {
-  const list = k.list(s);
-  if (list.length <= 1 || k.locked?.(k.active(s))) return;
-  list.splice(list.findIndex((p) => p.id === k.active(s)), 1);
-  k.load(s, copy(list.find((p) => k.locked?.(p.id)) ?? list[0]!));
+export function switchProfile(s: Settings, id: string) {
+  const p = s.profiles.find((x) => x.id === id);
+  if (!p || id === s.profileId) return;
+  store(s);
+  load(s, p);
 }
 
-/** A copy of the settings with both active profiles' saved entries up to date. */
+/** `base`, or with a number when it is taken. */
+export function freeName(list: { name: string }[], base: string): string {
+  let name = base.slice(0, 100), n = 2;
+  while (list.some((p) => p.name === name)) { const end = ` (${n++})`; name = base.slice(0, 100 - end.length) + end; }
+  return name;
+}
+export const canAdd = (s: Settings) => s.profiles.filter((p) => p.id !== BUILTIN_ID).length < MAX_PROFILES;
+
+/** What a new profile holds: the built-in sound and unknown headphones. No "your loud": the preamp is the one from before it was said. */
+export function freshContent(s: Settings): ProfileContent {
+  return copy({ ...contentOf(DEFAULT_SETTINGS), gear: DEFAULT_GEAR, markers: DEFAULT_MARKERS, preampDb: s.gear.loud?.gainDb ?? s.preampDb, groups: DEFAULT_GROUPS, fixedFilters: DEFAULT_FIXED });
+}
+function push(s: Settings, id: string, name: string, c: ProfileContent) {
+  store(s);
+  s.profiles.push({ id, name, ...copy(c) });
+  load(s, s.profiles.at(-1)!);
+}
+/** A new profile, active. */
+export function addProfile(s: Settings, id: string) {
+  if (!canAdd(s)) return;
+  let n = 2;
+  while (s.profiles.some((p) => p.name === `Profile ${n}`)) n++;
+  push(s, id, `Profile ${n}`, freshContent(s));
+}
+/** A copy of the active profile, active. */
+export function duplicateProfile(s: Settings, id: string) {
+  const p = s.profiles.find((x) => x.id === s.profileId);
+  if (p && canAdd(s)) push(s, id, freeName(s.profiles, `${p.name} copy`), contentOf(s));
+}
+/** Removes the active profile and goes to the built-in one, which stays. */
+export function removeProfile(s: Settings) {
+  const i = s.profiles.findIndex((p) => p.id === s.profileId);
+  if (i < 0 || s.profileId === BUILTIN_ID) return;
+  s.profiles.splice(i, 1);
+  load(s, s.profiles.find((p) => p.id === BUILTIN_ID) ?? s.profiles[0]!);
+}
+
+/** A copy of the settings with the active profile's saved entry up to date. */
 export function synced(s: Settings): Settings {
   const c = copy(s);
-  store(eq, c);
-  store(gear, c);
+  store(c);
   return c;
 }
-export const switchProfile = (s: Settings, id: string) => switchTo(eq, s, id);
-export const addProfile = (s: Settings, id: string) => add(eq, s, id);
-export const removeProfile = (s: Settings) => remove(eq, s);
-export const switchGear = (s: Settings, id: string) => switchTo(gear, s, id);
-export const addGear = (s: Settings, id: string) => add(gear, s, id);
-export const removeGear = (s: Settings) => remove(gear, s);
+/**
+ * The form that is saved and exported. `gearProfiles` and `gearProfileId` are what older versions read: each profile's headphones and
+ * levels, by the same id and name. `savedProfileId` marks the form; when an older version switched, one of the two ids no longer is it.
+ */
+export function stored(s: Settings) {
+  const c = synced(s);
+  return {
+    ...c, savedProfileId: c.profileId, gearProfileId: c.profileId,
+    gearProfiles: c.profiles.map(({ groups: _, fixedFilters: __, ...rest }) => rest),
+  };
+}
+
+/** The profiles whose gear gets its exact specs back when the system volume is read; older versions keep this list beside the settings. */
+export const exactIds = (s: Settings): string[] => synced(s).profiles.filter((p) => p.gear.exactLater).map((p) => p.id);
 
 /** Same value whatever the order of the keys. */
-const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+export const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 interface EqContent { groups: unknown; fixedFilters: unknown }
 /** True when the groups and fixed filters are the same. */
 export const sameContent = (a: EqContent, b: EqContent) => canon([a.groups, a.fixedFilters]) === canon([b.groups, b.fixedFilters]);
@@ -85,18 +101,23 @@ export const sameContent = (a: EqContent, b: EqContent) => canon([a.groups, a.fi
 export const isBuiltinContent = (c: EqContent) => sameContent(c, { groups: DEFAULT_GROUPS, fixedFilters: DEFAULT_FIXED });
 
 /**
- * The built-in profile is never edited: when it is active and the groups or fixed filters are not its own,
- * they are saved in a new profile ("Custom Roughly AirPods Pro 3"), which becomes active. Only profileId is set,
- * so the objects being edited stay the same. Returns true when it forked.
+ * The built-in profile's sound is never edited: when it is active and the groups or fixed filters are not its own, they are saved in
+ * a new profile ("Custom Roughly AirPods Pro 3") with the same headphones, which becomes active. Only profileId is set, so the objects
+ * being edited stay the same. Returns true when it forked.
  */
 export function forkBuiltin(s: Settings, id: string): boolean {
   if (s.profileId !== BUILTIN_ID || isBuiltinContent(s)) return false;
-  const base = "Custom " + DEFAULT_PROFILE_NAME;
-  let name = base, n = 2;
-  while (s.profiles.some((p) => p.name === name)) name = `${base} (${n++})`;
-  s.profiles.push({ id, name, ...copy({ groups: s.groups, fixedFilters: s.fixedFilters }) });
+  store(s); // the built-in profile keeps the headphones and levels
   const b = s.profiles.find((p) => p.id === BUILTIN_ID);
   if (b) { b.groups = structuredClone(DEFAULT_GROUPS); b.fixedFilters = structuredClone(DEFAULT_FIXED); }
+  s.profiles.push({ id, name: freeName(s.profiles, "Custom " + DEFAULT_PROFILE_NAME), ...copy(contentOf(s)) });
   s.profileId = id;
   return true;
 }
+
+/**
+ * What the player volume has to give up, dB (0 or less), so that going from `from` to `to` is never a blast: what the volume limit cuts
+ * now (it may let go), and the gain that "your loud" had taken over from the volume when the new profile has no loud of its own.
+ */
+export const switchCutDb = (from: Settings, to: Settings, capCutDb: number): number =>
+  Math.min(0, capCutDb) - (from.gear.loud && !to.gear.loud ? Math.max(0, to.preampDb - from.preampDb) : 0);

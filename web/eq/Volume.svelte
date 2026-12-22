@@ -13,6 +13,7 @@
   import Switch from "../player/ui/Switch.svelte";
   import Range from "../ui/Range.svelte";
   import Gear from "./Gear.svelte";
+  import ListeningOn from "./ListeningOn.svelte";
   import LoudPicture from "./LoudPicture.svelte";
   import LoudWhy from "./LoudWhy.svelte";
   import { loud, setSystemScalar } from "./loud.svelte";
@@ -29,7 +30,7 @@
   let setting = $state(false);
   let kept = $state("");
   /** Changes when the volume or the song's level does: Undo would then put back a volume the user has left. */
-  const key = () => JSON.stringify([s.preampDb, s.playerVolumeDb, loud.systemDb, s.gearProfileId, s.gear.flatAtDb, s.markers.map((m) => [m.id, m.db])]);
+  const key = () => JSON.stringify([s.preampDb, s.playerVolumeDb, loud.systemDb, s.profileId, s.gear.flatAtDb, s.markers.map((m) => [m.id, m.db])]);
   const canUndo = $derived(!setting && !!undo && kept === key());
 
   function start() {
@@ -84,6 +85,7 @@
 </script>
 
 <div class="vol">
+  {#if !setting}<div class="set-card" use:reveal><ListeningOn /></div>{/if}
   <div class="set-card" use:reveal data-tour="gain-card">
     {#if setting}
       <div class="block">

@@ -18,7 +18,7 @@
   import Scroll from "../player/ui/Scroll.svelte";
   import FreqGraph from "./FreqGraph.svelte";
   import NumInput from "./NumInput.svelte";
-  import EqProfileBar from "./EqProfileBar.svelte";
+  import ListeningOn from "./ListeningOn.svelte";
   import FilterType from "./FilterType.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { removeFilter } from "./remove";
@@ -147,8 +147,9 @@
 </script>
 
 <section class="panel peq"><Scroll memo="eq:peq"><div class="set-col wide">
+  <div class="set-card pick"><ListeningOn /></div>
   <div class="set-card">
-    <div class="set-block top"><EqProfileBar /><span class="grow"></span><Switch label="Equalizer" checked={s.fixedEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
+    <div class="set-block top"><b>Equalizer</b><span class="grow"></span><Switch label="Equalizer" checked={s.fixedEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
 
     <div class="set-block"><FreqGraph {freqs} {lines} {areas} plotHeight={220} /></div>
 
@@ -198,6 +199,7 @@
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 12px; }
   .grow { flex: 1; }
   .top b { font-weight: 500; }
+  .pick { margin-bottom: 16px; }
   .hint { font-size: 12px; }
   .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 4px; border-radius: 4px; color: var(--text2); }
   .ic:hover { background: var(--nav-hover); color: var(--text); }

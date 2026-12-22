@@ -21,28 +21,25 @@ test("a mode saved by an older version keeps its meaning", () => {
 test("the gear is estimated while the system volume is not read, and gets its exact specs back", () => {
   const s = fresh();
   const at = lvl(s) - s.markers[0]!.db;
-  const ids = syncGear(false, s, []);
-  expect(s.gear.estimated).toBe(true);
-  expect(ids).toEqual([s.gearProfileId]);
+  expect(syncGear(false, s)).toBe(true);
+  expect([s.gear.estimated, s.gear.exactLater]).toEqual([true, true]);
   expect(lvl(s) - s.markers[0]!.db).toBeCloseTo(at, 1); // the level keeps its place among the markers
-  expect(syncGear(false, s, ids!)).toBeNull(); // already estimated
-  expect(syncGear(true, s, ids!)).toEqual([]);
-  expect(s.gear.estimated).toBe(false);
-  expect(syncGear(true, s, [])).toBeNull();
+  expect(syncGear(false, s)).toBe(false); // already estimated
+  expect(syncGear(true, s)).toBe(true);
+  expect([s.gear.estimated, "exactLater" in s.gear]).toEqual([false, false]);
+  expect(syncGear(true, s)).toBe(false);
 });
 
 test("the helper coming and going many times does not move the markers", () => {
   const s = fresh(), before = structuredClone(s.markers);
-  let ids: string[] = [];
-  for (let i = 0; i < 200; i++) { ids = syncGear(false, s, ids) ?? ids; ids = syncGear(true, s, ids) ?? ids; }
+  for (let i = 0; i < 200; i++) { syncGear(false, s); syncGear(true, s); }
   expect(s.markers).toEqual(before);
 });
 
 test("a gear the user made estimated themselves stays so", () => {
   const s = fresh();
   s.gear.estimated = true;
-  expect(syncGear(true, s, [])).toBeNull();
-  expect(syncGear(true, s, ["other"])).toBeNull();
+  expect(syncGear(true, s)).toBe(false);
   expect(s.gear.estimated).toBe(true);
 });
 

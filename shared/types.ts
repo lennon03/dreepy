@@ -80,8 +80,6 @@ export interface VolumeGroup {
   filters: Filter[];
   enabled?: boolean; // false = the whole group is off
 }
-/** A saved EQ: its volume groups and fixed filters. */
-export interface EqProfile { id: string; name: string; groups: VolumeGroup[]; fixedFilters: Filter[] }
 
 /** One point of a Set by ear result: the level at the ear (the marker's) and the boost chosen per group id, in dB of the group's largest filter. */
 export interface EarPoint { levelDb: number; marker?: string; name: string; boosts: Record<string, number> }
@@ -105,12 +103,25 @@ export interface Gear {
   comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)
   /** Set once the user said what loud is (shared/loud.ts): what it takes to go back, and the system volume it was said at. */
   loud?: { systemDb: number | null; gainDb: number; shiftDb: number };
+  /** Estimated only because the system volume is not read: the exact specs come back when it is (shared/mode.ts syncGear). */
+  exactLater?: boolean;
 }
 
 /** A level at the ear the user marked, measured with their own music or the test song. */
 export interface Marker { id: string; name: string; db: number }
-/** Everything about one pair of gear: the level estimate and the user's markers. ReplayGain settings are global. */
-export interface GearProfile { id: string; name: string; gear: Gear; markers: Marker[]; volumeWarnPercent: number }
+/** What a profile holds: the sound, and the headphones it is for with their level estimate, markers, limit and "your loud". */
+export interface ProfileContent {
+  groups: VolumeGroup[];
+  fixedFilters: Filter[];
+  gear: Gear;
+  markers: Marker[];
+  volumeWarnPercent: number;
+  preampDb: number;
+  boostAmount?: number;
+  volumeEqEnabled: boolean;
+  fixedEnabled: boolean;
+}
+export interface Profile extends ProfileContent { id: string; name: string }
 export type LevelUnit = "percent" | "db";
 
 export interface Settings {
@@ -120,13 +131,11 @@ export interface Settings {
   volumeEqEnabled: boolean;
   /** One knob over all volume groups: their boost times this, 0..MAX_BOOST_AMOUNT. Absent = 1. */
   boostAmount?: number;
-  profiles: EqProfile[]; // the active one's saved entry may be behind; groups etc. below are what is used
+  profiles: Profile[]; // the active one's saved entry may be behind; the values of ProfileContent below are what is used
   profileId: string;
   groups: VolumeGroup[];
   fixedFilters: Filter[];
   earResults: EarResult[]; // Set by ear results, newest first, at most 30
-  gearProfiles: GearProfile[]; // the active one's saved entry may be behind; gear, markers and volumeWarnPercent below are what is used
-  gearProfileId: string;
   markers: Marker[];
   levelUnit: LevelUnit; // kept so stored settings stay valid; the UI no longer reads it (levels always show in %)
   volumeWarnPercent: number; // warn when the system volume is at or above this

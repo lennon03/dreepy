@@ -9,5 +9,5 @@ const markers = [
 ];
 export const KNOWN_GEAR: Settings = {
   ...structuredClone(DEFAULT_SETTINGS), fixedEnabled: true, gear, markers,
-  gearProfiles: [{ id: "gear1", name: "My gear", gear: structuredClone(gear), markers: structuredClone(markers), volumeWarnPercent: 60 }],
+  profiles: [{ ...structuredClone(DEFAULT_SETTINGS.profiles[0]!), gear: structuredClone(gear), markers: structuredClone(markers), fixedEnabled: true }],
 };

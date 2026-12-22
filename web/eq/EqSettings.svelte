@@ -20,6 +20,7 @@
   import EarHistory from "./EarHistory.svelte";
   import ExportReset from "./ExportReset.svelte";
   import Groups from "./Groups.svelte";
+  import ListeningOn from "./ListeningOn.svelte";
   import LiveMath from "./LiveMath.svelte";
   import LoudnessLab from "./LoudnessLab.svelte";
   import MagicFinder from "./MagicFinder.svelte";
@@ -86,6 +87,7 @@
           <div class="lab set-row"><div class="t">Guide</div><a class="btn" href="/docs">Open guide</a></div>
         </div></section>
       {:else if tab === "preview"}
+        <section class="set-sec"><div class="set-card"><ListeningOn /></div></section>
         <section use:reveal class="set-sec"><div class="set-card"><div class="set-row amount"><b>Amount</b><div><Range label="Boost amount" value={boostAmountOf(s)} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(boostAmountOf(s))} oninput={(v) => (s.boostAmount = v)} /></div><output>{amountWord(boostAmountOf(s))}</output><Switch label="Volume boost" checked={s.volumeEqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} /></div></div></section>
         <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
         <details><summary><Icon name="chevron-right" size={16} />Fine-tune</summary>
