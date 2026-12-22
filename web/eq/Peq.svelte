@@ -40,8 +40,8 @@
     return () => { live = false; };
   });
   const freqs = logFreqs(300, MIN_FREQ, MAX_FREQ);
-  // The fixed filters are drawn at their stored gains; the volume groups as applied at the level now.
-  const drawn = $derived([...s.fixedFilters, ...app.live.groups.flatMap((g) => g.filters)]);
+  // What is heard: the fixed filters and the volume groups as applied at the level now. Off means not drawn.
+  const drawn = $derived([...app.live.fixed, ...app.live.groups.flatMap((g) => g.filters)]);
   const eq = $derived(combinedResponseDb(drawn, freqs, SR));
   const offset = $derived(normOffset(iem));
   const iemY = $derived(iem ? interpolateCurve(iem.points, freqs).map((v) => v + offset) : freqs.map(() => NORM_DB));
