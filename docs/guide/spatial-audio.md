@@ -72,7 +72,7 @@ If the download fails, Dreepy says so and plays in stereo until it works. Press 
 
 ## Loudness
 
-Dreepy measures each song so all songs sound equally loud. For Atmos songs this takes about a minute, with the progress next to the artist, so the song starts at once with a safe guess, and the real value is used the next time you play it. Songs are measured again when you change the choice above. This happens in the background and does not slow the page.
+Dreepy measures each song so all songs sound equally loud. For Atmos songs this takes a little while, with the progress next to the artist, so the song starts at once with a safe guess, and the real value is used the next time you play it. Songs are measured again when you change the choice above. This happens in the background and does not slow the page.
 
 ## Limits
 
