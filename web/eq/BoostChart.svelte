@@ -1,33 +1,36 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { Spring } from "svelte/motion";
-  import { boostAmountOf, flatAt } from "../../shared/math";
-  import { curveInfo } from "../../shared/boostcurves";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
   import { reduced } from "../motion";
+  import { dbScale, dbTick, fitNames, nameCut, passedMark, PL, PR, signed, type DbScale } from "./graphScale";
+  import NumberRow from "./NumberRow.svelte";
   import { preview } from "./previewState.svelte";
-  import { atLevel, chartRange, earFitAt, earInUse, earRows, clamp, groupColor, fmt, fmtLevel, marksOf, niceStep, path, previewLevel, sgn, fromPercent, toPercent } from "./util";
+  import { atLevel, chartRange, earFitAt, earInUse, earRows, clamp, groupColor, fmtLevel, marksOf, niceStep, offText, path, previewLevel, sgn, fromPercent, toPercent } from "./util";
 
   // Optional: `level` replaces the preview's level. `target`: a Set by ear result whose boosts are drawn as hollow dots over the curves.
   // `ear`: inside Set by ear. Its dots and the curve through them stand in for the profile's curves; dots can be dragged up and down and removed.
+  // `head`: the row of numbers above the plot (the preview draws its own). `names`: the marker names under the axis, where no slider has them.
+  // `axis`: out, the levels the plot runs over, for the slider under it.
   interface EarView {
     points: { levelDb: number; name: string; boosts: Record<string, number> }[];
     groups: string[]; // the ids that are tuned
     curve: (id: string, levelDb: number) => number;
-    blind?: boolean; // the values now are the curve's, not what plays: A and B are being compared
+    blind?: boolean; // the values now are the curve's, not what plays
+    secret?: boolean; // no values above the plot: A and B are being compared
     open?: { levelDb: number; boosts: Record<string, number> } | null; // set, not plotted yet
     next?: number | null; // where another dot would help most
     ondrag?: (levelDb: number, id: string, boost: number) => void;
     onremove?: (levelDb: number) => void;
   }
-  let { level: levelProp, target, ear, height = 320 }: { level?: number; target?: EarResult | null; ear?: EarView; height?: number } = $props();
+  let { level: levelProp, target, ear, height = 280, head = true, names = false, axis = $bindable() }: { level?: number; target?: EarResult | null; ear?: EarView; height?: number; head?: boolean; names?: boolean; axis?: [number, number] } = $props();
 
-  // Drawn like FreqGraph: same margins, dashed grid, floating legend, hover crosshair and card. Quiet is on the left, loud on the right.
+  // Quiet is on the left, loud on the right.
   let W = $state(700);
-  const narrow = $derived(W < 480); // a phone: the marker names stand above the plot, where no line crosses them, and the legend is not over it
-  const X0 = 52, PH = $derived(height); // 320: as tall as the frequency response
-  const PW = $derived(Math.max(100, W - X0 - 24));
+  const narrow = $derived(W < 480); // a phone: a shorter plot and fewer volumes named
+  const X0 = PL, T = 22, PH = $derived(narrow ? Math.min(height, 210) : height);
+  const PW = $derived(Math.max(100, W - PL - PR));
   const N = 61;
 
   // Always shows the curves, greyed while the effects are off. Same computeLevel as the audio.
@@ -55,6 +58,7 @@
   const follow = new Spring<[number, number]>(untrack(() => wanted), { stiffness: 0.15, damping: 0.77 });
   $effect(() => { follow.set(wanted, { instant: reduced() }); });
   const range = $derived<[number, number]>([follow.current[0], follow.current[1]]);
+  $effect(() => { axis = range; });
   const shown = $derived(marks.filter((m) => m.db >= range[0] && m.db <= range[1]));
   // the boosts saved by Set by ear, as rings over the curves
   const dots = $derived(app.settings.groups.flatMap((g, ci) => g.enabled === false ? [] : (target?.points ?? []).flatMap((p) => {
@@ -74,26 +78,20 @@
     const ci = app.settings.groups.findIndex((g) => g.id === row.id);
     return ci < 0 || row.group?.enabled === false || !row.fit ? [] : [{ id: row.id, ci, ys: curves.levels.map((l) => earFitAt(row, l)) }];
   }) : []);
-  const yWanted = $derived.by(() => {
-    const all = [0, ...curves.groups.flatMap((g) => g.ys), ...now.groups.map((g) => g.boostDb), ...fits.flatMap((f) => f.ys), ...dots.map((d) => d.boost), ...[...plotted, ...rings].map((d) => d.boost + Math.sign(d.boost) * 0.5)].filter(Number.isFinite);
-    const lo = Math.min(...all), hi = Math.max(...all);
-    const step = niceStep(hi - lo || 4, 4);
-    return { lo: Math.floor(lo / step) * step, hi: Math.max(Math.ceil(hi / step) * step, step), step };
-  });
-  let held = $state.raw<{ lo: number; hi: number; step: number } | null>(null); // the axis stays put while a dot is dragged
+  const yWanted = $derived.by(() => dbScale([...curves.groups.flatMap((g) => g.ys), ...now.groups.map((g) => g.boostDb), ...fits.flatMap((f) => f.ys), ...dots.map((d) => d.boost), ...[...plotted, ...rings].map((d) => d.boost)]));
+  let held = $state.raw<DbScale | null>(null); // the axis stays put while a dot is dragged
   const yr = $derived(held ?? yWanted);
   const x = (l: number) => X0 + ((l - range[0]) / (range[1] - range[0])) * PW;
-  const y = (v: number) => T + PH - ((v - yr.lo) / (yr.hi - yr.lo)) * PH;
-  const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.lo; v <= yr.hi + 1e-6; v += yr.step) a.push(v); return a; });
+  const y = (v: number) => T + PH - ((v - yr.low) / (yr.top - yr.low)) * PH;
+  const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.low; v <= yr.top + 1e-6; v += yr.step) a.push(v); return a; });
   // ticks at round percent values, left to right, skipping any whose label would run into the last
   const xt = $derived.by(() => {
-    const p0 = toPercent(range[0]), p1 = toPercent(range[1]), step = niceStep(p1 - p0, 5), a: { x: number; text: string }[] = [];
+    const p0 = toPercent(range[0]), p1 = toPercent(range[1]), step = niceStep(p1 - p0, narrow ? 2 : 5), a: { x: number; text: string }[] = [];
     for (let v = Math.ceil(p0 / step - 1e-9) * step; v <= p1 + 1e-9; v += step) if (v > -1e-9) a.push({ x: x(fromPercent(v)), text: `${Math.round(v) + 0}%` });
     const out: typeof a = [];
     for (const t of a.sort((m, n) => m.x - n.x)) if (!out.length || t.x - out.at(-1)!.x >= 40) out.push(t);
     return out;
   });
-  const db = (v: number) => (v === 0 ? "0dB" : `${v > 0 ? "+" : ""}${+v.toFixed(1)}dB`);
   let hover = $state<number | null>(null);
   function move(e: PointerEvent) {
     const r = (e.currentTarget as SVGElement).getBoundingClientRect();
@@ -114,8 +112,10 @@
     held = yWanted; sel = d.levelDb;
     el.setPointerCapture(e.pointerId);
     el.onpointermove = (m) => {
-      const v = yr.hi - ((m.clientY + off - T) / PH) * (yr.hi - yr.lo);
-      ear?.ondrag?.(d.levelDb, d.id, Math.round(clamp(v, yr.lo, yr.hi) * 10) / 10);
+      const per = (yr.top - yr.low) / PH, v = yr.top - (m.clientY + off - T) * per;
+      // a little past both ends, inside the margin: the scale takes its next step when the dot is let go, so nothing moves under the pointer
+      const past = (T - 8) * per;
+      ear?.ondrag?.(d.levelDb, d.id, Math.round(clamp(v, yr.low - past, yr.top + past) * 10) / 10);
     };
     el.onlostpointercapture = () => { el.onpointermove = null; held = null; };
   }
@@ -126,58 +126,42 @@
     else return;
     e.preventDefault(); e.stopPropagation();
   }
-  // ----- nothing is boosted: said on the graph, whose curves are then grey -----
-  const off = $derived(!app.settings.eqEnabled ? "All effects are off" : !app.settings.volumeEqEnabled || boostAmountOf(app.settings) < 0.025 ? "Volume boost is off" : "");
-  const flat = $derived(flatAt(app.settings));
+  // ----- nothing is boosted: the curves are grey, and the row above says why -----
+  const off = $derived(offText());
   // the level of the preview's slider (or the playing volume), with its boosts
   const level = $derived(levelProp ?? previewLevel());
   const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: ear ? player.boostOverride : null }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: ear?.blind ? ear.curve(g.id, level) : g.boostDb })).filter((g) => !ear || ear.groups.includes(g.id)) });
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
-  const bright = (c: string) => `color-mix(in srgb, ${c} 75%, #fff)`; // the markers' lines and names
-  // a long marker name is cut here (an SVG text has no ellipsis of its own)
-  const short = (n: string) => (n.length > 20 ? n.slice(0, 19) + "…" : n);
-  // names at the top, on a lower line when they would run into each other
-  const named = $derived.by(() => {
-    const ends: number[] = [];
-    return shown.map((m) => { // left to right
-      const half = short(m.name).length * 3.3;
-      const cx = Math.min(X0 + PW - half, Math.max(X0 + half, x(m.db)));
-      let row = ends.findIndex((end) => end + 6 <= cx - half);
-      if (row < 0) row = ends.length;
-      ends[row] = cx + half;
-      return { ...m, cx, row };
-    });
-  });
-  const T = $derived(narrow ? 22 + 16 * Math.max(0, ...named.map((m) => m.row)) : 12), H = $derived(PH + T + 48);
+  // the marker names under the axis
+  const current = $derived(passedMark(shown.map((m) => m.db), level));
+  const named = $derived(names ? fitNames(shown.map((m) => ({ name: m.name, at: x(m.db) })), current, X0 - 8, W, nameCut(W)) : []);
+  const H = $derived(T + PH + 26 + (named.length ? (1 + Math.max(...named.map((n) => n.row))) * 18 + 2 : 0));
 </script>
 
+{#if head}<div class="head"><NumberRow {level} word={ear ? "Volume now" : "Volume"} groups={now.groups} secret={ear?.secret} /></div>{/if}
 <div class="plot" class:off={!!off} bind:clientWidth={W} style:height="{H}px">
   <svg width={W} height={H} role={ear ? "group" : "img"} aria-label="Boost by volume" onpointermove={move} onpointerdown={move} onpointerleave={() => { hover = null; if (!held) sel = null; }}>
     {#each yt as v}
-      <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class="grid dash" />
-      <text x={X0 - 8} y={y(v) + 4} text-anchor="end">{db(v)}</text>
+      <line x1={X0} x2={X0 + PW} y1={y(v)} y2={y(v)} class="grid" class:zero={v === 0} />
+      <text x={X0 - 8} y={y(v) + 4} text-anchor="end">{dbTick(v)}</text>
     {/each}
+    <text x={X0 - 8} y={T - 10} text-anchor="end" class="dim">dB</text>
+    {#each shown as m}<line x1={x(m.db)} x2={x(m.db)} y1={T} y2={T + PH} class="at" />{/each}
     {#each xt as v}
-      <line x1={v.x} x2={v.x} y1={T} y2={T + PH} class="grid" />
-      <text x={v.x} y={T + PH + 20} text-anchor="middle">{v.text}</text>
+      <text x={v.x > W - 20 ? W - 1 : v.x} y={T + PH + 19} text-anchor={v.x > W - 20 ? "end" : "middle"}>{v.text}</text>
     {/each}
-    <text x={X0 + PW / 2} y={T + PH + 40} text-anchor="middle">Volume</text>
-    <line x1={x(flat)} x2={x(flat)} y1={T} y2={T + PH} class="flat" />
-    {#each shown as m}<line x1={x(m.db)} x2={x(m.db)} y1={T} y2={T + PH} class="at" style:stroke={bright(m.color)} />{/each}
+    {#each named as n (n.i)}<text x={n.x} y={T + PH + 40 + n.row * 18} text-anchor="middle" class:cur={n.i === current}>{n.text}</text>{/each}
+    <line x1={nowX} x2={nowX} y1={T} y2={T + PH} class="now-line" />
     {#each curves.groups as g (g.id)}
       <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" class:faint={ear && !ear.points.length} stroke={groupColor(g.ci)} />
     {/each}
     {#each fits as f (f.id)}<path d={path(curves.levels.map(x), f.ys.map(y))} class="line fit" stroke={groupColor(f.ci)} />{/each}
     {#each dots as d}<circle cx={x(d.levelDb)} cy={y(d.boost)} r="6" fill="var(--bg1)" stroke={groupColor(d.ci)} stroke-width="2.5" class="ring" />{/each}
-    {#each named as m}
-      <text x={m.cx} y={(narrow ? 0 : T) + 12 + m.row * (narrow ? 16 : 15)} class="mk" style:fill={bright(m.color)} text-anchor="middle">{short(m.name)}</text>
-    {/each}
     {#if ear?.next != null && ear.next >= range[0] && ear.next <= range[1]}
       {@const nx = x(ear.next)}
       {#each curves.groups as g (g.id)}<circle cx={nx} cy={y(ear.curve(g.id, ear.next))} r="6" class="next" stroke={groupColor(g.ci)} />{/each}
     {/if}
-    <line x1={nowX} x2={nowX} y1={T} y2={T + PH} class="now-line" />
     {#each now.groups as g}
       <circle cx={nowX} cy={y(g.boostDb)} r="5" fill={groupColor(g.ci)} class="dot" />
     {/each}
@@ -210,8 +194,6 @@
       {#each curves.groups as g}<circle cx={hx} cy={y(g.ys[hover]!)} r="4" fill={groupColor(g.ci)} />{/each}
     {/if}
   </svg>
-  {#if off}<div class="elev offnote" role="status">{off}</div>{/if}
-  {#if !narrow}<div class="elev legend">{@render legend()}</div>{/if}
   {#if hover !== null}
     {@const hx = x(curves.levels[hover]!)}
     {@const hl = curves.levels[hover]!}
@@ -225,29 +207,22 @@
     </div>
   {/if}
 </div>
-{#if narrow && !ear}<div class="keys" class:off={!!off}>{@render legend()}</div>{/if}
-<div class="now num">{off ? `${levelProp !== undefined || preview.follow ? "Now" : "Preview"} ${fmtLevel(level)}, off` : [`${levelProp !== undefined || preview.follow ? "Now" : "Preview"} ${fmtLevel(level)}`, ...now.groups.map((g) => `${g.name} ${fmt(g.boostDb, 2)} dB`)].join(", ")}</div>
-
-{#snippet legend()}
-  {#each curves.groups as g}<span><i style:background={groupColor(g.ci)}></i><span class="nm">{g.name}</span></span>{/each}
-  {#if fits.length}<span class="muted">Dashed: {curveInfo(preview.fitKind).label} fit</span>{/if}
-{/snippet}
 
 <style>
+  .head { margin-bottom: 8px; }
   .plot { position: relative; width: 100%; min-width: 0; overflow: hidden; }
   svg { display: block; }
   .grid { stroke: var(--eq-grid); }
-  .dash { stroke-dasharray: 5 5; }
-  .at { stroke-width: 1.5; }
-  .flat { stroke: var(--eq-off); stroke-dasharray: 4 4; }
+  .zero { stroke: color-mix(in srgb, var(--text2) 45%, transparent); }
+  .at { stroke: color-mix(in srgb, var(--text2) 35%, transparent); stroke-dasharray: 2 4; }
   text { fill: var(--text2); font-size: 12px; }
+  .dim { fill: var(--text-off); }
+  .cur { fill: var(--text); font-weight: 500; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
   .fit { stroke-dasharray: 6 4; opacity: 0.85; }
-  .mk { font-weight: 600; paint-order: stroke; stroke: var(--bg1); stroke-width: 3px; }
   .now-line { stroke: var(--text); stroke-width: 1.5; }
   .dot { stroke: var(--bg1); stroke-width: 2; }
-  .off :is(.line, .dot, .ring, .legend), .keys.off { filter: grayscale(1); opacity: .45; }
-  .offnote { position: absolute; top: 45%; left: calc(50% + 14px); transform: translate(-50%, -50%); padding: 6px 12px; font-size: 14px; font-weight: 500; pointer-events: none; white-space: nowrap; }
+  .off :is(.line, .dot, .ring) { filter: grayscale(1); opacity: .45; }
   .faint { opacity: .45; }
   .next { fill: none; stroke-width: 1.5; stroke-dasharray: 3 3; }
   .grab { cursor: ns-resize; touch-action: none; outline: none; }
@@ -259,12 +234,8 @@
   .rm path { stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; }
   .cross { stroke: var(--eq-off); stroke-dasharray: 4 4; }
   .tipcard { position: absolute; top: 14px; width: 188px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; font-size: 12px; border-radius: 8px; pointer-events: none; }
-  .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-left: 52px; font-size: 12px; }
-  .keys .nm, .legend .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tipcard span, .legend span, .keys span { min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .tipcard span { min-width: 0; display: flex; align-items: center; gap: 6px; }
   .tipcard .nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tipcard em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
-  .legend { background: color-mix(in srgb, var(--elev) 78%, transparent); max-width: 240px; position: absolute; top: 48px; right: 36px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 12px; border-radius: 8px; pointer-events: none; }
-  .legend i, .keys i, .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
-  .now { text-align: right; font-size: 12px; color: var(--text2); margin-top: 4px; }
+  .tipcard i { display: inline-block; width: 4px; height: 12px; border-radius: 2px; }
 </style>

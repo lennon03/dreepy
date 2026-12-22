@@ -649,21 +649,21 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   await use("(e) volume change preview", { ...eqPage("preview", { view: "volume" }), settings: (s) => { Object.assign(s, structuredClone(KNOWN_GEAR)); }, ls: { ...eqPage("preview", { view: "volume" }).ls, ...play } }, async (p) => {
     await range(p, 0.2); await sleep(2000);
     const t0 = maxTick(await ticks(p)), n0 = await nowIn(p);
-    check("(e) mid slider: now line inside the plot", n0.x >= 52 && n0.x <= n0.w - 24, `x=${n0.x.toFixed(0)} of ${n0.w}`);
+    check("(e) mid slider: now line inside the plot", n0.x >= 34 && n0.x <= n0.w - 16, `x=${n0.x.toFixed(0)} of ${n0.w}`);
     await p.drag(LEVEL, 1.5); await sleep(2500);
     const t1 = await ticks(p), n1 = await nowIn(p);
-    check("(e) loudest: now line inside the plot", n1.x >= 52 && n1.x <= n1.w - 24, `x=${n1.x.toFixed(0)} of ${n1.w}`);
+    check("(e) loudest: now line inside the plot", n1.x >= 34 && n1.x <= n1.w - 16, `x=${n1.x.toFixed(0)} of ${n1.w}`);
     check("(e) loudest: the axis still ends at 100%", t0 === 100 && maxTick(t1) === 100, `${t0}% -> ${maxTick(t1)}%`);
     check("(e) no tick says a negative %", !t1.some((x) => parseFloat(x) < 0), t1.join(" "));
     await range(p, 0.2); await sleep(3000);
     const t2 = await ticks(p), n2 = await nowIn(p);
-    check("(e) back: now line inside, range back", n2.x >= 52 && n2.x <= n2.w - 24 && Math.abs(maxTick(t2) - t0) <= 1 && !t2.some((x) => parseFloat(x) < 0), `${maxTick(t2)}%`);
+    check("(e) back: now line inside, range back", n2.x >= 34 && n2.x <= n2.w - 16 && Math.abs(maxTick(t2) - t0) <= 1 && !t2.some((x) => parseFloat(x) < 0), `${maxTick(t2)}%`);
   });
 
   // (f) no volume in dB on the main pages
   const dbText = (p: Page) => p.eval<Record<string, string>>(`(() => {
     const top = [...document.querySelectorAll("*")].filter((e) => /^Settings \\//.test(e.innerText ?? "") && ![...e.children].some((c) => /^Settings \\//.test(c.innerText ?? ""))).at(0)?.parentElement;
-    return { "player volume": __f("[aria-label='Player volume']")?.getAttribute("aria-valuetext") ?? "", "preview readout": __f(".ctl .read")?.innerText ?? "", "preview graph note": __f(".now")?.innerText ?? "", header: top?.innerText ?? "" }; // the Gain button keeps dB on purpose
+    return { "player volume": __f("[aria-label='Player volume']")?.getAttribute("aria-valuetext") ?? "", "preview readout": __f(".numbers strong")?.innerText ?? "", header: top?.innerText ?? "" }; // the Gain button keeps dB on purpose
   })()`);
   const dbCheck = async (label: string, p: Page) => { for (const [k, v] of Object.entries(await dbText(p))) check(`(f) ${label}: ${k} has no dB`, !/\bdB\b/.test(v), JSON.stringify(v)); };
   for (const [label, o] of [["albums", { ...TABS, ls: { ...TABS.ls, ...play } }], ["volume boost", eqPage("preview", { view: "volume" })], ["frequency response", eqPage("preview", { view: "response" })], ["music mode", { ...eqPage("preview", { view: "volume" }), ls: { ...eqPage("preview", { view: "volume" }).ls, "dreepy.mode": "\"music\"" } }]] as const)
@@ -672,8 +672,8 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   // (e) the scale does not move with the gain: at Low the preview still ends at 100%, and full player volume is below it
   await use("(e) scale at Low", { ...eqPage("preview"), settings: (s) => { s.preampDb = -20; } }, async (p) => {
     await p.eval(`(() => { const i = __f("input[aria-label='Preview level']"); i.value = i.max; i.dispatchEvent(new Event("input", { bubbles: true })); })()`); await sleep(300);
-    const t = await p.eval<string>(`document.querySelector(".read").textContent`);
-    check("(e) Low gain: the preview ends at 100%", t === "100%", t);
+    const t = await p.eval<string>(`document.querySelector(".numbers strong").textContent`);
+    check("(e) Low gain: the preview ends at 100%", t === "Volume 100%", t);
   });
 
   // (g) no sideways scrolling at 1280 and 800 px, and the Set by ear select holds its text

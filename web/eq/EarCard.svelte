@@ -28,7 +28,7 @@
     return [`${sgn(f.gainDb)} dB at ${fmtLevel(flatAt(s) - f.spanDb)}`, ...v, ...(f.exact ? [] : [`up to ${fmt(f.missDb, 1)} dB off the dots`])].join(", ");
   }
   function pick(v: CurveKind) { preview.fitKind = v; preview.earId = r.id; preview.showFit = true; }
-  const view = $derived({ points: r.points, groups: rows.filter((x) => x.group).map((x) => x.id), curve: (id: string, l: number) => { const row = rows.find((x) => x.id === id); return row ? earFitAt(row, l) : NaN; } });
+  const view = $derived({ blind: true, points: r.points, groups: rows.filter((x) => x.group).map((x) => x.id), curve: (id: string, l: number) => { const row = rows.find((x) => x.id === id); return row ? earFitAt(row, l) : NaN; } });
 </script>
 
 <div class="card">
@@ -43,7 +43,7 @@
     {#if onedit}<button class="btn" disabled={!player.current} onclick={onedit} title={player.current ? "" : "Play a song first"}>Edit</button>{/if}
     {#if ondelete}<button class="btn minimal" aria-label="Delete result" onclick={ondelete}><Icon name="trash" size={14} /></button>{/if}
   </div>
-  {#if chart}<BoostChart level={app.live.levelDb} height={240} ear={view} />{/if}
+  {#if chart}<div><BoostChart level={app.live.levelDb} height={240} ear={view} names /></div>{/if}
   <div class="tbl"><table>
     <thead><tr><th></th>{#each r.points as p}<th>{p.name === fmtLevel(p.levelDb) || !p.name ? "" : `${p.name} `}<span>{fmtLevel(p.levelDb)}</span></th>{/each}</tr></thead>
     <tbody>{#each rows as x (x.id)}

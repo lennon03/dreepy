@@ -17,6 +17,7 @@
   import { ear, earGroups, loadResult, newDraft, songLabel, useResult, type Plotted } from "./earSession.svelte";
   import Groups from "./Groups.svelte";
   import LevelSlider from "./LevelSlider.svelte";
+  import NumberRow from "./NumberRow.svelte";
   import NumInput from "./NumInput.svelte";
   import { remove } from "./remove";
   import ResponseGraph from "./ResponseGraph.svelte";
@@ -325,7 +326,10 @@
       </div>
       {#if graph === "volume"}
         <BoostChart level={lvl} height={260} ear={{ points: d.plotted, groups: groups.map((g) => g.id), curve, open: d.touched && !touched ? d.touched : null, next, ondrag: drag, onremove: dropDot }} />
-      {:else}<ResponseGraph level={lvl} override={player.boostOverride} />{/if}
+      {:else}
+        <div class="nums"><NumberRow level={lvl} word="Volume now" override={player.boostOverride} /></div>
+        <ResponseGraph level={lvl} override={player.boostOverride} />
+      {/if}
       {#if d.plotted.length}
         <table class="dots num" aria-label="Plotted dots">
           <thead><tr><th>Volume</th>{#each groups as g (g.id)}<th>{g.name}</th>{/each}<th></th></tr></thead>
@@ -413,6 +417,7 @@
   .mk .num { width: 60px; }
   .why { font-size: 12px; }
   .num { font-variant-numeric: tabular-nums; }
+  .nums { margin-bottom: 8px; }
   .views { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 20px 0 12px; }
   .views > :global(.seg) { width: 300px; max-width: 100%; }
   .next { font-size: 12px; color: var(--text2); }

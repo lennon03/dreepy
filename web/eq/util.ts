@@ -1,5 +1,5 @@
 // Helpers for the EQ page. All math comes from shared/math.ts; nothing here is a second copy.
-import { curveShape, volumeCapDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
+import { boostAmountOf, curveShape, volumeCapDb, computeLevel, earFit, flatAt, fullAtDbOf, interpolateCurve, levelPercent, percentRange, sortedMarkers } from "../../shared/math";
 import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Settings, VolumeGroup } from "../../shared/types";
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { dbToPos } from "../../shared/taper";
@@ -118,6 +118,9 @@ export function previewRange(): [number, number] {
   return [Math.min(lowDb(), hi - 5), hi];
 }
 
+/** Why nothing is boosted now, as the graphs say it; "" while something is. */
+export const offText = () => !app.settings.eqEnabled ? "All effects are off" : !app.settings.volumeEqEnabled || boostAmountOf(app.settings) < 0.025 ? "Volume boost is off" : "";
+
 /** Levels shown by the volume change preview: up to flat. */
 export function chartRange(): [number, number] {
   const f = flatAt(app.settings);
@@ -202,10 +205,9 @@ export function bounds(markers: Marker[], id: string): [number, number] {
 }
 
 // ----- Set by ear results -----
-/** The result the volume change preview draws as dots: the one picked, else the newest. null when none, or "None" is picked. */
+/** The result the volume change preview draws as dots: the one picked. null until somebody picks one, and after "None". */
 export function previewEar(): EarResult | null {
-  const list = app.settings.earResults, id = preview.earId;
-  return id === "" ? null : list.find((r) => r.id === id) ?? list[0] ?? null;
+  return app.settings.earResults.find((r) => r.id === preview.earId) ?? null;
 }
 /** The group's gain at full boost: its largest enabled filter (by size, with its sign), as computeLevel takes it. 0 when the group is off. */
 export const largestGain = (g: VolumeGroup) => g.enabled === false ? 0 : g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
