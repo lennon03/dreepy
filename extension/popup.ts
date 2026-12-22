@@ -8,6 +8,7 @@ import { dbToPos, posToDb } from "../shared/taper";
 import type { WindowsVolume } from "../shared/types";
 import { watchVolume } from "./helper-link";
 import type { Status, ToBackground, ToOffscreen, ToPopup } from "./messages";
+import { OWN_PAGE, isOwnPage } from "./own-pages";
 import { KEYS, cleanWebVolume, loadLive, loadMode, loadSettings, loadWebVolume, saveLive, saveWebVolume } from "./settings";
 
 const PWA = "https://dreepy-inky.vercel.app/settings/where";
@@ -15,6 +16,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const READINGS = ["lufs", "short", "corr", "lim", "used"];
 
 let tabId = -1;
+let ownPage = false;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 const db = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} dB`;
@@ -26,6 +28,8 @@ function showMessage(text: string) {
 
 function setOn(on: boolean) {
   $<HTMLInputElement>("power").checked = on;
+  $<HTMLInputElement>("power").disabled = ownPage && !on; // on already (the tab moved here): it can still be turned off
+  $("powerHint").hidden = ownPage && !on;
   $("powerLabel").textContent = on ? "On for this tab" : "Off on this tab";
   $("powerHint").textContent = on ? "Your effects are applied to its sound." : "Turn on to improve this tab's sound.";
   if (timer) { clearInterval(timer); timer = null; }
@@ -110,6 +114,7 @@ async function init() {
   showHelper();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? -1;
+  ownPage = isOwnPage(tab?.url);
   const s = await loadSettings();
   $("profile").textContent = s?.profiles.find((p) => p.id === s.profileId)?.name ?? DEFAULT_PROFILE_NAME;
   $("synced").hidden = s !== null;
@@ -139,6 +144,7 @@ async function init() {
   const captured = await chrome.tabCapture.getCapturedTabs().catch(() => []);
   setOn(captured.some((c) => c.tabId === tabId && c.status === "active"));
   if (tabId < 0) showMessage("No active tab.");
+  else if (ownPage) showMessage(OWN_PAGE);
 }
 
 chrome.runtime.onMessage.addListener((msg: ToPopup | { target?: string }) => {

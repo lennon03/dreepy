@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from "../shared/defaults";
 import { HELPER_PWA_ORIGINS } from "../shared/helper";
 import { globalCall, helperStatus, setAutostart, setVolume, watchVolume } from "./helper-link";
 import type { ToBackground, ToOffscreen } from "./messages";
+import { OWN_PAGE, isOwnPage } from "./own-pages";
 import { isMode } from "../shared/mode";
 import { cleanSettings, cleanWebVolume, loadLive, loadMode, loadSettings, loadWebVolume, saveLive, saveMode, saveSettings, saveWebVolume } from "./settings";
 
@@ -20,6 +21,7 @@ async function ensureOffscreen() {
 }
 
 async function start(tabId: number) {
+  if (isOwnPage((await chrome.tabs.get(tabId)).url)) throw new Error(OWN_PAGE);
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
   await ensureOffscreen();
   const msg: ToOffscreen = {
