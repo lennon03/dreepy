@@ -252,10 +252,19 @@ namespace Dreepy
             return sb.ToString();
         }
 
-        /// <summary>The text of dreepy.txt, in the format of shared/peqtext.ts. Stage lines keep microphones out of it and restore the default after.</summary>
-        public static string Format(double preampDb, IList<GlobalFilter> filters, IList<double> gains, string convolution)
+        /// <summary>The line that limits dreepy.txt to one output, "" when the id has no GUID. Equalizer APO looks for a word in braces in its
+        /// "connection name, device name, GUID" string, and a Device: line ends with the file it is in, so config.txt goes on as before
+        /// (DeviceFilterFactory.cpp in its source).</summary>
+        static string DeviceLine(string endpointId)
         {
-            var sb = new StringBuilder("Stage: post-mix\r\nPreamp: " + N(preampDb, 2) + " dB\r\n");
+            var m = Regex.Match(endpointId ?? "", @"\{[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}\z"); // {0.0.0.00000000}.{guid}
+            return m.Success ? "Device: " + m.Value + "\r\n" : "";
+        }
+
+        /// <summary>The text of dreepy.txt, in the format of shared/peqtext.ts. Stage lines keep microphones out of it and restore the default after.</summary>
+        public static string Format(double preampDb, IList<GlobalFilter> filters, IList<double> gains, string convolution, string endpointId = null)
+        {
+            var sb = new StringBuilder(DeviceLine(endpointId) + "Stage: post-mix\r\nPreamp: " + N(preampDb, 2) + " dB\r\n");
             if (filters != null)
                 for (var i = 0; i < filters.Count; i++)
                     sb.Append("Filter " + (i + 1) + ": ON " + TypeName(filters[i].Type) + " Fc " + N(filters[i].Freq, 1) + " Hz Gain " + N(gains[i], 2) + " dB Q " + N(filters[i].Q, 3) + "\r\n");
@@ -263,9 +272,9 @@ namespace Dreepy
         }
 
         /// <summary>One small write of the whole file, retried when Equalizer APO has it open. Null when done, else a sentence.</summary>
-        public string Write(double preampDb, IList<GlobalFilter> filters, IList<double> gains, string convolution = "")
+        public string Write(double preampDb, IList<GlobalFilter> filters, IList<double> gains, string convolution = "", string endpointId = null)
         {
-            var bytes = new UTF8Encoding(false).GetBytes(Format(preampDb, filters, gains, convolution));
+            var bytes = new UTF8Encoding(false).GetBytes(Format(preampDb, filters, gains, convolution, endpointId));
             try
             {
                 Retry(() =>

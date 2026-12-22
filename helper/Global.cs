@@ -535,7 +535,7 @@ namespace Dreepy
             if (!force && conv != "" && now - lastWriteAt < TimeSpan.FromSeconds(1)) return;
             force = false;
             stable = 0;
-            writeProblem = apo.Write(gain, useTable ? table.Filters : null, row.FilterGains, conv);
+            writeProblem = apo.Write(gain, useTable ? table.Filters : null, row.FilterGains, conv, deviceId); // only the output being followed gets it
             if (writeProblem == null) { convWritten = conv; lastWritten = next; lastWriteAt = now; appliedGain = (float)gain; Remember(gain, correction, row, convPeak, useTable ? table.Filters : null); }
         }
 

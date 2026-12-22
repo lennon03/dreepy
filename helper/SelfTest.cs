@@ -287,6 +287,10 @@ namespace Dreepy
                     "-48000.wav\r\nChannel: all\r\nCopy: L=DLL+DRL R=DLR+DRR\r\nEndIf:\r\n", "4 channels: " + four);
                 Check(apo.IrLines(id, 2).Contains("Channel: L R\r\nConvolution: "), "2 channels");
                 Check(apo.Write(-3, table.Filters, row.FilterGains, four) == null && File.ReadAllText(apo.DreepyPath).EndsWith("EndIf:\r\nStage: post-mix capture\r\n"), "convolution after the filters");
+                const string guid = "{1a2b3c4d-0000-1111-2222-0123456789ab}";
+                Check(apo.Write(-3, table.Filters, row.FilterGains, "", "{0.0.0.00000000}." + guid) == null &&
+                      File.ReadAllText(apo.DreepyPath).StartsWith("Device: " + guid + "\r\nStage: post-mix\r\nPreamp: -3 dB\r\n"), "only for the output it is written for");
+                Check(EqualizerApo.Format(0, null, null, "", "speakers").StartsWith("Stage: "), "no GUID, no Device line");
                 apo.ClearIrs(null);
                 Check(!apo.HasIr(id) && File.Exists(Path.Combine(dir, "dreepy-ir-mine.wav")), "only Dreepy's responses are deleted");
 
