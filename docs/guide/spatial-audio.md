@@ -38,14 +38,16 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
 ![The Spatial audio view, with example levels](../screenshots/spatial-view.webp)
 
 - You look into a room from behind the listener. The front is at the top.
-- Each group of bars is a speaker. The bars go from low to high sound, and longer is louder. T is for the speakers on the ceiling.
+- Each group of bars is a speaker: it stands on it and is turned the way the speaker is. The bars go from low to high sound, and longer is louder. Equal levels are equally long in the room, so a speaker far from you shows shorter ones. The speakers on the ceiling have **Top** in their name.
 - Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. A sound that moves leaves a trail; one that is only put somewhere else does not. One that is silent for two seconds disappears until it sounds again.
 - The colours of a speaker go from low to high sound. The key is at the bottom.
 - Drag to turn the room, scroll or pinch to zoom, double-click an empty place to go back. Point at a speaker or a diamond to read what it is.
 - A sound that stands exactly on a speaker has no diamond: its logo is under the speaker's name. Stereo songs show their two speakers, larger and closer.
 - The small logo under a diamond is the kind of sound it carries, judged over a few seconds: sub-bass, bass, instrument, vocals or shimmer (cymbals, chimes). A mix of several has none. It is a good guess, not a fact: a guitar with many bent notes can pass for a voice.
-- **Studio** and **Living room** at the top are two looks of the same room. They show the same things. In the living room, **Speakers** and **Walls** show or hide the loudspeakers and the walls. **Ring** shows the same song as lines of light around the listener, seen from the room, from the listener or from above.
+- **Studio** and **Living room** at the top are two looks of the same room. They show the same things. The living room is furnished, with a glass door to a garden at sunset. In it, **Speakers** and **Walls** show or hide the loudspeakers and the walls (the garden goes with the walls). **Ring** shows the same song as lines of light around the listener, seen from the room, from the listener or from above.
 - A stereo song lights only the left and right speakers.
+
+![The living room](../screenshots/spatial-living.webp)
 
 ## Hearing one part
 
