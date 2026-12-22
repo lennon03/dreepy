@@ -123,7 +123,10 @@ export class Feed {
       if (this.track) this.readStereo(dt);
       return Math.max(display.levels(power, this.loudest, dt), display.objects(null, dt));
     }
-    const t = this.clock(), f = song && !engine.el.seeking ? song.frameAt(t) : -1;
+    // Hearing other parts loads the stream again, and until it is back at its place the element stands at 0. What is at 0 is not what is
+    // heard: the kinds of objects there, followed, would choose again without end.
+    const away = Math.abs(engine.el.currentTime - player.timeSec) > 1;
+    const t = this.clock(), f = song && !engine.el.seeking && !away ? song.frameAt(t) : -1;
     if (!song || f < 0) return -1;
     for (let i = 0; i < NCH * NB; i++) power[i] = POWER[song.frames[f + i]!]!;
     this.objects.seek(song, t * song.sampleRate);
