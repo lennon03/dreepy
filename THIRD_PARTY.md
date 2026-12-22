@@ -263,11 +263,10 @@ The font files are unmodified.
 
 ## Loudness measuring and audio decoding (npm packages, built into the web version)
 
-The web version measures a song's loudness itself: it decodes the file and measures it with the ITU-R BS.1770 / ReplayGain 2.0 method. Nothing is written to the music files. These packages are bundled into the web version's files (not into the helper). Each one's own LICENSE file is in its package; the licences are those the packages declare.
+The web version measures a song's loudness itself: it decodes the file and measures it with the ITU-R BS.1770 / ReplayGain 2.0 method. Nothing is written to the music files. The measuring itself is our own code (`shared/loudness`). These packages are bundled into the web version's files (not into the helper). Each one's own LICENSE file is in its package; the licences are those the packages declare.
 
 | Package | Licence | Used for |
 |---|---|---|
-| @audio/loudness-replaygain, @audio/loudness-lufs, @audio/weighting-k, @audio/biquad | MIT | loudness and track gain |
 | @audio/decode-mp3 (with mpg123-decoder) | MIT | MP3 |
 | @audio/decode-flac (with @wasm-audio-decoders/flac) | MIT | FLAC |
 | @audio/decode-opus (bundled libopus: BSD 3-Clause) | MIT | Opus |
