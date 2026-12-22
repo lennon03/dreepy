@@ -49,7 +49,7 @@
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const nm = $derived(gearName(app.settings.gear.kind));
   const lines = $derived([
-    { key: "iem", name: nm, ys: iemY, color: "#d9a066", dash: "" },
+    { key: "iem", name: nm, ys: iemY, color: "var(--text2)", dash: "" },
     { key: "eq", name: `${nm} (equalized)`, ys: eqY, color: "var(--toggled)", dash: "" },
     ...(tgtY ? [{ key: "target", name: "Target", ys: tgtY, color: "var(--text-off)", dash: "6 4" }] : []),
   ]);
