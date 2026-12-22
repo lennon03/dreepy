@@ -6,7 +6,7 @@
   import Scroll from "../ui/Scroll.svelte";
   import Switch from "../ui/Switch.svelte";
   import { tip } from "../ui/tip.svelte";
-  import { BAND_COLORS } from "./colors";
+  import { BAND_COLORS, KIND_COLORS } from "./colors";
   import type { Display } from "./display";
   import { canIsolate, heard, hearGroup, hearOnly, hearPart, hears, hearsOnly, isolation, nameOf, onlyMask, playOnly, silent, type Kind } from "./isolate.svelte";
   import { NAMES } from "./layout";
@@ -27,7 +27,7 @@
   }
   function draw(d: Display) {
     bars.speakers.forEach((el, i) => { if (el) { el.style.transform = `scaleX(${d.level[i]!.toFixed(3)})`; el.style.background = tone(d.tone, i); } });
-    bars.objects.forEach((el, i) => { if (el) { el.style.transform = `scaleX(${(d.loud[i]! * d.shown[i]!).toFixed(3)})`; el.style.background = tone(d.objectTone, i); } });
+    bars.objects.forEach((el, i) => { if (el) { el.style.transform = `scaleX(${(d.loud[i]! * d.shown[i]!).toFixed(3)})`; el.style.background = KIND_COLORS[d.kind[i]!]!; } });
   }
   // more of the song is read while it plays: an object that leaves its speaker changes sides
   $effect(() => { const k = isolation.only; if (k && player.solo && onlyMask(k) !== player.solo.objects) playOnly(k); });

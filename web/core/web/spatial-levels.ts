@@ -2,11 +2,12 @@
 // seconds ahead of the page's clock (shared/spatial/level-job.ts). It sleeps while the page holds it: the decode that plays comes first.
 import { loadOpenJoc, type JocDecoder } from "../../../shared/openjoc";
 import { frameCount, LevelJob } from "../../../shared/spatial/level-job";
+import { PAST } from "../../../shared/spatial/kinds";
 import { FRAME_BYTES, HOP } from "../../../shared/spatial/levels";
 import { AU_SAMPLES, auTable } from "../../../shared/spatial/units";
 
-/** One access unit: position records, and levels where they are known (level-job.ts). */
-export type ObjectData = { au: number; records: Float64Array; levels: Uint8Array | null };
+/** One access unit: position records, levels and sounds where they are known (level-job.ts). */
+export type ObjectData = { au: number; records: Float64Array; levels: Uint8Array | null; ear: Uint8Array | null };
 export type LevelsRequest =
   | { type: "song"; job: number; file: File; /** Frames the page has already. */ have: Uint8Array | null }
   | { type: "clock"; /** Seconds. */ at: number; hold: boolean };
@@ -16,6 +17,7 @@ export type LevelsReply =
   | { type: "error"; job: number; message: string };
 
 const LEAD = 20; // seconds ahead of the clock
+const FIRST = 6, ENOUGH = 2; // seconds ahead that come before the past is begun, and that are kept while it is read
 const BATCH = 8; // access units per message (a quarter of a second)
 const scope = self as unknown as { onmessage: ((e: MessageEvent<LevelsRequest>) => void) | null; postMessage(m: LevelsReply, t?: Transferable[]): void };
 
@@ -64,12 +66,18 @@ async function run(m: Extract<LevelsRequest, { type: "song" }>): Promise<void> {
       if (!count) first = i;
       frames.set(bytes, count++ * FRAME_BYTES);
     },
-    objects(au, records, levels) { objects.push({ au, records, levels }); },
+    objects(au, records, levels, ear) { objects.push({ au, records, levels, ear }); },
   });
   scope.postMessage({ type: "song", job: m.job, samples: units.totalSamples, sampleRate: units.sampleRate, units: units.count });
+  // the seconds before a seek are read too, once there is enough ahead: an object's kind is judged from both sides. In one go, as each change of place costs a restart
+  let back = false;
+  const more = async (at: number, to: (sec: number) => number) => {
+    if (await j.step(at, to(back ? ENOUGH : FIRST))) { back = false; return true; }
+    return (back = await j.step(Math.max(0, at - PAST * AU_SAMPLES), at)) || j.step(at, to(LEAD));
+  };
   for (let n = 0; m.job === job;) {
     const at = clock * units.sampleRate;
-    if (hold || !(await j.step(at, at + LEAD * units.sampleRate))) { flush(); await sleep(); continue; }
+    if (hold || !(await more(at, (sec) => at + sec * units.sampleRate))) { flush(); await sleep(); continue; }
     // soon after a start or a seek the picture waits for it: sent at once
     if (++n % BATCH === 0 || (first >= 0 && first * HOP < at + AU_SAMPLES * 16)) flush();
     await breathe();

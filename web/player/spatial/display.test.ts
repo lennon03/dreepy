@@ -55,7 +55,7 @@ test("an object is as big as its own sound, on the objects' own scale, and takes
   const s = new Song(1536 * 200, 48000, 200), o = new Objects(), d = new Display();
   for (let a = 0; a < 200; a++) {
     const l = new Uint8Array(OBJ_BYTES), n = OBJ_STEP;
-    for (const h of [0, SLOTS * n]) { l[h] = l[h + 2 + 3] = toByte(0.01); l[h + n] = toByte(a < 100 ? 0.0001 : 0); l[h + n + 1] = 51; }
+    for (const h of [0, SLOTS * n]) { l[h] = toByte(0.01); l[h + n] = toByte(a < 100 ? 0.0001 : 0); l[h + n + 1] = 51; }
     s.addObjects(a, new Float64Array(a ? [] : [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1]), l);
   }
   expect(10 * Math.log10(s.loudestObject)).toBeCloseTo(-20, 1);
@@ -64,7 +64,6 @@ test("an object is as big as its own sound, on the objects' own scale, and takes
   expect(d.loud[0]).toBeCloseTo(1 - 4 / 50, 2);
   expect(d.loud[0]! - d.loud[1]!).toBeCloseTo(0.4, 2);
   expect(d.extent[1]).toBeCloseTo(0.2, 2);
-  expect(d.objectTone[3]).toBeGreaterThan(0.99); // the colour of its loudest band
   to(2, 5.5);
   expect(d.loud[1]).toBeLessThan(0.01);
   expect(d.shown[1]).toBeGreaterThan(0.9); // silent, but still in its place

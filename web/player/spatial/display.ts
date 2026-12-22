@@ -1,5 +1,6 @@
 // What the Spatial audio view draws, eased from what is measured: bar lengths, speaker levels, objects and their trails. Pure, and it
 // allocates nothing while it runs.
+import { MIX, NK } from "../../../shared/spatial/kinds";
 import { NB, NCH } from "../../../shared/spatial/levels";
 import { objectPlace } from "./layout";
 import { type Objects, SLOTS } from "./timeline";
@@ -23,7 +24,7 @@ function lean(tone: Float32Array, power: Float64Array, i: number, k: number): vo
   for (let b = 0; b < NB; b++) if (power[i + b]! > most) { most = power[i + b]!; best = b; }
   if (best >= 0) for (let b = 0; b < NB; b++) tone[i + b] = tone[i + b]! + ((b === best ? 1 : 0) - tone[i + b]!) * k;
 }
-const TONE = 0.18; // seconds
+const TONE = 0.18, KIND = 0.5; // seconds
 const UNLIT = 0.22;
 
 export class Display {
@@ -40,9 +41,11 @@ export class Display {
   readonly moving = new Float32Array(SLOTS);
   /** 0..1: how loud its own sound is, on a scale from the loudest object. */
   readonly loud = new Float32Array(SLOTS);
-  /** The band with the most energy, eased: near 1 for that band, near 0 for the others. Per speaker, then per object. */
+  /** The band with the most energy, eased: near 1 for that band, near 0 for the others. Per speaker. */
   readonly tone = new Float32Array(NCH * NB);
-  readonly objectTone = new Float32Array(SLOTS * NB);
+  /** What kind of sound each object carries (KINDS in kinds.ts), and that eased like `tone`: SLOTS x NK. */
+  readonly kind = new Uint8Array(SLOTS).fill(MIX);
+  readonly kindTone = new Float32Array(SLOTS * NK);
   /** Its size in the room, as the file gives it. */
   readonly extent = new Float32Array(SLOTS);
   /** The last places of each object, oldest overwritten: SLOTS x TRAIL x 3. */
@@ -60,7 +63,7 @@ export class Display {
   private trailTime = 0;
 
   /** A new song: the scale starts over, and the objects do not glide in from the old one's places. */
-  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); }
+  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.kind.fill(MIX); }
 
   /** Shows only these (a bit each) at full strength; null shows everything. `speakers`: these objects are the speakers' own sounds. */
   only(solo: { objects: number; speakers: number } | null, speakers = false): void {
@@ -113,7 +116,12 @@ export class Display {
       this.shown[s] = this.shown[s]! + d * fade;
       change = Math.max(change, Math.abs(d));
       if (!on) { this.trailLength[s] = 0; this.moving[s] = 0; continue; }
-      lean(this.objectTone, o.bands, s * NB, 1 - Math.exp(-dt / TONE));
+      if (o.kind[s]! >= 0) this.kind[s] = o.kind[s]!; // unknown for a moment after a seek: the last one stays
+      for (let k = 0, soon = this.shown[s]! < 0.05 ? 1 : 1 - Math.exp(-dt / KIND); k < NK; k++) {
+        const t = s * NK + k, e = (k === this.kind[s] ? 1 : 0) - this.kindTone[t]!;
+        this.kindTone[t] = this.kindTone[t]! + e * soon;
+        change = Math.max(change, Math.abs(e));
+      }
       const l = length(o.power[s]!, this.objectTop) - this.loud[s]!, e = o.extent[s]! - this.extent[s]!;
       this.loud[s] = this.loud[s]! + l * (l > 0 ? up : down);
       this.extent[s] = this.extent[s]! + e * fade;

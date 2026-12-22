@@ -201,20 +201,25 @@ export class JocDecoder {
     return out.pcm(this);
   }
 
-  /** Speaker mode: also keep the objects' positions and levels. Take them after every call: takeLevels(), then takePositions(). */
+  /** Speaker mode: also keep the objects' positions, levels and sound. Take them after every call: takeLevels() and takeSound(), then takePositions(). */
   enablePositions(): void {
     this.live();
     if (this.call("enable_object_positions") !== 0) this.fail();
   }
   /**
-   * The level records since the last takePositions(), 9 numbers each: object, start (samples since the last reset), mean square of the
-   * object's own sound over the 768 samples from there (with the file's gain for it), its size as the file gives it (0..1), and that
-   * mean square in the five bands of levels.ts.
+   * The level records since the last takePositions(), 4 numbers each: object, start (samples since the last reset), mean square of the
+   * object's own sound over the 768 samples from there (with the file's gain for it), and its size as the file gives it (0..1).
    */
   takeLevels(): Float64Array {
     this.live();
     const len = this.call("object_levels_len");
     return len ? new Float64Array(this.api.memory.buffer, this.call("object_levels_ptr"), len).slice() : new Float64Array(0);
+  }
+  /** The objects' own sound in the access unit decoded last, one object's samples after the other's (16 of them); empty when there is none. */
+  takeSound(): Float32Array {
+    this.live();
+    const len = this.call("object_pcm_len");
+    return len ? new Float32Array(this.api.memory.buffer, this.call("object_pcm_ptr"), len).slice() : new Float32Array(0);
   }
   /** The position records since the last call, 7 numbers each: object, start (samples since the last reset), ramp (samples), x, y, z, active. */
   takePositions(): Float64Array {
