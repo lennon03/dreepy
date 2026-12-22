@@ -7,7 +7,7 @@ import { NK } from "../../../shared/spatial/kinds";
 import { NB, NCH } from "../../../shared/spatial/levels";
 import { KIND_COLORS } from "./colors";
 import { type Display, TRAIL } from "./display";
-import { barsOf, DISTANCE, EYE, LABEL, METER, NAMES, ROOM, SPEAKERS, TARGET, TOP, view } from "./layout";
+import { barsOf, DISTANCE, EYE, LABEL, METER, NAMES, RAISE, ROOM, SPEAKERS, TALL, TARGET, TOP, view } from "./layout";
 import { SLOTS } from "./timeline";
 
 ColorManagement.enabled = false; // colours are the page's, mixed as the page mixes them
@@ -84,6 +84,7 @@ export class Room {
   private decor: { scene: Scene; camera: PerspectiveCamera; target: WebGLRenderTarget; texel: { value: number }; size: { value: number }; show: (parts: Parts) => void; stale: boolean } | null = null;
   /** 1: no wall behind the front ceiling speakers, so their names are pale. */
   private open = { value: 0 };
+  private up = { value: 0 }; // 1: the bars stand on their loudspeakers
   private pools: Float32Array; private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array; private tints: Float32Array;
   private rings: Float32Array; private wides: Float32Array; private poles: Float32Array; private trails: Float32Array; private trailNext: Float32Array; private trailMesh: Mesh;
 
@@ -120,17 +121,18 @@ export class Room {
       fragmentShader: "varying vec2 q;varying vec3 o;varying vec4 c;void main(){float d=max(0.,1.-length(q));" + (light ? `if(o.y>.1||abs(o.x)>${(ROOM.w / 2 + 0.07).toFixed(2)}||o.z<${(-ROOM.d / 2 - 0.14).toFixed(2)}||o.z>${(ROOM.d / 2 + 0.36).toFixed(2)})discard;gl_FragColor=vec4(c.rgb,c.a*d*d*.42);}` : "gl_FragColor=vec4(c.rgb*c.a*d*d*.66,1.);}"),
     })), 0);
 
-    const spot: number[] = [], tint: number[] = [];
-    SPEAKERS.forEach((p, c) => { for (let b = 0, n = barsOf(c); b < n; b++) { spot.push(...p, (b - (n - 1) / 2) * METER.step); tint.push(...this.colors[b]!.toArray()); } });
+    const spot: number[] = [], tint: number[] = [], raise: number[] = [];
+    SPEAKERS.forEach((p, c) => { for (let b = 0, n = barsOf(c); b < n; b++) { spot.push(...p, (b - (n - 1) / 2) * METER.step); raise.push(RAISE[c]!); tint.push(...this.colors[b]!.toArray()); } });
     const count = spot.length / 4, bar = quad(count);
     fixed(bar, "spot", spot, 4);
     fixed(bar, "tint", tint, 3);
+    fixed(bar, "raise", raise, 1);
     this.bars = this.live(bar, "value", count, 2);
     this.put(new Mesh(bar, new ShaderMaterial({ // never shorter than the thin grey foot that marks its place
-      transparent: true, depthTest: !light,
-      vertexShader: `${STAND}attribute vec4 spot;attribute vec3 tint;attribute vec2 value;varying vec4 c;varying float h;varying vec4 e;void main(){
+      transparent: true, depthTest: !light, uniforms: { up: this.up },
+      vertexShader: `${STAND}uniform float up;attribute float raise;attribute vec4 spot;attribute vec3 tint;attribute vec2 value;varying vec4 c;varying float h;varying vec4 e;void main(){
         float len=max(.012,value.x*${METER.h.toFixed(3)});h=position.y*.5+.5;e=vec4(position.x,position.y*.5+.5,${(METER.bar / 2).toFixed(4)},len);c=vec4(mix(${vec(EDGE)},tint,smoothstep(.0,.03,value.x)),value.y);
-        gl_Position=stand(spot.xyz,vec2(spot.w+position.x*${(METER.bar / 2).toFixed(4)},h*len));}`,
+        gl_Position=stand(spot.xyz+vec3(0.,raise*up,0.),vec2(spot.w+position.x*${(METER.bar / 2).toFixed(4)},h*len));}`,
       fragmentShader: look.ink // `e`: across -1..1, up 0..1, half the width, the length
         ? `varying vec4 c;varying float h;varying vec4 e;void main(){float d=min((1.-abs(e.x))*e.z,min(e.y,1.-e.y)*e.w),w=fwidth(e.x)*e.z;gl_FragColor=vec4(mix(${vec(look.ink)},c.rgb,smoothstep(.007-w*.5,.007+w*.5,d)),c.a);}`
         : "varying vec4 c;varying float h;void main(){gl_FragColor=vec4(c.rgb*(.82+.22*h),c.a);}",
@@ -212,12 +214,12 @@ export class Room {
   }
 
   /** Shows or hides parts of the furnished room, from the next picture on. */
-  show(parts: Parts): void { if (this.decor) { this.decor.show(parts); this.decor.stale = true; this.renderer.shadowMap.needsUpdate = true; this.open.value = parts.walls ? 0 : 1; } }
+  show(parts: Parts): void { if (this.decor) { this.decor.show(parts); this.decor.stale = true; this.renderer.shadowMap.needsUpdate = true; this.open.value = parts.walls ? 0 : 1; this.up.value = parts.speakers ? 1 : 0; } }
   /** Fits the room into a picture of this size (css pixels). */
   resize(w: number, h: number, dpr: number): void {
     this.renderer.setPixelRatio(Math.min(2, dpr));
     this.renderer.setSize(w, h, false);
-    const { k, x, y } = view(w, h), n = NEAR / DISTANCE;
+    const { k, x, y } = view(w, h, this.decor ? TALL : undefined), n = NEAR / DISTANCE;
     const p = this.camera.projectionMatrix.makePerspective((x - (w * k) / 2) * n, (x + (w * k) / 2) * n, (y + (h * k) / 2) * n, (y - (h * k) / 2) * n, NEAR, FAR);
     this.camera.projectionMatrixInverse.copy(p).invert();
     if (this.decor) { // whole screen pixels each, about as large in the room at every size of the picture

@@ -11,7 +11,7 @@
   import ViewHeader from "../ViewHeader.svelte";
   import { BAND_NAMES, KIND_COLORS, KIND_NAMES } from "./colors";
   import { hearAll, hearPart, isolation, nameOf } from "./isolate.svelte";
-  import { pick } from "./layout";
+  import { FRAME, pick, TALL } from "./layout";
   import { monitor } from "./monitor.svelte";
   import type { Room } from "./scene";
 
@@ -26,7 +26,7 @@
   const isolating = $derived(nav.panel === "queue" && nav.queueTab === "isolate");
   function at(e: MouseEvent) {
     const r = stage!.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    const hit = spatial ? pick(x, y, r.width, r.height, monitor.display.place, monitor.display.shown) : null;
+    const hit = spatial ? pick(x, y, r.width, r.height, monitor.display.place, monitor.display.shown, living ? TALL : FRAME, living && nav.ui.roomSpeakers) : null;
     return hit ? { ...hit, x, y } : null;
   }
   const hover = (e: MouseEvent) => { const h = at(e); over = h ? { text: nameOf(h.kind, h.index) + (h.kind === "objects" ? `, ${KIND_NAMES[monitor.display.kind[h.index]!]!.toLowerCase()}` : ""), x: h.x, y: h.y } : null; };
