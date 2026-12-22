@@ -223,17 +223,33 @@ async function keep(id: number, gain: GainResult | null, profile?: LoudnessProfi
   const now = tracks.get(id);
   if (!now) return;
   const { peakDb = null, ...rest } = gain ?? { trackGainDb: null, loudnessLufs: null };
-  if (gain && needsGain(now)) Object.assign(now, { ...rest, peakDb, measured: true });
+  if (gain && needsGain(now)) Object.assign(now, { ...rest, ...(peakDb === null ? {} : { peakDb }), measured: true });
   else if (peakDb !== null && now.spatialRender === gain?.spatialRender) now.peakDb = peakDb; // (no render for a song that is not Atmos)
   else if (!profile) return;
   if (profile) now.profile = profile;
   await idb.put("tracks", now);
 }
 
-/** A song the browser decodes: its gain and peak, and the lab's profile with them when `profile` is set, from one decode. */
+const peaking = new Map<number, Promise<void>>(); // peaks still being worked out, after their song's gain
+
+/** Measures a song the browser decodes. The loudness comes first; its peak is saved when it follows. */
+function decoded(t: WebTrack, file: File, profile: boolean) {
+  const { loudness, peakDb } = measureSong(t.id, file, profile);
+  const saved = peakDb.then(async (db) => {
+    const now = tracks.get(t.id);
+    if (!now || db === null) return;
+    now.peakDb = db;
+    await idb.put("tracks", now);
+  }).catch(() => {}).finally(() => { if (peaking.get(t.id) === saved) peaking.delete(t.id); });
+  peaking.set(t.id, saved);
+  return loudness;
+}
+const gainOf = (lufs: number) => ({ trackGainDb: r2(REFERENCE_LUFS - lufs), loudnessLufs: r2(lufs) });
+
+/** A song the browser decodes: its gain, and the lab's profile with it when `profile` is set, from one decode. */
 async function measureDecoded(t: WebTrack, file: File, profile: boolean): Promise<GainResult> {
-  const got = await measureSong(t.id, file, profile && !hasProfile(t));
-  const gain = got.lufs === null ? null : { trackGainDb: r2(REFERENCE_LUFS - got.lufs), loudnessLufs: r2(got.lufs), peakDb: got.peakDb };
+  const got = await decoded(t, file, profile && !hasProfile(t));
+  const gain = got.lufs === null ? null : gainOf(got.lufs);
   await keep(t.id, gain, got.profile);
   if (!gain) throw new Error("the song is silent");
   return gain;
@@ -284,8 +300,8 @@ function trackProfile(id: number): Promise<LoudnessProfile> {
         await keep(id, null, profile);
         return profile;
       }
-      const got = await measureSong(id, file, true);
-      await keep(id, got.lufs === null ? null : { trackGainDb: r2(REFERENCE_LUFS - got.lufs), loudnessLufs: r2(got.lufs), peakDb: got.peakDb }, got.profile);
+      const got = await decoded(done, file, true);
+      await keep(id, got.lufs === null ? null : gainOf(got.lufs), got.profile);
       return got.profile!;
     })().finally(() => profiling.delete(id));
     profiling.set(id, p);
@@ -444,7 +460,13 @@ export const webBackend: Backend = {
   getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
   askAccess: async (id) => { await load(); await fileOf(id, true); },
   trackGain: async (id) => { await load(); return measureTrack(id); },
-  trackPeak: async (id) => { await load(); return (await measureTrack(id, true)).peakDb ?? null; },
+  trackPeak: async (id) => {
+    await load();
+    if (!peaking.has(id)) await measureTrack(id, true);
+    await peaking.get(id);
+    const t = tracks.get(id);
+    return t ? knownPeakDb(t) : null;
+  },
   measureFirst: (id) => { measureSongFirst(id); spatialMeasurer.first(id); },
   onMeasuring: (f) => { spatialMeasurer.onProgress = f; },
   loudnessProfile: async (id) => { await load(); return trackProfile(id); },

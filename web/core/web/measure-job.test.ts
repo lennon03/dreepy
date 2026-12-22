@@ -8,9 +8,9 @@ const tone = (n: number, a: number) => Float32Array.from({ length: n }, (_, i) =
 test("a song sent in pieces gives its loudness and, when asked, its profile; a mono one as both ears", () => {
   const x = tone(48000 * 3, 0.3), job = measureJob();
   for (const profile of [true, false]) {
-    job({ type: "start", sampleRate: 48000, channels: 1, profile });
+    job({ type: "start", sampleRate: 48000, channels: 1, want: "loudness", profile });
     for (let at = 0; at < x.length; at += 50000) expect(job({ type: "pcm", channels: [x.slice(at, at + 50000)] }).type).toBe("more");
-    const done = job({ type: "end" }) as Extract<JobReply, { type: "done" }>;
+    const done = job({ type: "end" }) as Extract<JobReply, { type: "loudness" }>;
     expect(done.lufs).toBeCloseTo(integratedLoudness([x, x], 48000)!, 9);
     expect(done.profile).toEqual(profile ? analyze([x, x], 48000) : undefined);
   }
@@ -19,9 +19,9 @@ test("a song sent in pieces gives its loudness and, when asked, its profile; a m
 test("the true peak: between the samples, above 0 dBFS, and of 5.1 mixed to two speakers too", () => {
   const peak = (channels: Float32Array[]) => {
     const job = measureJob();
-    job({ type: "start", sampleRate: 48000, channels: channels.length, profile: false });
+    job({ type: "start", sampleRate: 48000, channels: channels.length, want: "peak" });
     job({ type: "pcm", channels });
-    return (job({ type: "end" }) as Extract<JobReply, { type: "done" }>).peakDb;
+    return (job({ type: "end" }) as Extract<JobReply, { type: "peak" }>).peakDb;
   };
   // a quarter of the rate, sampled at 45 degrees: the samples are at 0 dBFS, the wave 3 dB higher
   const between = Float32Array.from({ length: 48000 }, (_, i) => Math.SQRT2 * Math.sin((Math.PI / 2) * i + Math.PI / 4));
