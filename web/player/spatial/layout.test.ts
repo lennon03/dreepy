@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { NCH } from "../../../shared/spatial/levels";
-import { cover, FRAME, NAMES, pick, project, SPEAKERS, TARGET, view, onSpeaker } from "./layout";
+import { cover, FRAME, NAMES, pick, project, TALL, SPEAKERS, TARGET, view, onSpeaker } from "./layout";
 
 test("no speaker's bars or name cover another's", () => {
   const bad: string[] = [];
@@ -33,4 +33,14 @@ test("what stands on a speaker", () => {
   for (const p of [[0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1], [0.23, 0.77, 1]] as [number, number, number][]) expect(onSpeaker(...p, false)).toBe(true);
   for (const p of [[0, 0.16, 0], [0, 0.5, 1]] as [number, number, number][]) expect([onSpeaker(...p, false), onSpeaker(...p, true)]).toEqual([false, true]); // wide and top middle
   for (const p of [[0.5, 0.5, 0], [0, 0, 0.5], [0.3, 0, 0], [0.5, 0.5, 1]] as [number, number, number][]) expect(onSpeaker(...p, true)).toBe(false);
+});
+
+test("bars on the loudspeakers: every one is in the picture and found by a click, also at the bars' top", () => {
+  const w = 900, h = 600, v = view(w, h, TALL), none = new Float32Array(3);
+  for (let c = 0; c < NCH; c++) {
+    const b = cover(c, true);
+    expect(b.left >= TALL.left && b.right <= TALL.right && b.bottom >= TALL.bottom && b.top <= TALL.top).toBe(true);
+    for (let o = 0; o < c; o++) { const q = cover(o, true); expect(b.right <= q.left || q.right <= b.left || b.top <= q.bottom || q.top <= b.bottom).toBe(true); }
+    expect(pick(w / 2 + ((b.left + b.right) / 2 - v.x) / v.k, h / 2 - (b.top - 0.02 - v.y) / v.k, w, h, none, [0], TALL, true)).toEqual({ kind: "speakers", index: c });
+  }
 });
