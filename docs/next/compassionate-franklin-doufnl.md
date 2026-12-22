@@ -68,8 +68,10 @@ What branch `claude/compassionate-franklin-doufnl` did, what was read and judged
 
 ## 5. What is left
 
-1. **Colours by kind of sound**: done on `claude/dreepy-next` (`shared/spatial/kinds.ts`, `docs/next/VISUALISER.md` section 8). Tried on free instrument samples and synthetic speech only:
+1. **Colours by kind of sound**: done, on `main` (`shared/spatial/kinds.ts`, `docs/next/VISUALISER.md` section 8). Tried on free instrument samples and synthetic speech only:
    how well it names real singing is open until it is tried on real songs. Known weak spots: held choir notes, and a voice inside a full mix.
+   Asked for next (before the player extras): small logos under the objects in place of the colours (microphone, guitar, bass clef, low wave, sparkle; none for a mix), diamonds neutral, also in the key and the
+   Isolation tab, speakers' bars unchanged; and hide an object that makes no sound (never heard, or silent for about 2 s), in the Isolation tab one never heard so far.
 2. The reviews under "Never properly reviewed", in that order.
 3. The user: a new `v*` release (the helper's convolution and Advanced view need it), the updated extension, the Last.fm keys, a try on Windows.
 
