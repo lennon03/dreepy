@@ -2,7 +2,7 @@
 import type { Lyrics } from "../../shared/lyrics";
 import type { GlobalReply, GlobalTable } from "../../shared/global";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ServerMessage, Settings, Track } from "../../shared/types";
-import type { SpatialRender } from "../../shared/openjoc";
+import type { Solo, SpatialRender } from "../../shared/openjoc";
 import { webBackend } from "./backend-web";
 
 export interface GainResult { trackGainDb: number | null; loudnessLufs: number | null; /** an Atmos song: the render the gain was measured in */ spatialRender?: SpatialRender }
@@ -26,10 +26,14 @@ export interface Backend {
   getTracks(): Promise<Track[]>;
   /** The gain of a song, measured first if it has none. */
   trackGain(id: number): Promise<GainResult>;
+  /** An Atmos song that is being measured goes before the others (the one that plays). */
+  measureFirst(id: number): void;
+  /** `f` hears how far the measure of an Atmos song is (0..1), and null when it is over. */
+  onMeasuring(f: (id: number, part: number | null) => void): void;
   /** Experimental loudness lab: the scan-ahead profile of a song (cached, analysed first if needed). Asked for only while the lab is on. */
   loudnessProfile(id: number): Promise<LoudnessProfile>;
-  /** What the audio element plays. `render`: web only, the render an Atmos song is wanted in (default: the one the setting gives). */
-  audioSrc(id: number, render?: SpatialRender): Promise<string>;
+  /** What the audio element plays. For an Atmos song, the render it is wanted in (default: the one the setting gives) and what is isolated. */
+  audioSrc(id: number, render?: SpatialRender, solo?: Solo | null): Promise<string>;
   /** The song's file for reading it, without asking for access: throws when that is needed first (after a reload, until it plays). */
   songFile(id: number): Promise<File>;
   /** The cover; "" when there is none. */

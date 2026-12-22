@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { loadOpenJoc } from "../openjoc";
-import { LevelJob, OBJ_BYTES, REC } from "./level-job";
-import { FRAME_BYTES, HOP, LFE, NB } from "./levels";
+import { LevelJob, OBJ_BYTES, OBJ_STEP, REC } from "./level-job";
+import { FRAME_BYTES, HOP, LFE, NB, POWER } from "./levels";
 import { auTable } from "./units";
 
 const root = new URL("../../", import.meta.url).pathname;
@@ -40,7 +40,10 @@ test("an object's own level is measured, and is the same after a restart", async
   expect(l[0]!).toBeGreaterThan(70);
   expect(l[0]!).toBeLessThan(85);
   expect(l[1]).toBe(0);
-  expect(Math.max(...l.slice(2, 32))).toBe(0);
+  // its bands add up to its level, and no other object has any
+  const sum = [...l.slice(2, OBJ_STEP)].reduce((a, b) => a + POWER[b]!, 0);
+  expect(Math.abs(10 * Math.log10(sum / POWER[l[0]!]!))).toBeLessThan(1);
+  expect(Math.max(...l.slice(OBJ_STEP, OBJ_BYTES / 2))).toBe(0);
   const b = job();
   await b.j.step(90_000, 100_000);
   while (await b.j.step(90_000, 100_000)) { /* the stretch */ }

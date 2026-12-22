@@ -1,38 +1,42 @@
-// What the measuring worker does with a message, as a plain function: decode the song in the wanted render, then its ReplayGain
-// (and, when asked, the loudness lab's profile). What it needs (the decoder, the meters) is injected, so it is unit-tested.
+// Measuring an Atmos song in parts (web/core/web/spatial-client.ts hands them to its workers): a part is decoded in the render that
+// will play and analysed per 100 ms, and the parts' hops give the song's ReplayGain and the loudness lab's profile, the same as in
+// one go. Pure, so it is unit-tested.
+import { HOP_SEC, LoudnessAnalyzer, NO_READING, type Hop } from "../../../shared/loudness";
 import type { SpatialRender } from "../../../shared/openjoc";
 import type { LoudnessProfile } from "../../../shared/types";
-import { spatialError } from "../../../shared/spatial/config";
+import { spatialWav, type DecoderPool } from "../../../shared/spatial/stream";
+import type { Reader, Units } from "../../../shared/spatial/units";
 
-export interface MeasureRequest { type: "measure"; file: File; render: SpatialRender; profile: boolean; title?: string }
-export type MeasureReply = { ok: true; gain: number; lufs: number; render: SpatialRender; profile?: LoudnessProfile } | { ok: false; error: string };
+/** One part: samples `first` (on a hop) up to `end` (not included). */
+export interface Part { first: number; end: number }
+export type PartRequest = { file: File; units: Units; render: SpatialRender; part: Part };
+export type PartReply = { ok: true; hops: Hop[] } | { ok: false; error: string };
+export interface SpatialMeasure { gain: number; lufs: number; render: SpatialRender; profile: LoudnessProfile }
 
-export interface MeasureDeps {
-  decode(file: File, render: SpatialRender, onPcm: (channels: Float32Array[], sampleRate: number) => void): Promise<SpatialRender>;
-  replaygain(channels: Float32Array[], sampleRate: number): Promise<{ gain: number; lufs: number } | null>;
-  analyzer(sampleRate: number, channels: number): { pushPlanar(c: Float32Array[]): void; finish(): LoudnessProfile };
+const PART_SEC = 20;
+const RUN_IN = 5; // hops analysed before a part and dropped, so its filters have settled
+const REFERENCE = -18; // ReplayGain 2.0
+const hopOf = (u: Units) => Math.round(u.sampleRate * HOP_SEC);
+
+export function partsOf(u: Units): Part[] {
+  const size = hopOf(u) * Math.round(PART_SEC / HOP_SEC), out: Part[] = [];
+  for (let at = 0; at < u.totalSamples; at += size) out.push({ first: at, end: Math.min(u.totalSamples, at + size) });
+  return out;
 }
 
-export async function measureMessage(m: MeasureRequest, deps: MeasureDeps): Promise<MeasureReply> {
-  try {
-    const parts: Float32Array[][] = [];
-    let rate = 0, an: ReturnType<MeasureDeps["analyzer"]> | undefined;
-    const render = await deps.decode(m.file, m.render, (ch, r) => {
-      parts.push(ch.map((c) => c.slice())); // the decoder reuses its buffers
-      rate = r;
-      if (m.profile) (an ??= deps.analyzer(r, ch.length)).pushPlanar(ch);
-    });
-    const channels = parts[0]?.map((_, c) => {
-      const out = new Float32Array(parts.reduce((n, p) => n + p[c]!.length, 0));
-      let at = 0;
-      for (const p of parts) { out.set(p[c]!, at); at += p[c]!.length; }
-      return out;
-    }) ?? [];
-    if (!channels.length) return { ok: false, error: spatialError(m.title ?? "this song", "no audio could be decoded (not e-ac-3)") };
-    const r = await deps.replaygain(channels, rate);
-    if (!r) return { ok: false, error: "The song is silent, so it has no gain" };
-    return { ok: true, gain: r.gain, lufs: r.lufs, render, ...(an ? { profile: an.finish() } : {}) };
-  } catch (e) {
-    return { ok: false, error: spatialError(m.title ?? "this song", e instanceof Error ? e.message : String(e)) };
-  }
+export async function measurePart(read: Reader, units: Units, pool: DecoderPool, part: Part): Promise<Hop[]> {
+  const hop = hopOf(units), from = Math.max(0, part.first - RUN_IN * hop);
+  const { body } = spatialWav({ units, read, pool, start: 44 + from * 8, end: 44 + part.end * 8 - 1, eager: true });
+  const an = new LoudnessAnalyzer(units.sampleRate, 2), reader = body!.getReader();
+  for (let r = await reader.read(); !r.done; r = await reader.read()) an.pushInterleaved(new Float32Array(r.value.buffer, r.value.byteOffset, r.value.byteLength / 4));
+  return an.takeHops((part.first - from) / hop);
+}
+
+/** The song's measure from the hops of all its parts, in order. Throws when it is silent. */
+export function joinParts(parts: Hop[][], sampleRate: number, render: SpatialRender): SpatialMeasure {
+  const an = new LoudnessAnalyzer(sampleRate, 2);
+  for (const p of parts) an.addHops(p);
+  const lufs = an.integrated();
+  if (lufs <= NO_READING) throw new Error("The song is silent, so it has no gain");
+  return { gain: REFERENCE - lufs, lufs, render, profile: an.finish() };
 }

@@ -8,6 +8,7 @@ export function tip(node: HTMLElement, text: string) {
   if (!node.getAttribute("aria-label") && !node.textContent?.trim()) node.setAttribute("aria-label", t);
   const enter = () => {
     clearTimeout(timer);
+    if (!t) return;
     timer = setTimeout(() => {
       const r = node.getBoundingClientRect();
       Object.assign(tipState, { text: t, x: r.left + r.width / 2, y: r.bottom > innerHeight - 60 ? r.top - 36 : r.bottom + 4 });

@@ -1,14 +1,14 @@
 // Spatial (E-AC-3 / Atmos) songs in the service worker: GET / HEAD /spatial/<trackId>.wav answers with the seekable float32 WAV of
 // shared/spatial/. Pure: what it needs from the browser (the song file, the wasm, the head model) is injected, so it is tested
 // as a plain function. spatial-sw-entry.ts wires it to the worker.
-import { loadOpenJoc, type OpenJoc, type SpatialRender } from "../../shared/openjoc";
+import { loadOpenJoc, type OpenJoc, type Solo, type SpatialRender } from "../../shared/openjoc";
 import type { HrtfId } from "../../shared/openjoc-hrtf";
-import { DEFAULT_SPATIAL_MODE, hrtfOf } from "../../shared/spatial/config";
+import { DEFAULT_SPATIAL_MODE, hrtfOf, isWide, withWide } from "../../shared/spatial/config";
 import { DecoderPool, parseRange, spatialWav, wavSize } from "../../shared/spatial/stream";
 import { auTable, type Units } from "../../shared/spatial/units";
 
 /** What the page hands over before it plays a song, and what it answers when the worker asks again. */
-export type SongOffer = { id: number; file: File; render: SpatialRender | null };
+export type SongOffer = { id: number; file: File; render: SpatialRender | null; /** Only some objects or speakers. */ solo?: Solo | null };
 
 export interface SpatialDeps {
   /** Asks the page that made the request for a song the worker does not know (it was restarted). null: no answer. */
@@ -22,7 +22,7 @@ export interface SpatialDeps {
   keep?: number;
 }
 
-type Song = { file: File; render: SpatialRender | null; key: string };
+type Song = { file: File; render: SpatialRender | null; solo: Solo | null; key: string };
 type Engine = { render: SpatialRender; pool: DecoderPool };
 
 const PATH = /^\/spatial\/(\d+)\.wav$/;
@@ -37,7 +37,7 @@ export function spatialHandler(deps: SpatialDeps) {
   function add(o: SongOffer): void {
     const key = `${o.id}:${o.file.size}:${o.file.lastModified}`;
     songs.delete(o.id);
-    songs.set(o.id, { file: o.file, render: o.render, key });
+    songs.set(o.id, { file: o.file, render: o.render, solo: o.solo ?? null, key });
     while (songs.size > (deps.keep ?? 4)) songs.delete(songs.keys().next().value!);
     const live = new Set([...songs.values()].map((s) => s.key));
     for (const k of tables.keys()) if (!live.has(k)) tables.delete(k);
@@ -65,7 +65,7 @@ export function spatialHandler(deps: SpatialDeps) {
         // a head model that is not there yet: the stereo engine, for this request only. Kept, the head would stay stereo until the worker restarts.
         if (!bytes && want !== "stereo") { engines.delete(key); return engine("stereo"); }
         const render: SpatialRender = bytes ? (want ?? DEFAULT_SPATIAL_MODE) : "stereo";
-        const make = () => m.create(bytes ? { renderer: "binaural", hrtf, hrtfAsset: bytes } : { renderer: "stereo" });
+        const make = () => m.create(bytes ? { renderer: "binaural", hrtf, hrtfAsset: bytes, wide: isWide(render) } : { renderer: "stereo" });
         const pool = new DecoderPool(make);
         pool.release(make());
         return { render, pool };
@@ -74,6 +74,21 @@ export function spatialHandler(deps: SpatialDeps) {
       engines.set(key, e);
     }
     return e;
+  }
+
+  // the speakers of the Spatial audio view alone, for a song that plays in stereo: decoded for 7.1.4, mixed down by stream.ts
+  let speakers: Promise<Engine> | null = null;
+  function speakerEngine(): Promise<Engine> {
+    joc ??= deps.wasm().then(loadOpenJoc);
+    speakers ??= joc.then((m) => ({ render: "stereo" as const, pool: new DecoderPool(() => m.create({ renderer: "speaker", layout: "7.1.4" })) }));
+    speakers.catch(() => { speakers = joc = null; });
+    return speakers;
+  }
+  async function engineFor(s: Song): Promise<Engine> {
+    if (s.solo?.kind !== "speakers") return engine(s.render);
+    if (s.render === "stereo") return speakerEngine();
+    const e = await engine(s.render && withWide(s.render, false)); // the view's speakers are those of 7.1.4
+    return e.render === "stereo" ? speakerEngine() : e;
   }
 
   /** The response for a request, or null when it is not a spatial one (the worker's other handlers go on). */
@@ -94,7 +109,7 @@ export function spatialHandler(deps: SpatialDeps) {
     const s = song;
     let units: Units, eng: Engine;
     try {
-      [units, eng] = await Promise.all([table(s), engine(s.render)]);
+      [units, eng] = await Promise.all([table(s), engineFor(s)]);
     } catch (e) {
       return text(500, e instanceof Error ? e.message : "cannot play this song");
     }
@@ -103,7 +118,7 @@ export function spatialHandler(deps: SpatialDeps) {
     const extra = { "x-spatial-render": eng.render };
     if (range === "invalid") return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}`, "accept-ranges": "bytes", ...extra } });
     const r = spatialWav({
-      units, pool: eng.pool, head: req.method === "HEAD", ...(range ?? {}),
+      units, pool: eng.pool, solo: s.solo, head: req.method === "HEAD", ...(range ?? {}),
       read: async (o, n) => new Uint8Array(await s.file.slice(o, o + n).arrayBuffer()),
     });
     return new Response(r.body, { status: r.status, headers: { ...r.headers, ...extra } });

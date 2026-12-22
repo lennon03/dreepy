@@ -17,6 +17,15 @@ const scaleTop = (loudest: number): number => Math.max(QUIETEST_DB, loudest > 0 
 const ease = (from: number, to: number, dt: number): number => (Number.isNaN(from) ? to : from + (to - from) * (1 - Math.exp(-dt / 0.4)));
 const length = (p: number, top: number): number => (p <= 0 ? 0 : Math.min(1, Math.max(0, 1 + (10 * Math.log10(p) - top) / RANGE_DB)));
 
+/** Moves the tone at `i` towards the loudest band of `power` at `i`; silence keeps the last one. */
+function lean(tone: Float32Array, power: Float64Array, i: number, k: number): void {
+  let best = -1, most = 0;
+  for (let b = 0; b < NB; b++) if (power[i + b]! > most) { most = power[i + b]!; best = b; }
+  if (best >= 0) for (let b = 0; b < NB; b++) tone[i + b] = tone[i + b]! + ((b === best ? 1 : 0) - tone[i + b]!) * k;
+}
+const TONE = 0.18, HOP_S = 1.6; // seconds
+const UNLIT = 0.22;
+
 export class Display {
   /** 0..1 per speaker and band. */
   readonly bars = new Float32Array(NCH * NB);
@@ -31,12 +40,21 @@ export class Display {
   readonly moving = new Float32Array(SLOTS);
   /** 0..1: how loud its own sound is, on a scale from the loudest object. */
   readonly loud = new Float32Array(SLOTS);
+  /** The band with the most energy, eased: near 1 for that band, near 0 for the others. Per speaker, then per object. */
+  readonly tone = new Float32Array(NCH * NB);
+  readonly objectTone = new Float32Array(SLOTS * NB);
   /** Its size in the room, as the file gives it. */
   readonly extent = new Float32Array(SLOTS);
   /** The last places of each object, oldest overwritten: SLOTS x TRAIL x 3. */
   readonly trail = new Float32Array(SLOTS * TRAIL * 3);
   readonly trailLength = new Uint8Array(SLOTS);
   trailHead = 0;
+  /** 0..1: how much of each is drawn; the others are faint while some are isolated. */
+  readonly lit = new Float32Array(NCH).fill(1);
+  readonly objectLit = new Float32Array(SLOTS).fill(1);
+  /** A jump: where it came from (its new place is `place`), and 1 at the jump down to 0. */
+  readonly hopFrom = new Float32Array(SLOTS * 3);
+  readonly hop = new Float32Array(SLOTS);
   reduced = false;
   private quiet = new Float32Array(NCH).fill(QUIET_S);
   private side = new Float32Array(SLOTS);
@@ -45,7 +63,13 @@ export class Display {
   private trailTime = 0;
 
   /** A new song: the scale starts over, and the objects do not glide in from the old one's places. */
-  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); }
+  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.hop.fill(0); }
+
+  /** Shows only these (a bit each) at full strength; null shows everything. */
+  only(kind: "objects" | "speakers" | null, mask: number): void {
+    for (let c = 0; c < NCH; c++) this.lit[c] = !kind || (kind === "speakers" && mask & (1 << c)) ? 1 : UNLIT;
+    for (let s = 0; s < SLOTS; s++) this.objectLit[s] = !kind || (kind === "objects" && mask & (1 << s)) ? 1 : UNLIT;
+  }
 
   /** `power`: mean squares per speaker and band. `loudest`: the song's loudest second so far. Returns the largest change. */
   levels(power: Float64Array, loudest: number, dt: number): number {
@@ -61,6 +85,7 @@ export class Display {
         this.bars[i] = this.bars[i]! + d * (d > 0 ? up : down);
         change = Math.max(change, Math.abs(d));
       }
+      lean(this.tone, power, c * NB, 1 - Math.exp(-dt / TONE));
       const v = length(sum, this.top), d = v - this.level[c]!;
       this.level[c] = this.level[c]! + d * (d > 0 ? up : down);
       this.quiet[c] = v > 0 ? 0 : this.quiet[c]! + dt;
@@ -89,7 +114,8 @@ export class Display {
       const on = !!o && o.visible(s), d = (on ? 1 : 0) - this.shown[s]!;
       this.shown[s] = this.shown[s]! + d * fade;
       change = Math.max(change, Math.abs(d));
-      if (!on) { this.trailLength[s] = 0; this.moving[s] = 0; continue; }
+      if (!on) { this.trailLength[s] = 0; this.moving[s] = 0; this.hop[s] = 0; continue; }
+      lean(this.objectTone, o.bands, s * NB, 1 - Math.exp(-dt / TONE));
       const l = length(o.power[s]!, this.objectTop) - this.loud[s]!, e = o.extent[s]! - this.extent[s]!;
       this.loud[s] = this.loud[s]! + l * (l > 0 ? up : down);
       this.extent[s] = this.extent[s]! + e * fade;
@@ -102,8 +128,12 @@ export class Display {
       const jump = o.jumped[s] || this.shown[s]! < 0.05;
       this.side[s] = jump ? side : this.side[s]! + (side - this.side[s]!) * fade;
       change = Math.max(change, Math.abs(side - this.side[s]!));
+      const px = this.place[i]!, py = this.place[i + 1]!, pz = this.place[i + 2]!;
       objectPlace(x, y, z, this.place, i);
       this.place[i] = this.place[i]! + this.side[s]!;
+      this.hop[s] = Math.max(0, this.hop[s]! - dt / HOP_S);
+      if (o.hopped[s] && !this.reduced && this.shown[s]! > 0.5) { this.hopFrom[i] = px; this.hopFrom[i + 1] = py; this.hopFrom[i + 2] = pz; this.hop[s] = 1; }
+      change = Math.max(change, this.hop[s]! > 0 ? 1 : 0);
       const m = o.speed[s]! > 0.05 ? 1 : 0;
       this.moving[s] = this.moving[s]! + (m - this.moving[s]!) * (1 - Math.exp(-dt / (m ? 0.1 : 0.9)));
       change = Math.max(change, this.moving[s]! > 0.01 ? 1 : 0);

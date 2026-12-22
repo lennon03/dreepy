@@ -1,16 +1,18 @@
 // A small wrapper around OpenJOC's WASM decoder (E-AC-3 JOC, Atmos). No Node-only APIs: it runs in Bun, a Worker and node.
 // The class has the shape of the `@audio/decode-*` decoders (decode / flush / free, planar Float32 out), so it can stand in for them.
 
-import type { HrtfId } from "./openjoc-hrtf";
+import type { BuiltinHead, HrtfId } from "./openjoc-hrtf";
 
 /** `ptsSamples`: only from decodePacket, the output position (in samples) of the first sample, as the stream's timestamps give it. */
 export type Pcm = { channelData: Float32Array[]; sampleRate: number; samplesDecoded: number; ptsSamples?: number };
 export type JocOptions = {
   renderer: "stereo" | "binaural" | "speaker";
-  /** Binaural only: which head model: SADIE II D1 KU100 or D2 KEMAR (built-in assets), or Dreepy's own (a custom SOFA file). */
+  /** Binaural only: which head model: SADIE II D1 KU100 or D2 KEMAR (built-in assets), or a SOFA file (Dreepy's own, or the user's). */
   hrtf?: HrtfId;
-  /** Binaural only: the head model's bytes (shared/openjoc-hrtf.ts), for the module built without one inside. Required for "dreepy" (SOFA bytes). */
+  /** Binaural only: the head model's bytes (shared/openjoc-hrtf.ts), for the module built without one inside. Required for a SOFA file. */
   hrtfAsset?: Uint8Array;
+  /** Binaural only: 9.1.6 virtual speakers instead of 7.1.4. */
+  wide?: boolean;
   /** Speaker only: a preset layout name, "7.1.4" by default. */
   layout?: string;
 };
@@ -52,8 +54,9 @@ export class OpenJoc {
       handle = Number(a.openjoc_wasm_decoder_create_with_speaker_layout(0, code));
     } else if (opts.renderer === "binaural") {
       const index = opts.hrtf === "kemar" ? 1 : 0;
-      if (opts.hrtf === "dreepy") {
-        if (!opts.hrtfAsset) throw new Error("OpenJOC: the Dreepy head model needs its SOFA file");
+      a.openjoc_wasm_set_binaural_layout!(opts.wide ? 1 : 0);
+      if (opts.hrtf === "dreepy" || opts.hrtf?.startsWith("sofa-")) {
+        if (!opts.hrtfAsset) throw new Error("OpenJOC: this head model needs its SOFA file");
         // a custom SOFA file: borrowed only during the create call too, so it is freed right after (also when the create throws)
         const len = opts.hrtfAsset.length;
         const ptr = Number(a.openjoc_wasm_custom_sofa_alloc!(len));
@@ -81,10 +84,17 @@ export class OpenJoc {
     } else {
       handle = Number(a.openjoc_wasm_decoder_create_with_renderer(0, 0));
     }
-    if (!handle) throw new Error("OpenJOC could not create the decoder");
+    if (!handle) {
+      const len = Number(a.openjoc_wasm_create_error_len!()), ptr = Number(a.openjoc_wasm_create_error_ptr!());
+      const why = len ? new TextDecoder().decode(new Uint8Array(a.memory.buffer, ptr, len)) : "";
+      throw new Error(`OpenJOC could not create the decoder${why ? `: ${why}` : ""}`);
+    }
     return new JocDecoder(a, handle);
   }
 }
+
+/** What is heard alone: a bit per object, or per channel of 7.1.4 (levels.ts). */
+export interface Solo { kind: "objects" | "speakers"; mask: number }
 
 export class JocDecoder {
   private freed = false;
@@ -197,8 +207,9 @@ export class JocDecoder {
     if (this.call("enable_object_positions") !== 0) this.fail();
   }
   /**
-   * The level records since the last takePositions(), 4 numbers each: object, start (samples since the last reset), mean square of the
-   * object's own sound over the 768 samples from there (with the file's gain for it), and its size as the file gives it (0..1).
+   * The level records since the last takePositions(), 9 numbers each: object, start (samples since the last reset), mean square of the
+   * object's own sound over the 768 samples from there (with the file's gain for it), its size as the file gives it (0..1), and that
+   * mean square in the five bands of levels.ts.
    */
   takeLevels(): Float64Array {
     this.live();
@@ -212,6 +223,12 @@ export class JocDecoder {
     const out = len ? new Float64Array(this.api.memory.buffer, this.call("object_positions_ptr"), len).slice() : new Float64Array(0);
     this.call("clear_object_positions");
     return out;
+  }
+
+  /** Plays only some objects (without the bed) or some channels of the speaker layout; null plays everything. Kept over a reset. */
+  setSolo(solo: Solo | null): void {
+    this.live();
+    if (this.call("set_solo", !solo ? 0 : solo.kind === "objects" ? 1 : 2, solo?.mask ?? 0) !== 0) throw new Error("OpenJOC: cannot isolate");
   }
 
   /** Back to a fresh stream, keeping the renderer and the head model. */
@@ -276,10 +293,11 @@ const HOOK = Symbol.for("dreepy.openjoc");
 export type JocSetup = {
   wasm: BufferSource | WebAssembly.Module;
   renderer: "stereo" | "binaural";
-  hrtf?: HrtfId;
+  hrtf?: BuiltinHead;
   hrtfAsset?: Uint8Array;
 };
-export type SpatialRender = "binaural-dreepy" | "binaural-ku100" | "binaural-kemar" | "stereo";
+/** How an Atmos song plays: for speakers, or on headphones with a head, on 7.1.4 virtual speakers or (+916) on 9.1.6. */
+export type SpatialRender = "stereo" | `binaural-${HrtfId}` | `binaural-${HrtfId}+916`;
 type Hook = { make: () => Promise<JocDecoder> };
 let used: SpatialRender | null = null;
 

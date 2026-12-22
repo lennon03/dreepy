@@ -1,34 +1,88 @@
-import { expect, test } from "bun:test";
-import type { LoudnessProfile } from "../../../shared/types";
-import { measureMessage, type MeasureDeps, type MeasureRequest } from "./spatial-measure";
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import replaygain from "@audio/loudness-replaygain";
+import { analyze } from "../../../shared/loudness";
+import { loadOpenJoc } from "../../../shared/openjoc";
+import { DecoderPool } from "../../../shared/spatial/stream";
+import { reference } from "../../../shared/spatial/test-util";
+import { auTable } from "../../../shared/spatial/units";
+import { Dropped, SpatialMeasurer } from "./spatial-client";
+import { joinParts, measurePart, partsOf, type PartReply, type PartRequest } from "./spatial-measure";
 
-const file = new File([new Uint8Array(4)], "a.m4a");
-const req = (over: Partial<MeasureRequest> = {}): MeasureRequest => ({ type: "measure", file, render: "binaural-ku100", profile: false, title: "Song", ...over });
-const profile = { v: 1 } as unknown as LoudnessProfile;
-const deps = (over: Partial<MeasureDeps> = {}): MeasureDeps => ({
-  async decode(_f, render, onPcm) { onPcm([new Float32Array([1, 2]), new Float32Array([3, 4])], 48000); onPcm([new Float32Array([5]), new Float32Array([6])], 48000); return render; },
-  async replaygain(ch, fs) { return ch.length === 2 && ch[0]!.length === 3 && fs === 48000 ? { gain: -4.5, lufs: -13.5 } : null; },
-  analyzer: () => ({ pushPlanar() {}, finish: () => profile }),
-  ...over,
+const fx = (n: string) => new Uint8Array(readFileSync(new URL(`../../../shared/fixtures/openjoc/${n}`, import.meta.url)));
+const WASM = new URL("../../../vendor/openjoc/openjoc.wasm", import.meta.url).pathname;
+const wait = () => new Promise((r) => setTimeout(r, 5));
+
+describe.skipIf(!existsSync(WASM))("a song in parts", () => {
+  test("gives the same measure as the whole song at once", async () => {
+    const one = fx("joc.lifecycle.ec3"), file = new Uint8Array(one.length * 3); // 12 s
+    for (let i = 0; i < 3; i++) file.set(one, i * one.length);
+    const read = async (o: number, n: number) => file.slice(o, o + n);
+    const units = await auTable(read), joc = await loadOpenJoc(readFileSync(WASM));
+    const pcm = new Float32Array(reference(joc, { renderer: "stereo" }, units, file).buffer.slice(44));
+    const ch = [0, 1].map((c) => Float32Array.from({ length: pcm.length / 2 }, (_, i) => pcm[i * 2 + c]!));
+    const pool = new DecoderPool(() => joc.create({ renderer: "stereo" }), 1);
+    const cut = 4800 * 47; // 4.7 s: not where an access unit starts
+    const parts = [{ first: 0, end: cut }, { first: cut, end: cut * 2 }, { first: cut * 2, end: units.totalSamples }];
+    const hops = [];
+    for (const p of parts) hops.push(await measurePart(read, units, pool, p));
+    const got = joinParts(hops, 48000, "stereo"), whole = analyze(ch, 48000), rg = replaygain(ch, { fs: 48000 })!;
+    expect(Math.abs(got.lufs - rg.lufs)).toBeLessThan(0.02);
+    expect(Math.abs(got.gain - rg.gain)).toBeLessThan(0.02);
+    expect(got.profile.durationSec).toBe(whole.durationSec);
+    expect(got.profile.frames.momentary.length).toBe(whole.frames.momentary.length);
+    expect(Math.max(...got.profile.frames.momentary.map((v, i) => Math.abs(v - whole.frames.momentary[i]!)))).toBeLessThan(0.11);
+  });
 });
 
-test("a measure joins the pieces and answers with gain, lufs and the render it got", async () => {
-  expect(await measureMessage(req(), deps())).toEqual({ ok: true, gain: -4.5, lufs: -13.5, render: "binaural-ku100" });
+test("parts start on a hop and cover the song", () => {
+  const p = partsOf({ totalSamples: 48000 * 45 + 7, sampleRate: 48000 } as never);
+  expect(p).toEqual([{ first: 0, end: 960000 }, { first: 960000, end: 1920000 }, { first: 1920000, end: 2160007 }]);
 });
 
-test("the render that was really used is reported (stereo without the head model)", async () => {
-  const r = await measureMessage(req(), deps({ async decode(_f, _r, onPcm) { onPcm([new Float32Array(3), new Float32Array(3)], 48000); return "stereo"; } }));
-  expect(r).toMatchObject({ ok: true, render: "stereo" });
+/** Workers that answer when told to. */
+function bench(max: number) {
+  const asked: { m: PartRequest; answer(r: PartReply): void }[] = [];
+  let open = 0;
+  const q = new SpatialMeasurer(() => {
+    open++;
+    const w = { onmessage: null as ((e: MessageEvent<PartReply>) => void) | null, onerror: null, terminate: () => { open--; },
+      postMessage(m: PartRequest) { asked.push({ m, answer: (r) => w.onmessage!({ data: r } as MessageEvent<PartReply>) }); } };
+    return w;
+  }, max);
+  return { q, asked, open: () => open };
+}
+const song = (name: string, times: number) => { const one = fx("joc.lifecycle.ec3"); return new File(Array(times).fill(one), name); };
+const hop = { n: 4800, k: 48, iso: 1, low: 1, mid: 1, sib: 1, peak: 0.1 };
+
+test("parts run side by side, progress is told, and the song that plays goes first", async () => {
+  const { q, asked, open } = bench(2), told: [number, number | null][] = [];
+  q.onProgress = (id, p) => told.push([id, p]);
+  const a = q.measure(1, song("a", 12), "stereo", "A"); // 49 s: 3 parts
+  expect(q.measure(1, song("a", 12), "stereo", "A")).toBe(a); // the same one, not a second decode
+  while (asked.length < 2) await wait();
+  const b = q.measure(2, song("b", 6), "stereo", "B"); // 25 s: 2 parts
+  for (let i = 0; i < 20; i++) await wait(); // b's table is read too
+  q.first(2);
+  asked[0]!.answer({ ok: true, hops: [hop, hop] });
+  expect(asked[2]!.m.file.name).toBe("b"); // before a's last part
+  for (let i = 1; i < 5; i++) asked[i]!.answer({ ok: true, hops: [hop, hop, hop, hop] });
+  expect((await a).lufs).toBeCloseTo((await b).lufs, 5);
+  expect(told.filter(([id]) => id === 1).map(([, p]) => p && Math.round(p * 100))).toEqual([0, 33, 67, null]);
+  expect(open()).toBe(0);
 });
 
-test("the loudness profile comes back only when asked", async () => {
-  expect(await measureMessage(req({ profile: true }), deps())).toMatchObject({ ok: true, profile });
-  expect("profile" in (await measureMessage(req(), deps()) as object)).toBe(false);
-});
-
-test("failures are plain messages, not exceptions", async () => {
-  const bad = await measureMessage(req(), deps({ decode: () => Promise.reject(new Error("no E-AC-3 track in the file")) }));
-  expect(bad).toEqual({ ok: false, error: 'Cannot play "Song". Its Atmos stream is not supported yet, or the file is copy-protected.' });
-  expect(await measureMessage(req(), deps({ async decode(_f, r) { return r; } }))).toMatchObject({ ok: false });
-  expect(await measureMessage(req(), deps({ replaygain: async () => null }))).toEqual({ ok: false, error: "The song is silent, so it has no gain" });
+test("a failed part fails the song only; another render drops the old measures", async () => {
+  const { q, asked, open } = bench(1);
+  const a = q.measure(1, song("a", 1), "stereo", "A"), b = q.measure(2, song("b", 1), "stereo", "B");
+  const ea = a.catch((e) => e), eb = b.catch((e) => e);
+  while (!asked.length) await wait();
+  await wait();
+  asked[0]!.answer({ ok: false, error: "OpenJOC: bad frame" });
+  expect((await ea).message).toContain("Atmos stream is not supported");
+  q.keepOnly("binaural-dreepy");
+  expect(await eb).toBeInstanceOf(Dropped);
+  asked[1]!.answer({ ok: true, hops: [hop] }); // a late answer is ignored
+  expect(open()).toBe(0);
+  await expect(q.measure(3, new File([new Uint8Array(20)], "c"), "stereo", "C")).rejects.toThrow();
 });

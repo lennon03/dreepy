@@ -4,7 +4,7 @@ import { BUILTIN_CURVES, curveId, parseCurve } from "../../shared/curves";
 import { DEFAULT_SETTINGS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { LoudnessAnalyzer, PROFILE_VERSION } from "../../shared/loudness";
 import { activeLab } from "../../shared/loudness/config";
-import type { SpatialRender } from "../../shared/openjoc";
+import type { Solo, SpatialRender } from "../../shared/openjoc";
 import { cleanSpatialMode, needsSpatialGain } from "../../shared/spatial/config";
 import { isGainCapped } from "../../shared/math";
 import { RAW_EAC3_EXTENSIONS, eac3Metadata, tagsOf } from "../../shared/tags";
@@ -16,8 +16,8 @@ import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHand
 import { idb } from "./web/idb";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
 import { parseLyrics } from "../../shared/lyrics";
-import { measureSpatial } from "./web/spatial-client";
-import { setSpatialMode, targetRender } from "./web/spatial-mode";
+import { spatialMeasurer } from "./web/spatial-client";
+import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
 import { answerWorker, handOver, spatialUrl } from "./web/spatial-sw";
 
 interface WebFolder extends Folder { handle?: DirHandle; single?: boolean } // single: the songs picked one by one
@@ -205,8 +205,7 @@ async function fileOf(id: number, ask: boolean): Promise<File> {
 /** Songs OpenJOC decodes (E-AC-3) are measured in a worker, in the render that will play; the rest are decoded by the browser. `render` is set for the first only. */
 async function measureFile(file: File, t: WebTrack): Promise<{ gain: number; lufs: number; render?: Track["spatialRender"]; profile?: LoudnessProfile }> {
   if (t.spatial) {
-    const r = await measureSpatial(file, targetRender(), labOn, t.title);
-    return { gain: r.gain, lufs: r.lufs, render: r.render, ...(r.profile ? { profile: r.profile } : {}) };
+    return spatialMeasurer.measure(t.id, file, targetRender(), t.title);
   }
   const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
   const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
@@ -218,14 +217,16 @@ async function measureFile(file: File, t: WebTrack): Promise<{ gain: number; luf
 
 /** A song without a gain, or an Atmos song whose gain is not of the render that plays now: it has to be measured (again). */
 const needsGain = (t: WebTrack): boolean => (t.spatial ? needsSpatialGain(t, targetRender()) : t.trackGainDb === null);
-let labOn = false; // the loudness lab is on: the worker also returns the song's profile
 
-const inflight = new Map<number, Promise<GainResult>>();
+onSpatialChange(() => spatialMeasurer.keepOnly(targetRender())); // another head model: measures for the old one are of no use
+
+const inflight = new Map<string, Promise<GainResult>>(); // by song, and by render for an Atmos one
 function measureTrack(id: number): Promise<GainResult> {
   const t = tracks.get(id);
   if (!t) return Promise.reject(new Error("song not found"));
   if (!needsGain(t)) return Promise.resolve({ trackGainDb: t.trackGainDb, loudnessLufs: t.loudnessLufs ?? null, ...(t.spatialRender ? { spatialRender: t.spatialRender } : {}) });
-  let p = inflight.get(id);
+  const key = t.spatial ? `${id}:${targetRender()}` : String(id);
+  let p = inflight.get(key);
   if (!p) {
     p = (async () => {
       const r = await measureFile(await fileOf(id, false), t);
@@ -236,8 +237,8 @@ function measureTrack(id: number): Promise<GainResult> {
         await idb.put("tracks", now);
       }
       return { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), ...(r.render ? { spatialRender: r.render } : {}) };
-    })().finally(() => inflight.delete(id));
-    inflight.set(id, p);
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, p);
   }
   return p;
 }
@@ -253,7 +254,7 @@ function trackProfile(id: number): Promise<LoudnessProfile> {
     p = (async () => {
       const file = await fileOf(id, false);
       let profile: LoudnessProfile;
-      if (t.spatial) profile = (await measureSpatial(file, t.spatialRender ?? targetRender(), true, t.title)).profile!;
+      if (t.spatial) profile = (await spatialMeasurer.measure(id, file, targetRender(), t.title)).profile; // (the gain's own measure, when that is on its way)
       else {
         const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer());
         const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
@@ -295,17 +296,16 @@ let audioUrl: string | null = null;
 let settingsRead = false;
 
 // a restarted service worker asks for the file of the song it was rendering
-const played = new Map<number, SpatialRender>(); // the render each song was last handed over for
+const played = new Map<number, { render: SpatialRender; solo: Solo | null }>(); // how each song was last handed over
 answerWorker(async (id) => {
   await load();
   const t = tracks.get(id);
-  return t?.spatial ? { file: await fileOf(id, false), render: played.get(id) ?? targetRender() } : null;
+  return t?.spatial ? { file: await fileOf(id, false), ...(played.get(id) ?? { render: targetRender(), solo: null }) } : null;
 });
 
 /** What the backend reads from the settings: how Atmos songs play, and whether the loudness lab is on. */
 function noteSettings(s: Settings) {
   setSpatialMode(s.spatialMode);
-  labOn = !!activeLab(s);
 }
 
 export const webBackend: Backend = {
@@ -402,17 +402,19 @@ export const webBackend: Backend = {
 
   getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
   trackGain: async (id) => { await load(); return measureTrack(id); },
+  measureFirst: (id) => spatialMeasurer.first(id),
+  onMeasuring: (f) => { spatialMeasurer.onProgress = f; },
   loudnessProfile: async (id) => { await load(); return trackProfile(id); },
   songFile: async (id) => { await load(); return fileOf(id, false); },
-  async audioSrc(id, render) {
+  async audioSrc(id, render, solo = null) {
     await load();
     const file = await fileOf(id, true);
     const t = tracks.get(id);
     if (t?.spatial) { // an Atmos song is rendered by the service worker, which is given the file first
       const want = render ?? targetRender();
-      played.set(id, want);
-      await handOver(id, file, want);
-      return spatialUrl(id, want);
+      played.set(id, { render: want, solo });
+      await handOver(id, file, want, solo);
+      return spatialUrl(id, want, solo);
     }
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(file);

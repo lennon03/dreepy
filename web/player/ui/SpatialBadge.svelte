@@ -1,11 +1,11 @@
 <script lang="ts">
   // A small mark on Atmos (E-AC-3 JOC) songs; its tooltip says which render plays them. In the player bar it is a button that opens the
   // Spatial audio view.
-  import { RENDER_NAMES } from "../../../shared/spatial/config";
+  import { renderName } from "../../../shared/spatial/config";
   import { spatialUi } from "../../core";
   import { tip } from "./tip.svelte";
   let { on = false, onclick }: { on?: boolean; onclick?: () => void } = $props();
-  const text = $derived(`Spatial audio (E-AC-3 JOC). Plays as: ${RENDER_NAMES[spatialUi.render].toLowerCase()}.`);
+  const text = $derived(`Spatial audio (E-AC-3 JOC). Plays as: ${renderName(spatialUi.render)}.`);
 </script>
 {#if onclick}<button class="spatial" class:on aria-pressed={on} {onclick} use:tip={text}>Spatial</button>
 {:else}<span class="spatial" use:tip={text}>Spatial</span>{/if}

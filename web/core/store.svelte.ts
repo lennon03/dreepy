@@ -18,10 +18,10 @@ import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 import { renderOf } from "./web/spatial-sw";
-import { ensureDefaultHead, onSpatialPick, spatialUi } from "./spatial-state.svelte";
-import { checkHrtf, onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
+import { ensureDefaultHead, loadHeads, onSpatialPick, spatialUi } from "./spatial-state.svelte";
+import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
 import { cleanSpatialMode, needsRenderSwitch, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
-import type { SpatialRender } from "../../shared/openjoc";
+import type { Solo, SpatialRender } from "../../shared/openjoc";
 
 export const engine = new Engine();
 const lab = new LabPlayback(engine);
@@ -221,6 +221,7 @@ class Player {
   testing = $state(false); // the test song is playing instead of the queue
   measuring = $state(false); // "My range" is being measured
   gaining = $state(false); // the song has no gain: its loudness is measured before it plays
+  measured = $state<Record<number, number>>({}); // the Atmos songs being measured in the background, 0..1 each
   labProfile = $state<{ id: number; profile: LoudnessProfile } | null>(null); // the loudness lab's profile of the song that plays; only fetched while the lab is on
 
   /** The Atmos song that plays: the render it was loaded in and the gain it plays with (provisional until its render is measured). Web only. */
@@ -233,6 +234,9 @@ class Player {
   private failedToken = -1;
   private recoveries = 0; // a spatial stream that broke is reloaded at most twice
   private recoveredAt = 0;
+  /** Only these objects or speakers of the Atmos song are heard (the Spatial audio view); gone with the next song. */
+  solo = $state.raw<Solo | null>(null);
+  private reloadAt: number | null = null; // where a stream that is still loading will start
   private switching: SpatialRender | null = null; // the render a pending user switch is loading
   private switchSeq = 0; // the newest user switch of the render wins
   private loadedId: number | null = null;
@@ -354,6 +358,7 @@ class Player {
     const t = Math.min(Math.max(0, sec), dur > 0 ? dur : sec);
     this.timeSec = t;
     if (this.loadedId !== this.current.id) { this.resumeAt = t; return; } // not loaded yet (after a reload, or still loading): it starts there
+    if (this.reloadAt !== null) { this.reloadAt = t; return; } // its stream is loading again
     try { engine.el.currentTime = t; } catch {}
   }
 
@@ -455,16 +460,17 @@ class Player {
     return order.find((t) => this.wantsGain(t) && t.id !== this.current?.id);
   }
 
-  /** An Atmos song is measured in the background (about 90 s in a binaural render) and never waited for. Its gain applies from its next play. */
+  /** An Atmos song is measured in the background (it is decoded whole) and never waited for. Its gain applies from its next play. */
   private measureSpatial(t: Track): Promise<void> {
     if (!this.wantsGain(t)) return Promise.resolve();
-    this.tried.add(`${t.id}:${targetRender()}`);
-    return backend.trackGain(t.id).then((got) => this.setGain(t, got), () => {});
+    const key = `${t.id}:${targetRender()}`;
+    this.tried.add(key);
+    return backend.trackGain(t.id).then((got) => this.setGain(t, got), (e) => { if ((e as Error)?.name === "Dropped") this.tried.delete(key); });
   }
 
   /** Measures the queue's songs without a gain in the background, one at a time. Run again when the queue or the song changes; it picks the next song from the queue as it is then. */
   async measureQueue() {
-    if (this.current?.spatial) void this.measureSpatial(this.current); // the song that plays (after a change of the setting)
+    if (this.current?.spatial) { void this.measureSpatial(this.current); backend.measureFirst(this.current.id); } // the song that plays (also after a change of the setting)
     if (this.measureBusy) return;
     this.measureBusy = true;
     try {
@@ -488,10 +494,10 @@ class Player {
       try {
         const profile = await backend.loudnessProfile(t.id);
         if (this.current?.id === t.id) this.labProfile = { id: t.id, profile };
-      } catch { this.profileFailed.add(t.id); }
+      } catch (e) { if ((e as Error)?.name !== "Dropped") this.profileFailed.add(t.id); }
     }
     const next = this.queue[this.index + 1];
-    if (next && t.id === this.current?.id && !this.profileFailed.has(next.id)) void backend.loudnessProfile(next.id).catch(() => this.profileFailed.add(next.id));
+    if (next && t.id === this.current?.id && !this.profileFailed.has(next.id)) void backend.loudnessProfile(next.id).catch((e) => { if ((e as Error)?.name !== "Dropped") this.profileFailed.add(next.id); });
   }
 
   private async load(i: number, autoplay: boolean) {
@@ -513,6 +519,8 @@ class Player {
     this.failedToken = -1;
     this.recoveries = 0;
     this.switching = null;
+    this.solo = null;
+    this.reloadAt = null;
     let render: SpatialRender | undefined;
     this.spatialPlay = null;
     if (t.spatial) {
@@ -545,7 +553,8 @@ class Player {
     }
     engine.setBrirBypass(binaural);
     lab.off(); // silent here
-    if (activeLab(app.settings)) { // loudness lab on: the song's profile before it plays (cached after the first time)
+    if (activeLab(app.settings) && t.spatial) void this.wantProfile(t); // it takes a while for an Atmos song: the lab joins in when it is there
+    else if (activeLab(app.settings)) { // loudness lab on: the song's profile before it plays (cached after the first time)
       this.gaining = true;
       await this.wantProfile(t);
       if (token !== this.token) return;
@@ -611,18 +620,31 @@ class Player {
    */
   private async reloadStream(t: Track, render: SpatialRender | undefined, token: number, before?: (src: string) => Promise<boolean>): Promise<void> {
     const el = engine.el;
-    const src = await backend.audioSrc(t.id, render); // (the web version hands the file to the worker again)
+    const src = await backend.audioSrc(t.id, render, this.solo); // (the web version hands the file to the worker again)
     if (token !== this.token) return;
     if (before && !(await before(src))) return;
     if (token !== this.token) return;
-    const at = Number.isFinite(el.currentTime) ? el.currentTime : this.timeSec, resume = this.playing;
+    const at = this.reloadAt ?? (Number.isFinite(el.currentTime) ? el.currentTime : this.timeSec), resume = this.playing;
+    this.reloadAt = at;
     el.src = src;
     el.load();
     el.addEventListener("loadedmetadata", () => {
       if (token !== this.token) return;
-      el.currentTime = at;
+      el.currentTime = this.reloadAt ?? at;
+      this.reloadAt = null;
       if (resume) void el.play().catch(() => {});
     }, { once: true });
+  }
+
+  /** Hears only some objects or speakers of the Atmos song that plays, or (null) all of it again. */
+  isolate(solo: Solo | null) {
+    const t = this.current, sp = this.spatialPlay;
+    if (solo && !solo.mask) solo = null;
+    if (!t?.spatial || !sp || sp.id !== t.id || t.id !== this.loadedId || (!solo && !this.solo)) return;
+    this.solo = solo;
+    const token = this.token;
+    // (a switch of the head that is on its way reads `solo` when it loads)
+    void this.reloadStream(t, this.switching ?? sp.render, token, async () => this.solo === solo).catch((e) => { if (token === this.token) this.fail(token, e, (e as Error).message); });
   }
 
   /**
@@ -682,6 +704,7 @@ class Player {
     el.addEventListener("ended", () => { if (this.playing) this.advanceOrRepeat(); });
     setInterval(() => {
       if (!this.current || this.loadedId !== this.current.id) return; // not loaded: the element says nothing about this song
+      if (this.reloadAt !== null) return; // nor while its stream is loaded again
       const t = el.currentTime;
       if (this.loop && loopOk(this.loop) && this.playing && t >= this.loop.endSec) {
         el.currentTime = this.loop.startSec;
@@ -718,6 +741,7 @@ export async function init(): Promise<void> {
   started = true;
 
   player.attach();
+  backend.onMeasuring((id, part) => { if (part === null) delete player.measured[id]; else player.measured[id] = part; });
 
   $effect.root(() => {
     // audio follows app.live and nothing else
@@ -733,7 +757,7 @@ export async function init(): Promise<void> {
     });
     // how Atmos songs play (the setting, or a head model that arrived): the songs of the queue are measured for the render that plays
     onSpatialChange(() => { spatialTick++; });
-    void checkHrtf();
+    void loadHeads(app.settings);
     onSpatialPick(() => player.switchSpatial());
     $effect(() => {
       const mode = app.settings.spatialMode;

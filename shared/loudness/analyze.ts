@@ -30,6 +30,9 @@ export interface AnalyzeOptions {
 /** A band detector: 2nd order high pass and low pass in a row (the specs' "2nd-order detectors"). */
 const band = (lo: number, hi: number, sr: number): Coefs[] => [pass("hp", lo, sr), pass("lp", hi, sr)];
 
+/** What is kept of one hop: its length and sums. A song can be analysed in parts (each with a short run-in) and put together from these. */
+export interface Hop { n: number; k: number; iso: number; low: number; mid: number; sib: number; peak: number }
+
 export class LoudnessAnalyzer {
   private cfg: LoudnessConfig;
   private isoPhon: number;
@@ -47,7 +50,7 @@ export class LoudnessAnalyzer {
   private n = 0;
   private sums = new Float64Array(5); // K, ISO, low, mid, sibilance
   // finished hops
-  private hops: { n: number; k: number; iso: number; low: number; mid: number; sib: number; peak: number }[] = [];
+  private hops: Hop[] = [];
   private total = 0;
 
   constructor(readonly sampleRate: number, readonly channels: number, opts: AnalyzeOptions = {}) {
@@ -111,6 +114,28 @@ export class LoudnessAnalyzer {
       for (let c = 0; c < ch; c++) this.frame[c] = data[i + c];
       this.tick();
     }
+  }
+
+  /** Ends the stream and gives its hops without the first `skip` (a part's run-in). */
+  takeHops(skip = 0): Hop[] {
+    this.endHop();
+    return this.hops.splice(0).slice(skip);
+  }
+
+  /** The hops of a part that comes next. Whole hops only, except in the last part. */
+  addHops(hops: Hop[]): void {
+    for (const h of hops) { this.hops.push(h); this.total += h.n; }
+  }
+
+  /** Integrated loudness (LUFS), not rounded; NO_READING for silence. */
+  integrated(): number {
+    this.endHop();
+    const h = this.hops, k = h.map((_, i) => {
+      let sum = 0, n = 0;
+      for (let j = Math.max(0, i - BLOCK_HOPS + 1); j <= i; j++) { sum += h[j].k; n += h[j].n; }
+      return n ? sum / n : 0;
+    });
+    return gate(k, this.cfg.absGateLufs, this.cfg.relGateOffsetLu, Math.min(BLOCK_HOPS - 1, Math.max(0, h.length - 1))).lufs;
   }
 
   /** Ends the stream (a last, shorter hop counts too) and builds the profile. */

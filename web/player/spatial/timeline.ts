@@ -1,5 +1,5 @@
 // What the Spatial audio view knows of one song: its band levels and object positions by song sample, as the worker sends them. Pure.
-import { OBJ_BYTES, REC, SLOTS } from "../../../shared/spatial/level-job";
+import { OBJ_BYTES, OBJ_STEP, REC, SLOTS } from "../../../shared/spatial/level-job";
 import { FRAME_BYTES, HOP, NB, NCH, POWER } from "../../../shared/spatial/levels";
 import { AU_SAMPLES } from "../../../shared/spatial/units";
 
@@ -18,6 +18,8 @@ export class Song {
   levels: (Uint8Array | undefined)[];
   /** The loudest one second mean of an object so far, as a mean square. */
   loudestObject = 0;
+  /** A bit for every object heard of so far. */
+  known = 0;
   constructor(readonly samples: number, readonly sampleRate: number, units: number) {
     const n = Math.floor(samples / HOP) + 1;
     this.frames = new Uint8Array(n * FRAME_BYTES);
@@ -27,13 +29,14 @@ export class Song {
   }
   addObjects(au: number, records: Float64Array, levels: Uint8Array | null): void {
     this.units[au] ??= records;
+    for (let i = 0; i < records.length; i += REC) if (records[i + 6] && records[i]! < SLOTS) this.known |= 1 << records[i]!;
     if (!levels || this.levels[au]) return;
     this.levels[au] = levels;
     if (au % 8 && au !== this.levels.length - 1) return; // the mean moves slowly
     const from = Math.max(0, au - MEAN / 2 + 1);
     for (let s = 0; s < SLOTS; s++) {
       let sum = 0, n = 0;
-      for (let a = from; a <= au; a++) { const l = this.levels[a]; if (l) for (let o = s * 2; o < OBJ_BYTES; o += SLOTS * 2) { n++; sum += POWER[l[o]!]!; } }
+      for (let a = from; a <= au; a++) { const l = this.levels[a]; if (l) for (let o = s * OBJ_STEP; o < OBJ_BYTES; o += SLOTS * OBJ_STEP) { n++; sum += POWER[l[o]!]!; } }
       if (n >= Math.min(MEAN, (au + 1) * 2) / 2) this.loudestObject = Math.max(this.loudestObject, sum / n);
     }
   }
@@ -61,6 +64,7 @@ export class Song {
   }
 }
 
+const HOP_FAR = 0.3, HOP_S = 0.05; // room units, seconds
 const LOOK_BACK = 320; // access units (10 s): how far a jump in time looks for an object's last record
 
 /** Where every object is at a moment of the song. Going forward it reads on; any other move starts over from the records before it. */
@@ -74,10 +78,14 @@ export class Objects {
   readonly power = new Float64Array(SLOTS);
   /** The size the file gives each object: 0 a point, 1 the whole room. */
   readonly extent = new Float32Array(SLOTS);
+  /** Mean square of each object's sound per band. */
+  readonly bands = new Float64Array(SLOTS * NB);
   /** The song's scale for `power`. */
   loudest = 0;
   /** Set when the last seek() started over, or a slot jumped: its path so far does not lead here. */
   readonly jumped = new Uint8Array(SLOTS);
+  /** Set when a slot went to another place at once while the song played on. */
+  readonly hopped = new Uint8Array(SLOTS);
   private from = new Float64Array(SLOTS * 3);
   private to = new Float64Array(SLOTS * 3);
   private start = new Float64Array(SLOTS);
@@ -87,10 +95,13 @@ export class Objects {
   private au = 0;
   private rec = 0;
   private last = -1;
+  private playing = false; // reading on, not looking up where a seek landed
 
   seek(song: Song | null, sample: number): void {
     this.jumped.fill(0);
+    this.hopped.fill(0);
     const fresh = song !== this.song || sample < this.last || sample - this.last > song!.sampleRate;
+    this.playing = !fresh;
     if (fresh) {
       this.song = song;
       this.known.fill(0);
@@ -107,8 +118,12 @@ export class Objects {
     if (!song) return;
     this.loudest = song.loudestObject;
     const f = Math.min(song.levels.length * 2 - 1, Math.max(0, Math.round((sample * 2) / AU_SAMPLES))), l = song.levels[f >> 1];
-    if (l) for (let s = 0, o = (f & 1) * SLOTS * 2; s < SLOTS; s++, o += 2) { this.power[s] = POWER[l[o]!]!; this.extent[s] = l[o + 1]! / 255; }
-    else if (fresh) { this.power.fill(0); this.extent.fill(0); }
+    if (l) for (let s = 0, o = (f & 1) * SLOTS * OBJ_STEP; s < SLOTS; s++, o += OBJ_STEP) {
+      this.power[s] = POWER[l[o]!]!;
+      this.extent[s] = l[o + 1]! / 255;
+      for (let b = 0; b < NB; b++) this.bands[s * NB + b] = POWER[l[o + 2 + b]!]!;
+    }
+    else if (fresh) { this.power.fill(0); this.extent.fill(0); this.bands.fill(0); }
     for (let r = song.units[this.au]; r; r = song.units[this.au]) {
       while (this.rec < r.length && r[this.rec + 1]! <= sample) { this.take(r, this.rec); this.rec += REC; }
       if (this.rec < r.length || this.au + 1 >= song.units.length || (this.au + 1) * AU_SAMPLES > sample) break;
@@ -145,7 +160,8 @@ export class Objects {
     this.known[s] = 1;
     this.start[s] = when;
     this.ramp[s] = ramp;
-    if (first || (ramp <= 0 && d > 1e-6)) this.jumped[s] = 1;
+    // a jump: at once, or across the room in a blink (files write a hop with a ramp of a few hundredths of a second)
+    if (first || (ramp <= 0 && d > 1e-6) || (d > HOP_FAR ** 2 && ramp < HOP_S * this.song!.sampleRate)) { this.jumped[s] = 1; if (!first && this.playing) this.hopped[s] = 1; }
   }
   visible(s: number): boolean { return !!this.known[s] && !!this.active[s]; }
 }

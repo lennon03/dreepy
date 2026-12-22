@@ -1,7 +1,7 @@
 // A spatial (E-AC-3 / Atmos) song as a seekable float32 stereo WAV, decoded by OpenJOC only as the player pulls it.
 // A player asks for byte ranges, so any start works: the decoder restarts a few AUs before it (bit-identical to a
 // continuous decode) and the output is cut to the bytes asked for. Pure: no Node / Bun APIs, it runs in a service worker.
-import type { JocDecoder, Pcm } from "../openjoc";
+import type { JocDecoder, Pcm, Solo } from "../openjoc";
 import { AU_SAMPLES, type Reader, type Units } from "./units";
 
 const HEADER = 44, FRAME = 8; // a stereo float32 sample frame
@@ -64,6 +64,10 @@ export type WavOptions = {
   end?: number;
   /** Only the headers (body null). */
   head?: boolean;
+  /** Never pause between access units: for a worker with nothing else to do (the pause costs about 4 ms each). */
+  eager?: boolean;
+  /** Only these objects or speakers. A 7.1.4 speaker decoder in the pool is mixed down to two channels. */
+  solo?: Solo | null;
 };
 
 function wavHeader(u: Units): Uint8Array {
@@ -103,7 +107,7 @@ export function spatialWav(o: WavOptions): SpatialWav {
   const first = Math.max(start, HEADER) - HEADER, last = end - HEADER;
   const s0 = Math.floor(first / FRAME), s1 = last < 0 ? -1 : Math.floor(last / FRAME);
   let skip = first - s0 * FRAME, left = last < 0 ? 0 : last - first + 1; // body bytes still to send
-  const src = left ? new Source(units, read, pool, s0, s1) : null;
+  const src = left ? new Source(units, read, pool, s0, s1, o.eager, o.solo ?? null) : null;
 
   let sentHead = !head;
   const body = new ReadableStream<Uint8Array>({
@@ -131,6 +135,17 @@ export function spatialWav(o: WavOptions): SpatialWav {
   return { status, headers, body };
 }
 
+const HALF = Math.SQRT1_2;
+/** 7.1.4 (levels.ts) to stereo: the front as it is, everything else 3 dB lower on its side, centre and LFE on both. */
+const LEFT = [1, 0, HALF, HALF, HALF, 0, HALF, 0, HALF, 0, HALF, 0], RIGHT = [0, 1, HALF, HALF, 0, HALF, 0, HALF, 0, HALF, 0, HALF];
+function mixDown(ch: Float32Array[]): Float32Array[] {
+  return [LEFT, RIGHT].map((gains) => {
+    const out = new Float32Array(ch[0]!.length);
+    gains.forEach((g, c) => { const s = ch[c]!; if (g) for (let i = 0; i < out.length; i++) out[i] = out[i]! + g * s[i]!; });
+    return out;
+  });
+}
+
 /** The interleaved float32 bytes of WAV samples s0..s1, about one AU per next(); gives its decoder back when done, closed or failed. */
 class Source {
   private d: JocDecoder | null = null;
@@ -141,7 +156,7 @@ class Source {
   private outEnd = 0; // decoder output position after the last PCM
   private closed = false;
   private cache: { at: number; bytes: Uint8Array } = { at: 0, bytes: new Uint8Array(0) };
-  constructor(private u: Units, private read: Reader, private pool: DecoderPool, s0: number, private s1: number) { this.pos = s0; }
+  constructor(private u: Units, private read: Reader, private pool: DecoderPool, s0: number, private s1: number, private eager = false, private solo: Solo | null = null) { this.pos = s0; }
 
   /** The next bytes, or null once everything up to s1 was sent. */
   async next(): Promise<Uint8Array | null> {
@@ -149,7 +164,7 @@ class Source {
       while (this.pos <= this.s1) {
         if (this.closed) return null;
         if (!this.d) await this.open();
-        else await tick();
+        else if (!this.eager) await tick();
         if (this.closed) return null;
         const out = await this.step();
         if (out) return out;
@@ -173,6 +188,7 @@ class Source {
     const d = await this.pool.acquire();
     if (this.closed) return void this.pool.release(d); // cancelled while the decoder was being made
     this.d = d;
+    d.setSolo(this.solo);
     this.latency = d.latencySamples;
     // output sample t + latency is WAV sample t, so decoding starts PREROLL AUs before the one holding it
     this.au = Math.max(0, Math.floor((this.pos + this.latency) / AU_SAMPLES) - PREROLL);
@@ -209,6 +225,7 @@ class Source {
       zeros = Math.min(this.s1 - this.pos + 1, 16384);
     }
     if (pcm && !pcm.samplesDecoded) return null;
+    if (pcm?.channelData.length === 12) pcm = { ...pcm, channelData: mixDown(pcm.channelData) };
     if (pcm && pcm.channelData.length !== 2) throw new Error("the spatial render is not stereo");
     const n = pcm ? pcm.samplesDecoded : zeros;
     const t = pcm ? (pcm.ptsSamples ?? this.outEnd) - this.latency : this.pos; // WAV sample of the PCM's first sample

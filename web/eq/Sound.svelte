@@ -3,7 +3,7 @@
   // that has a page of its own, one click away.
   import { MAX_BOOST_AMOUNT, boostAmountOf } from "../../shared/math";
   import { placeInfo } from "../../shared/mode";
-  import { RENDER_NAMES, cleanSpatialMode } from "../../shared/spatial/config";
+  import { renderName, cleanSpatialMode } from "../../shared/spatial/config";
   import { app } from "../core";
   import { brir, setBrir } from "../core/brir.svelte";
   import { currentMode, currentPlace, usesSystemVolume } from "../core/mode.svelte";
@@ -48,7 +48,7 @@
         {@render link("peq", "Open")}<Switch label="Equalizer" checked={s.fixedEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
     </div>
     <div class="fx">
-      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>{RENDER_NAMES[cleanSpatialMode(s.spatialMode)]}</small></div>{@render link("spatial", "Open")}</div>
+      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>{renderName(cleanSpatialMode(s.spatialMode))}</small></div>{@render link("spatial", "Open")}</div>
     </div>
     <div class="fx">
       <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution<i>Player only</i></b><small>{brir.name ?? "No file yet"}</small></div>

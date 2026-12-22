@@ -57,3 +57,26 @@ export const FRAME: Box = (() => {
   }
   return { left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)), bottom: Math.min(...all.map((b) => b.bottom)), top: Math.max(...all.map((b) => b.top)) };
 })();
+
+/** Room units per css pixel in a picture of this size, and its middle. */
+export function view(w: number, h: number): { k: number; x: number; y: number } {
+  const side = Math.min(36, w * 0.03);
+  return {
+    k: Math.max((FRAME.right - FRAME.left) / Math.max(50, w - side * 2), (FRAME.top - FRAME.bottom) / Math.max(50, h - side * 2)),
+    x: (FRAME.left + FRAME.right) / 2, y: (FRAME.top + FRAME.bottom) / 2,
+  };
+}
+const REACH = 16; // px around an object
+/** What is at a point of the picture (css pixels): an object in `shown` before the speaker behind it. */
+export function pick(px: number, py: number, w: number, h: number, place: Float32Array, shown: ArrayLike<number>): { kind: "objects" | "speakers"; index: number } | null {
+  const v = view(w, h), x = v.x + (px - w / 2) * v.k, y = v.y - (py - h / 2) * v.k;
+  let best = -1, near = REACH * v.k;
+  for (let s = 0; s < shown.length; s++) {
+    if (shown[s]! < 0.5) continue;
+    const [ox, oy] = project([place[s * 3]!, place[s * 3 + 1]! + 0.05, place[s * 3 + 2]!]), d = Math.hypot(ox - x, oy - y);
+    if (d < near) { near = d; best = s; }
+  }
+  if (best >= 0) return { kind: "objects", index: best };
+  const c = SPEAKERS.findIndex((_, i) => { const b = cover(i); return x >= b.left && x <= b.right && y >= b.bottom && y <= b.top; });
+  return c < 0 ? null : { kind: "speakers", index: c };
+}

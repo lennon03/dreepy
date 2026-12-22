@@ -1,11 +1,12 @@
 // The Spatial audio setting's state for the UI: the render that plays now, and the head model download with its progress and error.
 import type { SpatialRender } from "../../shared/openjoc";
-import { cleanSpatialMode, DEFAULT_SPATIAL_MODE, hrtfOf } from "../../shared/spatial/config";
-import type { HrtfId } from "../../shared/openjoc-hrtf";
+import { cleanSpatialMode, DEFAULT_SPATIAL_MODE, hrtfOf, isWide, withWide } from "../../shared/spatial/config";
+import { ownHead, type HrtfId } from "../../shared/openjoc-hrtf";
 import type { Settings } from "../../shared/types";
-import { downloadHrtf, hrtfReady, setSpatialMode, targetRender } from "./web/spatial-mode";
+import { checkHrtf, downloadHrtf, hrtfReady, importHead, onSpatialChange, ownHeads, removeHead, setSpatialMode, targetRender, type OwnHead } from "./web/spatial-mode";
 
-export const spatialUi = $state<{ busy: boolean; pct: number; error: string; render: SpatialRender }>({ busy: false, pct: 0, error: "", render: targetRender() });
+export const spatialUi = $state<{ busy: boolean; pct: number; error: string; render: SpatialRender; own: readonly OwnHead[]; checking: boolean }>({ busy: false, pct: 0, error: "", render: targetRender(), own: [], checking: false });
+onSpatialChange(() => { spatialUi.own = ownHeads(); });
 
 let onPick: () => void = () => {};
 /** The store's way to reload the song that plays in the render that now plays. Called only when the user picked a render (never by a background download). */
@@ -52,4 +53,26 @@ export async function ensureDefaultHead(settings: Settings, hasSpatial: boolean)
   if (triedDefault || !hasSpatial || cleanSpatialMode(settings.spatialMode) !== DEFAULT_SPATIAL_MODE) return;
   triedDefault = true;
   await fetchHead(settings, DEFAULT_SPATIAL_MODE);
+}
+
+/** The user's own SOFA file becomes a head and plays at once. */
+export async function addHead(settings: Settings, file: File): Promise<void> {
+  spatialUi.error = "";
+  spatialUi.checking = true;
+  try {
+    const h = await importHead(file);
+    await chooseSpatial(settings, withWide(`binaural-${h.id}`, isWide(cleanSpatialMode(settings.spatialMode))));
+  } catch (e) { spatialUi.error = (e as Error).message; }
+  finally { spatialUi.checking = false; }
+}
+export async function dropHead(settings: Settings, id: OwnHead["id"]): Promise<void> {
+  if (hrtfOf(cleanSpatialMode(settings.spatialMode)) === id) await chooseSpatial(settings, withWide(DEFAULT_SPATIAL_MODE, isWide(settings.spatialMode!)));
+  await removeHead(id);
+}
+/** Reads the heads on this device. A picked one that is gone (the browser cleared it) gives way to the default. */
+export async function loadHeads(settings: Settings): Promise<void> {
+  await checkHrtf();
+  spatialUi.own = ownHeads();
+  const id = hrtfOf(cleanSpatialMode(settings.spatialMode));
+  if (id && ownHead(id) && !hrtfReady(id)) settings.spatialMode = withWide(DEFAULT_SPATIAL_MODE, isWide(settings.spatialMode!));
 }

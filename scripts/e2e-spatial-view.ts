@@ -43,8 +43,8 @@ function standIn(song: string) {
       if (au % 8 === 0) P.forEach((p, s) => r.push(s, au * 1536, 0, ...p, 1));
       // one of them goes round now and then, as in the one measured song with motion
       if (song === "pit" && au % 8 === 0) { const a = (au * 0.032) * 0.9; r.splice(13 * 7, 7, 13, au * 1536, 8 * 1536, 0.5 + 0.38 * Math.cos(a), 0.5 + 0.38 * Math.sin(a), 0.63, 1); }
-      const levels = new Uint8Array(64);
-      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; levels[h * 32 + s * 2] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); });
+      const levels = new Uint8Array(224); // 2 halves of 16 objects: level, extent, 5 bands
+      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; const i = (h * 16 + s) * 7, l = levels[i] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); for (let b = 0; b < 5; b++) levels[i + 2 + b] = Math.max(0, l - (b === [1, 1, 2, 2, 2, 3, 3, 1, 1, 4, 4, 4, 4, 2, 0][s] ? 2 : 25)); });
       objects.push({ au, records: new Float64Array(r), levels });
     }
     (self as any).postMessage({ type: "song", job, samples: secs * SR, sampleRate: SR, units });
@@ -204,6 +204,22 @@ try {
     await page.waitForFunction(() => !document.querySelector(".room .stage.waiting"), null, { timeout: 10000 });
     await drawn(3);
     check((await colour(LFE)) > 60, "a seek: the picture follows", `${Date.now() - s0} ms`);
+    // isolate: the stream is asked for with it, goes on from the same place, and all of it comes back
+    const isolate = page.getByRole("button", { name: "Isolate", exact: true }), src = () => page.evaluate(() => (window as any).__el.src as string), time = () => page.evaluate(() => (window as any).__el.currentTime as number);
+    await isolate.click();
+    const chips = page.getByRole("group", { name: "Isolate" }), was = await time();
+    check(await chips.getByRole("button", { name: "LFE", exact: true }).isDisabled(), "isolate: LFE is not offered on headphones");
+    await chips.getByRole("button", { name: "FL", exact: true }).click();
+    await chips.getByRole("button", { name: "FR", exact: true }).click();
+    await page.waitForFunction((t: number) => { const e = (window as any).__el; return e.src.endsWith("speakers=3") && e.currentTime > t + 0.3 && !e.paused; }, was, { timeout: 15000 });
+    check((await time()) < was + 12, "two speakers alone: the song goes on where it was", `${was.toFixed(1)} -> ${(await time()).toFixed(1)} s`);
+    await chips.getByRole("button", { name: /^Object / }).first().click();
+    await page.waitForFunction(() => /objects=\d+$/.test((window as any).__el.src) && !(window as any).__el.paused, null, { timeout: 15000 });
+    check((await chips.locator("button.on").count()) === 1, "an object takes the speakers' place");
+    await isolate.click();
+    await page.waitForFunction(() => /render=binaural-dreepy$/.test((window as any).__el.src), null, { timeout: 15000 });
+    check((await chips.count()) === 0 && !(await src()).includes("objects"), "leaving isolate brings the whole song back");
+    await playing(page, "/spatial/1", await time());
     // paused: it rests, a seek wakes it, and it rests again
     await page.locator("button.pb[aria-label=Pause]").click();
     await sleep(5000); // (an object that moved fades for a few seconds)
@@ -220,7 +236,7 @@ try {
     // full screen
     await page.locator(".room .nav-btn[aria-label='Full screen']").click();
     await page.waitForFunction(() => !!document.fullscreenElement);
-    await page.locator(".room .leave button").click();
+    await page.getByRole("button", { name: "Leave full screen" }).click();
     await page.waitForFunction(() => !document.fullscreenElement);
     check(await page.locator(".room header").isVisible(), "full screen opens and closes");
     // the settings take its place: nothing runs behind them; the render is switched there

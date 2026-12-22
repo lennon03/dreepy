@@ -106,6 +106,9 @@ export class Feed {
     this.send({ type: "clock", at: this.clock(), hold: short || document.hidden || !this.track?.spatial || this.asked !== this.job });
   }
 
+  /** The song's objects, a bit each. */
+  get known(): number { return this.track?.spatial ? this.song?.known ?? 0 : 0; }
+
   /** Moves the display on by `dt` seconds. Returns the largest change, or -1 while the song's data for this moment is not there. */
   step(dt: number): number {
     const { display, power, song } = this;

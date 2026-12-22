@@ -1,16 +1,30 @@
 // How Atmos (E-AC-3 JOC) songs play: the setting, the render that will play, and which gain counts. Pure, so it is unit-tested.
 import { FALLBACK_GAIN_DB } from "../defaults";
 import type { SpatialRender } from "../openjoc";
-import type { HrtfId } from "../openjoc-hrtf";
+import { ownHead, type HrtfId } from "../openjoc-hrtf";
 
+/** The choices that are always there; the user's own SOFA files come on top. */
 export const SPATIAL_MODES: readonly SpatialRender[] = ["binaural-dreepy", "binaural-ku100", "binaural-kemar", "stereo"];
 export const DEFAULT_SPATIAL_MODE: SpatialRender = "binaural-dreepy";
 
+const WIDE = "+916";
+/** Its virtual speakers are 9.1.6, not 7.1.4. */
+export const isWide = (r: SpatialRender): boolean => r.endsWith(WIDE);
+/** The same head on the other virtual speakers; stereo has none. */
+export const withWide = (r: SpatialRender, wide: boolean): SpatialRender => {
+  const base = (isWide(r) ? r.slice(0, -WIDE.length) : r) as SpatialRender;
+  return wide && base !== "stereo" ? (`${base}${WIDE}` as SpatialRender) : base;
+};
+export const isRender = (x: unknown): x is SpatialRender => {
+  if (typeof x !== "string") return false;
+  const base = withWide(x as SpatialRender, false);
+  return (SPATIAL_MODES as readonly string[]).includes(base) ? x === base || base !== "stereo" : base.startsWith("binaural-") && ownHead(base.slice(9));
+};
 /** A saved spatial mode made safe: absent or unknown means the default. */
-export const cleanSpatialMode = (x: unknown): SpatialRender => (SPATIAL_MODES as readonly unknown[]).includes(x) ? (x as SpatialRender) : DEFAULT_SPATIAL_MODE;
+export const cleanSpatialMode = (x: unknown): SpatialRender => (isRender(x) ? x : DEFAULT_SPATIAL_MODE);
 
 /** The head model a render needs; null for stereo. */
-export const hrtfOf = (r: SpatialRender): HrtfId | null => (r === "binaural-dreepy" ? "dreepy" : r === "binaural-ku100" ? "ku100" : r === "binaural-kemar" ? "kemar" : null);
+export const hrtfOf = (r: SpatialRender): HrtfId | null => (r === "stereo" ? null : (withWide(r, false).slice(9) as HrtfId));
 
 /** The render that will play: the setting, or stereo while its head model is not downloaded. */
 export const playRender = (mode: SpatialRender, ready: (id: HrtfId) => boolean): SpatialRender => {
@@ -32,7 +46,7 @@ export const needsSpatialGain = (t: Measured, play: SpatialRender): boolean => t
 /** A binaural render reads about 6 dB louder than the stereo one (ARCHITECTURE.md), so a song with only a stereo gain starts this much lower in binaural. */
 export const BINAURAL_GUARD_DB = -6;
 
-/** The Dreepy head renders about 3.5 dB louder than the KU100 and KEMAR ones, so a gain measured with one of them starts this much lower. */
+/** The Dreepy head renders about 3.5 dB louder than the KU100 and KEMAR ones, so a gain measured with one of them starts this much lower. The user's own file is taken to be as loud. */
 export const DREEPY_GUARD_DB = -3;
 
 /**
@@ -44,13 +58,18 @@ export const DREEPY_GUARD_DB = -3;
 export function spatialGain(t: Measured, play: SpatialRender): { gainDb: number; provisional: boolean } {
   if (t.trackGainDb === null) return { gainDb: FALLBACK_GAIN_DB, provisional: true };
   if (gainCounts(t.spatialRender, play)) return { gainDb: t.trackGainDb, provisional: false };
+  const from = t.spatialRender ? hrtfOf(t.spatialRender) : null, to = hrtfOf(play);
   const fromStereo = t.spatialRender === "stereo" || !t.spatialRender;
-  const guard = fromStereo ? (play !== "stereo" ? BINAURAL_GUARD_DB : 0) : play === "binaural-dreepy" ? DREEPY_GUARD_DB : 0;
+  const guard = fromStereo ? (play !== "stereo" ? BINAURAL_GUARD_DB : 0) : from !== to && (to === "dreepy" || (to && ownHead(to))) ? DREEPY_GUARD_DB : 0;
   return { gainDb: t.trackGainDb + guard, provisional: true };
 }
 
 /** Short names for the UI. */
-export const RENDER_NAMES: Record<SpatialRender, string> = { "binaural-dreepy": "Headphones (Dreepy head)", "binaural-ku100": "Headphones (KU100 head)", "binaural-kemar": "Headphones (KEMAR head)", stereo: "Stereo" };
+const NAMES: Record<string, string> = { dreepy: "Dreepy head", ku100: "KU100 head", kemar: "KEMAR head" };
+export const renderName = (r: SpatialRender): string => {
+  const id = hrtfOf(r);
+  return id ? `Headphones (${NAMES[id] ?? "your head"}${isWide(r) ? ", 9.1.6" : ""})` : "Stereo";
+};
 
 /** The reason a spatial song cannot play, in the app's tone. `raw` is the message of whatever failed. */
 export function spatialError(title: string, raw: string): string {
@@ -60,4 +79,16 @@ export function spatialError(title: string, raw: string): string {
   if (/no e-ac-3 track|not e-ac-3|lost sync|no samples|not an e-ac-3|openjoc|too short/.test(m)) return `Cannot play "${title}". Its Atmos stream is not supported yet, or the file is copy-protected.`;
   if (/decoder|wasm/.test(m)) return "Could not load the Atmos decoder. Check your connection and reload the page.";
   return `Cannot play "${title}"`;
+}
+
+/** Why a SOFA file cannot be a head, in the app's tone. `raw` is the decoder's message. */
+export function sofaError(raw: string): string {
+  const m = raw.toLowerCase();
+  if (/compress|filter|pipeline/.test(m)) return "This SOFA file is compressed. Save it without compression and try again.";
+  if (/resource limit|out of memory|too large/.test(m)) return "This SOFA file is too large.";
+  if (/convention/.test(m)) return "This SOFA file is not a head measurement (SimpleFreeFieldHRIR).";
+  if (/container/.test(m)) return "This is not a SOFA file, or it is damaged.";
+  if (/coverage|interpolation/.test(m)) return "This SOFA file has too few directions around the head.";
+  if (/could not load|^decoder/.test(m)) return "Could not load the Atmos decoder. Check your connection and try again.";
+  return `This SOFA file cannot be used (${raw.replace(/^.*?create the decoder: /, "")}).`;
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   // settings/library.rs
   import type { ReplayGainStatus } from "../../shared/types";
-  import { api, app } from "../core";
+  import { api, app, player } from "../core";
   import { canKeepFolders } from "../core/web/files";
   import { report } from "./actions";
   import { nav, plural } from "./nav.svelte";
@@ -27,6 +27,7 @@
     const timer = setInterval(poll, 1000);
     return () => clearInterval(timer);
   });
+  const part = $derived(Object.values(player.measured)[0]);
   const start = () => api.measureAll().then((r) => { rg = r; }).catch(report);
   const stop = () => api.stopMeasuring().then((r) => { rg = r; }).catch(report);
 </script>
@@ -45,7 +46,7 @@
     </div>
     {#if rg}
       <div class="lab set-row">
-        <div class="t">Loudness of every song<small>{rg.running ? `Measuring ${rg.done} / ${rg.total}` : rg.missing ? `${plural(rg.missing, "song")} not measured yet. They are when they play.` : app.tracks.length ? "All measured" : "No songs yet"}</small></div>
+        <div class="t">Loudness of every song<small>{rg.running ? `Measuring ${Math.min(rg.done + 1, rg.total)} / ${rg.total}${part === undefined ? "" : `, ${Math.round(part * 100)}%`}` : rg.missing ? `${plural(rg.missing, "song")} not measured yet. They are when they play.` : app.tracks.length ? "All measured" : "No songs yet"}</small></div>
         {#if rg.running}<button class="btn" onclick={stop}>Stop</button>
         {:else}<button class="btn" onclick={start} disabled={!rg.missing || s.running}>Measure</button>{/if}
       </div>

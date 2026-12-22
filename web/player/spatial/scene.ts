@@ -8,7 +8,7 @@ import {
 import { NB, NCH } from "../../../shared/spatial/levels";
 import { BAND_COLORS } from "./colors";
 import { type Display, TRAIL } from "./display";
-import { barsOf, DISTANCE, EYE, FRAME, LABEL, METER, NAMES, ROOM, SPEAKERS, TARGET, TOP } from "./layout";
+import { barsOf, DISTANCE, EYE, LABEL, METER, NAMES, ROOM, SPEAKERS, TARGET, TOP, view } from "./layout";
 import { SLOTS } from "./timeline";
 
 ColorManagement.enabled = false; // colours are the page's, mixed as the page mixes them
@@ -71,6 +71,7 @@ function nameTexture(dpr: number): CanvasTexture {
   return t;
 }
 
+const HOPS = 12; // pieces of a jump's streak
 export class Room {
   private renderer: WebGLRenderer;
   private scene = new Scene();
@@ -78,7 +79,7 @@ export class Room {
   private moved: BufferAttribute[] = [];
   private px = { value: 0.01 }; // room units per pixel of a name
   private colors = BAND_COLORS.map((c) => new Color(c));
-  private pools: Float32Array; private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array;
+  private pools: Float32Array; private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array; private tints: Float32Array; private streak = new Float32Array((HOPS + 1) * 3);
   private rings: Float32Array; private wides: Float32Array; private poles: Float32Array; private trails: Float32Array; private trailNext: Float32Array; private trailMesh: Mesh;
 
   constructor(canvas: HTMLCanvasElement, dpr: number) {
@@ -151,8 +152,8 @@ export class Room {
     this.moved.push(pole.getAttribute("position") as BufferAttribute);
     this.put(new LineSegments(pole, new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })), 3);
     const trail = new BufferGeometry();
-    trail.setAttribute("position", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1) * 6 * 3), 3).setUsage(DynamicDrawUsage));
-    trail.setAttribute("next", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1) * 6 * 4), 4).setUsage(DynamicDrawUsage));
+    trail.setAttribute("position", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1 + HOPS) * 6 * 3), 3).setUsage(DynamicDrawUsage));
+    trail.setAttribute("next", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1 + HOPS) * 6 * 4), 4).setUsage(DynamicDrawUsage));
     this.trails = trail.getAttribute("position").array as Float32Array;
     this.trailNext = trail.getAttribute("next").array as Float32Array;
     this.moved.push(trail.getAttribute("position") as BufferAttribute, trail.getAttribute("next") as BufferAttribute);
@@ -166,11 +167,12 @@ export class Room {
     const gem = quad(SLOTS);
     this.spots = this.live(gem, "spot", SLOTS, 4);
     this.glows = this.live(gem, "glow", SLOTS, 2); // how loud it is, how much it moves
+    this.tints = this.live(gem, "tint", SLOTS, 3); // the colour of its loudest band
     this.put(new Mesh(gem, new ShaderMaterial({
       transparent: true, depthWrite: false,
-      vertexShader: `${STAND}attribute vec4 spot;attribute vec2 glow;varying vec2 q;varying float a;varying vec2 g;void main(){q=position.xy*.24;a=spot.w;g=glow;gl_Position=stand(spot.xyz,q);}`,
-      fragmentShader: `varying vec2 q;varying float a;varying vec2 g;void main(){float d=abs(q.x)+abs(q.y),w=fwidth(d),s=.02+.076*pow(g.x,1.6),core=smoothstep(s+w*.5,s-w*.5,d)*(.45+.55*smoothstep(0.,.35,g.x));
-        float halo=pow(max(0.,1.-length(q)/.24),2.)*min(.6,.4*g.x*g.x+.35*g.y);vec3 k=${vec(OBJECT)}*(q.y<0.?.8:.92+.08*g.y);gl_FragColor=vec4(k,a*max(core,halo));}`,
+      vertexShader: `${STAND}attribute vec4 spot;attribute vec2 glow;attribute vec3 tint;varying vec2 q;varying float a;varying vec2 g;varying vec3 c;void main(){q=position.xy*.24;a=spot.w;g=glow;c=tint;gl_Position=stand(spot.xyz,q);}`,
+      fragmentShader: `varying vec2 q;varying float a;varying vec2 g;varying vec3 c;void main(){float d=abs(q.x)+abs(q.y),w=fwidth(d),s=.02+.076*pow(g.x,1.6),core=smoothstep(s+w*.5,s-w*.5,d)*(.45+.55*smoothstep(0.,.35,g.x));
+        float halo=pow(max(0.,1.-length(q)/.24),2.)*min(.6,.4*g.x*g.x+.35*g.y);vec3 k=mix(${vec(DIM)},c,smoothstep(.0,.15,g.x))*(q.y<0.?.82:1.12);gl_FragColor=vec4(k,a*max(core,halo));}`,
     })), 6);
   }
 
@@ -191,9 +193,7 @@ export class Room {
   resize(w: number, h: number, dpr: number): void {
     this.renderer.setPixelRatio(Math.min(2, dpr));
     this.renderer.setSize(w, h, false);
-    const side = Math.min(36, w * 0.03), fw = FRAME.right - FRAME.left, fh = FRAME.top - FRAME.bottom;
-    const k = Math.max(fw / Math.max(50, w - side * 2), fh / Math.max(50, h - side * 2)); // room units per pixel
-    const x = (FRAME.left + FRAME.right) / 2, y = (FRAME.top + FRAME.bottom) / 2, n = NEAR / DISTANCE;
+    const { k, x, y } = view(w, h), n = NEAR / DISTANCE;
     const p = this.camera.projectionMatrix.makePerspective((x - (w * k) / 2) * n, (x + (w * k) / 2) * n, (y + (h * k) / 2) * n, (y - (h * k) / 2) * n, NEAR, FAR);
     this.camera.projectionMatrixInverse.copy(p).invert();
     this.px.value = k * Math.min(1, Math.max(0.8, 1 / k / 75)); // names are a little smaller in a small picture
@@ -202,22 +202,24 @@ export class Room {
   draw(d: Display): void {
     const { pools, bars, names, spots, rings, poles } = this;
     for (let c = 0, n = 0; c < NCH; c++) {
-      const alive = d.alive[c]!, level = d.level[c]!, at = c * 4;
+      const lit = d.lit[c]!, alive = d.alive[c]! * lit, level = d.level[c]!, at = c * 4;
       let r = 0, g = 0, b = 0, sum = 1e-6;
       for (let i = 0, k = barsOf(c); i < k; i++, n++) {
-        const v = d.bars[c * NB + i]!, w = v ** 4, col = this.colors[i]!;
+        const v = d.bars[c * NB + i]!, w = d.tone[c * NB + i]!, col = this.colors[i]!;
         bars[n * 2] = v; bars[n * 2 + 1] = alive;
         r += col.r * w; g += col.g * w; b += col.b * w; sum += w;
       }
-      pools[at] = r / sum; pools[at + 1] = g / sum; pools[at + 2] = b / sum; pools[at + 3] = level * level;
+      pools[at] = r / sum; pools[at + 1] = g / sum; pools[at + 2] = b / sum; pools[at + 3] = level * level * lit;
       names[c] = alive;
     }
     for (let s = 0; s < SLOTS; s++) {
-      const x = d.place[s * 3]!, y = d.place[s * 3 + 1]! + 0.05, z = d.place[s * 3 + 2]!, a = d.shown[s]!, i = s * 4, p = s * 6;
+      const x = d.place[s * 3]!, y = d.place[s * 3 + 1]! + 0.05, z = d.place[s * 3 + 2]!, a = d.shown[s]! * d.objectLit[s]!, i = s * 4, p = s * 6;
       spots[i] = rings[i] = x; spots[i + 1] = y; spots[i + 2] = rings[i + 2] = z; spots[i + 3] = rings[i + 3] = a;
       this.glows[s * 2] = d.loud[s]!; this.glows[s * 2 + 1] = d.moving[s]!;
+      for (let q = 0; q < 3; q++) this.tints[s * 3 + q] = 0;
+      for (let b = 0; b < NB; b++) { const t = d.objectTone[s * NB + b]!, col = this.colors[b]!; this.tints[s * 3]! += col.r * t; this.tints[s * 3 + 1]! += col.g * t; this.tints[s * 3 + 2]! += col.b * t; }
       this.wides[s] = Math.max(0.06, (d.extent[s]! * ROOM.w * 0.8) / 2);
-      poles[p] = poles[p + 3] = x; poles[p + 1] = 0; poles[p + 4] = a > 0.5 ? y : 0; poles[p + 2] = poles[p + 5] = z;
+      poles[p] = poles[p + 3] = x; poles[p + 1] = 0; poles[p + 4] = d.shown[s]! > 0.5 ? y : 0; poles[p + 2] = poles[p + 5] = z;
     }
     this.drawTrails(d);
     for (const a of this.moved) a.needsUpdate = true;
@@ -227,17 +229,27 @@ export class Room {
   private drawTrails(d: Display): void {
     const t = this.trails, next = this.trailNext;
     let o = 0;
+    /** One piece from the newer place `a` to the older `b`, `x` and `y` their strengths. */
+    const piece = (from: Float32Array, a: number, b: number, x: number, y: number) => {
+      for (let q = 0; q < 6; q++, o++) {
+        // corners new-left, new-right, old-right, new-left, old-right, old-left; an old corner looks back, so its side is turned round
+        const old = q === 2 || q > 3, p = old ? b : a, n = old ? a : b, left = q === 0 || q === 3 || q === 5;
+        for (let k = 0; k < 3; k++) { const lift = k === 1 ? 0.05 : 0; t[o * 3 + k] = from[p + k]! + lift; next[o * 4 + k] = from[n + k]! + lift; }
+        next[o * 4 + 3] = (left !== old ? 1 : -1) * Math.max(1e-3, old ? y : x);
+      }
+    };
     for (let s = 0; s < SLOTS; s++) {
-      const len = d.trailLength[s]!, m = d.moving[s]!;
+      const len = d.trailLength[s]!, m = d.moving[s]!, h = d.hop[s]!;
+      if (d.objectLit[s]! < 1) continue;
+      if (h > 0) { // a jump: a straight streak, strongest at the new place, that fades from the old one
+        for (let i = 0; i <= HOPS; i++) for (let k = 0; k < 3; k++) this.streak[i * 3 + k] = d.place[s * 3 + k]! + (d.hopFrom[s * 3 + k]! - d.place[s * 3 + k]!) * (i / HOPS);
+        const at = (i: number) => 0.8 * h * h * (1 - i / HOPS);
+        for (let i = 0; i < HOPS; i++) piece(this.streak, i * 3, (i + 1) * 3, at(i), at(i + 1));
+      }
       if (m < 0.02) continue;
       for (let i = 0; i + 1 < len; i++) {
         const a = (s * TRAIL + ((d.trailHead - i + TRAIL) % TRAIL)) * 3, b = (s * TRAIL + ((d.trailHead - i - 1 + TRAIL) % TRAIL)) * 3;
-        for (let q = 0; q < 6; q++, o++) {
-          // corners new-left, new-right, old-right, new-left, old-right, old-left; an old corner looks back, so its side is turned round
-          const old = q === 2 || q > 3, p = old ? b : a, n = old ? a : b, left = q === 0 || q === 3 || q === 5;
-          for (let k = 0; k < 3; k++) { const lift = k === 1 ? 0.05 : 0; t[o * 3 + k] = d.trail[p + k]! + lift; next[o * 4 + k] = d.trail[n + k]! + lift; }
-          next[o * 4 + 3] = (left !== old ? 1 : -1) * Math.max(1e-3, m * (1 - (old ? i + 1 : i) / (len - 1)));
-        }
+        piece(d.trail, a, b, m * (1 - i / (len - 1)), m * (1 - (i + 1) / (len - 1)));
       }
     }
     this.trailMesh.geometry.setDrawRange(0, o);

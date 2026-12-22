@@ -18,7 +18,7 @@ const handler = spatialHandler({
     if (!client) return null;
     return new Promise<SongOffer | null>((resolve) => {
       const ch = new MessageChannel();
-      ch.port1.onmessage = (e) => resolve(e.data && e.data.file instanceof Blob ? { id, file: e.data.file, render: e.data.render ?? null } : null);
+      ch.port1.onmessage = (e) => resolve(e.data && e.data.file instanceof Blob ? { id, file: e.data.file, render: e.data.render ?? null, solo: e.data.solo ?? null } : null);
       client.postMessage({ type: "spatial-need", id }, [ch.port2]);
     });
   },
@@ -39,7 +39,7 @@ sw.addEventListener("fetch", (e) => {
 sw.addEventListener("message", (e) => {
   const m = e.data;
   if (m && m.type === "spatial-song" && m.file instanceof Blob) {
-    handler.add({ id: Number(m.id), file: m.file, render: m.render ?? null });
+    handler.add({ id: Number(m.id), file: m.file, render: m.render ?? null, solo: m.solo ?? null });
     e.ports[0]?.postMessage(true); // optional: the page can wait until the song is known
   }
 });

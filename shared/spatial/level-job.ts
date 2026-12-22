@@ -1,7 +1,7 @@
 // The second decode behind the Spatial audio view: one song in 7.1.4, a little ahead of the clock, as band levels (levels.ts) and
 // object positions. It starts anywhere, skips what is already known and never touches the decode that plays. Pure: a worker drives it.
 import type { JocDecoder, Pcm } from "../openjoc";
-import { HOP, LevelMeter, toByte } from "./levels";
+import { HOP, LevelMeter, NB, toByte } from "./levels";
 import { AU_SAMPLES, type Reader, type Units } from "./units";
 
 const PREROLL = 3; // access units decoded and dropped after a restart (as in stream.ts)
@@ -11,8 +11,11 @@ const READ_AHEAD = 128 * 1024;
 export const REC = 7;
 /** Objects a song can have. */
 export const SLOTS = 16;
-/** Bytes of object levels per access unit: for each of its two frames, a level (levels.ts) and a size (255 = the whole room) per slot. */
-export const OBJ_BYTES = 2 * SLOTS * 2;
+/** Bytes per object and frame: a level (levels.ts), a size (255 = the whole room) and the level of each band. */
+export const OBJ_STEP = 2 + NB;
+/** Bytes of object levels per access unit: two frames of every slot. */
+export const OBJ_BYTES = 2 * SLOTS * OBJ_STEP;
+const LEVEL_REC = 4 + NB; // numbers per level record (openjoc.ts)
 
 export const frameCount = (totalSamples: number): number => Math.floor(totalSamples / HOP) + 1;
 
@@ -25,12 +28,13 @@ export interface LevelSink {
 /** `start`: the access unit's first sample, counted as the records count. */
 function objectLevels(r: Float64Array, start: number): Uint8Array {
   const out = new Uint8Array(OBJ_BYTES);
-  for (let i = 0; i < r.length; i += 4) {
+  for (let i = 0; i < r.length; i += LEVEL_REC) {
     const s = r[i]!, half = (r[i + 1]! - start) / HOP;
     if (s >= SLOTS || (half !== 0 && half !== 1)) continue;
-    const o = (half * SLOTS + s) * 2;
+    const o = (half * SLOTS + s) * OBJ_STEP;
     out[o] = toByte(r[i + 2]!);
     out[o + 1] = Math.round(Math.min(1, Math.max(0, r[i + 3]!)) * 255);
+    for (let b = 0; b < NB; b++) out[o + 2 + b] = toByte(r[i + 4 + b]!);
   }
   return out;
 }

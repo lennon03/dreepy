@@ -60,6 +60,7 @@
     { label: gainMode === "custom" ? `Custom: ${app.settings.preampDb.toFixed(1)} dB` : "Custom…", checked: gainMode === "custom", run: () => { nav.main.page = "gear"; nav.openTab("main"); } },
   ]);
 
+  const part = $derived(t ? player.measured[t.id] : undefined);
   let preview = $state(false);
   const rep = $derived(player.repeat);
   const repeats: Menu = $derived([
@@ -72,7 +73,7 @@
   <div class="panel left" style:width="{nav.ui.size.left}px">
     {#if t}
       <button class="cover" aria-label="Go to album" onclick={() => nav.go({ kind: "album", key: albumKeyOf(t) })} onpointerenter={() => (preview = t.hasArt)} onpointerleave={() => (preview = false)}><Art id={t.hasArt ? t.id : null} size={36} radius={4} /></button>
-      <div class="tx"><div class="title-line"><div class="ellipsis b">{t.title}</div>{#if t.spatial}<SpatialBadge on={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} />{/if}</div>{#if player.gaining}<span class="ellipsis ar">Measuring loudness…</span>{:else}<button class="ellipsis ar" onclick={() => goArtist(t)}>{t.artist}</button>{/if}</div>
+      <div class="tx"><div class="title-line"><div class="ellipsis b">{t.title}</div>{#if t.spatial}<SpatialBadge on={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} />{/if}</div>{#if player.gaining}<span class="ellipsis ar">Measuring loudness…</span>{:else}<div class="sub"><button class="ellipsis ar" onclick={() => goArtist(t)}>{t.artist}</button>{#if part !== undefined}<span class="pct" use:tip={"Measuring the loudness of this song"}>{Math.round(part * 100)}%</span>{/if}</div>{/if}</div>
       <button class="star" class:liked onclick={() => toggleLike([t.id])} use:tip={liked ? "Unlike" : "Like"}><Icon name={liked ? "star-filled" : "star"} size={14} /></button>
     {/if}
   </div>
@@ -104,6 +105,7 @@
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
       <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
+      {#if t?.spatial}<button class="sq room" class:on={nav.view.kind === "spatial" && !nav.settings} aria-pressed={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} use:tip={"Spatial view"}><Icon name="cube" size={16} /></button>{/if}
       <button class="sq" class:on={nav.panel === "lyrics"} aria-pressed={nav.panel === "lyrics"} onclick={() => nav.togglePanel("lyrics")} use:tip={"Lyrics"}><Icon name="microphone-2" size={16} /></button>
       <button class="sq" class:on={nav.panel === "queue"} aria-pressed={nav.panel === "queue"} onclick={() => nav.togglePanel("queue")} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
       <GainGauges />
@@ -123,6 +125,9 @@
   .b { font-weight: 700; }
   .title-line { display: flex; align-items: center; min-width: 0; }
   .ar { font-size: 14px; color: var(--text2); }
+  .sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .pct { flex: none; font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; }
+  @media (max-width: 1000px) { .room { display: none; } } /* no room for it: the Spatial mark next to the title does the same */
   .star { flex: none; margin: 6px 0 auto; padding: 5px; border-radius: 4px; color: var(--text2); }
   .star:hover { background: var(--nav-hover); }
   .star.liked { color: var(--primary); }
