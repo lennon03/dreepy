@@ -98,6 +98,8 @@ export interface Gear {
   unknown: boolean; // the starting gain is not known: referenceDb stands for it, once set up
   referenceDb: number | null; // the level the gear adds in that mode; null = not set up yet
   comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)
+  /** Set once the user said what loud is (shared/loud.ts): what it takes to go back, and the system volume it was said at. */
+  loud?: { systemDb: number | null; gainDb: number; shiftDb: number };
 }
 
 /** A level at the ear the user marked, measured with their own music or the test song. */
@@ -184,6 +186,7 @@ export interface LevelInput {
   track: Pick<Track, "trackGainDb" | "loudnessLufs"> | null;
   sampleRate: number;
   silent?: boolean; // the system volume is over the warning: the sound is cut
+  peakDb?: number | null; // the song's true peak, dBFS; unknown: 0
   noCap?: boolean; // leave the volume cap out: while a marker is measured, and for what-if levels
 }
 export interface LevelRow { id: string; label: string; db: number }

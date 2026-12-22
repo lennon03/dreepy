@@ -67,6 +67,9 @@ function gear(x: Obj): Gear {
     flatAtDb: num(x.flatAtDb, -100, 300, d.flatAtDb), unknown: x.unknown === true, referenceDb: fin(x.referenceDb) ? num(x.referenceDb, -300, 300, 0) : null, comfortDb: num(x.comfortDb, 50, 110, d.comfortDb),
   } as Gear;
   if (typeof g.flatAtMarker !== "string") delete g.flatAtMarker;
+  const l = x.loud;
+  if (isObj(l) && fin(l.gainDb) && fin(l.shiftDb)) g.loud = { systemDb: fin(l.systemDb) ? l.systemDb : null, gainDb: num(l.gainDb, -30, 30, 0), shiftDb: num(l.shiftDb, -600, 600, 0) };
+  else delete g.loud;
   return g;
 }
 const entries = <T>(x: unknown, ok: (v: unknown) => v is T): Record<string, T> => Object.fromEntries(Object.entries(isObj(x) ? x : {}).filter((e): e is [string, T] => ok(e[1])));
