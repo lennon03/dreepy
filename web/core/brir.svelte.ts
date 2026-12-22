@@ -1,13 +1,15 @@
 // BRIR stereo convolution: the file and options live in IndexedDB; the audio chain does the convolving.
 import { Engine } from "./engine";
-import { engine } from "./store.svelte";
+import { app, engine } from "./store.svelte";
 import { idb } from "./web/idb";
 
 export const brir = $state({ name: null as string | null, enabled: false, gainDb: 0 });
 let raw: ArrayBuffer | null = null;
 export const brirFile = (): ArrayBuffer | null => raw;
 
-const push = () => engine.setBrir(raw, brir.enabled, 0); // no trim: the level is set with the EQ preamp
+/** What is applied, here and on the whole computer: the stored choice, but nothing while all effects are off. */
+export const brirOn = (): boolean => brir.enabled && app.settings.eqEnabled;
+const push = () => engine.setBrir(raw, brirOn(), 0); // no trim: the level is set with the EQ preamp
 const take = (s: { name: string | null; enabled: boolean; gainDb: number }) => { brir.name = s.name; brir.enabled = s.enabled; brir.gainDb = s.gainDb; };
 const clampDb = (x: number) => Math.min(24, Math.max(-24, x));
 
@@ -26,6 +28,9 @@ export async function loadBrir(): Promise<void> {
 // One after another: with two quick choices the last one stays, and a switch in between reads what is really stored.
 let last: Promise<unknown> = Promise.resolve();
 const inTurn = (run: () => Promise<void>): Promise<void> => { const p = last.then(run); last = p.catch(() => {}); return p; };
+
+/** Apply the choice again, when all effects were switched. In turn: a push while a new file is decoded would drop that file. */
+export const pushBrir = (): Promise<void> => inTurn(push);
 
 /** Choose a WAV: checked here, then stored and switched on. When either fails, the old one stays. */
 export const chooseBrir = (file: File): Promise<void> => inTurn(async () => {

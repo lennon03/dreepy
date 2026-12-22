@@ -1,10 +1,10 @@
 // The player's impulse response on the whole computer too (shared/convolution.ts): sent to the helper when it does not have it, switched
-// with the player's own switch, and held back while the player renders an Atmos song for headphones itself.
+// with the player's own switch and "All effects", and held back while the player renders an Atmos song for headphones itself.
 import { irPeakDb, irWav, IR_RATES, trimIr, wavRate, type Convolution } from "../../shared/convolution";
 import { globalActive, IR_HOLD_MS } from "../../shared/global";
 import { linux } from "../eq/globalText";
 import { backend } from "./backend";
-import { brir, brirFile } from "./brir.svelte";
+import { brir, brirFile, brirOn, pushBrir } from "./brir.svelte";
 import { globalMode, onGlobalStatus } from "./global.svelte";
 import { engine, player } from "./store.svelte";
 
@@ -25,7 +25,7 @@ async function decode(raw: ArrayBuffer, rate: number): Promise<Float32Array[]> {
 
 async function send(raw: ArrayBuffer, id: string): Promise<Convolution> {
   const ch = await decode(raw, 48000);
-  const c: Convolution = { id, name: brir.name!, channels: ch.length, peakDb: irPeakDb(ch), on: brir.enabled };
+  const c: Convolution = { id, name: brir.name!, channels: ch.length, peakDb: irPeakDb(ch), on: brirOn() };
   // EasyEffects resamples the 48 kHz file; Equalizer APO needs one for the device's own rate
   for (const rate of linux ? [48000] : [48000, ...IR_RATES.filter((r) => r !== 48000)]) {
     const r = await backend.globalIr({ id, rate, data: await base64(irWav(rate === 48000 ? ch : await decode(raw, rate), rate)) });
@@ -54,9 +54,9 @@ async function sync(): Promise<void> {
         if (!r.ok || r.status.convolution?.id !== known.id) throw new Error(r.ok || r.reason !== "error" ? "The helper did not keep the file." : r.message);
         failed = ""; computerConv.error = null;
         onGlobalStatus(r.status);
-      } else if (have.on !== brir.enabled) {
+      } else if (have.on !== brirOn()) {
         const ch = await decode(raw, 48000);
-        const r = await backend.globalSet({ convolution: { id: known.id, name: brir.name, channels: ch.length, peakDb: irPeakDb(ch), on: brir.enabled } });
+        const r = await backend.globalSet({ convolution: { id: known.id, name: brir.name, channels: ch.length, peakDb: irPeakDb(ch), on: brirOn() } });
         if (r.ok) onGlobalStatus(r.status);
       }
     } while (again);
@@ -76,7 +76,8 @@ export async function removeFromComputer(): Promise<void> {
 export function startConvolution(): void {
   $effect.root(() => {
     $effect(() => { if (!globalMode.status?.convolution) failed = ""; }); // a helper that comes back gets another try
-    $effect(() => { void [globalMode.status?.convolution?.id, globalMode.status?.convolution?.on, brir.name, brir.enabled]; void sync(); });
+    $effect(() => { void [globalMode.status?.convolution?.id, globalMode.status?.convolution?.on, brir.name, brir.enabled, brirOn()]; void sync(); });
+    $effect(() => { void brirOn(); void pushBrir().catch(() => {}); }); // "All effects" takes the convolution along
     $effect(() => engine.setBrirElsewhere(convolvesComputer()));
     const hold = $derived(player.playing && player.forHeadphones && convolvesComputer());
     $effect(() => {
