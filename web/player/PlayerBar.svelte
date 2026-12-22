@@ -106,7 +106,7 @@
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
       <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
-      {#if t?.spatial}<button class="sq cube" class:on={nav.view.kind === "spatial" && !nav.settings} aria-pressed={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} use:tip={"Spatial view"}><Icon name="cube" size={16} /></button>{/if}
+      {#if t}<button class="sq" class:cube={t.spatial} class:on={nav.view.kind === "spatial" && !nav.settings} aria-pressed={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} use:tip={"Visualiser"}><Icon name="cube" size={16} /></button>{/if}
       <button class="sq" class:on={nav.panel === "lyrics"} aria-pressed={nav.panel === "lyrics"} onclick={() => nav.togglePanel("lyrics")} use:tip={"Lyrics"}><Icon name="microphone-2" size={16} /></button>
       <button class="sq" class:on={nav.panel === "queue"} aria-pressed={nav.panel === "queue"} onclick={() => nav.togglePanel("queue")} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
       <GainGauges />

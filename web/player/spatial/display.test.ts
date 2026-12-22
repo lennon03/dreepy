@@ -117,3 +117,20 @@ test("an object shows once it sounds and two seconds longer; what is not known i
   to(14, 15); // the places are known there, the levels are not
   expect(shown()).toEqual([1, 0, 1, 0]);
 });
+
+test("one that stands on a speaker is the speaker's own: no diamond, its logo at the name; one that leaves is drawn again", () => {
+  const s = new Song(1536 * 400, 48000, 400), o = new Objects(), d = new Display();
+  // 0 stays at the left speaker, 1 stands in the room, 2 leaves the right speaker at 3.2 s
+  for (let a = 0; a < 400; a++) s.addObjects(a, new Float64Array(a === 0 ? [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0.5, 0.5, 0, 1, 2, 0, 0, 1, 0, 0, 1] : a === 100 ? [2, 100 * 1536, 96000, 0.5, 1, 1, 1] : []), loud());
+  const to = (from: number, end: number) => { for (let t = from; t < end; t += 0.016) { o.seek(s, t * 48000); o.kind.fill(3); d.objects(o, 0.016); } }, drawn = () => [0, 1, 2].map((i) => Math.round(d.drawn[i]!));
+  to(0, 3);
+  expect(drawn()).toEqual([0, 1, 0]);
+  expect([...d.home].slice(0, 3)).toEqual([0, -1, 1]);
+  expect([d.signs[3], d.signs[5 + 3], d.signs[10 + 3]].map((v) => Math.round(v!))).toEqual([1, 1, 0]);
+  d.only({ objects: 1, speakers: 0 });
+  expect([d.lit[0], d.lit[1]! < 1]).toEqual([1, true]); // its speaker is lit with it
+  d.only(null);
+  to(3, 4.4);
+  expect(drawn()).toEqual([0, 1, 1]);
+  expect(Math.round(d.signs[5 + 3]!)).toBe(0);
+});

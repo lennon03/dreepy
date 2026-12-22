@@ -8,7 +8,7 @@ import { NAMES } from "./layout";
 import { monitor } from "./monitor.svelte";
 
 export type Kind = "objects" | "speakers";
-export const LONG = ["Front left", "Front right", "Center", "Subwoofer (LFE)", "Back left", "Back right", "Side left", "Side right", "Top front left", "Top front right", "Top back left", "Top back right"] as const;
+export const LONG = ["Front left", "Front right", "Center", "Subwoofer", "Back left", "Back right", "Side left", "Side right", "Top front left", "Top front right", "Top back left", "Top back right"] as const;
 export const nameOf = (kind: Kind, i: number): string => (kind === "speakers" ? LONG[i]! : `Object ${i}`);
 /** With the kind of sound it carries (KINDS in kinds.ts). */
 export const objectName = (i: number, kind: number): string => nameOf("objects", i) + (KIND_SIGNS[kind] ? `, ${KIND_SIGNS[kind].name.toLowerCase()}` : "");

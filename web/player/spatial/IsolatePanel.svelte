@@ -10,11 +10,12 @@
   import { BAND_COLORS, KIND_SIGNS } from "./colors";
   import type { Display } from "./display";
   import { canIsolate, heard, hearGroup, hearOnly, hearPart, hears, hearsOnly, isolation, listed, nameOf, objectName, onlyMask, playOnly, silent, type Kind } from "./isolate.svelte";
-  import { NAMES } from "./layout";
   import { monitor } from "./monitor.svelte";
 
   // three columns, seen from behind the listener; -1 is an empty place
   const FLOOR = [0, 2, 1, 6, 3, 7, 4, -1, 5], CEILING = [8, -1, 9, 10, -1, 11];
+  /** What a button says; its place and the heading say the rest. */
+  const SHORT = ["Left", "Right", "Center", "Sub", "Back left", "Back right", "Side left", "Side right", "Front left", "Front right", "Back left", "Back right"];
   const maskOf = (list: number[]) => list.reduce((m, i) => (i < 0 ? m : m | (1 << i)), 0);
   const objects = $derived(Array.from({ length: 16 }, (_, i) => i).filter((i) => listed() & (1 << i)));
   let kinds = $state<number[]>(Array(16).fill(MIX));
@@ -40,7 +41,7 @@
 {#snippet part(kind: Kind, i: number)}
   <button class="part" class:on={hears(kind, i)} aria-pressed={hears(kind, i)} aria-label={kind === "objects" ? objectName(i, kinds[i]!) : nameOf(kind, i)} disabled={!ready || silent(kind, i)}
     onclick={(e) => hearPart(kind, i, e.shiftKey || e.ctrlKey || e.metaKey)} use:tip={silent(kind, i) ? "Not part of the headphone sound" : kind === "speakers" ? nameOf(kind, i) : monitor.loose & (1 << i) ? "Placed in the room" : "On a speaker"}>
-    <span>{kind === "objects" ? i : NAMES[i]}{#if kind === "objects" && KIND_SIGNS[kinds[i]!]}<Icon name={KIND_SIGNS[kinds[i]!]!.icon} size={14} />{/if}</span>
+    <span class:word={kind === "speakers"}>{kind === "objects" ? i : SHORT[i]}{#if kind === "objects" && KIND_SIGNS[kinds[i]!]}<Icon name={KIND_SIGNS[kinds[i]!]!.icon} size={14} />{/if}</span>
     <span class="lvl"><i bind:this={bars[kind][i]}></i></span>
   </button>
 {/snippet}
@@ -84,6 +85,7 @@
   .four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .part { display: flex; flex-direction: column; justify-content: space-between; height: 44px; padding: 8px 8px 7px; border: 1px solid var(--control-border); border-radius: 6px; font-size: 13px; line-height: 18px; font-weight: 600; text-align: left; color: var(--text); transition: opacity .15s; }
   .part > span:first-child { display: flex; align-items: center; justify-content: space-between; }
+  .part > .word { display: block; margin-right: -4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .part :global(.icon) { color: var(--text2); }
   .part:hover:not(:disabled, .on) { border-color: var(--control-border-hover); background: var(--nav-hover); }
   .solo .part:not(.on):not(:hover):not(:focus-visible) { opacity: .5; }
