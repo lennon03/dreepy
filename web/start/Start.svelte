@@ -19,15 +19,16 @@
   import BoostCurve from "../ui/BoostCurve.svelte";
   import Range from "../ui/Range.svelte";
   import { markSetUp } from "./done";
+  import Hear from "./Hear.svelte";
 
   void init();
   $effect(() => watchExtension());
   $effect(() => { helper.connected; return pollGlobal(); });
-  $effect(() => { document.title = "Set up Dreepy"; return () => { document.title = "Dreepy"; }; });
+  $effect(() => { if (!heard) return; document.title = "Set up Dreepy"; return () => { document.title = "Dreepy"; }; });
 
   const STEPS = ["Where", "Connect", "Listening", "Boost"];
   const FIRST = mobile ? 2 : 0; // a phone has only the player: nothing to choose or to connect
-  let step = $state(FIRST), busy = $state(false);
+  let step = $state(FIRST), busy = $state(false), heard = $state(false);
   let place = $state<Place>(currentPlace());
   const missing = $derived(lacks(place));
   const s = $derived(app.settings);
@@ -48,7 +49,7 @@
     } finally { busy = false; }
   }
   const nextLabel = $derived(step === 1 ? (missing ? "Continue without it" : place === "computer" && !globalMode.status?.enabled ? "Turn on Whole computer" : "Continue") : step === 3 ? "Finish" : "Continue");
-  const heading = (n: HTMLElement) => { if (step > FIRST) n.focus(); };
+  const heading = (n: HTMLElement) => n.focus();
   // "Open the player" after choosing another place switches back to the player's
   function music(e: MouseEvent) {
     if (hasPlayer(currentPlace()) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -57,6 +58,7 @@
   }
 </script>
 
+{#if !heard}<Hear onnext={() => (heard = true)} />{:else}
 <div class="page">
   <header><a class="brand" href="/"><img src="/icon.svg" alt="" width="24" height="24">Dreepy</a>
     {#if step < 4}<ol aria-label="Steps">{#each STEPS as t, i (t)}{#if i >= FIRST}<li class:on={i === step} class:past={i < step} aria-current={i === step ? "step" : null}>{t}</li>{/if}{/each}</ol>
@@ -121,6 +123,7 @@
     </div>{/key}
   </main>
 </div>
+{/if}
 <Toasts />
 <Overlays />
 

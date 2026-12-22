@@ -158,8 +158,8 @@ export class Engine {
     return { left: left!, right: right!, stop() { src.disconnect(wide); wide.disconnect(); split.disconnect(); } };
   }
 
-  /** Loop `samples` through the same chain as songs. Call after start(). */
-  playTest(samples: Float32Array<ArrayBuffer>): void {
+  /** Loop `samples` through the same chain as songs, fading in over `fadeSec`. Call after start(). */
+  playTest(samples: Float32Array<ArrayBuffer>, fadeSec = 0): void {
     if (!this.ctx) return;
     this.stopTest();
     const buf = this.ctx.createBuffer(1, samples.length, this.ctx.sampleRate);
@@ -167,7 +167,12 @@ export class Engine {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
-    src.connect(this.rg);
+    if (fadeSec > 0) {
+      const fade = this.ctx.createGain();
+      fade.gain.setValueAtTime(0, this.ctx.currentTime);
+      fade.gain.linearRampToValueAtTime(1, this.ctx.currentTime + fadeSec);
+      src.connect(fade).connect(this.rg);
+    } else src.connect(this.rg);
     src.start();
     this.test = src;
   }

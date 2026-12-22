@@ -6,10 +6,13 @@
   import { currentPlace } from "./core/mode.svelte";
   import { parseRoute, settingsPath } from "./router";
   import { route, standalone } from "./router.svelte";
+  import { isNew } from "./start/done";
 
   // the Settings button of older extensions opens /#extension
   if (route.now.view === "hub" && location.hash === "#extension") { history.replaceState(null, "", "/settings/where"); route.now = parseRoute("/settings/where"); }
   if (route.now.view === "hub" && standalone()) { history.replaceState(null, "", "/player"); route.now = parseRoute("/player"); }
+  // somebody new hears the difference first; replaced, so Back leaves and nothing loops
+  if ((route.now.view === "hub" || route.now.view === "player") && isNew()) { history.replaceState(null, "", "/start"); route.now = parseRoute("/start"); }
   const r = $derived(route.now);
   // Outside the player's place the player's address shows the settings. The entry is replaced, so Back leaves it and nothing loops.
   let instead = $state(false);
