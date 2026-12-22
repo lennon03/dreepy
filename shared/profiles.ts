@@ -78,8 +78,11 @@ export const removeGear = (s: Settings) => remove(gear, s);
 
 /** Same value whatever the order of the keys. */
 const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+interface EqContent { groups: unknown; fixedFilters: unknown }
+/** True when the groups and fixed filters are the same. */
+export const sameContent = (a: EqContent, b: EqContent) => canon([a.groups, a.fixedFilters]) === canon([b.groups, b.fixedFilters]);
 /** True when the groups and fixed filters are the built-in profile's. */
-export const isBuiltinContent = (c: { groups: unknown; fixedFilters: unknown }) => canon({ groups: c.groups, fixedFilters: c.fixedFilters }) === canon({ groups: DEFAULT_GROUPS, fixedFilters: DEFAULT_FIXED });
+export const isBuiltinContent = (c: EqContent) => sameContent(c, { groups: DEFAULT_GROUPS, fixedFilters: DEFAULT_FIXED });
 
 /**
  * The built-in profile is never edited: when it is active and the groups or fixed filters are not its own,

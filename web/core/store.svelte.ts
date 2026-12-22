@@ -1,10 +1,11 @@
 // Reactive client state: `app` (settings, library, Windows volume, live math) and `player` (queue + audio).
 import { untrack } from "svelte";
-import { DEFAULT_SETTINGS, PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
+import { DEFAULT_SETTINGS, REFERENCE_LUFS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { activeLab } from "../../shared/loudness/config";
 import { neutralLevel } from "../../shared/global";
 import { computeLevel, flatAt, unreadSystemDb } from "../../shared/math";
 import { forkBuiltin } from "../../shared/profiles";
+import { cleanSettings, mergeSettings } from "../../shared/settings";
 import { syncGear as syncGearFor } from "../../shared/mode";
 import { currentMode, usesSystemVolume } from "./mode.svelte";
 import { pushSettingsToExtension } from "./extension-link";
@@ -18,9 +19,9 @@ import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 import { renderOf } from "./web/spatial-sw";
-import { ensureDefaultHead, loadHeads, onSpatialPick, spatialUi } from "./spatial-state.svelte";
+import { chooseSpatial, ensureDefaultHead, loadHeads, onSpatialPick, spatialUi } from "./spatial-state.svelte";
 import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
-import { cleanSpatialMode, needsRenderSwitch, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
+import { needsRenderSwitch, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
 import type { Solo, SpatialRender } from "../../shared/openjoc";
 
 export const engine = new Engine();
@@ -37,16 +38,6 @@ function startEngine() {
     sampleRate = engine.sampleRate;
     engine.applyDirect(app.audio);
   }
-}
-
-function normaliseSettings(s: Partial<Settings> | null | undefined): Settings {
-  const d = structuredClone(DEFAULT_SETTINGS);
-  const out: Settings = { ...d, ...(s ?? {}), gear: { ...d.gear, ...(s?.gear ?? {}) } };
-  if (s?.gear && s.gear.estimated === undefined) out.gear.estimated = false; // saved before the default gear was estimated
-  if (!Number.isFinite(out.playerVolumeDb)) out.playerVolumeDb = DEFAULT_SETTINGS.playerVolumeDb;
-  out.spatialMode = cleanSpatialMode(out.spatialMode);
-  out.playerVolumeDb = Math.min(0, Math.max(PLAYER_MIN_DB, out.playerVolumeDb));
-  return out;
 }
 
 /**
@@ -161,7 +152,9 @@ export function flushSettings() {
 
 async function loadSettings(): Promise<boolean> {
   try {
-    const s = normaliseSettings(await backend.getSettings());
+    const raw = await backend.getSettings(), s = cleanSettings(raw);
+    if (raw === undefined) app.error = "Your saved settings are damaged. Dreepy starts with the defaults.";
+    s.playerVolumeDb = START_MAX_PLAYER_DB;
     app.settings = s;
     lastSaved = JSON.stringify(s);
     settingsLoaded = true;
@@ -172,21 +165,55 @@ async function loadSettings(): Promise<boolean> {
   }
 }
 
+/** The head model of settings that came from elsewhere is read or fetched, and the Atmos song that plays follows. */
+function followHead(was: SpatialRender | undefined) {
+  if (app.settings.spatialMode !== was) void loadHeads(app.settings).then(() => chooseSpatial(app.settings, app.settings.spatialMode!));
+}
+
+/**
+ * Another window saved its settings: they are taken over, except what was changed here and is not saved yet. The player volume is each
+ * window's own. Nothing is saved for it, also not what this window has to see differently (syncGear), so two windows never answer each other.
+ */
+function adoptSettings(raw: unknown) {
+  if (!settingsLoaded) return;
+  const mine = $state.snapshot(app.settings) as Settings, theirs = { ...cleanSettings(raw), playerVolumeDb: mine.playerVolumeDb };
+  syncGear(theirs);
+  const next = mergeSettings(lastSaved ? JSON.parse(lastSaved) : {}, mine, theirs);
+  lastSaved = JSON.stringify(theirs);
+  if (JSON.stringify(next) === JSON.stringify(mine)) return;
+  if (next.profileId !== mine.profileId) app.forked = null;
+  app.settings = next;
+  followHead(mine.spatialMode);
+}
+
+/** All settings are replaced (an import). Stored first: when that fails it throws, and nothing has changed. */
+export async function replaceSettings(next: Settings, exact: string[] | null): Promise<void> {
+  const was = app.settings.spatialMode;
+  await backend.putSettings(next);
+  if (exact) keepExact(exact);
+  app.forked = player.boostOverride = null;
+  app.settings = next;
+  lastSaved = JSON.stringify(next);
+  syncGear();
+  followHead(was);
+}
+
 // ---------- Gear and the system volume ----------
 // Exact gear specs need the system volume. While it is not read the gear is "estimated"; the gear profiles switched over are remembered
 // here, so they get their exact specs back when it is read again (shared/mode.ts syncGear).
 const EXACT = "dreepy.exactGear";
-const exactIds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(EXACT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+export const exactIds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(EXACT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const keepExact = (ids: string[]) => { try { localStorage.setItem(EXACT, JSON.stringify(ids)); } catch {} };
 /** A gear profile's id the user chose "Don't know" for themself must not be given exact specs: forget it. */
 export function forgetExactGear(id: string): void {
   const ids = exactIds();
-  if (ids.includes(id)) try { localStorage.setItem(EXACT, JSON.stringify(ids.filter((x) => x !== id))); } catch {}
+  if (ids.includes(id)) keepExact(ids.filter((x) => x !== id));
 }
 /** Makes the gear estimated or exact, by whether the system volume is read now. After the settings are loaded. Call it before anything that builds a table from the gear. */
-export function syncGear(): void {
+export function syncGear(s: Settings = app.settings): void {
   if (!settingsLoaded) return;
-  const next = syncGearFor(usesSystemVolume(), app.settings, exactIds());
-  if (next) try { localStorage.setItem(EXACT, JSON.stringify(next)); } catch {}
+  const ids = exactIds(), next = syncGearFor(usesSystemVolume(), s, ids);
+  if (next && next.length > ids.length) keepExact(next); // one that is exact again stays listed: another window may still have it estimated
 }
 
 // ---------- Pushed messages (from the web backend) ----------
@@ -197,7 +224,8 @@ function onMessage(m: ServerMessage) {
     const was = app.scan.running;
     app.scan = m.status;
     if (was && !m.status.running) void refreshLibrary();
-  } else if (m.type === "curves") void refreshCurves().catch(() => {});
+  } else if (m.type === "settings") adoptSettings(m.settings);
+  else if (m.type === "curves") void refreshCurves().catch(() => {});
 }
 function onReconnect() {
   if (app.ready) { void refreshLibrary(); void refreshCurves().catch(() => {}); startGlobal(() => app.settings); } // we may have missed changes
@@ -785,7 +813,7 @@ export async function init(): Promise<void> {
       const s = app.settings;
       s.gearProfileId; s.gear.estimated; usesSystemVolume(); // watched
       if (!settingsLoaded) return;
-      untrack(syncGear);
+      untrack(() => syncGear());
     });
     // web: the Chrome extension gets the settings and the mode too (it does nothing without an extension id, shared/extension.ts)
     $effect(() => {

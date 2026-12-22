@@ -217,4 +217,5 @@ export type ServerMessage =
   | { type: "windowsVolume"; volume: WindowsVolume } // on connect, then only on change
   | { type: "scan"; status: ScanStatus } // library changed when running goes false
   | { type: "curves" }
+  | { type: "settings"; settings: unknown } // another window of the app saved these
   | { type: "global"; status: GlobalStatus | null }; // from the helper (also through the app and the extension): on connect, then on change (at most twice a second); null: the helper is gone

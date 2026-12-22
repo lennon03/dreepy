@@ -9,7 +9,8 @@ import { webBackend } from "./backend-web";
 export interface GainResult { trackGainDb: number | null; loudnessLufs: number | null; /** an Atmos song: the render the gain was measured in */ spatialRender?: SpatialRender }
 
 export interface Backend {
-  getSettings(): Promise<Settings>;
+  /** As stored, not checked: null when there are none yet, undefined when they cannot be read (they are kept aside then). */
+  getSettings(): Promise<unknown>;
   putSettings(s: Settings, keepalive?: boolean): Promise<Settings>;
 
   getFolders(): Promise<Folder[]>;
