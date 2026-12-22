@@ -71,7 +71,6 @@ function nameTexture(dpr: number): CanvasTexture {
   return t;
 }
 
-const HOPS = 12; // pieces of a jump's streak
 export class Room {
   private renderer: WebGLRenderer;
   private scene = new Scene();
@@ -79,7 +78,7 @@ export class Room {
   private moved: BufferAttribute[] = [];
   private px = { value: 0.01 }; // room units per pixel of a name
   private colors = BAND_COLORS.map((c) => new Color(c));
-  private pools: Float32Array; private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array; private tints: Float32Array; private streak = new Float32Array((HOPS + 1) * 3);
+  private pools: Float32Array; private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array; private tints: Float32Array;
   private rings: Float32Array; private wides: Float32Array; private poles: Float32Array; private trails: Float32Array; private trailNext: Float32Array; private trailMesh: Mesh;
 
   constructor(canvas: HTMLCanvasElement, dpr: number) {
@@ -152,8 +151,8 @@ export class Room {
     this.moved.push(pole.getAttribute("position") as BufferAttribute);
     this.put(new LineSegments(pole, new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })), 3);
     const trail = new BufferGeometry();
-    trail.setAttribute("position", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1 + HOPS) * 6 * 3), 3).setUsage(DynamicDrawUsage));
-    trail.setAttribute("next", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1 + HOPS) * 6 * 4), 4).setUsage(DynamicDrawUsage));
+    trail.setAttribute("position", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1) * 6 * 3), 3).setUsage(DynamicDrawUsage));
+    trail.setAttribute("next", new Float32BufferAttribute(new Float32Array(SLOTS * (TRAIL - 1) * 6 * 4), 4).setUsage(DynamicDrawUsage));
     this.trails = trail.getAttribute("position").array as Float32Array;
     this.trailNext = trail.getAttribute("next").array as Float32Array;
     this.moved.push(trail.getAttribute("position") as BufferAttribute, trail.getAttribute("next") as BufferAttribute);
@@ -239,13 +238,8 @@ export class Room {
       }
     };
     for (let s = 0; s < SLOTS; s++) {
-      const len = d.trailLength[s]!, m = d.moving[s]!, h = d.hop[s]!;
+      const len = d.trailLength[s]!, m = d.moving[s]!;
       if (d.objectLit[s]! < 1) continue;
-      if (h > 0) { // a jump: a straight streak, strongest at the new place, that fades from the old one
-        for (let i = 0; i <= HOPS; i++) for (let k = 0; k < 3; k++) this.streak[i * 3 + k] = d.place[s * 3 + k]! + (d.hopFrom[s * 3 + k]! - d.place[s * 3 + k]!) * (i / HOPS);
-        const at = (i: number) => 0.8 * h * h * (1 - i / HOPS);
-        for (let i = 0; i < HOPS; i++) piece(this.streak, i * 3, (i + 1) * 3, at(i), at(i + 1));
-      }
       if (m < 0.02) continue;
       for (let i = 0; i + 1 < len; i++) {
         const a = (s * TRAIL + ((d.trailHead - i + TRAIL) % TRAIL)) * 3, b = (s * TRAIL + ((d.trailHead - i - 1 + TRAIL) % TRAIL)) * 3;

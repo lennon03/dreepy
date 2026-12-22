@@ -39,7 +39,7 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
 
 - You look into a room from behind the listener. The front is at the top.
 - Each group of bars is a speaker. The bars go from low to high sound, and longer is louder. T is for the speakers on the ceiling.
-- Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. One that moves leaves a trail.
+- Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. A sound that moves leaves a trail; one that is only put somewhere else does not.
 - The colour shows where most of the energy is, from low to high sound. The key is at the bottom.
 - A stereo song lights only the left and right speakers.
 

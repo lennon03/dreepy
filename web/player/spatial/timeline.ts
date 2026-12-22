@@ -93,8 +93,6 @@ export class Objects {
   loudest = 0;
   /** Set when the last seek() started over, or a slot jumped: its path so far does not lead here. */
   readonly jumped = new Uint8Array(SLOTS);
-  /** Set when a slot went to another place at once while the song played on. */
-  readonly hopped = new Uint8Array(SLOTS);
   private from = new Float64Array(SLOTS * 3);
   private to = new Float64Array(SLOTS * 3);
   private start = new Float64Array(SLOTS);
@@ -104,13 +102,10 @@ export class Objects {
   private au = 0;
   private rec = 0;
   private last = -1;
-  private playing = false; // reading on, not looking up where a seek landed
 
   seek(song: Song | null, sample: number): void {
     this.jumped.fill(0);
-    this.hopped.fill(0);
     const fresh = song !== this.song || sample < this.last || sample - this.last > song!.sampleRate;
-    this.playing = !fresh;
     if (fresh) {
       this.song = song;
       this.known.fill(0);
@@ -169,8 +164,11 @@ export class Objects {
     this.known[s] = 1;
     this.start[s] = when;
     this.ramp[s] = ramp;
-    // a jump: at once, or across the room in a blink (files write a hop with a ramp of a few hundredths of a second)
-    if (first || (ramp <= 0 && d > 1e-6) || (d > HOP_FAR ** 2 && ramp < HOP_S * this.song!.sampleRate)) { this.jumped[s] = 1; if (!first && this.playing) this.hopped[s] = 1; }
+    // a jump, where the mix uses the object for another sound: at once, or across the room in a blink (files write a hop with a ramp of a few hundredths of a second)
+    if (first || (ramp <= 0 && d > 1e-6) || (d > HOP_FAR ** 2 && ramp < HOP_S * this.song!.sampleRate)) {
+      this.jumped[s] = 1;
+      this.ramp[s] = 0; // there at once: the blink is no movement either
+    }
   }
   visible(s: number): boolean { return !!this.known[s] && !!this.active[s]; }
 }

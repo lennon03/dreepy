@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { NB, NCH } from "../../../shared/spatial/levels";
-import { Display } from "./display";
+import { Display, TRAIL } from "./display";
 import { OBJ_BYTES, OBJ_STEP } from "../../../shared/spatial/level-job";
 import { toByte } from "../../../shared/spatial/levels";
 import { Objects, SLOTS, Song } from "./timeline";
@@ -36,9 +36,7 @@ test("silence is not blown up", () => {
 
 test("objects at one place stand apart, and only a moving one leaves a trail that counts", () => {
   const s = new Song(1536 * 200, 48000, 200), o = new Objects(), d = new Display();
-  for (let a = 0; a < 200; a++) s.units[a] = new Float64Array(0);
-  s.units[0] = new Float64Array([0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1]);
-  s.units[60] = new Float64Array([1, 60 * 1536, 96000, 1, 1, 1, 1]);
+  for (let a = 0; a < 200; a++) s.addObjects(a, new Float64Array(a === 0 ? [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1] : a === 60 ? [1, 60 * 1536, 96000, 1, 1, 1, 1] : []), loud());
   const to = (from: number, end: number) => { for (let t = from; t < end; t += 0.016) { o.seek(s, t * 48000); d.objects(o, 0.016); } };
   to(0, 1.5);
   expect(Math.abs(d.place[0]! - d.place[3]!)).toBeCloseTo(0.13, 3);
@@ -72,18 +70,23 @@ test("an object is as big as its own sound, on the objects' own scale, and takes
   expect(d.shown[1]).toBeGreaterThan(0.9); // silent, but still in its place
 });
 
-test("a jump while the song plays leaves a streak that fades; a seek leaves none", () => {
-  const s = new Song(1536 * 300, 48000, 300), o = new Objects(), d = new Display();
-  for (let a = 0; a < 300; a++) s.addObjects(a, new Float64Array(a === 0 ? [0, 0, 0, 0, 0, 0, 1] : a === 100 ? [0, 100 * 1536, 1536, 1, 1, 1, 1] : []), new Uint8Array(OBJ_BYTES));
-  const to = (from: number, end: number) => { for (let t = from; t < end; t += 0.016) { o.seek(s, t * 48000); d.objects(o, 0.016); } };
-  to(0, 3.1);
-  expect(d.hop[0]).toBe(0);
-  to(3.1, 3.3);
-  expect(d.hop[0]).toBeGreaterThan(0.8);
-  expect(d.hopFrom[0]).toBeLessThan(0);
-  expect(d.place[0]).toBeGreaterThan(0);
-  to(3.3, 5.2);
-  expect(d.hop[0]).toBe(0);
-  to(0, 1);
-  expect(d.hop[0]).toBe(0);
+/** Every object with a sound of its own. */
+const loud = () => { const l = new Uint8Array(OBJ_BYTES); for (let o = 0; o < OBJ_BYTES; o += OBJ_STEP) l[o] = l[o + 2] = toByte(0.01); return l; };
+
+test("an object that is put somewhere else leaves no trail: at once, in a blink, or slowly while it is silent", () => {
+  for (const [ramp, sound] of [[0, true], [1536, true], [48000, false]] as const) {
+    const s = new Song(1536 * 300, 48000, 300), o = new Objects(), d = new Display();
+    for (let a = 0; a < 300; a++) s.addObjects(a, new Float64Array(a === 0 ? [0, 0, 0, 0, 0, 0, 1] : a === 100 ? [0, 100 * 1536, ramp, 1, 1, 1, 1] : []), sound ? loud() : new Uint8Array(OBJ_BYTES));
+    let trail = 0, seen = 0;
+    for (let t = 0; t < 6; t += 0.016) {
+      o.seek(s, t * 48000);
+      d.objects(o, 0.016);
+      if (d.moving[0]! > 0.02) for (let i = 1; i < d.trailLength[0]!; i++) trail = Math.max(trail, Math.abs(d.trail[((d.trailHead - i + TRAIL) % TRAIL) * 3]! - d.trail[d.trailHead * 3]!));
+      if (t > 3.8 && t < 4.1) seen = Math.max(seen, d.shown[0]!);
+    }
+    expect(trail).toBeLessThan(0.01);
+    if (!sound) expect(seen).toBeLessThan(0.1); // out while it is moved
+    expect(d.shown[0]).toBeGreaterThan(0.95);
+    expect(d.place[0]).toBeGreaterThan(0);
+  }
 });
