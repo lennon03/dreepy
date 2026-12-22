@@ -44,12 +44,12 @@ What branch `claude/compassionate-franklin-doufnl` did, what was read and judged
 | Windows helper | `helper/*.cs` | Compiles with Mono; self-test of 804 checks. Never run on Windows. |
 | Equalizer APO files | `helper/EqualizerApo.cs` | File edits tested in a temp folder; writes only `dreepy*` files and one Include line. |
 | Setup, menu, places, sound pages | `web/start/`, `web/hub/`, `web/eq/`, `shared/mode.ts` | `screenshots.ts --check`; looked at in desktop, tablet and phone widths. |
+| Importing and saving | `shared/{settings,peqtext,profiles,curves}.ts`, `web/eq/export.ts`, `web/core/brir.svelte.ts` | Unit tests; import, two windows, damaged settings and an aborted write tried in Chromium. |
 | Lyrics, Last.fm | `shared/{lyrics,scrobble}.ts`, `api/lastfm.ts` | Unit tests, a stand-in for Last.fm. |
 
 ## 4. Not cleared
 
 **Never properly reviewed**
-- Importing and saving: equalizer text import and export, sound and gear profiles, the user's own convolution files (`shared/profiles.ts`, `gear.ts`). First in line: a fault here can lose someone's settings.
 - Player extras: search, playlists, cover art, sidebar visualisers, installing as an app.
 - System volume on macOS.
 
@@ -64,6 +64,7 @@ What branch `claude/compassionate-franklin-doufnl` did, what was read and judged
 - On headphones a floor object alone is about 6 dB quieter than in the full mix. That is OpenJOC's own mixing.
 - A mix of speakers and objects needs two decoders, so it costs up to twice the work. It ran faster than real time here (2 s of sound in about 1.5 s), which leaves little room on a slow computer.
 - Many songs carry everything as objects, so "Only speakers" and "Only objects" split by position.
+- A typed "Full at" level of an EQ profile is absolute, and all gear profiles share it: after the system volume goes away and the gear is switched it can be wrong for one of them. A design matter, not changed.
 - The user once saw three songs fail to measure at once. The cause was not found; the message now carries the real error.
 
 ## 5. What is left
