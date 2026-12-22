@@ -136,7 +136,7 @@
     record(snapshot());
     change("fixed", (l) => l.splice(0, l.length, ...r.filters));
     if (r.preampDb !== null) s.preampDb = clamp(r.preampDb, -20, 20);
-    message = `Imported ${r.filters.length} bands${r.skipped ? `; skipped ${r.skipped} that are not peaking or shelf filters` : ""}.`;
+    message = `Imported ${r.filters.length} bands${r.skipped ? `; skipped ${r.skipped} that cannot be used here` : ""}.`;
   }
   let eqFile: HTMLInputElement;
 </script>
