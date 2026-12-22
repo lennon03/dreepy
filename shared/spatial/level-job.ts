@@ -1,7 +1,7 @@
 // The second decode behind the Spatial audio view: one song in 7.1.4, a little ahead of the clock, as band levels (levels.ts) and
 // object positions. It starts anywhere, skips what is already known and never touches the decode that plays. Pure: a worker drives it.
 import type { JocDecoder, Pcm } from "../openjoc";
-import { HOP, LevelMeter } from "./levels";
+import { HOP, LevelMeter, toByte } from "./levels";
 import { AU_SAMPLES, type Reader, type Units } from "./units";
 
 const PREROLL = 3; // access units decoded and dropped after a restart (as in stream.ts)
@@ -9,13 +9,30 @@ const NEAR = 64; // frames: a gap this short is decoded through instead of resta
 const READ_AHEAD = 128 * 1024;
 /** Numbers per position record: object, start sample in the song, ramp in samples, x, y, z, active. */
 export const REC = 7;
+/** Objects a song can have. */
+export const SLOTS = 16;
+/** Bytes of object levels per access unit: for each of its two frames, a level (levels.ts) and a size (255 = the whole room) per slot. */
+export const OBJ_BYTES = 2 * SLOTS * 2;
 
 export const frameCount = (totalSamples: number): number => Math.floor(totalSamples / HOP) + 1;
 
 export interface LevelSink {
   frame(index: number, bytes: Uint8Array): void;
-  /** The records of one access unit (it can have none). */
-  positions(au: number, records: Float64Array): void;
+  /** The position records of one access unit (it can have none), and its objects' levels; null where a restart makes them wrong. */
+  objects(au: number, records: Float64Array, levels: Uint8Array | null): void;
+}
+
+/** `start`: the access unit's first sample, counted as the records count. */
+function objectLevels(r: Float64Array, start: number): Uint8Array {
+  const out = new Uint8Array(OBJ_BYTES);
+  for (let i = 0; i < r.length; i += 4) {
+    const s = r[i]!, half = (r[i + 1]! - start) / HOP;
+    if (s >= SLOTS || (half !== 0 && half !== 1)) continue;
+    const o = (half * SLOTS + s) * 2;
+    out[o] = toByte(r[i + 2]!);
+    out[o + 1] = Math.round(Math.min(1, Math.max(0, r[i + 3]!)) * 255);
+  }
+  return out;
 }
 
 export class LevelJob {
@@ -59,9 +76,10 @@ export class LevelJob {
     const a = this.au, bytes = await this.auBytes(a);
     this.au++;
     const pcm = this.d.decodePacket(bytes, a * AU_SAMPLES, a === this.base);
+    const levels = a === this.base && a ? null : objectLevels(this.d.takeLevels(), (a - this.base) * AU_SAMPLES);
     const rec = this.d.takePositions();
     for (let i = 1; i < rec.length; i += REC) rec[i] = rec[i]! + this.base * AU_SAMPLES;
-    this.sink.positions(a, rec);
+    this.sink.objects(a, rec, levels);
     this.take(pcm);
     return true;
   }

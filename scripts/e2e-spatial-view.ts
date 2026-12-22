@@ -34,18 +34,21 @@ function standIn(song: string) {
     }
   }
   const P = [[0, 0, 0], [1, 0, 0], [0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 0.5, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1], [0.25, 0.5, 0.63], [0.62, 0.62, 0.38]];
+  const OBJECT = song === "money" ? [0, -1, -8, -10, -22, -20, -21, -5, -6, -24, -25, -26, -45, -14, -18] : [-2, -1, -12, -16, 0, -21, -23, -20, -22, -26, -25, -44, -46, -7, -15];
   self.onmessage = (e: MessageEvent) => {
     if (e.data.type !== "song") return;
-    const job = e.data.job, positions: { au: number; records: Float64Array }[] = [];
+    const job = e.data.job, objects: { au: number; records: Float64Array; levels: Uint8Array }[] = [];
     for (let au = 0; au < units; au++) {
       const r: number[] = [];
       if (au % 8 === 0) P.forEach((p, s) => r.push(s, au * 1536, 0, ...p, 1));
       // one of them goes round now and then, as in the one measured song with motion
       if (song === "pit" && au % 8 === 0) { const a = (au * 0.032) * 0.9; r.splice(13 * 7, 7, 13, au * 1536, 8 * 1536, 0.5 + 0.38 * Math.cos(a), 0.5 + 0.38 * Math.sin(a), 0.63, 1); }
-      positions.push({ au, records: new Float64Array(r) });
+      const levels = new Uint8Array(64);
+      for (let h = 0; h < 2; h++) P.forEach((_, s) => { const t = au * 0.032 + h * 0.016; levels[h * 32 + s * 2] = Math.max(0, Math.round((OBJECT[s]! + 2.5 * Math.sin(t * (0.5 + 0.1 * s) + s) + 4 - 8 * ((t * (s % 3 ? 4 : 2) + s * 0.17) % 1) - 34 + 100) / 0.4)); });
+      objects.push({ au, records: new Float64Array(r), levels });
     }
     (self as any).postMessage({ type: "song", job, samples: secs * SR, sampleRate: SR, units });
-    (self as any).postMessage({ type: "data", job, first: 0, frames, positions });
+    (self as any).postMessage({ type: "data", job, first: 0, frames, objects });
   };
 }
 const three = "/" + readdirSync(PWA).find((f) => /^chunk-.*js$/.test(f) && readFileSync(join(PWA, f), "utf8").includes("THREE.WebGLRenderer"));

@@ -79,7 +79,7 @@ export class Room {
   private px = { value: 0.01 }; // room units per pixel of a name
   private colors = BAND_COLORS.map((c) => new Color(c));
   private pools: Float32Array; private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array;
-  private rings: Float32Array; private poles: Float32Array; private trails: Float32Array; private trailNext: Float32Array; private trailMesh: Mesh;
+  private rings: Float32Array; private wides: Float32Array; private poles: Float32Array; private trails: Float32Array; private trailNext: Float32Array; private trailMesh: Mesh;
 
   constructor(canvas: HTMLCanvasElement, dpr: number) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
@@ -138,10 +138,11 @@ export class Room {
     // objects: a ring on the floor, a line up, a trail, a diamond
     const ring = quad(SLOTS);
     this.rings = this.live(ring, "spot", SLOTS, 4);
+    this.wides = this.live(ring, "wide", SLOTS, 1); // its radius: a mark, or the size the file gives the object
     this.put(new Mesh(ring, new ShaderMaterial({
       transparent: true, depthWrite: false, side: DoubleSide,
-      vertexShader: "attribute vec4 spot;varying vec2 q;varying float a;void main(){q=position.xy;a=spot.w;gl_Position=projectionMatrix*viewMatrix*vec4(spot.x+q.x*.06,.006,spot.z+q.y*.06,1.);}",
-      fragmentShader: `varying vec2 q;varying float a;void main(){float d=length(q),w=fwidth(d);float r=smoothstep(1.,1.-w*1.5,d)*smoothstep(.62-w,.62+w*.5,d);gl_FragColor=vec4(${vec(DIM)},a*r*.9);}`,
+      vertexShader: "attribute vec4 spot;attribute float wide;varying vec2 q;varying float a,r;void main(){q=position.xy;a=spot.w;r=wide;gl_Position=projectionMatrix*viewMatrix*vec4(spot.x+q.x*r,.006,spot.z+q.y*r,1.);}",
+      fragmentShader: `varying vec2 q;varying float a,r;void main(){float d=length(q),w=fwidth(d),i=1.-.023/r;float k=smoothstep(1.,1.-w*1.5,d)*smoothstep(i-w,i+w*.5,d);gl_FragColor=vec4(${vec(DIM)},a*k*.9);}`,
     })), 3);
     const pole = new BufferGeometry(), shade = new Color(DIM);
     pole.setAttribute("position", new Float32BufferAttribute(new Float32Array(SLOTS * 6), 3).setUsage(DynamicDrawUsage));
@@ -164,12 +165,12 @@ export class Room {
     this.put(this.trailMesh, 5);
     const gem = quad(SLOTS);
     this.spots = this.live(gem, "spot", SLOTS, 4);
-    this.glows = this.live(gem, "glow", SLOTS, 1);
+    this.glows = this.live(gem, "glow", SLOTS, 2); // how loud it is, how much it moves
     this.put(new Mesh(gem, new ShaderMaterial({
       transparent: true, depthWrite: false,
-      vertexShader: `${STAND}attribute vec4 spot;attribute float glow;varying vec2 q;varying float a,g;void main(){q=position.xy*.2;a=spot.w;g=glow;gl_Position=stand(spot.xyz,q);}`,
-      fragmentShader: `varying vec2 q;varying float a,g;void main(){float d=abs(q.x)+abs(q.y),w=fwidth(d),core=smoothstep(.052+w*.5,.052-w*.5,d);
-        float halo=pow(max(0.,1.-length(q)/.2),2.)*(.1+.45*g);vec3 k=${vec(OBJECT)}*(q.y<0.?.8:.92+.08*g);gl_FragColor=vec4(k,a*max(core,halo));}`,
+      vertexShader: `${STAND}attribute vec4 spot;attribute vec2 glow;varying vec2 q;varying float a;varying vec2 g;void main(){q=position.xy*.24;a=spot.w;g=glow;gl_Position=stand(spot.xyz,q);}`,
+      fragmentShader: `varying vec2 q;varying float a;varying vec2 g;void main(){float d=abs(q.x)+abs(q.y),w=fwidth(d),s=.02+.076*pow(g.x,1.6),core=smoothstep(s+w*.5,s-w*.5,d)*(.45+.55*smoothstep(0.,.35,g.x));
+        float halo=pow(max(0.,1.-length(q)/.24),2.)*min(.6,.4*g.x*g.x+.35*g.y);vec3 k=${vec(OBJECT)}*(q.y<0.?.8:.92+.08*g.y);gl_FragColor=vec4(k,a*max(core,halo));}`,
     })), 6);
   }
 
@@ -214,7 +215,8 @@ export class Room {
     for (let s = 0; s < SLOTS; s++) {
       const x = d.place[s * 3]!, y = d.place[s * 3 + 1]! + 0.05, z = d.place[s * 3 + 2]!, a = d.shown[s]!, i = s * 4, p = s * 6;
       spots[i] = rings[i] = x; spots[i + 1] = y; spots[i + 2] = rings[i + 2] = z; spots[i + 3] = rings[i + 3] = a;
-      this.glows[s] = d.moving[s]!;
+      this.glows[s * 2] = d.loud[s]!; this.glows[s * 2 + 1] = d.moving[s]!;
+      this.wides[s] = Math.max(0.06, (d.extent[s]! * ROOM.w * 0.8) / 2);
       poles[p] = poles[p + 3] = x; poles[p + 1] = 0; poles[p + 4] = a > 0.5 ? y : 0; poles[p + 2] = poles[p + 5] = z;
     }
     this.drawTrails(d);

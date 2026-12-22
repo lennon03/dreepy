@@ -13,6 +13,10 @@ export const TRAIL = 32;
 const TRAIL_STEP = 1.5 / TRAIL;
 const APART = 0.13; // room units between objects at one place
 
+const scaleTop = (loudest: number): number => Math.max(QUIETEST_DB, loudest > 0 ? 10 * Math.log10(loudest) : QUIETEST_DB) + HEADROOM_DB;
+const ease = (from: number, to: number, dt: number): number => (Number.isNaN(from) ? to : from + (to - from) * (1 - Math.exp(-dt / 0.4)));
+const length = (p: number, top: number): number => (p <= 0 ? 0 : Math.min(1, Math.max(0, 1 + (10 * Math.log10(p) - top) / RANGE_DB)));
+
 export class Display {
   /** 0..1 per speaker and band. */
   readonly bars = new Float32Array(NCH * NB);
@@ -25,6 +29,10 @@ export class Display {
   readonly shown = new Float32Array(SLOTS);
   /** 0..1: it moves now, or did a moment ago. */
   readonly moving = new Float32Array(SLOTS);
+  /** 0..1: how loud its own sound is, on a scale from the loudest object. */
+  readonly loud = new Float32Array(SLOTS);
+  /** Its size in the room, as the file gives it. */
+  readonly extent = new Float32Array(SLOTS);
   /** The last places of each object, oldest overwritten: SLOTS x TRAIL x 3. */
   readonly trail = new Float32Array(SLOTS * TRAIL * 3);
   readonly trailLength = new Uint8Array(SLOTS);
@@ -33,26 +41,27 @@ export class Display {
   private quiet = new Float32Array(NCH).fill(QUIET_S);
   private side = new Float32Array(SLOTS);
   private top = NaN;
+  private objectTop = NaN;
   private trailTime = 0;
 
   /** A new song: the scale starts over, and the objects do not glide in from the old one's places. */
-  restart(): void { this.top = NaN; this.shown.fill(0); this.moving.fill(0); this.trailLength.fill(0); }
+  restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); }
 
   /** `power`: mean squares per speaker and band. `loudest`: the song's loudest second so far. Returns the largest change. */
   levels(power: Float64Array, loudest: number, dt: number): number {
-    const want = Math.max(QUIETEST_DB, loudest > 0 ? 10 * Math.log10(loudest) : QUIETEST_DB) + HEADROOM_DB;
-    this.top = Number.isNaN(this.top) ? want : this.top + (want - this.top) * (1 - Math.exp(-dt / 0.4));
+    const want = scaleTop(loudest);
+    this.top = ease(this.top, want, dt);
     let change = Math.abs(want - this.top) / RANGE_DB;
     const up = 1 - Math.exp(-dt / (this.reduced ? CALM : ATTACK)), down = 1 - Math.exp(-dt / (this.reduced ? CALM : RELEASE));
     for (let c = 0; c < NCH; c++) {
       let sum = 0;
       for (let b = 0; b < NB; b++) {
-        const i = c * NB + b, p = power[i]!, v = this.length(p), d = v - this.bars[i]!;
+        const i = c * NB + b, p = power[i]!, v = length(p, this.top), d = v - this.bars[i]!;
         sum += p;
         this.bars[i] = this.bars[i]! + d * (d > 0 ? up : down);
         change = Math.max(change, Math.abs(d));
       }
-      const v = this.length(sum), d = v - this.level[c]!;
+      const v = length(sum, this.top), d = v - this.level[c]!;
       this.level[c] = this.level[c]! + d * (d > 0 ? up : down);
       this.quiet[c] = v > 0 ? 0 : this.quiet[c]! + dt;
       const a = this.quiet[c]! >= QUIET_S ? FAINT : 1;
@@ -62,12 +71,17 @@ export class Display {
     }
     return change;
   }
-  private length(p: number): number { return p <= 0 ? 0 : Math.min(1, Math.max(0, 1 + (10 * Math.log10(p) - this.top) / RANGE_DB)); }
 
   /** `o`: null for a song without objects. Returns the largest change. */
   objects(o: Objects | null, dt: number): number {
     const fade = 1 - Math.exp(-dt / 0.15);
+    const up = 1 - Math.exp(-dt / (this.reduced ? CALM : ATTACK)), down = 1 - Math.exp(-dt / (this.reduced ? CALM : RELEASE));
     let change = 0;
+    if (o) {
+      const want = scaleTop(o.loudest);
+      this.objectTop = ease(this.objectTop, want, dt);
+      change = Math.abs(want - this.objectTop) / RANGE_DB;
+    }
     this.trailTime += dt;
     const step = this.trailTime >= TRAIL_STEP;
     if (step) { this.trailTime = this.trailTime > 1 ? 0 : this.trailTime - TRAIL_STEP; this.trailHead = (this.trailHead + 1) % TRAIL; }
@@ -76,6 +90,10 @@ export class Display {
       this.shown[s] = this.shown[s]! + d * fade;
       change = Math.max(change, Math.abs(d));
       if (!on) { this.trailLength[s] = 0; this.moving[s] = 0; continue; }
+      const l = length(o.power[s]!, this.objectTop) - this.loud[s]!, e = o.extent[s]! - this.extent[s]!;
+      this.loud[s] = this.loud[s]! + l * (l > 0 ? up : down);
+      this.extent[s] = this.extent[s]! + e * fade;
+      change = Math.max(change, Math.abs(l), Math.abs(e));
       const i = s * 3, x = o.at[i]!, y = o.at[i + 1]!, z = o.at[i + 2]!;
       // objects at one place stand side by side
       let same = 0;

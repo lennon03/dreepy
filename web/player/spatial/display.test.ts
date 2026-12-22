@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { NB, NCH } from "../../../shared/spatial/levels";
 import { Display } from "./display";
-import { Objects, Song } from "./timeline";
+import { toByte } from "../../../shared/spatial/levels";
+import { Objects, SLOTS, Song } from "./timeline";
 
 const run = (d: Display, p: Float64Array, loudest: number, sec: number) => { let c = 0; for (let t = 0; t < sec; t += 0.016) c = d.levels(p, loudest, 0.016); return c; };
 
@@ -49,4 +50,22 @@ test("objects at one place stand apart, and only a moving one leaves a trail tha
   expect(d.trailLength[1]).toBe(0);
   d.objects(null, 0.016);
   expect(d.shown[0]).toBeLessThan(1);
+});
+
+test("an object is as big as its own sound, on the objects' own scale, and takes the size the file gives it", () => {
+  const s = new Song(1536 * 200, 48000, 200), o = new Objects(), d = new Display();
+  for (let a = 0; a < 200; a++) {
+    const l = new Uint8Array(SLOTS * 4);
+    for (const h of [0, SLOTS * 2]) { l[h] = toByte(0.01); l[h + 2] = toByte(a < 100 ? 0.0001 : 0); l[h + 3] = 51; }
+    s.addObjects(a, new Float64Array(a ? [] : [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1]), l);
+  }
+  expect(10 * Math.log10(s.loudestObject)).toBeCloseTo(-20, 1);
+  const to = (from: number, end: number) => { for (let t = from; t < end; t += 0.016) { o.seek(s, t * 48000); d.objects(o, 0.016); } };
+  to(0, 2);
+  expect(d.loud[0]).toBeCloseTo(1 - 4 / 50, 2);
+  expect(d.loud[0]! - d.loud[1]!).toBeCloseTo(0.4, 2);
+  expect(d.extent[1]).toBeCloseTo(0.2, 2);
+  to(2, 5.5);
+  expect(d.loud[1]).toBeLessThan(0.01);
+  expect(d.shown[1]).toBeGreaterThan(0.9); // silent, but still in its place
 });

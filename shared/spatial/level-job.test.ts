@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { loadOpenJoc } from "../openjoc";
-import { LevelJob, REC } from "./level-job";
+import { LevelJob, OBJ_BYTES, REC } from "./level-job";
 import { FRAME_BYTES, HOP, LFE, NB } from "./levels";
 import { auTable } from "./units";
 
@@ -14,9 +14,9 @@ const units = await auTable(read);
 function job(have = new Uint8Array(Math.floor(units.totalSamples / HOP) + 1)) {
   const d = joc.create({ renderer: "speaker", layout: "7.1.4" });
   d.enablePositions();
-  const frames = new Map<number, Uint8Array>(), pos = new Map<number, Float64Array>();
-  const j = new LevelJob(units, read, d, have, { frame: (i, b) => frames.set(i, b.slice()), positions: (a, r) => pos.set(a, r) });
-  return { j, d, frames, pos, have };
+  const frames = new Map<number, Uint8Array>(), pos = new Map<number, Float64Array>(), lev = new Map<number, Uint8Array>();
+  const j = new LevelJob(units, read, d, have, { frame: (i, b) => frames.set(i, b.slice()), objects: (a, r, l) => { pos.set(a, r); if (l) lev.set(a, l); } });
+  return { j, d, frames, pos, lev, have };
 }
 const all = job();
 while (await all.j.step(0, units.totalSamples)) { /* the whole song */ }
@@ -30,6 +30,25 @@ test("a whole song gives every frame and the positions of every access unit", ()
   expect([r[0], r[1], r[2], r[6]]).toEqual([0, 5 * 1536, 0, 1]);
   expect(all.frames.get(100)![LFE * NB]!).toBeGreaterThan(200); // the fixture's only loud channel
   expect(all.frames.get(100)![0]!).toBeLessThan(60);
+});
+
+test("an object's own level is measured, and is the same after a restart", async () => {
+  expect(all.lev.size).toBe(units.count);
+  const l = all.lev.get(50)!;
+  expect(l.length).toBe(OBJ_BYTES);
+  // the fixture's one object is steady noise at -69 dB, a point
+  expect(l[0]!).toBeGreaterThan(70);
+  expect(l[0]!).toBeLessThan(85);
+  expect(l[1]).toBe(0);
+  expect(Math.max(...l.slice(2, 32))).toBe(0);
+  const b = job();
+  await b.j.step(90_000, 100_000);
+  while (await b.j.step(90_000, 100_000)) { /* the stretch */ }
+  const first = Math.min(...b.pos.keys());
+  expect(first).toBeGreaterThan(0);
+  expect(b.lev.has(first)).toBe(false); // nothing came before it: its level would be wrong
+  expect(b.lev.size).toBe(b.pos.size - 1);
+  for (const [a, x] of b.lev) for (let i = 0; i < OBJ_BYTES; i++) expect(Math.abs(x[i]! - all.lev.get(a)![i]!)).toBeLessThanOrEqual(3);
 });
 
 test("a start in the middle, and going back, give the same frames at the same places", async () => {

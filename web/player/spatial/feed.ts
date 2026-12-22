@@ -90,7 +90,7 @@ export class Feed {
     const s = this.song;
     if (!s) return;
     if (m.frames.length) s.addFrames(m.first, m.frames);
-    for (const p of m.positions) s.units[p.au] ??= p.records;
+    for (const p of m.objects) s.addObjects(p.au, p.records, p.levels);
     this.onwake();
   }
 

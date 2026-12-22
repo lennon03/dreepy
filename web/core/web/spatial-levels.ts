@@ -5,12 +5,14 @@ import { frameCount, LevelJob } from "../../../shared/spatial/level-job";
 import { FRAME_BYTES, HOP } from "../../../shared/spatial/levels";
 import { AU_SAMPLES, auTable } from "../../../shared/spatial/units";
 
+/** One access unit: position records, and levels where they are known (level-job.ts). */
+export type ObjectData = { au: number; records: Float64Array; levels: Uint8Array | null };
 export type LevelsRequest =
   | { type: "song"; job: number; file: File; /** Frames the page has already. */ have: Uint8Array | null }
   | { type: "clock"; /** Seconds. */ at: number; hold: boolean };
 export type LevelsReply =
   | { type: "song"; job: number; samples: number; sampleRate: number; units: number }
-  | { type: "data"; job: number; first: number; frames: Uint8Array; positions: { au: number; records: Float64Array }[] }
+  | { type: "data"; job: number; first: number; frames: Uint8Array; objects: ObjectData[] }
   | { type: "error"; job: number; message: string };
 
 const LEAD = 20; // seconds ahead of the clock
@@ -47,12 +49,12 @@ async function run(m: Extract<LevelsRequest, { type: "song" }>): Promise<void> {
   const [units, d] = await Promise.all([auTable(read), getDecoder()]);
   if (m.job !== job) return;
   const frames = new Uint8Array(64 * FRAME_BYTES);
-  let first = -1, count = 0, positions: { au: number; records: Float64Array }[] = [];
+  let first = -1, count = 0, objects: ObjectData[] = [];
   const flush = () => {
-    if (!count && !positions.length) return;
+    if (!count && !objects.length) return;
     const bytes = frames.slice(0, count * FRAME_BYTES);
-    scope.postMessage({ type: "data", job: m.job, first, frames: bytes, positions }, [bytes.buffer, ...positions.map((p) => p.records.buffer as ArrayBuffer)]);
-    first = -1; count = 0; positions = [];
+    scope.postMessage({ type: "data", job: m.job, first, frames: bytes, objects }, [bytes.buffer, ...objects.map((p) => p.records.buffer as ArrayBuffer)]);
+    first = -1; count = 0; objects = [];
   };
   const total = frameCount(units.totalSamples);
   const have = m.have?.length === total ? m.have : new Uint8Array(total);
@@ -62,7 +64,7 @@ async function run(m: Extract<LevelsRequest, { type: "song" }>): Promise<void> {
       if (!count) first = i;
       frames.set(bytes, count++ * FRAME_BYTES);
     },
-    positions(au, records) { positions.push({ au, records }); },
+    objects(au, records, levels) { objects.push({ au, records, levels }); },
   });
   scope.postMessage({ type: "song", job: m.job, samples: units.totalSamples, sampleRate: units.sampleRate, units: units.count });
   for (let n = 0; m.job === job;) {

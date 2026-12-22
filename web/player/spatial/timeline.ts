@@ -1,9 +1,9 @@
 // What the Spatial audio view knows of one song: its band levels and object positions by song sample, as the worker sends them. Pure.
-import { REC } from "../../../shared/spatial/level-job";
+import { OBJ_BYTES, REC, SLOTS } from "../../../shared/spatial/level-job";
 import { FRAME_BYTES, HOP, NB, NCH, POWER } from "../../../shared/spatial/levels";
 import { AU_SAMPLES } from "../../../shared/spatial/units";
 
-export const SLOTS = 16;
+export { SLOTS };
 /** Frames in the running mean behind the scale: about one second. */
 const MEAN = 64;
 
@@ -14,11 +14,28 @@ export class Song {
   units: (Float64Array | undefined)[];
   /** The loudest one second mean of a speaker so far, as a mean square. */
   loudest = 0;
+  /** Levels and sizes of the objects per access unit (level-job.ts); undefined while unknown. */
+  levels: (Uint8Array | undefined)[];
+  /** The loudest one second mean of an object so far, as a mean square. */
+  loudestObject = 0;
   constructor(readonly samples: number, readonly sampleRate: number, units: number) {
     const n = Math.floor(samples / HOP) + 1;
     this.frames = new Uint8Array(n * FRAME_BYTES);
     this.have = new Uint8Array(n);
     this.units = new Array<Float64Array | undefined>(units).fill(undefined);
+    this.levels = new Array<Uint8Array | undefined>(units).fill(undefined);
+  }
+  addObjects(au: number, records: Float64Array, levels: Uint8Array | null): void {
+    this.units[au] ??= records;
+    if (!levels || this.levels[au]) return;
+    this.levels[au] = levels;
+    if (au % 8 && au !== this.levels.length - 1) return; // the mean moves slowly
+    const from = Math.max(0, au - MEAN / 2 + 1);
+    for (let s = 0; s < SLOTS; s++) {
+      let sum = 0, n = 0;
+      for (let a = from; a <= au; a++) { const l = this.levels[a]; if (l) for (let o = s * 2; o < OBJ_BYTES; o += SLOTS * 2) { n++; sum += POWER[l[o]!]!; } }
+      if (n >= Math.min(MEAN, (au + 1) * 2) / 2) this.loudestObject = Math.max(this.loudestObject, sum / n);
+    }
   }
   addFrames(first: number, bytes: Uint8Array): void {
     const n = Math.min(bytes.length / FRAME_BYTES, this.have.length - first);
@@ -53,6 +70,12 @@ export class Objects {
   readonly active = new Uint8Array(SLOTS);
   /** Room units per second. */
   readonly speed = new Float32Array(SLOTS);
+  /** Mean square of each object's own sound. */
+  readonly power = new Float64Array(SLOTS);
+  /** The size the file gives each object: 0 a point, 1 the whole room. */
+  readonly extent = new Float32Array(SLOTS);
+  /** The song's scale for `power`. */
+  loudest = 0;
   /** Set when the last seek() started over, or a slot jumped: its path so far does not lead here. */
   readonly jumped = new Uint8Array(SLOTS);
   private from = new Float64Array(SLOTS * 3);
@@ -82,6 +105,10 @@ export class Objects {
       }
     }
     if (!song) return;
+    this.loudest = song.loudestObject;
+    const f = Math.min(song.levels.length * 2 - 1, Math.max(0, Math.round((sample * 2) / AU_SAMPLES))), l = song.levels[f >> 1];
+    if (l) for (let s = 0, o = (f & 1) * SLOTS * 2; s < SLOTS; s++, o += 2) { this.power[s] = POWER[l[o]!]!; this.extent[s] = l[o + 1]! / 255; }
+    else if (fresh) { this.power.fill(0); this.extent.fill(0); }
     for (let r = song.units[this.au]; r; r = song.units[this.au]) {
       while (this.rec < r.length && r[this.rec + 1]! <= sample) { this.take(r, this.rec); this.rec += REC; }
       if (this.rec < r.length || this.au + 1 >= song.units.length || (this.au + 1) * AU_SAMPLES > sample) break;

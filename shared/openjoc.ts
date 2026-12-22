@@ -191,10 +191,19 @@ export class JocDecoder {
     return out.pcm(this);
   }
 
-  /** Speaker mode: also keep the objects' positions. Take them after every call with takePositions(). */
+  /** Speaker mode: also keep the objects' positions and levels. Take them after every call: takeLevels(), then takePositions(). */
   enablePositions(): void {
     this.live();
     if (this.call("enable_object_positions") !== 0) this.fail();
+  }
+  /**
+   * The level records since the last takePositions(), 4 numbers each: object, start (samples since the last reset), mean square of the
+   * object's own sound over the 768 samples from there (with the file's gain for it), and its size as the file gives it (0..1).
+   */
+  takeLevels(): Float64Array {
+    this.live();
+    const len = this.call("object_levels_len");
+    return len ? new Float64Array(this.api.memory.buffer, this.call("object_levels_ptr"), len).slice() : new Float64Array(0);
   }
   /** The position records since the last call, 7 numbers each: object, start (samples since the last reset), ramp (samples), x, y, z, active. */
   takePositions(): Float64Array {

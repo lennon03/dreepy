@@ -12,7 +12,7 @@ One room seen from behind and above the listener, front at the top, left on the 
 
 1. **The 12 speakers.** Each is a group of five upright bars: sub, bass, low-mid, presence, air (60 / 250 / 2k / 6k Hz, the bands of `atmos-report.ts`). LFE is one bar, since only its sub band means anything. Bar length = level.
 2. **A soft pool of light** under each speaker, sized by its total level, tinted by its band mix. This is what is seen from across the room; the bars are for looking closer.
-3. **Objects.** Small light diamonds at their placement, all equally bright: no per-object level exists, so none is suggested. The brief allows borrowing the nearest speaker's level; I leave that out because it reads as the object's own.
+3. **Objects.** Small light diamonds at their placement, as big as their own sound is loud (measured by our patch to the decoder, see the brief, section 3), on a scale from the song's loudest object. The ring on the floor is as wide as the size the file gives the object; it was 0 in every song measured.
 4. **Room.** Wireframe, faint floor grid, a small head. Channel names in small dim text.
 
 Tried and dropped: concentric rings per speaker (levels cannot be compared), a rainbow palette (looks like a stock equalizer), an orthographic camera (comparable, but the room reads as a flat rectangle).

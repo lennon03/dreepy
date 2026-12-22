@@ -1,5 +1,5 @@
 // `bun scripts/build-openjoc-wasm.ts [path-to-openjoc-checkout]`: builds OpenJOC's wasm bridge (HRTF embedded and external) into vendor/openjoc/.
-// Only vendor/openjoc/openjoc.wasm (the external build) and BUILD.json are committed; the rest is ignored by git.
+// Only vendor/openjoc/openjoc.wasm (the external build), BUILD.json and the patch applied to the checkout are committed; the rest is ignored by git.
 // With no path it clones the pinned commit into a temp dir. Needs git, cargo and the wasm32-unknown-unknown rust target; wasm-opt is used if it is on PATH.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,6 +29,10 @@ if (!src) {
 if (!existsSync(join(src, "crates", "openjoc-wasm"))) { console.error("not an OpenJOC checkout: " + src); process.exit(1); }
 const commit = run(["git", "rev-parse", "HEAD"], src);
 if (process.argv[2] && commit !== PINNED) console.warn(`warning: checkout is ${commit}, pinned is ${PINNED}`);
+
+// Dreepy's one change: the level and size of each object, for the Spatial audio view. The sound is the same bit for bit.
+const PATCH = "object-levels.patch";
+if (!readFileSync(join(src, "crates/openjoc-wasm/src/ffi.rs"), "utf8").includes("object_levels_ptr")) run(["git", "apply", join(out, PATCH)], src);
 
 const base = ["cargo", "build", "-p", "openjoc-wasm", "--release", "--locked", "--target", "wasm32-unknown-unknown"];
 const builds = [
@@ -68,6 +72,7 @@ record("sadie-ii-d1-ku100.ojhrtf");
 
 writeFileSync(join(out, "BUILD.json"), JSON.stringify({
   openjocCommit: commit,
+  patch: `vendor/openjoc/${PATCH}`,
   rustc: run(["rustc", "-V"]),
   target: "wasm32-unknown-unknown",
   features: Object.fromEntries(builds.map((b) => [b.name, b.features])),

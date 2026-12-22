@@ -1,5 +1,6 @@
 {
   "openjocCommit": "f83b8fac2d3953966fb987df13850bf15408d7b7",
+  "patch": "vendor/openjoc/object-levels.patch",
   "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
   "target": "wasm32-unknown-unknown",
   "features": {
@@ -17,24 +18,24 @@
   "wasmOpt": "wasm-opt version 132 (version_132)",
   "files": {
     "openjoc-embedded.wasm": {
-      "bytes": 39072806,
-      "gzip9": 28962278
+      "bytes": 39075736,
+      "gzip9": 28963308
     },
     "openjoc-embedded.opt.wasm": {
-      "bytes": 38402571,
-      "gzip9": 28990821
+      "bytes": 38405151,
+      "gzip9": 28991953
     },
     "openjoc-external.wasm": {
-      "bytes": 2322877,
-      "gzip9": 719794
+      "bytes": 2325808,
+      "gzip9": 720903
     },
     "openjoc-external.opt.wasm": {
-      "bytes": 1704955,
-      "gzip9": 670178
+      "bytes": 1707535,
+      "gzip9": 671203
     },
     "openjoc.wasm": {
-      "bytes": 1704955,
-      "gzip9": 670178
+      "bytes": 1707535,
+      "gzip9": 671203
     },
     "sadie-ii-d1-ku100.ojhrtf": {
       "bytes": 18374724,

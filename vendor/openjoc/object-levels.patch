@@ -1,0 +1,261 @@
+diff --git a/crates/openjoc-api/src/lib.rs b/crates/openjoc-api/src/lib.rs
+index 20d2acb..7c18ef0 100644
+--- a/crates/openjoc-api/src/lib.rs
++++ b/crates/openjoc-api/src/lib.rs
+@@ -707,6 +707,22 @@ pub struct OpenJocObjectPosition {
+     pub active: bool,
+ }
+ 
++/// Measured level of one dynamic object's reconstructed PCM over a short block.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct OpenJocObjectLevel {
++    /// Same index as [`OpenJocObjectPosition::object_index`].
++    pub object_index: u16,
++    /// First sample of the block on the session's logical timeline.
++    pub start_sample: u64,
++    /// Mean square of the object's own signal, OAMD gain applied; 0 while inactive.
++    pub mean_square: f64,
++    /// Largest side of the OAMD object size, 0..1.
++    pub extent: f64,
++}
++
++/// Samples per [`OpenJocObjectLevel`] block.
++pub const OBJECT_LEVEL_SAMPLES: usize = 768;
++
+ /// Opt-in timing for one successful AU push through the headless session.
+ #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+ pub struct OpenJocStageTiming {
+@@ -902,6 +918,9 @@ pub struct OpenJocSession {
+     // Opt-in OAMD dynamic-object positions for visualisation; never affects audio.
+     object_positions_enabled: bool,
+     object_positions: Vec<OpenJocObjectPosition>,
++    object_levels: Vec<OpenJocObjectLevel>,
++    /// Linear gain and extent in force per OAMD object, for `object_levels`.
++    object_states: Vec<(f64, f64)>,
+     #[cfg(not(target_arch = "wasm32"))]
+     decode_timing: decode_timing::DecodeTimingState,
+     #[cfg(not(target_arch = "wasm32"))]
+diff --git a/crates/openjoc-api/src/session.rs b/crates/openjoc-api/src/session.rs
+index c8e1726..06e88b8 100644
+--- a/crates/openjoc-api/src/session.rs
++++ b/crates/openjoc-api/src/session.rs
+@@ -262,6 +262,8 @@ impl OpenJocSession {
+             last_stage_timing: OpenJocStageTiming::default(),
+             object_positions_enabled: false,
+             object_positions: Vec::new(),
++            object_levels: Vec::new(),
++            object_states: Vec::new(),
+             #[cfg(not(target_arch = "wasm32"))]
+             decode_timing: decode_timing::DecodeTimingState::default(),
+             #[cfg(not(target_arch = "wasm32"))]
+@@ -491,6 +493,83 @@ impl OpenJocSession {
+         std::mem::take(&mut self.object_positions)
+     }
+ 
++    /// Returns and clears the object levels recorded since the last call. They
++    /// are recorded together with the positions.
++    pub fn take_object_levels(&mut self) -> Vec<super::OpenJocObjectLevel> {
++        std::mem::take(&mut self.object_levels)
++    }
++
++    /// Visualisation only: measures the reconstruction rows the layout binds to
++    /// dynamic objects. Reads the frame; never fails the audio path.
++    fn record_object_levels(
++        &mut self,
++        frame: &openjoc_scene::DecodedPayloadFrame,
++        base: &openjoc_eac3::DecodedAccessUnitPcm,
++    ) {
++        let updates = openjoc_scene::metadata_updates_for_frame(
++            &frame.oamd,
++            frame.sample_range.start_sample,
++            self.speaker.reference_screen,
++        )
++        .unwrap_or_default();
++        self.object_states
++            .resize(frame.programme_layout.total_oamd_count, (1.0, 0.0));
++        // the renderer applies dialnorm to every row, so the levels carry it too
++        let mut rows = frame.decoded.reconstruction_basis.rows.clone();
++        for row in &mut rows {
++            base.apply_dialnorm_to_samples(row);
++        }
++        let samples = rows.first().map_or(0, Vec::len);
++        let mut block_start = frame.sample_range.start_sample;
++        let mut next_update = 0;
++        for offset in (0..samples).step_by(super::OBJECT_LEVEL_SAMPLES) {
++            let block_end = block_start + super::OBJECT_LEVEL_SAMPLES as u64;
++            while let Some(update) = updates
++                .get(next_update)
++                .filter(|update| update.start_sample < block_end)
++            {
++                next_update += 1;
++                let state = usize::try_from(update.object_id)
++                    .ok()
++                    .and_then(|index| self.object_states.get_mut(index));
++                if let Some(state) = state {
++                    let gain = match update.gain_db {
++                        Some(db) if update.active => 10_f64.powf(db / 20.0),
++                        _ => 0.0,
++                    };
++                    let size = update.size;
++                    *state = (gain, size.width.max(size.depth).max(size.height));
++                }
++            }
++            for binding in &frame.programme_layout.bindings {
++                let openjoc_scene::ProgrammeAudioSource::ReconstructionRow { row_index } =
++                    binding.source
++                else {
++                    continue;
++                };
++                let (Some(row), Ok(object_index)) =
++                    (rows.get(row_index), u16::try_from(binding.oamd_index))
++                else {
++                    continue;
++                };
++                if self.object_levels.len() >= super::MAX_PENDING_OBJECT_POSITIONS {
++                    return;
++                }
++                let end = row.len().min(offset + super::OBJECT_LEVEL_SAMPLES);
++                let block = row.get(offset..end).unwrap_or_default();
++                let (gain, extent) = self.object_states[binding.oamd_index];
++                let sum: f64 = block.iter().map(|sample| sample * sample).sum();
++                self.object_levels.push(super::OpenJocObjectLevel {
++                    object_index,
++                    start_sample: block_start,
++                    mean_square: gain * gain * sum / block.len().max(1) as f64,
++                    extent,
++                });
++            }
++            block_start = block_end;
++        }
++    }
++
+     /// Visualisation only: a frame whose metadata cannot be resolved here
+     /// contributes no positions and never fails the audio path.
+     fn record_object_positions(&mut self, frame: &openjoc_scene::DecodedPayloadFrame) {
+@@ -759,6 +838,7 @@ impl OpenJocSession {
+             )?;
+         if self.object_positions_enabled {
+             self.record_object_positions(&frame);
++            self.record_object_levels(&frame, &pcm_planes.joc_input_pcm);
+         }
+         #[cfg(not(target_arch = "wasm32"))]
+         let detailed_decode_timing = decode_timing::finish(reconstruction_start)
+@@ -1099,6 +1179,8 @@ impl OpenJocSession {
+         self.audio_decoder.set_dialnorm_mode(self.config.dialnorm);
+         self.payload_decoder = new_payload_decoder(&self.config, self.speaker.reference_screen);
+         self.object_positions.clear();
++        self.object_levels.clear();
++        self.object_states.clear();
+         #[cfg(not(target_arch = "wasm32"))]
+         if self.decode_timing.enabled {
+             self.payload_decoder.enable_reconstruction_timing();
+diff --git a/crates/openjoc-wasm/src/ffi.rs b/crates/openjoc-wasm/src/ffi.rs
+index 9161f10..f02e85e 100644
+--- a/crates/openjoc-wasm/src/ffi.rs
++++ b/crates/openjoc-wasm/src/ffi.rs
+@@ -614,6 +614,31 @@ pub extern "C" fn openjoc_wasm_decoder_object_positions_len(handle: u32) -> u32
+     .unwrap_or(0)
+ }
+ 
++/// Pointer to the flattened f64 level records
++/// (`[object_index, start_sample, mean_square, extent]` each), or 0. Recorded
++/// and cleared together with the positions; valid until the next call.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_decoder_object_levels_ptr(handle: u32) -> u32 {
++    with_decoder(handle, |decoder| {
++        let values = decoder.object_levels();
++        if values.is_empty() {
++            0
++        } else {
++            values.as_ptr() as usize as u32
++        }
++    })
++    .unwrap_or(0)
++}
++
++/// Number of f64 values (not records) behind `object_levels_ptr`.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_decoder_object_levels_len(handle: u32) -> u32 {
++    with_decoder(handle, |decoder| {
++        u32::try_from(decoder.object_levels().len()).unwrap_or(u32::MAX)
++    })
++    .unwrap_or(0)
++}
++
+ /// Drops the buffered records after the caller has copied them out.
+ #[unsafe(no_mangle)]
+ pub extern "C" fn openjoc_wasm_decoder_clear_object_positions(handle: u32) {
+diff --git a/crates/openjoc-wasm/src/lib.rs b/crates/openjoc-wasm/src/lib.rs
+index bbd717e..d5c79de 100644
+--- a/crates/openjoc-wasm/src/lib.rs
++++ b/crates/openjoc-wasm/src/lib.rs
+@@ -20,6 +20,8 @@ const MAX_TIMING_SAMPLES: usize = 4096;
+ /// f64 values per exported object-position record:
+ /// `[object_index, start_sample, ramp_samples, x, y, z, active]`.
+ pub const OBJECT_POSITION_STRIDE: usize = 7;
++/// Values per object level record: object, start sample, mean square, extent.
++pub const OBJECT_LEVEL_STRIDE: usize = 4;
+ /// Bound on buffered object-position values between two caller clears
+ /// (records × stride); records beyond it are dropped, never the audio.
+ const MAX_BUFFERED_OBJECT_POSITION_VALUES: usize = 262_144 * OBJECT_POSITION_STRIDE;
+@@ -172,6 +174,8 @@ pub struct Decoder {
+     /// Flattened dynamic-object positions (see [`OBJECT_POSITION_STRIDE`]);
+     /// filled only after [`Decoder::enable_object_positions`].
+     object_positions: Vec<f64>,
++    /// Flattened object levels (see [`OBJECT_LEVEL_STRIDE`]), filled with them.
++    object_levels: Vec<f64>,
+ }
+ 
+ impl Decoder {
+@@ -329,6 +333,7 @@ impl Decoder {
+             end_of_stream: false,
+             last_error: None,
+             object_positions: Vec::new(),
++            object_levels: Vec::new(),
+         }
+     }
+ 
+@@ -442,6 +447,7 @@ impl Decoder {
+         self.end_of_stream = false;
+         self.last_error = None;
+         self.object_positions.clear();
++        self.object_levels.clear();
+     }
+ 
+     /// Returns a bounded status snapshot for UI and machine QA.
+@@ -625,6 +631,18 @@ impl Decoder {
+                 if position.active { 1.0 } else { 0.0 },
+             ]);
+         }
++        for level in self.session.take_object_levels() {
++            if self.object_levels.len() + OBJECT_LEVEL_STRIDE > MAX_BUFFERED_OBJECT_POSITION_VALUES
++            {
++                break;
++            }
++            self.object_levels.extend_from_slice(&[
++                f64::from(level.object_index),
++                level.start_sample as f64,
++                level.mean_square,
++                level.extent,
++            ]);
++        }
+         while let Some(frame) = self.session.receive_frame() {
+             if self.output.len() >= MAX_QUEUED_PCM_FRAMES {
+                 return Err(DecoderError {
+@@ -689,8 +707,16 @@ impl Decoder {
+         &self.object_positions
+     }
+ 
++    /// Flattened levels, [`OBJECT_LEVEL_STRIDE`] values per record; recorded and
++    /// cleared together with the positions.
++    #[must_use]
++    pub fn object_levels(&self) -> &[f64] {
++        &self.object_levels
++    }
++
+     pub fn clear_object_positions(&mut self) {
+         self.object_positions.clear();
++        self.object_levels.clear();
+     }
+ 
+     pub(crate) fn downmix_index(&self) -> Option<u8> {

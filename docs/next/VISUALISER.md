@@ -45,11 +45,13 @@ One JSON object per line, sorted by `(sample, source_order)`:
 
 ### In the app (for a live visualiser)
 
-The WASM decoder can output positions: `openjoc_wasm_decoder_enable_object_positions`, `_object_positions_ptr / _len`, `_clear_object_positions`. Each record is 7 f64 values: `[object_index, start_sample, ramp_samples, x, y, z, active]`. No gain, size or kind there (only in the CLI export, unless the WASM bridge is extended).
+The WASM decoder can output positions: `openjoc_wasm_decoder_enable_object_positions`, `_object_positions_ptr / _len`, `_clear_object_positions`. Each record is 7 f64 values: `[object_index, start_sample, ramp_samples, x, y, z, active]`. No gain, size or kind there.
+
+`vendor/openjoc/object-levels.patch` adds each object's own level: `_object_levels_ptr / _len`, 4 f64 values per object and 768 samples: `[object_index, start_sample, mean_square, extent]`. The decoder rebuilds every object's sound before it renders the speakers, so the level is measured on that sound, with the metadata gain and the stream's dialnorm applied. It comes before the renderer's output limiter, so compare objects with each other, not with the speakers. `extent` is the largest side of the metadata size.
 
 ### What does not exist
 
-- **The loudness or spectrum of each object.** Metadata gain is not signal level, and the stream doesn't say what an object contains. Per-object frequency ("this orb is the bass") is unknowable.
+- **What an object is.** Nothing names it, and a slot is a group of merged sounds. Its loudness is not written in the file either, but it can be measured (above); its spectrum could be too, and is not exported.
 - **Per-speaker signals** exist only if we render to a speaker layout. OpenJOC's 7.1.4 channel order (`openjoc-scene`, `SPEAKER_LAYOUT_7_1_4_CHANNELS`) is `FL FR FC LFE Lb Rb Ls Rs TFL TFR TBL TBR`: Lb/Rb are the back surrounds, Ls/Rs the side surrounds, T* the four ceiling speakers. Rendering to speakers in the app means a second decode (speaker mode runs at about 3.7× realtime in Bun, binaural about 2.4×).
 
 ## 4. What real songs contain
@@ -89,7 +91,7 @@ The room view:
 
 - A dark wireframe room, faint floor grid, a small listener head in the middle facing forward.
 - **The 7.1.4 speakers are the main thing:** each glows by its level and is coloured by its dominant band (sub, bass, low-mid, presence, air). Use a dB scale normalised per song, and give the heights their own display gain, so the layer that makes it spatial stays visible.
-- **Objects:** small calm markers at their placements, with floor shadows. When an object moves, highlight it (trail, brighter) since it's rare. Driving a marker's glow from its nearest speaker's level is an honest approximation; inventing per-object frequency is not.
+- **Objects:** small calm markers at their placements, with floor shadows. When an object moves, highlight it (trail, brighter) since it's rare. A marker is as big as its own measured level; its ring on the floor grows with the metadata size, for songs that use it.
 - Channels with no signal (no centre, no LFE) fade out rather than showing dead meters.
 - Smooth by default: follow the ramps, ease, no jitter.
 
