@@ -65,9 +65,9 @@ export class Display {
   /** A new song: the scale starts over, and the objects do not glide in from the old one's places. */
   restart(): void { this.top = this.objectTop = NaN; this.shown.fill(0); this.loud.fill(0); this.moving.fill(0); this.trailLength.fill(0); this.hop.fill(0); }
 
-  /** Shows only these (a bit each) at full strength; null shows everything. */
-  only(kind: "objects" | "speakers" | null, mask: number): void {
-    for (let c = 0; c < NCH; c++) this.lit[c] = !kind || (kind === "speakers" && mask & (1 << c)) ? 1 : UNLIT;
+  /** Shows only these (a bit each) at full strength; null shows everything. `speakers`: these objects are the speakers' own sounds. */
+  only(kind: "objects" | "speakers" | null, mask: number, speakers = false): void {
+    for (let c = 0; c < NCH; c++) this.lit[c] = !kind || speakers || (kind === "speakers" && mask & (1 << c)) ? 1 : UNLIT;
     for (let s = 0; s < SLOTS; s++) this.objectLit[s] = !kind || (kind === "objects" && mask & (1 << s)) ? 1 : UNLIT;
   }
 

@@ -41,8 +41,20 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
 - Each group of bars is a speaker. The bars go from low to high sound, and longer is louder. T is for the speakers on the ceiling.
 - Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. One that moves leaves a trail.
 - The colour shows where most of the energy is, from low to high sound. The key is at the bottom.
-- To hear only some objects or speakers, press **Isolate** and pick them.
 - A stereo song lights only the left and right speakers.
+
+## Hearing one part
+
+While an Atmos song plays, the queue panel has a second tab, **Isolation**. **Isolate** in the Spatial audio view opens it too.
+
+![The Isolation tab](../screenshots/isolation.webp)
+
+- Click a speaker or an object to hear only that one. Click it again for the whole song.
+- For more than one, switch on **Pick several**, or hold Shift.
+- Click the big **Speakers** header for only the sounds that stand on a speaker, or **Objects** for only those placed elsewhere in the room. Many songs have none of the second kind.
+- You can also click speakers and objects in the Spatial audio view.
+
+It stays on while you do something else, for example to compare heads. The player bar shows what you hear, and a click there brings the whole song back. On headphones a part can be a little quieter alone than in the song.
 
 The song is decoded a second time for this, so it uses more power while it is open. The first opening needs a connection.
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // queue.rs: click selects, double click plays, drag moves
+  // queue.rs: click selects, double click plays, drag moves. While an Atmos song plays, a second tab isolates its parts.
   import { player } from "../core";
   import { queueMenu } from "./actions";
   import { fmtTime, nav, touch } from "./nav.svelte";
@@ -8,8 +8,16 @@
   import { tip } from "./ui/tip.svelte";
   import VirtualList from "./ui/VirtualList.svelte";
   import ViewHeader from "./ViewHeader.svelte";
+  import IsolatePanel from "./spatial/IsolatePanel.svelte";
   const TYPE = "text/x-sev-queue";
   let list = $state<{ reveal(i: number): void }>();
+  const spatial = $derived(!!player.current?.spatial);
+  const tab = $derived(spatial ? nav.queueTab : "queue");
+  const arrows = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    nav.queueTab = tab === "queue" ? "isolate" : "queue";
+    ((e.currentTarget as HTMLElement).querySelector(`[data-tab=${nav.queueTab}]`) as HTMLElement).focus();
+  };
   let picked = $state(-1);
   let from = $state(-1);
   let over = $state<{ i: number; below: boolean } | null>(null);
@@ -22,13 +30,21 @@
     if (f >= 0) { player.move(f, to > f ? to - 1 : to); picked = -1; }
   }
 </script>
-<aside class="panel" style:width="{nav.ui.size.queue}px" aria-label="Queue">
-  <ViewHeader title="Queue" back={false}>
+<aside class="panel" style:width="{nav.ui.size.queue}px" aria-label={tab === "queue" ? "Queue" : "Isolation"}>
+  <ViewHeader title={spatial ? undefined : "Queue"} back={false}>
     {#snippet rights()}
-      <div class="nav-group"><button class="btn lg minimal" onclick={() => player.clear()} disabled={!player.queue.length}><Icon name="trash" size={14} />Clear</button></div>
+      {#if spatial}
+        <div class="tabs" role="tablist" aria-label="Panel" tabindex="-1" onkeydown={arrows}>
+          {#each [["queue", "Queue"], ["isolate", "Isolation"]] as const as [id, name] (id)}
+            <button role="tab" data-tab={id} aria-selected={tab === id} tabindex={tab === id ? 0 : -1} onclick={() => (nav.queueTab = id)}>{name}{#if id === "isolate" && player.solo}<i></i>{/if}</button>
+          {/each}
+        </div>
+        {#if tab === "queue"}<div class="nav-group"><button class="nav-btn" onclick={() => player.clear()} use:tip={"Clear"}><Icon name="trash" size={16} /></button></div>{/if}
+      {:else}<div class="nav-group"><button class="btn lg minimal" onclick={() => player.clear()} disabled={!player.queue.length}><Icon name="trash" size={14} />Clear</button></div>{/if}
       <div class="nav-group"><button class="nav-btn" onclick={() => nav.togglePanel("queue")} use:tip={"Close"}><Icon name="x" /></button></div>
     {/snippet}
   </ViewHeader>
+  {#if tab === "isolate"}<IsolatePanel />{:else}
   <VirtualList bind:this={list} items={player.queue} rowHeight={60}>
     {#snippet row(t, i)}
       <div class="it" class:alt={i % 2 === 1} class:cur={i === player.index} class:sel={i === picked} class:drag={i === from}
@@ -47,10 +63,16 @@
       </div>
     {/snippet}
   </VirtualList>
+  {/if}
 </aside>
 <style>
   aside { flex: none; display: flex; flex-direction: column; }
   @media (max-width: 700px) { aside { width: 100% !important; } }
+  .tabs { flex: 1; min-width: 0; display: flex; gap: 14px; padding-left: 5px; }
+  .tabs button { position: relative; display: flex; align-items: center; gap: 6px; font-size: 16px; line-height: 28px; font-weight: 600; color: var(--text2); }
+  .tabs button:hover, .tabs [aria-selected=true] { color: var(--text); }
+  .tabs [aria-selected=true]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -11px; height: 2px; background: var(--toggled); }
+  .tabs i { width: 6px; height: 6px; border-radius: 50%; background: var(--toggled); }
   .it { position: relative; display: flex; gap: 11px; height: 60px; padding: 12px 14px; cursor: pointer; }
   .alt { background: var(--row-alt); }
   .cur { background: var(--row-current); }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { NCH } from "../../../shared/spatial/levels";
-import { cover, FRAME, NAMES, pick, project, SPEAKERS, TARGET, view } from "./layout";
+import { cover, FRAME, NAMES, pick, project, SPEAKERS, TARGET, view, onSpeaker } from "./layout";
 
 test("no speaker's bars or name cover another's", () => {
   const bad: string[] = [];
@@ -27,4 +27,10 @@ test("a click finds the object, then the speaker behind it, then nothing", () =>
   expect(pick(x, y, w, h, place, [0, 0])).toEqual({ kind: "speakers", index: 4 });
   for (let c = 0; c < NCH; c++) { const b = cover(c), [a, d] = px([(b.left + b.right) / 2, (b.top + b.bottom) / 2]); expect(pick(a, d, w, h, place, [0, 0])).toEqual({ kind: "speakers", index: c }); }
   expect(pick(1, 1, w, h, place, [0, 0])).toBeNull();
+});
+
+test("what stands on a speaker", () => {
+  for (const p of [[0, 0, 0], [1, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1], [0.23, 0.77, 1]] as const) expect(onSpeaker(...p, false)).toBe(true);
+  for (const p of [[0, 0.16, 0], [0, 0.5, 1]] as const) expect([onSpeaker(...p, false), onSpeaker(...p, true)]).toEqual([false, true]); // wide and top middle
+  for (const p of [[0.5, 0.5, 0], [0, 0, 0.5], [0.3, 0, 0], [0.5, 0.5, 1]] as const) expect(onSpeaker(...p, true)).toBe(false);
 });

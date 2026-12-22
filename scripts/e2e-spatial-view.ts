@@ -153,6 +153,11 @@ try {
       await sleep(2500);
       await page.screenshot({ path: join(shots, `${name}.png`) });
       if (name === "pit-1280") {
+        await page.locator(".room").getByRole("button", { name: "Isolate" }).click();
+        await page.locator("aside[aria-label=Isolation]").getByRole("button", { name: "Front left", exact: true }).click();
+        await page.mouse.move(600, 600);
+        await sleep(1500);
+        await page.locator("aside[aria-label=Isolation]").screenshot({ path: join(shots, "isolation.png") });
         await page.locator(".room .nav-btn[aria-label='Full screen']").click();
         await sleep(1200);
         await page.screenshot({ path: join(shots, "pit-full.png") });
@@ -207,18 +212,26 @@ try {
     // isolate: the stream is asked for with it, goes on from the same place, and all of it comes back
     const isolate = page.getByRole("button", { name: "Isolate", exact: true }), src = () => page.evaluate(() => (window as any).__el.src as string), time = () => page.evaluate(() => (window as any).__el.currentTime as number);
     await isolate.click();
-    const chips = page.getByRole("group", { name: "Isolate" }), was = await time();
-    check(await chips.getByRole("button", { name: "LFE", exact: true }).isDisabled(), "isolate: LFE is not offered on headphones");
-    await chips.getByRole("button", { name: "FL", exact: true }).click();
-    await chips.getByRole("button", { name: "FR", exact: true }).click();
+    const chips = page.locator("aside[aria-label=Isolation]"), was = await time();
+    check(await chips.getByRole("button", { name: "Subwoofer (LFE)" }).isDisabled(), "isolate: LFE is not offered on headphones");
+    await chips.getByRole("button", { name: "Front left", exact: true }).click();
+    await chips.getByRole("button", { name: "Front right", exact: true }).click({ modifiers: ["Shift"] });
     await page.waitForFunction((t: number) => { const e = (window as any).__el; return e.src.endsWith("speakers=3") && e.currentTime > t + 0.3 && !e.paused; }, was, { timeout: 15000 });
     check((await time()) < was + 12, "two speakers alone: the song goes on where it was", `${was.toFixed(1)} -> ${(await time()).toFixed(1)} s`);
     await chips.getByRole("button", { name: /^Object / }).first().click();
     await page.waitForFunction(() => /objects=\d+$/.test((window as any).__el.src) && !(window as any).__el.paused, null, { timeout: 15000 });
-    check((await chips.locator("button.on").count()) === 1, "an object takes the speakers' place");
-    await isolate.click();
+    check((await chips.locator("button.part.on").count()) === 1, "an object takes the speakers' place");
+    check((await v(page, "__workers")) === 1, "the view and the tab share one levels worker");
+    await page.locator("footer button.alone").click();
     await page.waitForFunction(() => /render=binaural-dreepy$/.test((window as any).__el.src), null, { timeout: 15000 });
-    check((await chips.count()) === 0 && !(await src()).includes("objects"), "leaving isolate brings the whole song back");
+    check((await chips.locator("button.part.on").count()) === 0 && (await page.locator("footer button.alone").count()) === 0, "the player bar's label brings the whole song back");
+    await chips.getByRole("button", { name: "Only objects", exact: true }).click();
+    await page.waitForFunction(() => /objects=\d+$/.test((window as any).__el.src) && !(window as any).__el.paused, null, { timeout: 15000 });
+    check((await page.locator("footer button.alone").innerText()).includes("Only objects"), "only the sounds placed in the room");
+    await chips.getByRole("button", { name: "Only objects", exact: true }).click(); // again: the whole song
+    await page.waitForFunction(() => /render=binaural-dreepy$/.test((window as any).__el.src), null, { timeout: 15000 });
+    await page.getByRole("tab", { name: "Queue" }).click();
+    check((await chips.count()) === 0 && !(await src()).includes("objects"), "the queue is one tab away");
     await playing(page, "/spatial/1", await time());
     // paused: it rests, a seek wakes it, and it rests again
     await page.locator("button.pb[aria-label=Pause]").click();

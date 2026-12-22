@@ -71,6 +71,14 @@ class Nav {
   private sheet = $state<"queue" | "lyrics" | null>(null);
   /** The panel that shows: the queue or the lyrics, one at a time. */
   get panel(): "queue" | "lyrics" | null { return this.phone ? this.sheet : this.ui.queueOpen ? "queue" : this.ui.lyricsOpen ? "lyrics" : null; }
+  /** The tab of the queue's panel. Isolation is only there while an Atmos song plays. */
+  queueTab = $state<"queue" | "isolate">("queue");
+  /** Shows the Isolation tab, or closes it when it shows. */
+  toggleIsolate() {
+    if (this.panel === "queue" && this.queueTab === "isolate") { this.queueTab = "queue"; return; }
+    this.queueTab = "isolate";
+    if (this.panel !== "queue") this.togglePanel("queue");
+  }
   private kept: SettingsTab | null = null;
   /** The big gain bars are on screen (bottom of the sidebar, which settings pages replace with their own nav): the small ones in the player bar then stay hidden. */
   get bigGainBars() { return !this.settings && !this.phone && !this.ui.collapsed && this.ui.sidebarVis === "gain"; }

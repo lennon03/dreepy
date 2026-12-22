@@ -3,6 +3,8 @@ import { OBJ_BYTES, OBJ_STEP, REC, SLOTS } from "../../../shared/spatial/level-j
 import { FRAME_BYTES, HOP, NB, NCH, POWER } from "../../../shared/spatial/levels";
 import { AU_SAMPLES } from "../../../shared/spatial/units";
 
+import { onSpeaker } from "./layout";
+
 export { SLOTS };
 /** Frames in the running mean behind the scale: about one second. */
 const MEAN = 64;
@@ -20,6 +22,8 @@ export class Song {
   loudestObject = 0;
   /** A bit for every object heard of so far. */
   known = 0;
+  /** A bit for every object that stood somewhere else than on a speaker, in 7.1.4 and in 9.1.6. */
+  readonly loose = [0, 0] as [number, number];
   constructor(readonly samples: number, readonly sampleRate: number, units: number) {
     const n = Math.floor(samples / HOP) + 1;
     this.frames = new Uint8Array(n * FRAME_BYTES);
@@ -29,7 +33,12 @@ export class Song {
   }
   addObjects(au: number, records: Float64Array, levels: Uint8Array | null): void {
     this.units[au] ??= records;
-    for (let i = 0; i < records.length; i += REC) if (records[i + 6] && records[i]! < SLOTS) this.known |= 1 << records[i]!;
+    for (let i = 0; i < records.length; i += REC) {
+      if (!records[i + 6] || records[i]! >= SLOTS) continue;
+      const bit = 1 << records[i]!;
+      this.known |= bit;
+      for (const w of [0, 1] as const) if (!(this.loose[w] & bit) && !onSpeaker(records[i + 3]!, records[i + 4]!, records[i + 5]!, w === 1)) this.loose[w] |= bit;
+    }
     if (!levels || this.levels[au]) return;
     this.levels[au] = levels;
     if (au % 8 && au !== this.levels.length - 1) return; // the mean moves slowly

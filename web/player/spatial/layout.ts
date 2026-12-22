@@ -33,6 +33,16 @@ export function objectPlace(x: number, y: number, z: number, out: Float32Array, 
   out[at + 2] = (y - 0.5) * ROOM.d * INSIDE_Z;
 }
 
+/**
+ * Is this place (x right, y back, z up, 0..1) one of the layout's speakers? Many songs carry their speaker channels as objects that stand
+ * there. Ceiling speakers are written in the corners or a quarter in. `wide`: 9.1.6, with wide and top middle speakers.
+ */
+export function onSpeaker(x: number, y: number, z: number, wide: boolean): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.03, side = near(x, 0) || near(x, 1);
+  if (near(z, 0)) return (side && (near(y, 0) || near(y, 0.5) || near(y, 1) || (wide && near(y, 0.16)))) || (near(x, 0.5) && near(y, 0));
+  return near(z, 1) && (x < 0.28 || x > 0.72) && (y < 0.28 || y > 0.72 || (wide && near(y, 0.5)));
+}
+
 const cp = Math.cos(PITCH), sp = Math.sin(PITCH);
 export const EYE: P3 = [0, LOOK_AT + sp * DISTANCE, cp * DISTANCE];
 export const TARGET: P3 = [0, LOOK_AT, 0];

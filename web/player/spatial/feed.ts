@@ -1,5 +1,5 @@
 // Fills the Spatial audio view: the worker that decodes the song a second time (web/core/web/spatial-levels.ts) and the page's clock
-// for it, or two analysers for a song without objects. It lives only while the view is open.
+// for it, or two analysers for a song without objects. It lives only while monitor.svelte.ts has somebody who looks.
 import { player } from "../../core";
 import { backend } from "../../core/backend";
 import { engine } from "../../core/store.svelte";
@@ -108,6 +108,9 @@ export class Feed {
 
   /** The song's objects, a bit each. */
   get known(): number { return this.track?.spatial ? this.song?.known ?? 0 : 0; }
+
+  /** Those that do not just stand on a speaker (timeline.ts), in 7.1.4 or 9.1.6. */
+  loose(wide: boolean): number { return this.track?.spatial ? this.song?.loose[wide ? 1 : 0] ?? 0 : 0; }
 
   /** Moves the display on by `dt` seconds. Returns the largest change, or -1 while the song's data for this moment is not there. */
   step(dt: number): number {
