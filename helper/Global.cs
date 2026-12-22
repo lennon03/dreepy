@@ -167,6 +167,7 @@ namespace Dreepy
         DateTime holdUntil = DateTime.MinValue; // no convolution while Dreepy's player renders a song for headphones itself
         string convWritten = "";                // the convolution lines in dreepy.txt
         volatile bool stop;
+        DateTime pausedUntil = DateTime.MinValue; // Windows asked to end the session: nothing is written until then
 
         // the listening
         Tap main, fallback;
@@ -197,6 +198,19 @@ namespace Dreepy
                 if (settings.Enabled && apo != null && apo.Exists) { setupProblem = apo.Install(); enabledAt = DateTime.UtcNow; }
             }
             new Thread(Loop) { IsBackground = true, Name = "dreepy-global" }.Start();
+        }
+
+        /// <summary>Windows asks to end the session: flat, and no write for a while. A shutdown can still be cancelled and Windows does not
+        /// say so here, so a helper that is still running after that goes on. A session that does end calls Shutdown.</summary>
+        public void Pause(TimeSpan time)
+        {
+            lock (sync)
+            {
+                pausedUntil = DateTime.UtcNow + time;
+                enabledAt = pausedUntil; // listening starts again then: no "cannot listen" before it had its time
+                StopListening();
+                Flat();
+            }
         }
 
         /// <summary>Quit, session end, an unhandled error: listening stops and the EQ file goes flat.</summary>
@@ -442,6 +456,7 @@ namespace Dreepy
             if (stop || apo == null || !apo.Exists) return;
             var now = DateTime.UtcNow;
             if (!settings.Enabled) { StopListening(); return; }
+            if (now < pausedUntil) return;
 
             if (now - lastDeviceCheck > TimeSpan.FromSeconds(1))
             {

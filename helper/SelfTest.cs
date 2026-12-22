@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace Dreepy
 {
@@ -239,9 +240,23 @@ namespace Dreepy
                 g.Tick();
                 Check(Active(g) && File.Exists(apo.DreepyPath), "the failed write is tried again");
 
+                const string flat = "Stage: post-mix\r\nPreamp: 0 dB\r\nStage: post-mix capture\r\n";
+                g.Pause(TimeSpan.FromMilliseconds(300)); // Windows asks to end the session
+                g.Tick();
+                Check(!Active(g) && File.ReadAllText(apo.DreepyPath) == flat, "session ending: flat, and it stays so");
+                Thread.Sleep(400);
+                g.Tick();
+                Check(Active(g) && File.ReadAllText(apo.DreepyPath) != flat, "still running later: it was cancelled, written again");
+
                 g.Set(false, null, null);
                 Check(!Active(g), "off: not active");
+                g.Set(true, null, null);
+                g.Tick();
                 g.Shutdown();
+                g.Tick();
+                g.SetTable(table);
+                g.Tick();
+                Check(!Active(g) && File.ReadAllText(apo.DreepyPath) == flat, "after Shutdown nothing is written any more");
             }
             finally
             {

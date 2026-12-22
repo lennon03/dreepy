@@ -198,7 +198,8 @@ namespace Dreepy
                 timer.Tick += (s, e) => { if (quit.WaitOne(0)) Application.Exit(); };
                 timer.Start();
                 // flat at the end of the session, on an error and on the way out (Dreepy's EQ file never keeps a gain behind)
-                SystemEvents.SessionEnding += (s, e) => Global.I.Shutdown();
+                SystemEvents.SessionEnding += (s, e) => Global.I.Pause(TimeSpan.FromSeconds(30)); // it can still be cancelled
+                SystemEvents.SessionEnded += (s, e) => Global.I.Shutdown();
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => Global.I.Shutdown();
                 Application.ThreadException += (s, e) => { Global.I.FlatNow(); MessageBox.Show(e.Exception.Message, "Dreepy Helper"); };
                 AppDomain.CurrentDomain.ProcessExit += (s, e) => Global.I.Shutdown();
