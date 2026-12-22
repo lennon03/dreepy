@@ -37,6 +37,15 @@ export const needsSetup = (): boolean => !grace.on && lacks(currentPlace()) !== 
 /** Opens Where it works. */
 export function openPlaces(): void { nav.main.page = "where"; nav.openTab("main"); }
 
+/** A place picked that lacks something: the present one stays in use and the page shows what is needed (eq/PlaceNeeds.svelte). */
+export const wanted = $state({ place: null as Place | null });
+/** The one way a place menu picks: moves there only when nothing is lacking. */
+export async function pickPlace(p: Place): Promise<void> {
+  if (p !== currentPlace() && lacks(p) !== null) { wanted.place = p; return; }
+  wanted.place = null;
+  if (p !== currentPlace()) await setPlace(p);
+}
+
 /** After the volume that is followed changed: the gear follows, and nothing gets louder because the volume cap lets go. */
 function settle(change: () => void) {
   const c0 = app.live.capCutDb, pv = app.settings.playerVolumeDb;
@@ -62,7 +71,7 @@ export async function setPlace(p: Place): Promise<void> {
 }
 
 /** "Music player": switches to the player's place and opens it. `at`: the settings page to open there (nav.svelte.ts reads it). */
-export async function openPlayer(at: "" | "ear" | "spatial" | "advanced" = ""): Promise<void> {
+export async function openPlayer(at: "" | "ear" | "spatial" | "advanced" | "library" = ""): Promise<void> {
   if (!hasPlayer(currentPlace())) {
     // a page that has just started may not have the helper yet, and it has to be told to stop
     if (currentPlace() === "computer" && helperSeen()) for (let i = 0; i < 15 && !helper.connected; i++) await new Promise((r) => setTimeout(r, 100));

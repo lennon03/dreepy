@@ -111,9 +111,10 @@ class Nav {
     }
     // back from "Needs the music player" (core/places.svelte.ts openPlayer)
     const to = location.hash.slice(1);
-    if (to === "ear" || to === "spatial" || to === "advanced") {
+    if (to === "ear" || to === "spatial" || to === "advanced" || to === "library") {
       this.sent = true;
       if (to === "ear") { this.eq.tab = "ear"; this.settings = "equalizer"; }
+      else if (to === "library") this.settings = "library";
       else { this.main.page = to; this.settings = "main"; }
       history.replaceState(null, "", location.pathname);
     }
