@@ -31,8 +31,11 @@ export function kWeighting(sampleRate: number): Coefs[] {
   return [preFilter(sampleRate), rlbHighPass(sampleRate)];
 }
 
-/** BS.1770 channel weights: 1 for each channel, but for 5.1 (L R C LFE Ls Rs) the LFE is left out and the surrounds count 1.41. */
+/**
+ * BS.1770 channel weights in the order decoders give the channels: 1 for each, but the LFE is left out and the side
+ * surrounds count 1.41 (4.0, 5.0, 5.1 and 7.1; other layouts are not known, so every channel counts 1).
+ */
 export function channelWeights(channels: number): number[] {
-  if (channels === 6) return [1, 1, 1, 0, 1.41, 1.41];
-  return Array.from({ length: channels }, () => 1);
+  const s = 1.41, known: Record<number, number[]> = { 4: [1, 1, s, s], 5: [1, 1, 1, s, s], 6: [1, 1, 1, 0, s, s], 8: [1, 1, 1, 0, 1, 1, s, s] };
+  return known[channels] ?? Array.from({ length: channels }, () => 1);
 }

@@ -583,6 +583,7 @@ class Player {
       this.loadedId = null;
       this.syncMediaSession();
       this.gaining = true;
+      backend.measureFirst(t.id); // before the songs measured ahead
       let locked = false;
       const got = await backend.trackGain(t.id).catch((e) => { locked = noAccess(e); return null; });
       if (token !== this.token) return; // a newer load wins and owns the flag

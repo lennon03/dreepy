@@ -19,3 +19,31 @@ export function failureMemory() {
     delete: (key: string) => failed.delete(key),
   };
 }
+
+/**
+ * Runs jobs a few at a time: `limit` says how many (asked each time one could start). The song told to go first does, and
+ * may run beside a full house, so it never waits for another to end. `rest` is called when nothing is left.
+ */
+export function makeLanes(limit: () => number, rest: () => void = () => {}) {
+  const waiting: { id: number; start(): void }[] = [];
+  let running = 0, urgent: number | null = null;
+  const next = () => {
+    while (waiting.length) {
+      let at = waiting.findIndex((j) => j.id === urgent);
+      if (running >= limit() + (at < 0 ? 0 : 1)) return;
+      at = Math.max(0, at);
+      running++;
+      waiting.splice(at, 1)[0]!.start();
+    }
+    if (!running) rest();
+  };
+  return {
+    first(id: number) { urgent = id; next(); },
+    run<T>(id: number, job: () => Promise<T>): Promise<T> {
+      return new Promise<T>((resolve, reject) => {
+        waiting.push({ id, start: () => void job().then(resolve, reject).finally(() => { running--; next(); }) });
+        next();
+      });
+    },
+  };
+}
