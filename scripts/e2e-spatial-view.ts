@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { cover, FRAME } from "../web/player/spatial/layout";
+import { cover, FRAME, TALL } from "../web/player/spatial/layout";
 
 const ROOT = join(import.meta.dir, ".."), PWA = join(ROOT, "dist", "pwa");
 const args = process.argv.slice(2), at = args.indexOf("--shots"), shots = at >= 0 ? args[at + 1]! : null;
@@ -292,8 +292,8 @@ try {
     await drawn(10);
     check((await v(page, "__workers")) === 1 && (await page.evaluate(() => (window as any).__gl.filter((g: any) => !g.isContextLost()).length)) === 1, "the living room: still one worker and one WebGL context");
     {
-      const r = (await stage.boundingBox())!, side = Math.min(36, r.width * 0.03), k = Math.max((FRAME.right - FRAME.left) / (r.width - side * 2), (FRAME.top - FRAME.bottom) / (r.height - side * 2)), b = cover(LFE);
-      const x = r.x + r.width / 2 + ((b.left + b.right) / 2 - (FRAME.left + FRAME.right) / 2) / k, y = r.y + r.height / 2 - (b.bottom + 0.2 - (FRAME.top + FRAME.bottom) / 2) / k;
+      const r = (await stage.boundingBox())!, side = Math.min(36, r.width * 0.03), k = Math.max((TALL.right - TALL.left) / (r.width - side * 2), (TALL.top - TALL.bottom) / (r.height - side * 2)), b = cover(LFE, true);
+      const x = r.x + r.width / 2 + ((b.left + b.right) / 2 - (TALL.left + TALL.right) / 2) / k, y = r.y + r.height / 2 - (b.bottom + 0.2 - (TALL.top + TALL.bottom) / 2) / k;
       await page.mouse.click(x, y);
       await page.locator("footer .alone").waitFor({ timeout: 5000 });
       check(true, "the living room: a click on a speaker isolates it");

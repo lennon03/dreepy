@@ -8,7 +8,7 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { LFE } from "../../../shared/spatial/levels";
-import { ROOM, SPEAKERS, TOP } from "./layout";
+import { BODY, ROOM, SPEAKERS, TOP } from "./layout";
 import type { Look, Parts } from "./scene";
 
 const C = {
@@ -89,20 +89,18 @@ function furnish(scene: Scene, renderer: WebGLRenderer, texel: { value: number }
   for (const s of [-1, 1]) { add(box(0.47, 0.5, 0.02), C.sky, s * 0.255, 0, 0.025, pane, false); add(box(0.47, 0.14, 0.02), C.sky2, s * 0.255, -0.18, 0.03, pane, false); }
   add(box(1.2, 0.05, 0.12), C.trim, 0, -0.33, 0.04, pane);
 
-  // a loudspeaker behind each speaker's bars, aimed at the sofa: the front ones on cabinets, the others on stands, the ceiling ones on a mount
+  // a loudspeaker under each speaker's bars, aimed at the sofa: the front ones on cabinets, the others on stands, the ceiling ones on a mount
   const speakers = group(0, 0, 0), SOFA = { y: 0.5, z: 0.45 };
   const cone = (to: Object3D, r: number, x: number, y: number, z: number) => { for (const [k, c, out] of [[1, C.cone, 0.012], [0.42, C.black, 0.02]] as const) add(new CylinderGeometry(r * k, r * k, 0.012, 20).rotateX(Math.PI / 2), c, x, y, z + out, to, false); };
   SPEAKERS.forEach(([x, , z], c) => {
     const top = c >= TOP, front = z < -2, sub = c === LFE, centre = front && x === 0;
     const at = group(x, 0, front ? z + 0.04 : z - 0.1, speakers), yaw = Math.atan2(-x, SOFA.z - z);
-    let foot = 0;
+    const foot = (top ? ROOM.h : 0) + BODY[c]!.foot, bh = BODY[c]!.h;
     if (top) {
-      foot = ROOM.h + 0.02;
-      add(can(0.02, 0.02, 0.14), C.brass, 0, foot + 0.34, 0, at);
-      add(can(0.055, 0.055, 0.025), C.brass, 0, foot + 0.41, 0, at);
+      add(can(0.02, 0.02, 0.14), C.brass, 0, foot + bh + 0.06, 0, at);
+      add(can(0.055, 0.055, 0.025), C.brass, 0, foot + bh + 0.13, 0, at);
     } else if (front && !sub) {
       const cw = centre ? 0.66 : 0.6, half = cw / 2;
-      foot = 0.42;
       add(box(cw, 0.34, 0.3), C.dark, 0, 0.23, 0, at);
       add(box(cw + 0.05, 0.03, 0.34), C.wood, 0, 0.415, 0, at);
       for (const q of [-1, 1]) {
@@ -111,15 +109,14 @@ function furnish(scene: Scene, renderer: WebGLRenderer, texel: { value: number }
         add(box(0.04, 0.06, 0.24), C.dark, q * (half - 0.04), 0.03, 0, at, false);
       }
     } else if (!sub) {
-      foot = 0.5;
       const stand = group(0, 0, 0, at);
       stand.rotation.y = yaw;
       add(box(0.32, 0.035, 0.3), C.dark, 0, 0.018, 0, stand);
-      for (const q of [-1, 1]) add(box(0.045, 0.45, 0.06), C.wood, q * 0.07, 0.255, 0, stand);
-      add(box(0.27, 0.03, 0.25), C.dark, 0, 0.485, 0, stand);
+      for (const q of [-1, 1]) add(box(0.045, foot - 0.05, 0.06), C.wood, q * 0.07, foot / 2, 0, stand);
+      add(box(0.27, 0.03, 0.25), C.dark, 0, foot - 0.015, 0, stand);
     }
-    const [bw, bh, bd] = sub ? [0.42, 0.42, 0.34] : centre ? [0.52, 0.2, 0.2] : top ? [0.28, 0.27, 0.2] : [0.27, 0.42, 0.23];
-    const body = group(0, foot + bh / 2 + 0.01, 0, at);
+    const [bw, bd] = sub ? [0.42, 0.34] : centre ? [0.52, 0.2] : top ? [0.28, 0.2] : [0.27, 0.23];
+    const body = group(0, foot + bh / 2, 0, at);
     body.rotation.order = "YXZ";
     body.rotation.y = sub ? 0 : yaw;
     if (top) body.rotation.x = 0.4;

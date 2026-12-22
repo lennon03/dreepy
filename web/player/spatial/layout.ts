@@ -16,6 +16,10 @@ const PLACE: readonly (readonly [number, number])[] = [
 export type P3 = [number, number, number];
 /** Where each speaker's bars stand. */
 export const SPEAKERS: readonly P3[] = PLACE.map(([x, z], c) => [(x - 0.5) * ROOM.w, c >= TOP ? ROOM.h : 0, (z - 0.5) * ROOM.d]);
+/** The living room's loudspeakers: what each stands on (above its place) and how tall it is. */
+export const BODY: readonly { foot: number; h: number }[] = SPEAKERS.map(([x, , z], c) => (c === LFE ? { foot: 0, h: 0.42 } : c >= TOP ? { foot: 0.02, h: 0.24 } : z < -2 ? { foot: 0.42, h: x ? 0.4 : 0.2 } : z > 2 ? { foot: 0.07, h: 0.3 } : { foot: 0.34, h: 0.4 }));
+/** How far the bars go up to stand on them. */
+export const RAISE: readonly number[] = BODY.map((b, c) => b.foot + b.h + (c >= TOP + 2 ? 0.14 : 0.04)); // more for the rear ceiling ones, seen from above
 export const NAMES: readonly string[] = CHANNELS;
 /** Bars per speaker: LFE carries only its lowest band. */
 export const barsOf = (c: number): number => (c === LFE ? 1 : NB);
@@ -53,33 +57,36 @@ export function project([x, y, z]: P3): [number, number] {
 }
 
 export type Box = { left: number; right: number; bottom: number; top: number };
-/** What a speaker's bars and name cover on the picture. */
-export function cover(c: number): Box {
-  const [x, y] = project(SPEAKERS[c]!), half = Math.max((barsOf(c) * METER.step) / 2, LABEL.w / 2);
-  return { left: x - half, right: x + half, bottom: y + LABEL.y - LABEL.h / 2, top: y + METER.h };
+/** What a speaker's bars and name cover on the picture; `raised`: the bars stand on its loudspeaker, which counts too. */
+export function cover(c: number, raised = false): Box {
+  const p = SPEAKERS[c]!, [x, y] = project(p), foot = raised ? project([p[0], p[1] + RAISE[c]!, p[2]])[1] : y, half = Math.max((barsOf(c) * METER.step) / 2, LABEL.w / 2);
+  return { left: x - half, right: x + half, bottom: y + LABEL.y - LABEL.h / 2, top: foot + METER.h };
 }
-/** What the picture must show: the room and every speaker. */
-export const FRAME: Box = (() => {
-  const all = Array.from({ length: NCH }, (_, c) => cover(c));
+const frame = (raised: boolean): Box => {
+  const all = Array.from({ length: NCH }, (_, c) => cover(c, raised));
   for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, ROOM.h]) {
     const [px, py] = project([(x * ROOM.w) / 2, y, (z * ROOM.d) / 2]);
     all.push({ left: px, right: px, bottom: py, top: py });
   }
   return { left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)), bottom: Math.min(...all.map((b) => b.bottom)), top: Math.max(...all.map((b) => b.top)) };
-})();
+};
+/** What the picture must show: the room and every speaker. */
+export const FRAME = frame(false);
+/** The same for the living room, whose bars can stand higher. One frame for both, so that the room stays put when the loudspeakers go. */
+export const TALL = frame(true);
 
 /** Room units per css pixel in a picture of this size, and its middle. */
-export function view(w: number, h: number): { k: number; x: number; y: number } {
+export function view(w: number, h: number, f: Box = FRAME): { k: number; x: number; y: number } {
   const side = Math.min(36, w * 0.03);
   return {
-    k: Math.max((FRAME.right - FRAME.left) / Math.max(50, w - side * 2), (FRAME.top - FRAME.bottom) / Math.max(50, h - side * 2)),
-    x: (FRAME.left + FRAME.right) / 2, y: (FRAME.top + FRAME.bottom) / 2,
+    k: Math.max((f.right - f.left) / Math.max(50, w - side * 2), (f.top - f.bottom) / Math.max(50, h - side * 2)),
+    x: (f.left + f.right) / 2, y: (f.top + f.bottom) / 2,
   };
 }
 const REACH = 16; // px around an object
 /** What is at a point of the picture (css pixels): an object in `shown` before the speaker behind it. */
-export function pick(px: number, py: number, w: number, h: number, place: Float32Array, shown: ArrayLike<number>): { kind: "objects" | "speakers"; index: number } | null {
-  const v = view(w, h), x = v.x + (px - w / 2) * v.k, y = v.y - (py - h / 2) * v.k;
+export function pick(px: number, py: number, w: number, h: number, place: Float32Array, shown: ArrayLike<number>, f: Box = FRAME, raised = false): { kind: "objects" | "speakers"; index: number } | null {
+  const v = view(w, h, f), x = v.x + (px - w / 2) * v.k, y = v.y - (py - h / 2) * v.k;
   let best = -1, near = REACH * v.k;
   for (let s = 0; s < shown.length; s++) {
     if (shown[s]! < 0.5) continue;
@@ -87,6 +94,6 @@ export function pick(px: number, py: number, w: number, h: number, place: Float3
     if (d < near) { near = d; best = s; }
   }
   if (best >= 0) return { kind: "objects", index: best };
-  const c = SPEAKERS.findIndex((_, i) => { const b = cover(i); return x >= b.left && x <= b.right && y >= b.bottom && y <= b.top; });
+  const c = SPEAKERS.findIndex((_, i) => { const b = cover(i, raised); return x >= b.left && x <= b.right && y >= b.bottom && y <= b.top; });
   return c < 0 ? null : { kind: "speakers", index: c };
 }
