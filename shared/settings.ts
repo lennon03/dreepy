@@ -111,6 +111,7 @@ export function cleanSettings(raw: unknown): Settings {
 
   const s: Settings = {
     ...d, ...x, version: 1,
+    // on when missing, not DEFAULT_SETTINGS' off: saved settings without a switch were heard with it on
     eqEnabled: bool(x.eqEnabled, true), fixedEnabled: bool(x.fixedEnabled, true), volumeEqEnabled: bool(x.volumeEqEnabled, true), boostAmount: num(x.boostAmount, 0, MAX_BOOST_AMOUNT, 1),
     profiles, profileId: own?.id ?? BUILTIN_ID, groups: g1, fixedFilters, earResults: earResults(x.earResults),
     gearProfiles, gearProfileId: g.id, ...now, levelUnit: oneOf(x.levelUnit, ["percent", "db"], "db"), lowMarginDb: num(x.lowMarginDb, 0, 40, 0),

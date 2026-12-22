@@ -52,7 +52,7 @@ describe("global table", () => {
 });
 
 describe("buildGlobalTable", () => {
-  const settings = () => ({ ...structuredClone(DEFAULT_SETTINGS), preampDb: -6 });
+  const settings = () => ({ ...structuredClone(DEFAULT_SETTINGS), fixedEnabled: true, preampDb: -6 });
   const built = (s = settings()) => { const t = buildGlobalTable(s); if (typeof t === "string") throw new Error(t); return t; };
 
   test("always passes the helper's validation, and the interpolated row is what computeLevel gives", () => {
@@ -128,6 +128,7 @@ describe("global mode in the apps", () => {
   });
   test("the table is small enough for the 64 KB body", () => {
     const s = structuredClone(DEFAULT_SETTINGS);
+    s.fixedEnabled = true;
     s.fixedFilters = Array.from({ length: 24 }, (_, i) => ({ freq: 50 * 1.25 ** i, q: 1.1, gainDb: 3.37 }));
     const t = buildGlobalTable(s);
     if (typeof t === "string") throw new Error(t);

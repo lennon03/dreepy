@@ -24,7 +24,8 @@ test("good settings come back unchanged, with keys of a newer version", () => {
 });
 
 test("garbage gives the defaults", () => {
-  for (const x of [null, undefined, 5, "x", [], {}]) expect(cleanSettings(x)).toEqual(DEFAULT_SETTINGS);
+  for (const x of [null, undefined, 5, "x", []]) expect(cleanSettings(x)).toEqual(DEFAULT_SETTINGS);
+  expect(cleanSettings({})).toEqual({ ...DEFAULT_SETTINGS, fixedEnabled: true }); // something was saved: see below
   // every part in turn replaced by something else: never throws, and always settings the app can use
   const s = full(), keys = Object.keys(s) as (keyof Settings)[];
   for (const k of keys) for (const bad of [null, 5, "x", [null, 5, {}], { a: [] }]) {
@@ -33,6 +34,15 @@ test("garbage gives the defaults", () => {
     expect(c.profiles.some((p) => p.id === c.profileId) && c.gearProfiles.some((p) => p.id === c.gearProfileId)).toBe(true);
     if (k !== "profiles") expect(c.profiles).toEqual(s.profiles);
   }
+});
+
+test("the fixed equalizer: off on a first run, on when saved settings have no switch for it, else as saved", () => {
+  expect(cleanSettings(null).fixedEnabled).toBe(false);
+  const { fixedEnabled: _, ...old } = full();
+  expect(cleanSettings(json(old)).fixedEnabled).toBe(true);
+  const file = readExport(JSON.stringify({ app: "Dreepy", exportVersion: 1, settings: old, curves: [] }));
+  expect(file!.settings.fixedEnabled).toBe(true);
+  for (const fixedEnabled of [true, false]) expect(cleanSettings(json({ ...old, fixedEnabled })).fixedEnabled).toBe(fixedEnabled);
 });
 
 test("only the bad part is lost", () => {
