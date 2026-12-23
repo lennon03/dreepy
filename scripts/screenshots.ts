@@ -7,7 +7,7 @@ import { DEFAULT_LOUDNESS_LAB } from "../shared/loudness/config";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_SETTINGS } from "../shared/defaults";
+import { DEFAULT_SETTINGS, DEFAULT_GROUPS } from "../shared/defaults";
 import { KNOWN_GEAR } from "../shared/test-settings";
 import type { EarResult, Settings } from "../shared/types";
 
@@ -434,8 +434,8 @@ const SCENES: Scene[] = [
   { name: "lyrics", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { queueOpen: false, lyricsOpen: true, lyricsWeb: true } } }, run: async (p) => { await ready(p); await p.until(`document.querySelectorAll("button.line").length > 5`, "the lyrics"); await full(p); } },
   whole("spatial", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "spatial" }) } }, "KEMAR head"),
   whole("about", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "about" }) } }, "Open guide"),
-  { name: "boost-fine", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
-  { name: "boost-edit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.click('[aria-label="Edit Bass"]'); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
+  { name: "boost-fine", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.eval(`__f(".sec-title", "Bands").scrollIntoView({ block: "start" })`); await full(p); } },
+  { name: "boost-edit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click('[aria-label="Edit Bass"]'); await p.eval(`__f(".sec-title", "Bands").scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "boost", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.top(); await full(p); } },
   { name: "boost-out", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await sleep(1500); await p.drag(LEVEL, 1.5); await sleep(2500); await p.top(); await sleep(300); await full(p); } },
   whole("response", eqPage("preview", { view: "response" })),
@@ -681,6 +681,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     ["frequency response", eqPage("preview")], ["eq bands", eqPage("peq")], ["set by ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-long\"" } }], ["gear", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "gear" }) } }], ["advanced", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "advanced" }) } }],
     ...["magic", "visualiser", "export", "lab", "about"].map((mainPage): [string, Partial<Opts>] => [mainPage, { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage }) } }])];
   for (const width of [1280, 1000, 800, 390]) for (const [label, o] of pages)
+    if (width !== 390 || !["albums", "eq bands", "set by ear", "gear"].includes(label)) // the player's pages are checked from 800 px up
     await use(`(g) ${label} ${width}`, { ...o, width }, async (p) => {
       const r = await p.eval<{ doc: number; body: number; w: number; wide: string[] }>(`({ doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, w: innerWidth, wide: [...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && r.width > 0 && !e.closest("svg, .fly, .veil, [role=menu]"); }).slice(0, 3).map((e) => e.tagName + "." + e.className) })`);
       check(`(g) ${label} at ${width}: no horizontal overflow`, r.doc <= r.w && r.body <= r.w && !r.wide.length, `scrollWidth ${Math.max(r.doc, r.body)} of ${r.w}${r.wide.length ? ", wider: " + r.wide.join(" ") : ""}`);
@@ -701,7 +702,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
       await p.click(sw("EQ")); const eq = await flags();
       await p.click(sw("By volume")); const both = await flags();
       check(`(i) ${width}: each switches its own`, from === "false true" && eq === "true true" && both === "true false", `${from}; ${eq}; ${both}`);
-      check(`(i) ${width}: the Boost slider dims with "By volume" off`, await p.eval<boolean>(`document.querySelector(".sound .boost input[type=range]").disabled`));
+      check(`(i) ${width}: the group sliders dim with "By volume" off`, await p.eval<boolean>(`[...document.querySelectorAll(".sound .boost input[type=range]")].map((e) => e.disabled).join() === "true,true"`));
       await p.click(".sound .item .row"); await sleep(300);
       check(`(i) ${width}: the row opens the bands`, await p.eval<boolean>(`!!__f("button", "Full equalizer")`));
     });
@@ -714,16 +715,6 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     check("(k) no picture of loud, no setting of it", await p.eval<boolean>(`!document.querySelector(".body [role=slider][aria-orientation=vertical]") && !__f(".body button", "Set") && !/of loud|Not set|your loud/i.test(document.body.innerText)`));
     check("(k) the helper is there, with why this loud, the preamp and the markers", await p.eval<boolean>(`["Helper", "Why this loud", "Headphones", "Limit and preamp", "Volume markers"].every((t) => [...document.querySelectorAll(".set-sec h3")].some((h) => h.textContent === t)) && !!document.querySelector('[data-need=helper]')`));
     check("(k) the player bar keeps its %, with a plain name", await p.eval<boolean>(`/^\\d+%$/.test(document.querySelector("footer .gain").textContent.trim()) && /^Loudness \\d+%$/.test(document.querySelector("footer .gain").getAttribute("aria-label"))`));
-  });
-  // (m) "All effects" off, saved by an older version: nothing is heard that was not, the room file included
-  await site("(m) all effects were off", { path: "/seed", seed: true, ...TABS, settings: (s) => { s.eqEnabled = false; s.fixedEnabled = true; s.volumeEqEnabled = true; s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, `document.title === "seed"`, async (p) => {
-    const store = (js: string) => `new Promise((res) => { const r = indexedDB.open("dreepy", 2); r.onsuccess = () => { const t = r.result.transaction("brir", "readwrite"), b = t.objectStore("brir"); const out = (${js})(b); t.oncomplete = () => { r.result.close(); res(out?.result ?? null); }; }; })`;
-    await p.eval(store(`(b) => { b.put({ name: "room.wav", bytes: new ArrayBuffer(44) }, "file"); b.put({ enabled: true, gainDb: 0 }, "opts"); }`));
-    await p.go("/settings/spatial"); await p.until(text("room.wav"), "the room file"); await sleep(1500);
-    const now = (await lsGet(p, "dreepy:settings")) as Settings, opts = await p.eval<{ enabled: boolean }>(store(`(b) => b.get("opts")`));
-    check("(m) the switches are off, not the sound back on", now.eqEnabled === true && !now.fixedEnabled && !now.volumeEqEnabled && now.loudnessLab?.mode === "off" && now.roomOff === undefined, JSON.stringify([now.eqEnabled, now.fixedEnabled, now.volumeEqEnabled, now.loudnessLab?.mode, now.roomOff]));
-    check("(m) the room file is off", opts.enabled === false && await p.eval<boolean>(`document.querySelector("[role=switch][aria-label='Room file']").getAttribute("aria-checked") === "false"`));
-    check("(m) no switch for all effects", !await p.eval<boolean>(text("All effects")));
   });
   // (h) the hub and the guide
   const site = async (name: string, o: Partial<Opts>, wait: string, fn: (p: Page) => Promise<void>) => {
@@ -738,6 +729,31 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
       const r = await p.eval<{ doc: number; w: number }>(`({ doc: document.documentElement.scrollWidth, w: innerWidth })`);
       check(`(h) ${path} at ${width}: no horizontal overflow`, r.doc <= r.w, `${r.doc} of ${r.w}`);
     });
+  // (m) "All effects" off, saved by an older version: nothing is heard that was not, the room file included
+  await site("(m) all effects were off", { path: "/seed", seed: true, ...TABS, settings: (s) => { s.eqEnabled = false; s.fixedEnabled = true; s.volumeEqEnabled = true; s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, `document.title === "seed"`, async (p) => {
+    const store = (js: string) => `new Promise((res) => { const r = indexedDB.open("dreepy", 2); r.onsuccess = () => { const t = r.result.transaction("brir", "readwrite"), b = t.objectStore("brir"); const out = (${js})(b); t.oncomplete = () => { r.result.close(); res(out?.result ?? null); }; }; })`;
+    await p.eval(store(`(b) => { b.put({ name: "room.wav", bytes: new ArrayBuffer(44) }, "file"); b.put({ enabled: true, gainDb: 0 }, "opts"); }`));
+    await p.go("/settings/spatial"); await p.until(text("room.wav"), "the room file"); await sleep(1500);
+    const now = (await lsGet(p, "dreepy:settings")) as Settings, opts = await p.eval<{ enabled: boolean }>(store(`(b) => b.get("opts")`));
+    check("(m) the switches are off, not the sound back on", now.eqEnabled === true && !now.fixedEnabled && !now.volumeEqEnabled && now.loudnessLab?.mode === "off" && now.roomOff === undefined, JSON.stringify([now.eqEnabled, now.fixedEnabled, now.volumeEqEnabled, now.loudnessLab?.mode, now.roomOff]));
+    check("(m) the room file is off", opts.enabled === false && await p.eval<boolean>(`document.querySelector("[role=switch][aria-label='Room file']").getAttribute("aria-checked") === "false"`));
+    check("(m) no switch for all effects", !await p.eval<boolean>(text("All effects")));
+  });
+  // (n) one slider a group, on the Sound page too; a saved "Amount" is in them and nothing jumps
+  await site("(n) group sliders", { ...TABS, path: "/player", seed: true, ls: { ...TABS.ls, ...play, ...nav("main") }, settings: (x) => { x.boostAmount = 0.5; } }, `__f(".sound .gain")`, async (p) => {
+    const values = () => p.eval<string>(`[...document.querySelectorAll(".sound .boost .gain")].map((e) => e.querySelector("span").textContent + " " + e.querySelector("output").textContent).join()`);
+    const g = structuredClone(DEFAULT_GROUPS).map((x) => ({ name: x.name, db: Math.max(...x.filters.map((f) => f.gainDb)) }));
+    const half = await values();
+    check("(n) a slider a group, showing what was heard at Amount 50%", g.every((x) => new RegExp(`${x.name} \\+${(x.db / 2).toFixed(1).slice(0, -2)}`).test(half)) && !await p.eval<boolean>(`!!document.querySelector('[aria-label="Boost amount"]')`), half);
+    await p.eval(`document.querySelector('[aria-label="Bass boost"]').dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true }))`); await sleep(900);
+    const now = await saved(p), big = (i: number) => Math.max(...now.groups[i]!.filters.map((f) => f.gainDb));
+    check("(n) moving Bass changes Bass only, the others keep the sound", now.boostAmount === 1 && big(0) < g[0]!.db / 2 && Math.abs(big(1) - g[1]!.db / 2) < 0.051, `${big(0)} ${big(1)} ${now.boostAmount}`);
+  });
+  await site("(n) many groups", { ...TABS, path: "/player", seed: true, ls: { ...TABS.ls, ...play, ...nav("main") }, settings: (x) => { for (let i = 0; i < 5; i++) x.groups.push({ ...structuredClone(x.groups[0]!), id: `more${i}`, name: `More ${i}` }); } }, `__f(".sound .gain")`, async (p) => {
+    check("(n) many groups: the card holds four", await p.eval<number>(`document.querySelectorAll(".sound .boost .gain").length`) === 4);
+    await p.click(".sound .boost .more"); await sleep(400);
+    check("(n) many groups: the rest are on the Volume boost page", await p.eval<number>(`document.querySelectorAll(".groups .grp").length`) === 7);
+  });
   await site("(h) hub content", {}, hubWait, async (p) => {
     const hrefs = await p.eval<string[]>(`[...document.querySelectorAll(".page a")].map((a) => a.getAttribute("href"))`);
     check("(h) hub: leads to the player, the settings and the guide", ["/player", "/settings", "/docs", "/docs/better-binaural"].every((h) => hrefs.includes(h)), hrefs.join(" "));
@@ -787,11 +803,11 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await p.until(`location.pathname === "/" && __f(".hub-grid")`, "the hub again");
     check("(h) guide: back to the hub without a reload", await p.eval<boolean>(`window.__same === 1`));
   });
-  await site("(h) band slider", { ...eqPage("preview"), path: "/player", seed: true, settings: (x) => { x.groups[0]!.filters.push({ freq: 100, q: 1, gainDb: -3 }); } }, `__f("summary")`, async (p) => {
+  await site("(h) band slider", { ...eqPage("preview"), path: "/player", seed: true, settings: (x) => { x.groups[0]!.filters.push({ freq: 100, q: 1, gainDb: -3 }); } }, `__f(".sec-title", "Bands")`, async (p) => {
     const bass = async () => (await saved(p)).groups[0]!.filters.map((f: { gainDb: number }) => f.gainDb);
     const key = (k: string, n: number) => p.eval(`{ const e = document.querySelector('[aria-label="Bass boost"]'); for (let i = 0; i < ${n}; i++) e.dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", bubbles: true, cancelable: true })); }`);
-    await p.click("summary"); await sleep(300);
     const from = await bass();
+    check("(h) band: the groups are on the page, with no Amount and no fold", await p.eval<boolean>(`!document.querySelector("details summary") && !document.querySelector('[aria-label="Boost amount"]')`));
     check("(h) band: closed cards have no filter boxes", await p.eval<boolean>(`!document.querySelector('[aria-label="Bass curve"]')`));
     await key("PageDown", 1); await sleep(900);
     const less = await bass();

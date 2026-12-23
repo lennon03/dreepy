@@ -1,6 +1,6 @@
 # Dreepy guide
 
-Dreepy improves how music sounds: a boost that follows the volume, an equalizer, spatial audio and convolution, in its player, your browser or the whole computer. This guide covers the web version, the main one.
+Dreepy improves how music sounds: a boost that follows the volume, an equalizer, spatial audio and room files, in its player, your browser or the whole computer. This guide covers the web version, the main one.
 
 1. [Getting started](getting-started.md): open it, install it, add music, play.
 2. [Where it works](modes.md): the player, the browser or the whole computer, and what each needs.

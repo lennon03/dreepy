@@ -10,11 +10,9 @@ Everything is shown in % of a range you set with markers:
 - **100%** is full: the loudest marker (by default "Loudest"), where the boost ends.
 - Louder than that there is no boost, and the header says "Over 100%".
 
-The number in the header, next to the **All effects** switch, is the level you hear now on this scale.
+## How much
 
-## Amount
-
-The **Amount** slider makes the whole boost weaker or stronger, from off to 150%. It is also on the Sound page, as **Boost**. For most people this is the only setting to touch.
+Each group has one slider: the most it adds when you listen quietly. The built-in profile has **Bass** and **Treble**. The same sliders are on the Sound page. **By volume**, on the Sound page and above the groups, switches the whole boost on and off.
 
 ## The two previews
 
@@ -22,7 +20,7 @@ Use the switch at the top of the page.
 
 The row above the graph says the volume and how much each group is boosted there.
 
-**By volume** shows how much each group is boosted (in dB) at each volume. The volume runs from quiet on the left to loud on the right. The scale runs from 0 to +12 dB. It goes higher only for a larger boost, and below 0 only for a cut. While the boost or all effects are off, the lines are grey and the row says so. Solid lines are the boost Dreepy uses. The dotted vertical lines are your markers. Their names are under the slider.
+**By volume** shows how much each group is boosted (in dB) at each volume. The volume runs from quiet on the left to loud on the right. The scale runs from 0 to +12 dB. It goes higher only for a larger boost, and below 0 only for a cut. While the boost is off, the lines are grey and the row says so. Solid lines are the boost Dreepy uses. The dotted vertical lines are your markers. Their names are under the slider.
 
 ![By volume](../screenshots/boost.webp)
 
@@ -52,15 +50,13 @@ Markers are levels at your ear that you name yourself. Each [profile](getting-st
 - **Graphs start below the quietest marker by** adds room to the left of 0%.
 - The volume limit caps the volume, not a marker.
 
-## Fine-tune: groups
+## Bands
 
-**Fine-tune** at the bottom of the page holds the groups.
+The groups are under the graph.
 
-![Fine-tune](../screenshots/boost-fine.webp)
+![Bands](../screenshots/boost-fine.webp)
 
-The built-in profile has **Bass** and **Treble**. Each has a switch and one slider: the most it adds when you listen quietly.
-
-**Edit** shows the rest. Set by ear and the Magic finder fill these in for you:
+Each group has a switch and its slider. **Edit** shows the rest. Set by ear and the Magic finder fill these in for you:
 
 ![A group's details](../screenshots/boost-edit.webp)
 
@@ -68,18 +64,15 @@ The built-in profile has **Bass** and **Treble**. Each has a switch and one slid
 - a **Curve** (Power by default) and its **Power**: how fast the boost grows as you turn down;
 - **Full below**: the second slider, a volume. At and below it the group has its full boost, above it the boost shrinks to nothing at 100%. It takes a marker when you come near one, shows its name and moves with that marker.
 
-**Add group** adds one. Changes apply at once. A Set by ear result sets the amount back to 100%.
+**Add group** adds one. Changes apply at once.
 
 ## Magic finder
 
-A card on the Sound page works the group values out from how hearing changes with volume (ISO 226). It asks for three things:
+**Magic finder**, under Set by ear on the Sound page, works the group values out from how hearing changes with volume (ISO 226). It asks for three things:
 
 1. **Your IEM (or headphones, or speakers) and amp**: sensitivity in dB/Vrms, or in dB/mW with the impedance, and the amp's output in Vrms. Or type the loudest level in dB if you know it.
 2. **System volume**: it has to be read, which takes the [helper](helper.md). The card shows the level at your ear now.
 3. **The volume that sounds right to you**, in dB at your ear. **Use the volume now** takes the level playing now.
 
-**Find my values** puts the result in the profile in use and sets the amount back to 100%; **Undo** takes it back. A boost that grows comes in over a few seconds. It is an estimate and may be inaccurate: your ears decide. It needs a computer, not a phone.
+**Find my values** puts the result in the profile in use; **Undo** takes it back. A boost that grows comes in over a few seconds. It is an estimate and may be inaccurate: your ears decide. It needs a computer, not a phone.
 
-## Loud
-
-Your loud (100%) is where the boost ends. Say what it is under Settings, **Loudness** (see [Getting started](getting-started.md)), before you measure markers or run Set by ear. The percentages on this page run over your markers, so they are not the same numbers as "% of loud".

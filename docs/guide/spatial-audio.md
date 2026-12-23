@@ -12,9 +12,9 @@ This is experimental. It works with the streams that were tried, and some others
 
 ## How they play
 
-Settings, **Spatial audio** opens the choices in place; **All options** there has the rest. Switch while a song plays: it goes on at the same place with the new head.
+Settings, **Spatial audio** opens the choices in place, under **Atmos songs**; **All options** there has the rest. Switch while a song plays: it goes on at the same place with the new head.
 
-![Spatial & convolution](../screenshots/spatial.webp)
+![Spatial audio](../screenshots/spatial.webp)
 
 | Choice | What you hear |
 |---|---|
@@ -29,7 +29,9 @@ Settings, **Spatial audio** opens the choices in place; **All options** there ha
 
 The heads are for headphones. On speakers, choose **Stereo**.
 
-A song that is already mixed for headphones is not run through the room sound (BRIR) again.
+## Stereo songs: the room file
+
+A **room file** is a room's sound for headphones, an impulse response (BRIR): a WAV with 4 channels, L to L, L to R, R to L and R to R. Load it under **Stereo songs**. It works on stereo songs, and on Atmos songs set to **Stereo**. Atmos songs played with a head skip it.
 
 ## Seeing it
 
