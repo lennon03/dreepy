@@ -16,7 +16,7 @@
 
   let { section, instead = false }: { section: string | null; instead?: boolean } = $props();
   const FIRST = "sound";
-  const OLD: Record<string, string> = { mode: "where" }; // addresses of older versions
+  const OLD: Record<string, string> = { where: "gear", mode: "gear" }; // addresses of older versions
   const hidden = hiddenEntries(true);
   const open = (id: string) => (entries.find((e) => e.id === (OLD[id] ?? id) && !hidden.includes(e.id)) ?? entries.find((e) => e.id === FIRST)!).open();
 

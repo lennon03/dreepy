@@ -1,18 +1,19 @@
 <script lang="ts">
-  // Bit-perfect playback (Where it works, with the player): the switch, the output device, and what the song gets now.
+  // Bit-perfect playback (Advanced, with the player): the switch, the output device, and what the song gets now.
   // The helper is only asked once the person wants this: reaching localhost can make the browser ask a question.
   import type { OutputInfo } from "../../shared/output";
   import { useHelper } from "../core/helper.svelte";
   import { bit, bitLabel, outputInfo, setBitPerfect, setOutputDevice } from "../core/output.svelte";
   import Switch from "../player/ui/Switch.svelte";
+  import { helperUrl } from "./globalText";
 
   let info = $state<OutputInfo | "none" | "old" | null>(null);
   let confirming = $state(false); // the warning is shown, and it is not on yet
   let failed = $state<string | null>(null);
 
   const usable = $derived(typeof info === "object" && info !== null && info.supported ? info : null);
-  const problem = $derived(info === "none" ? "The helper is not running. Start it, or set it up above."
-    : info === "old" ? "This helper is too old for bit-perfect playback. Get the newest one."
+  const problem = $derived(info === "none" ? "The helper is not running. Start it, or download it."
+    : info === "old" ? "This helper is too old for bit-perfect playback."
     : info && !info.supported ? info.problem : null);
   const label = $derived(bitLabel());
 
@@ -40,7 +41,6 @@
 </script>
 
 <section class="set-sec">
-  <div class="set-sec-hd"><h3 class="sec-title">Bit-perfect</h3></div>
   <div class="set-card rows">
     <div class="lab set-row">
       <div class="t">Bit-perfect playback<small>The helper plays the song straight to your DAC, in exclusive mode, with nothing changed</small></div>
@@ -52,7 +52,8 @@
         <div class="btns"><button class="btn primary" onclick={turnOn}>Turn on</button><button class="btn" onclick={() => (confirming = false)}>Cancel</button></div>
       </div>
     {/if}
-    {#if problem}<div class="set-row"><p class="bad" role="alert">{problem}</p></div>{/if}
+    {#if problem}<div class="lab set-row"><div class="t bad" role="alert">{problem}</div>
+      {#if info === "none" || info === "old"}<a class="btn" href={helperUrl} rel="noopener">Download</a>{/if}</div>{/if}
     {#if bit.on && usable}
       <div class="lab set-row">
         <div class="t">Output device<small>A device that is gone is never replaced by another one</small></div>
@@ -70,6 +71,7 @@
 
 <style>
   .rows > :global(* + *) { border-top: 1px solid var(--line); }
+  a.btn { text-decoration: none; }
   .warn { flex-direction: column; align-items: stretch; gap: 12px; }
   .warn p, .bad { font-size: 13px; line-height: 18px; color: var(--text2); }
   .warn b { color: var(--text); }

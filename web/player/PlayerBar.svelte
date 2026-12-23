@@ -32,7 +32,7 @@
   // bit-perfect: the helper plays at full level, so Dreepy's volume does nothing
   const direct = $derived(bit.using);
   const format = $derived(bitLabel());
-  const toBit = () => { nav.main.page = "where"; nav.openTab("main"); };
+  const toBit = () => { nav.main.page = "advanced"; nav.openTab("main"); };
   function setDb(v: number) {
     if (direct || !Number.isFinite(v)) return;
     v = Math.min(0, Math.max(PLAYER_MIN_DB, v));
@@ -100,7 +100,7 @@
   <div class="panel right" style:width="{nav.ui.size.right + 140}px">
     <div class="in">
       {#if format}<button class="gain" class:good={format.good} onclick={toBit} use:tip={format.long}>{format.short}</button>{/if}
-      {#if !format}<button class="gain" onclick={openVolume} aria-label="Volume: {loud.spoken}" use:tip={loud.spoken}>{loud.text}</button>{/if}
+      {#if !format}<button class="gain" onclick={openVolume} aria-label={loud.spoken} use:tip={loud.spoken}>{loud.text}</button>{/if}
       {#if direct}<div class="gap"></div>{:else}
       <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
       <div class="vol" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>

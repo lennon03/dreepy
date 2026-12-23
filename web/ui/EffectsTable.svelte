@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Which effect works in which place. The one honest answer to "what does this do, and where", in Where it works.
+  // Which effect works in which place. The one honest answer to "what does this do, and where", in About.
   import { PLACES, type Place } from "../../shared/mode";
   import Icon from "../player/ui/Icon.svelte";
   let { on = null }: { on?: Place | null } = $props();
@@ -8,7 +8,7 @@
     ["Equalizer", ["player", "browser", "computer"]],
     ["Even loudness", ["player", "browser", "computer"]],
     ["Spatial audio", ["player"]],
-    ["Convolution", ["player", "computer"]],
+    ["Room file", ["player", "computer"]],
   ];
 </script>
 <table>

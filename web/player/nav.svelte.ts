@@ -12,10 +12,10 @@ export type View =
 export type SettingsTab = "library" | "equalizer" | "main";
 export type EqTab = "preview" | "peq" | "ear";
 /** The settings pages that are not the library or an equalizer tab, each its own entry in the settings nav. */
-export const MAIN_PAGES = ["sound", "where", "spatial", "gear", "advanced", "about"] as const;
+export const MAIN_PAGES = ["sound", "gear", "magic", "spatial", "visualiser", "export", "lab", "advanced", "output", "about"] as const;
 export type MainPage = (typeof MAIN_PAGES)[number];
 /** Page names an older version saved. */
-const OLD_PAGES: Record<string, MainPage> = { mode: "where", extension: "where", global: "where" };
+const OLD_PAGES: Record<string, MainPage> = { where: "gear", mode: "gear", extension: "gear", global: "gear" };
 const mainPage = (x: unknown): MainPage => MAIN_PAGES.find((p) => p === x) ?? OLD_PAGES[String(x)] ?? "sound";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
@@ -51,10 +51,10 @@ class Nav {
   /** Where the equalizer is, kept between visits. */
   eq = $state<{ tab: EqTab }>({ tab: "preview" });
   /** Which of the main pages shows. */
-  main = $state<{ page: MainPage; advanced: "general" | "output" }>({ page: "sound", advanced: "general" });
-  /** The Volume page should open Advanced at the markers (true) or the limit when it shows; that page takes the flag. */
+  main = $state<{ page: MainPage }>({ page: "sound" });
+  /** The Loudness page should open at the markers (true) or the limit when it shows; that page takes the flag. */
   toRange = $state<boolean | "limit">(false);
-  /** Advanced should scroll to the sidebar visualiser; VisPicker takes the flag. */
+  /** The Visualiser page should scroll to its choice; VisPicker takes the flag. */
   toVis = $state(false);
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
@@ -104,13 +104,13 @@ class Nav {
     // the extension's Settings button opens the page here
     if (location.hash === "#extension") {
       this.settings = "main";
-      this.main.page = "where";
+      this.main.page = "gear";
       history.replaceState(null, "", location.pathname);
     }
     // back from "Needs the music player" (core/places.svelte.ts openPlayer)
     const to = location.hash.slice(1);
     if (to === "visualiser") { this.openVisualiser(); history.replaceState(null, "", location.pathname); }
-    else if (to === "ear" || to === "spatial" || to === "advanced" || to === "library") {
+    else if (to === "ear" || to === "spatial" || to === "advanced" || to === "lab" || to === "library") {
       if (to === "ear") { this.eq.tab = "ear"; this.settings = "equalizer"; }
       else if (to === "library") this.settings = "library";
       else { this.main.page = to; this.settings = "main"; }
@@ -129,7 +129,7 @@ class Nav {
     else { if (main) this.main.page = "sound"; this.openTab(t); }
   }
   /** The settings at the choice of the sidebar visualiser. */
-  openVisualiser() { this.main.page = "advanced"; this.main.advanced = "general"; this.toVis = true; this.openTab("main"); }
+  openVisualiser() { this.main.page = "visualiser"; this.toVis = true; this.openTab("main"); }
   /** The panel on the right: the queue or the lyrics, one at a time. The button of the one that shows closes it. */
   togglePanel(p: "queue" | "lyrics") {
     const open = this.panel !== p || (this.phone && !!this.settings);

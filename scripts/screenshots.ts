@@ -379,7 +379,7 @@ const MUSIC = { sc: {}, ls: { "dreepy.mode": "\"music\"" } };
 /** The player, with the helper and the extension there (the player is only there in its own place). */
 const TABS = { sc: READY, ls: { "dreepy.mode": "\"music\"", "dreepy.helperSeen": "1" } };
 const COMPUTER: Partial<Sc> = { ext: true, helper: true, global: { supported: true, enabled: true, active: true, loudness: true, lufs: -14.2, correctionDb: -2.1, gainDb: -2.1 } };
-const modePage = (m: string, sc: Partial<Sc>): Partial<Opts> => ({ sc, ls: { "dreepy.mode": JSON.stringify(m), ...(sc.helper ? { "dreepy.helperSeen": "1" } : {}), ...play, ...nav("main", { mainPage: "where" }) } });
+const modePage = (m: string, sc: Partial<Sc>): Partial<Opts> => ({ sc, ls: { "dreepy.mode": JSON.stringify(m), ...(sc.helper ? { "dreepy.helperSeen": "1" } : {}), ...play, ...nav("main", { mainPage: "gear" }) } });
 const eqPage = (tab: string, preview: object = {}): Partial<Opts> => ({ ...TABS, ls: { ...TABS.ls, ...play, ...nav("equalizer", { eqTab: tab }), "dreepy.preview": { view: "response", follow: false, slider: null, earId: null, fitKind: "power", showFit: true, ...preview } } });
 const LEVEL = `input[aria-label="Preview level"]`;
 const text = (t: string) => `document.body.innerText.includes(${JSON.stringify(t)})`;
@@ -387,12 +387,8 @@ const text = (t: string) => `document.body.innerText.includes(${JSON.stringify(t
 const openMenu = async (p: Page) => { await p.until(`__f(".mode")`); await sleep(1000); await p.click(".mode"); await p.until(`__f("[role=menu]")`); await p.settle(600); };
 // outside the player's place the settings stand where the player would be (no player bar)
 const SETTINGS = `__f(".sound, .page-title")`;
-/** A row of the Sound page, opening Advanced for the ones under it. */
-const row = async (p: Page, label: string) => {
-  if (!await p.eval<boolean>(`!!__f(".sound .row, .sound .more", ${JSON.stringify(label)})`)) await p.click(".sound .row", "Advanced");
-  await sleep(200); await p.click(".sound .row, .sound button.more", label); await sleep(400);
-};
-const toSound = async (p: Page) => { await p.click("[aria-label='Back to Sound']"); await sleep(400); };
+/** A row of the Sound page. */
+const row = async (p: Page, label: string) => { await p.click(".sound .row", label); await sleep(400); };
 const waitApp = (p: Page, t?: string) => p.until(`(location.pathname.startsWith("/settings") ? ${SETTINGS} : __f("footer") && (document.body.innerText.includes("45 tracks") || ${SETTINGS} || __f("nav.collapsed")))${t ? ` && ${text(t)}` : ""}`, "the app");
 /** The app is up; the player volume is set to a normal listening level (not for --check, which starts from the app's own default). */
 const ready = async (p: Page, t?: string, quiet = true) => {
@@ -430,9 +426,9 @@ const SCENES: Scene[] = [
   whole("sound", { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main") } }, "Listening on"),
   { name: "sound-need", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main") } }, run: async (p) => { await ready(p); await p.click("[data-place=browser]"); await sleep(600); await full(p); } },
   whole("where-player", { ...modePage("music", {}) }, "Optional"),
-  whole("where-missing", modePage("web", {}), "Finish the setup"),
-  whole("where-tabs", modePage("tabs", READY), "Follow the system volume"),
-  whole("where-web", modePage("web", { ...READY, helper: false, webDb: -8 }), "Tab volume"),
+  whole("where-missing", modePage("web", {}), "Not found yet"),
+  whole("where-tabs", modePage("tabs", READY), "Follow system volume"),
+  whole("where-web", modePage("web", { ...READY, helper: false, webDb: -8 }), "Even loudness"),
   whole("where-computer", modePage("computer", COMPUTER), "Gain applied"),
   whole("where-computer-even", modePage("computer", { ...COMPUTER, global: { ...COMPUTER.global, loudness: false, lufs: null, correctionDb: 0 } }), "Already evened out"),
   { name: "lyrics", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { queueOpen: false, lyricsOpen: true, lyricsWeb: true } } }, run: async (p) => { await ready(p); await p.until(`document.querySelectorAll("button.line").length > 5`, "the lyrics"); await full(p); } },
@@ -444,17 +440,17 @@ const SCENES: Scene[] = [
   { name: "boost-out", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await sleep(1500); await p.drag(LEVEL, 1.5); await sleep(2500); await p.top(); await sleep(300); await full(p); } },
   whole("response", eqPage("preview", { view: "response" })),
   whole("eq-bands", eqPage("peq")),
-  whole("advanced", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, "Live math"),
-  { name: "advanced-output", opts: { sc: COMPUTER, ls: { "dreepy.mode": "\"computer\"", "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "advanced" }) } }, run: async (p) => { await ready(p); await p.click("button", "Equalizer APO"); await p.until(text("Most without clipping"), "the pregain"); await full(p); } },
-  { name: "advanced-files", opts: { sc: COMPUTER, ls: { "dreepy.mode": "\"computer\"", "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "advanced" }) } }, run: async (p) => { await ready(p); await p.click("button", "Equalizer APO"); await p.until(text("Files"), "the files"); await p.eval(`${sec("Files")}.scrollIntoView({ block: "end" })`); await full(p); } },
-  { name: "advanced-lab", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, run: async (p) => { await ready(p); await p.eval(`${sec("Export and reset")}?.scrollIntoView({ block: "end" })`); await full(p); } },
-  { name: "magic-finder", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main") } }, run: async (p) => { await ready(p, "Magic finder"); for (const [label, v] of [["Sensitivity", 121], ["Amp output", 1]]) await p.eval(`{ const i = [...document.querySelectorAll(".finder label")].find((l) => l.textContent.startsWith(${JSON.stringify(label)})).querySelector("input"); i.value = "${v}"; i.dispatchEvent(new Event("change", { bubbles: true })); }`); await sleep(4000); await p.click(".finder button", "Find my values"); await sleep(3600); await p.eval(`__f(".finder").scrollIntoView({ block: "start" })`); await full(p); } },
+  whole("advanced", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) } }, "Live math"),
+  { name: "advanced-output", opts: { sc: COMPUTER, ls: { "dreepy.mode": "\"computer\"", "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "output" }) } }, run: async (p) => { await ready(p); await p.until(text("Most without clipping"), "the pregain"); await full(p); } },
+  { name: "advanced-files", opts: { sc: COMPUTER, ls: { "dreepy.mode": "\"computer\"", "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "output" }) } }, run: async (p) => { await ready(p); await p.until(text("Files"), "the files"); await p.eval(`${sec("Files")}.scrollIntoView({ block: "end" })`); await full(p); } },
+  whole("lab", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "lab" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, "EQ strength"),
+  { name: "magic-finder", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "magic" }) } }, run: async (p) => { await ready(p, "Magic finder"); for (const [label, v] of [["Sensitivity", 121], ["Amp output", 1]]) await p.eval(`{ const i = [...document.querySelectorAll(".finder label")].find((l) => l.textContent.startsWith(${JSON.stringify(label)})).querySelector("input"); i.value = "${v}"; i.dispatchEvent(new Event("change", { bubbles: true })); }`); await sleep(4000); await p.click(".finder button", "Find my values"); await sleep(3600); await p.eval(`__f(".finder").scrollIntoView({ block: "start" })`); await full(p); } },
   whole("set-by-ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-a\"" } }),
   { name: "markers", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.eval(`${sec("Volume markers")}.scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "long-names", opts: eqPage("preview", { view: "volume", earId: "ear-long" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.eval(`__f(".ear select").scrollIntoView({ block: "end" })`); await full(p); } },
   whole("sidebar-wave", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { sidebarVis: "wave" } } }),
   whole("sidebar-collapsed", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { collapsed: true } } }),
-  whole("visualisers", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) } }, "Sidebar visualiser"),
+  whole("visualisers", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "visualiser" }) } }, "Sidebar visualiser"),
   whole("library", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("library") } }),
   { name: "volume", opts: { sc: { ...READY, vol: 0.5 }, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.settle(600); await p.top(); await full(p); } },
   { name: "ear-start", opts: { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"\"" } }, run: async (p) => { await ready(p); await full(p); } },
@@ -625,7 +621,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
 
   // (c) the system volume not followed, then followed again: the exact gear comes back
   await use("(c) gear round trip", { ...modePage("tabs", READY), settings: (s) => { Object.assign(s, structuredClone(KNOWN_GEAR)); } }, async (p) => {
-    const flip = async () => { await p.click("[role=switch][aria-label='Follow the system volume']"); await sleep(900); return saved(p); };
+    const flip = async () => { await p.click("[role=switch][aria-label='Follow system volume']"); await sleep(900); return saved(p); };
     const a = await saved(p), b = await flip(), c = await flip();
     check("(c) followed: exact gear to start with", a.gear.estimated === false);
     check("(c) not followed: gear estimated", b.gear.estimated === true);
@@ -681,9 +677,10 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   });
 
   // (g) no sideways scrolling at 1280 and 800 px, and the Set by ear select holds its text
-  const pages: [string, Partial<Opts>][] = [["albums", { ...TABS, ls: { ...TABS.ls, ...play } }], ["sound", { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main") } }], ["where", modePage("tabs", READY)], ["where missing", modePage("computer", {})], ["spatial", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "spatial" }) } }], ["volume boost", eqPage("preview", { view: "volume", earId: "ear-long" })],
-    ["frequency response", eqPage("preview")], ["eq bands", eqPage("peq")], ["set by ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-long\"" } }], ["gear", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "gear" }) } }], ["advanced", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "advanced" }) } }]];
-  for (const width of [1280, 800]) for (const [label, o] of pages)
+  const pages: [string, Partial<Opts>][] = [["albums", { ...TABS, ls: { ...TABS.ls, ...play } }], ["sound", { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main") } }], ["loudness in the browser", modePage("tabs", READY)], ["loudness, parts missing", modePage("computer", {})], ["loudness whole computer", modePage("computer", COMPUTER)], ["spatial", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "spatial" }) } }], ["volume boost", eqPage("preview", { view: "volume", earId: "ear-long" })],
+    ["frequency response", eqPage("preview")], ["eq bands", eqPage("peq")], ["set by ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-long\"" } }], ["gear", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "gear" }) } }], ["advanced", { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage: "advanced" }) } }],
+    ...["magic", "visualiser", "export", "lab", "about"].map((mainPage): [string, Partial<Opts>] => [mainPage, { ...TABS, ls: { ...TABS.ls, ...nav("main", { mainPage }) } }])];
+  for (const width of [1280, 1000, 800, 390]) for (const [label, o] of pages)
     await use(`(g) ${label} ${width}`, { ...o, width }, async (p) => {
       const r = await p.eval<{ doc: number; body: number; w: number; wide: string[] }>(`({ doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, w: innerWidth, wide: [...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && r.width > 0 && !e.closest("svg, .fly, .veil, [role=menu]"); }).slice(0, 3).map((e) => e.tagName + "." + e.className) })`);
       check(`(g) ${label} at ${width}: no horizontal overflow`, r.doc <= r.w && r.body <= r.w && !r.wide.length, `scrollWidth ${Math.max(r.doc, r.body)} of ${r.w}${r.wide.length ? ", wider: " + r.wide.join(" ") : ""}`);
@@ -692,6 +689,42 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
         for (const x of s) if (x.text > 120) check(`(g) ${label} at ${width}: select shows "${x.name}..." inside its box`, x.text <= x.inner || x.cut === true, `text ${x.text.toFixed(0)} px, room ${x.inner.toFixed(0)} px`);
       }
     });
+  // (i) the equalizer's two switches, at a desk and on a phone; the magic finder's page; Loudness without the picture of loud
+  for (const width of [1280, 390])
+    await use(`(i) switches ${width}`, { ...TABS, width, ls: { ...TABS.ls, ...play, ...nav("main") } }, async (p) => {
+      const sw = (l: string) => `[role=switch][aria-label^='${l}']`;
+      const shape = await p.eval<{ h: number; y: number; word: string }[]>(`[...document.querySelectorAll(".sound .item .pair")].map((e) => ({ h: e.querySelector("[role=switch]").getBoundingClientRect().height, y: e.getBoundingClientRect().y, word: e.innerText.trim() }))`);
+      check(`(i) ${width}: "EQ" and "By volume", side by side and 24 px high`, shape.map((x) => x.word).join() === "EQ,By volume" && shape.every((x) => x.h >= 24) && shape[0]!.y === shape[1]!.y, JSON.stringify(shape));
+      check(`(i) ${width}: the boost has no switch of its own`, await p.eval<boolean>(`!document.querySelector(".sound .boost [role=switch]")`));
+      const flags = async () => { const s = await saved(p); return `${s.fixedEnabled} ${s.volumeEqEnabled}`; };
+      const from = await flags();
+      await p.click(sw("EQ")); const eq = await flags();
+      await p.click(sw("By volume")); const both = await flags();
+      check(`(i) ${width}: each switches its own`, from === "false true" && eq === "true true" && both === "true false", `${from}; ${eq}; ${both}`);
+      check(`(i) ${width}: the Boost slider dims with "By volume" off`, await p.eval<boolean>(`document.querySelector(".sound .boost input[type=range]").disabled`));
+      await p.click(".sound .item .row"); await sleep(300);
+      check(`(i) ${width}: the row opens the bands`, await p.eval<boolean>(`!!__f("button", "Full equalizer")`));
+    });
+  await use("(j) magic finder", { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main") } }, async (p) => {
+    check("(j) no card on the Sound page, a row under Set by ear", await p.eval<boolean>(`!document.querySelector(".sound .finder") && [...document.querySelectorAll(".sound .list .row .t")].map((e) => e.textContent).join().includes("Set by ear,Magic finder")`));
+    await row(p, "Magic finder");
+    check("(j) its page, with all its steps", await p.eval<boolean>(`!!__f(".page-title", "Magic finder") && !!__f(".finder button", "Find my values") && !!__f(".finder button", "Use the volume now")`));
+  });
+  await use("(k) loudness page", { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, async (p) => {
+    check("(k) no picture of loud, no setting of it", await p.eval<boolean>(`!document.querySelector(".body [role=slider][aria-orientation=vertical]") && !__f(".body button", "Set") && !/of loud|Not set|your loud/i.test(document.body.innerText)`));
+    check("(k) the helper is there, with why this loud, the preamp and the markers", await p.eval<boolean>(`["Helper", "Why this loud", "Headphones", "Limit and preamp", "Volume markers"].every((t) => [...document.querySelectorAll(".set-sec h3")].some((h) => h.textContent === t)) && !!document.querySelector('[data-need=helper]')`));
+    check("(k) the player bar keeps its %, with a plain name", await p.eval<boolean>(`/^\\d+%$/.test(document.querySelector("footer .gain").textContent.trim()) && /^Loudness \\d+%$/.test(document.querySelector("footer .gain").getAttribute("aria-label"))`));
+  });
+  // (m) "All effects" off, saved by an older version: nothing is heard that was not, the room file included
+  await site("(m) all effects were off", { path: "/seed", seed: true, ...TABS, settings: (s) => { s.eqEnabled = false; s.fixedEnabled = true; s.volumeEqEnabled = true; s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, `document.title === "seed"`, async (p) => {
+    const store = (js: string) => `new Promise((res) => { const r = indexedDB.open("dreepy", 2); r.onsuccess = () => { const t = r.result.transaction("brir", "readwrite"), b = t.objectStore("brir"); const out = (${js})(b); t.oncomplete = () => { r.result.close(); res(out?.result ?? null); }; }; })`;
+    await p.eval(store(`(b) => { b.put({ name: "room.wav", bytes: new ArrayBuffer(44) }, "file"); b.put({ enabled: true, gainDb: 0 }, "opts"); }`));
+    await p.go("/settings/spatial"); await p.until(text("room.wav"), "the room file"); await sleep(1500);
+    const now = (await lsGet(p, "dreepy:settings")) as Settings, opts = await p.eval<{ enabled: boolean }>(store(`(b) => b.get("opts")`));
+    check("(m) the switches are off, not the sound back on", now.eqEnabled === true && !now.fixedEnabled && !now.volumeEqEnabled && now.loudnessLab?.mode === "off" && now.roomOff === undefined, JSON.stringify([now.eqEnabled, now.fixedEnabled, now.volumeEqEnabled, now.loudnessLab?.mode, now.roomOff]));
+    check("(m) the room file is off", opts.enabled === false && await p.eval<boolean>(`document.querySelector("[role=switch][aria-label='Room file']").getAttribute("aria-checked") === "false"`));
+    check("(m) no switch for all effects", !await p.eval<boolean>(text("All effects")));
+  });
   // (h) the hub and the guide
   const site = async (name: string, o: Partial<Opts>, wait: string, fn: (p: Page) => Promise<void>) => {
     if (only && !only.test(name)) return;
@@ -708,7 +741,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   await site("(h) hub content", {}, hubWait, async (p) => {
     const hrefs = await p.eval<string[]>(`[...document.querySelectorAll(".page a")].map((a) => a.getAttribute("href"))`);
     check("(h) hub: leads to the player, the settings and the guide", ["/player", "/settings", "/docs", "/docs/better-binaural"].every((h) => hrefs.includes(h)), hrefs.join(" "));
-    check("(h) hub: six boxes, and what Dreepy is for", await p.eval<boolean>(`document.querySelectorAll(".box").length === 6 && ${text("spatial audio and convolution")}`));
+    check("(h) hub: six boxes, and what Dreepy is for", await p.eval<boolean>(`document.querySelectorAll(".box").length === 6 && ${text("spatial audio and room files")}`));
     check("(h) hub: OpenJOC credit links the repository", hrefs.includes("https://github.com/chyinan/OpenJOC"));
   });
   await site("(h) hub, nothing connected", { sc: {}, ls: {} }, box("Helper", "Not running"), async (p) => {
@@ -786,17 +819,18 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     check("(h) settings: no player bar, no hub grid", await p.eval<boolean>(`!document.querySelector(".hub-grid") && !document.querySelector("footer")`));
     check("(h) settings: nothing plays", await p.eval<boolean>(`[...document.querySelectorAll("audio")].every((a) => a.paused)`));
     // the store starts here as in the player, so the extension gets the settings
-    await row(p, "Where it works");
-    await p.until(`location.pathname === "/settings/where"`, "Where it works");
+    await row(p, "Loudness");
+    await p.until(`location.pathname === "/settings/gear"`, "Loudness");
     check("(h) settings: the extension got the settings", await p.eval<boolean>(`window.__ext.some((m) => m.type === "settings")`));
   });
   // every old address opens the page it names
-  for (const [path, at, title] of [["/settings/mode", "/settings/where", "Where it works"], ["/settings/peq", "/settings/peq", "Equalizer"], ["/settings/preview", "/settings/preview", "Volume boost"],
-    ["/settings/gear", "/settings/gear", "Volume"], ["/settings/spatial", "/settings/spatial", "Spatial & convolution"], ["/settings/ear", "/settings/ear", "Set by ear"],
-    ["/settings/advanced", "/settings/advanced", "Advanced"], ["/settings/about", "/settings/about", "About"], ["/settings/where", "/settings/where", "Where it works"]] as const)
+  for (const [path, at, title] of [["/settings/mode", "/settings/gear", "Sound / Loudness"], ["/settings/where", "/settings/gear", "Sound / Loudness"], ["/settings/gear", "/settings/gear", "Sound / Loudness"],
+    ["/settings/peq", "/settings/peq", "Sound / Equalizer"], ["/settings/preview", "/settings/preview", "Advanced / Volume boost"], ["/settings/spatial", "/settings/spatial", "Sound / Spatial audio"], ["/settings/ear", "/settings/ear", "Sound / Set by ear"],
+    ["/settings/magic", "/settings/magic", "Sound / Magic finder"], ["/settings/visualiser", "/settings/visualiser", "Sound / Visualiser"], ["/settings/export", "/settings/export", "Sound / Export and reset"],
+    ["/settings/lab", "/settings/lab", "Sound / Loudness lab"], ["/settings/advanced", "/settings/advanced", "Sound / Advanced"], ["/settings/about", "/settings/about", "Advanced / About"]] as const)
     await site(`(h) ${path}`, { path }, `__f(".page-title")`, async (p) => {
       const r = await p.eval<{ path: string; title: string }>(`({ path: location.pathname, title: document.querySelector(".page-title").textContent.trim() })`);
-      check(`(h) ${path} opens ${title}`, r.path === at && r.title === `Sound / ${title}`, `${r.path} "${r.title}"`);
+      check(`(h) ${path} opens ${title}`, r.path === at && r.title === title, `${r.path} "${r.title}"`);
     });
   await site("(h) lyrics", { path: "/player", seed: true, ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { queueOpen: false, lyricsOpen: true, lyricsWeb: true } } }, `__f("button.line.now")`, async (p) => {
     check("(h) lyrics: the line at 1:23 is lit", await p.eval<boolean>(`__f("button.line.now").textContent === "Paper boats on silver rain"`));

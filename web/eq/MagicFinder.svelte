@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Magic finder, on the Sound page: what you listen on, the system volume, and the volume that sounds right. Then the groups are
+  // The Magic finder page: what you listen on, the system volume, and the volume that sounds right. Then the groups are
   // fitted so the bass and treble heard there stay the same when you turn down (shared/magic.ts).
   import { maxFromSpecs, setEstimated, setUnknown } from "../../shared/gear";
   import { MAGIC_MAX_DB, MAGIC_MIN_DB } from "../../shared/magic";
@@ -42,7 +42,7 @@
   });
   /**
    * Puts them in the profile's headphones, only while the system volume is read (else they wait in the fields). Leaving the estimate
-   * goes as on the Volume page: the markers move with that switch alone, then they stay the levels at your ear the specs give.
+   * goes as on the Loudness page: the markers move with that switch alone, then they stay the levels at your ear the specs give.
    */
   function apply() {
     const t = typed;
@@ -105,7 +105,7 @@
 {/snippet}
 
 <div class="set-card finder" role="group" aria-label="Magic finder">
-  <div class="top"><b>Magic finder</b><span>Fits the bass and treble to your gear.</span></div>
+  <div class="top"><span>Fits the bass and treble to your gear.</span></div>
   {#if loud.direct}
     <p class="step phone" role="status">Not while bit-perfect plays.</p>
   {:else if mobile && !ready}
@@ -175,7 +175,7 @@
             <path class="was" d={path(r.was)} /><path d={path(r.is)} style:stroke={groupColor(r.ci)} /></svg>
         </div>
       {/each}
-      <p class="sub">Curves: quiet to loud, grey is before.{!loud.direct && (!s.eqEnabled || !s.volumeEqEnabled) ? " Volume boost is off, so you do not hear it yet." : ""}</p>
+      <p class="sub">Curves: quiet to loud, grey is before.{!loud.direct && !s.volumeEqEnabled ? " Volume boost is off, so you do not hear it yet." : ""}</p>
     </div>
   {/if}
   {#if (!mobile || ready) && !loud.direct}<p class="note">An estimate, it may be inaccurate. Your ears decide.</p>{/if}
@@ -183,8 +183,7 @@
 
 <style>
   .finder { overflow: hidden; }
-  .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 14px 16px 12px; }
-  .top b { font-size: 16px; line-height: 24px; }
+  .top { padding: 14px 16px 12px; }
   .top span, .sub, .note { color: var(--text2); font-size: 13px; line-height: 18px; }
   .step, .res { border-top: 1px solid var(--line); }
   .step { display: flex; gap: 12px; padding: 12px 16px; }

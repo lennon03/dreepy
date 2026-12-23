@@ -1,6 +1,6 @@
 <script lang="ts">
   // One thing a place needs (the extension, the helper, Equalizer APO): whether it is there, and if not, the steps to get it.
-  // Used by Where it works and, as a row with its download at the right (`row`), by the Sound page.
+  // Used by the Loudness page and, as a row with its download at the right (`row`), by the Sound page.
   import { HELPER_LAUNCH_URL } from "../../shared/extension";
   import type { Need } from "../../shared/mode";
   import { ext } from "../core/ext.svelte";

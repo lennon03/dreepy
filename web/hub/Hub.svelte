@@ -41,7 +41,7 @@
       <h1>Dreepy</h1>
       <a class="btn" href="/docs"><Icon name="book" /> Guide</a>
     </header>
-    <p class="what">Better sound for your music, your browser or your whole computer: volume-aware EQ, spatial audio and convolution.</p>
+    <p class="what">Better sound for your music, your browser or your whole computer: volume-aware EQ, spatial audio and room files.</p>
 
     <div class="hub-grid">
       <section class="box">

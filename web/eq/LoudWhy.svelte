@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Why this loud": each step from the song to the ear, against loud. The numbers are the engine's own and add up to "You hear".
+  // "Why this loud": each step from the song to the ear, against the level where the boost ends ("No boost"). The numbers are the engine's own and add up to "You hear".
   import { loudPath, type PathId } from "../../shared/loud";
   import { activeLab } from "../../shared/loudness/config";
   import { gearName } from "../../shared/math";
@@ -11,7 +11,7 @@
   const path = $derived(loudPath(s, loud.r, loud.systemDb));
   // outside the player the followed volume is the system's alone: there is no second volume
   const steps = $derived(path.steps.filter((p) => p.id !== "volume" || loud.inPlayer || loud.systemDb === null));
-  const NAMES: Record<PathId, string> = { song: "The song", even: "Evened out", loud: "Your loud", system: "System volume", volume: "Volume", limit: "Volume limit", ceiling: "Song’s limit" };
+  const NAMES: Record<PathId, string> = { song: "The song", even: "Evened out", loud: "Preamp", system: "System volume", volume: "Volume", limit: "Volume limit", ceiling: "Song’s limit" };
   const name = (id: PathId) => (id === "song" && !loud.inPlayer ? "A typical song" : id === "volume" && !loud.inPlayer ? "Tab volume" : NAMES[id]);
   const fmt = (x: number) => (Math.abs(x) < 0.05 ? "0 dB" : `${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(1)} dB`);
   const LO = -30, HI = 20, X = (v: number) => ((Math.min(HI, Math.max(LO, v)) - LO) / (HI - LO)) * 100;
@@ -36,7 +36,7 @@
   <p class="note">{none}</p>
 {:else}
   <div class="path" style:--loud="{X(0)}%" role="table" aria-label="Why this loud, {gearName(s.gear.kind)}">
-    <span class="hd"></span><span class="lane hd"><span class="cap">Loud</span></span><span class="hd"></span>
+    <span class="hd"></span><span class="lane hd"><span class="cap">No boost</span></span><span class="hd"></span>
     {#each steps as p (p.id)}
       <div class="row" role="row">
         <span class="l" role="rowheader">{name(p.id)}</span>
@@ -47,7 +47,7 @@
     <div class="row end" role="row">
       <span class="l" role="rowheader">You hear</span>
       <span class="lane" aria-hidden="true"><u style:left="{X(path.heard)}%"></u></span>
-      <span class="n" role="cell">{Math.abs(path.heard) < 0.05 ? "Loud" : fmt(path.heard)}</span>
+      <span class="n" role="cell">{fmt(path.heard)}</span>
     </div>
   </div>
   {#each notes as n}<p class="note after">{n}</p>{/each}

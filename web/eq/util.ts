@@ -120,7 +120,7 @@ export function previewRange(): [number, number] {
 }
 
 /** Why nothing is boosted now, as the graphs say it; "" while something is. */
-export const offText = () => !app.settings.eqEnabled ? "All effects are off" : !app.settings.volumeEqEnabled || boostAmountOf(app.settings) < 0.025 ? "Volume boost is off" : "";
+export const offText = () => !app.settings.volumeEqEnabled || boostAmountOf(app.settings) < 0.025 ? "Volume boost is off" : "";
 
 /** Levels shown by the volume change preview: up to flat. */
 export function chartRange(): [number, number] {

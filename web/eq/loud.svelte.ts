@@ -1,12 +1,12 @@
-// What the Volume page, the sidebar picture and the player bar show about loud (shared/loud.ts): the level now, the volume that sets
-// it in this place, and how to move that volume.
+// What the Loudness page, the sidebar picture and the player bar show about loud (shared/loud.ts): the level now, and the volume
+// that sets it in this place.
 import { PLAYER_MIN_DB, REFERENCE_LUFS } from "../../shared/defaults";
 import { heardDb, percentOfLoud } from "../../shared/loud";
 import { computeLevel, unreadSystemDb } from "../../shared/math";
 import { hasPlayer } from "../../shared/mode";
 import type { MathResult } from "../../shared/types";
 import { api, app, player } from "../core";
-import { ext, setWebVolume } from "../core/ext.svelte";
+import { ext } from "../core/ext.svelte";
 import { currentPlace, usesSystemVolume } from "../core/mode.svelte";
 import { bit } from "../core/output.svelte";
 
@@ -26,7 +26,6 @@ function throttled(send: (v: number) => Promise<unknown>) {
     }, 50);
   };
 }
-const sendDb = throttled((db) => api.setSystemVolume(db));
 const sendScalar = throttled((x) => api.setSystemVolumeScalar(x));
 
 /** The system volume itself, 0..1. */
@@ -69,19 +68,6 @@ class Loud {
   heard: number = $derived(heardDb(app.settings, this.r));
   /** "49%", or "Muted", "Silent", "–". */
   text: string = $derived(this.direct ? "Direct" : this.volume === null ? "–" : this.muted ? "Muted" : this.r.silent ? "Silent" : `${percentOfLoud(this.heard)}%`);
-  /** The text is a share of loud. */
-  isShare: boolean = $derived(this.text.endsWith("%"));
-  spoken: string = $derived(this.direct ? "Set the volume on your DAC or amplifier" : this.volume === null ? "Volume unknown" : this.isShare ? `${this.text} of loud` : this.text);
-
-  setVolume(db: number) {
-    if (this.volume === null || !Number.isFinite(db)) return;
-    db = clamp(db, PLAYER_MIN_DB, 0);
-    if (this.inPlayer) app.settings.playerVolumeDb = db;
-    else if (this.systemDb !== null) {
-      const w = app.windowsVolume, next = clamp(w.maxDb + db, w.minDb, w.maxDb);
-      app.windowsVolume = { ...w, db: next }; // at once, so a fast drag does not use a stale level
-      sendDb(next);
-    } else setWebVolume(db);
-  }
+  spoken: string = $derived(this.direct ? "Set the volume on your DAC or amplifier" : this.volume === null ? "Volume unknown" : this.text.endsWith("%") ? `Loudness ${this.text}` : this.text);
 }
 export const loud = new Loud();

@@ -22,7 +22,7 @@
   const GAP = 8, PART_S = 4; // dB between the two volumes, seconds of the song
   type Side = "loud" | "A" | "B" | "off" | "on";
   const s = $derived(app.settings), cur = $derived(player.current);
-  const on = $derived(s.eqEnabled && s.volumeEqEnabled);
+  const on = $derived(s.volumeEqEnabled);
   const groups = $derived(earGroups());
   const marks = $derived(marksOf(s.markers).map((m) => ({ value: m.db, name: m.name, color: m.color })));
   const lo = $derived(chartRange()[0]), hi = $derived(Math.min(chartRange()[1], reachDb()[1]));
@@ -143,14 +143,13 @@
 </script>
 
 <div class="cmp">
-{#if !s.eqEnabled}<p class="warn">All effects are off. <button class="btn sm" onclick={() => (s.eqEnabled = true)}>Switch on</button></p>
-{:else if !s.volumeEqEnabled}<p class="warn">Volume boost is off. <button class="btn sm" onclick={() => (s.volumeEqEnabled = true)}>Switch on</button></p>{/if}
+{#if !s.volumeEqEnabled}<p class="warn">Volume boost is off. <button class="btn sm" onclick={() => (s.volumeEqEnabled = true)}>Switch on</button></p>{/if}
 {#if app.globalNeutral}<p class="warn">Whole computer is on, so the versions cannot be heard here. Switch it off first.</p>{/if}
 {#if saved}
   <EarCard r={saved} chart />
   <div class="row"><button class="btn" onclick={() => (saved = null)}>Compare again</button></div>
 {:else if !now}
-  <p class="muted">Dreepy plays a song at your loud volume, then two versions at your quiet one. Press the one that sounds closer.</p>
+  <p class="muted">Dreepy plays a song at a loud volume, then two versions at a quiet one. Press the one that sounds closer.</p>
   <div class="set-card pad">
     <h4 class="vol">Quiet</h4>
     <LevelSlider label="Quiet volume" text={fmtLevel(quiet)} value={quiet} min={lo} max={chartRange()[1]} limit={loud - GAP} step={1} {marks} oninput={(v) => (quietAt = v)} />

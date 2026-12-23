@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The volume of browser tabs that do not follow the system volume (kept by the extension), in % like the player's slider. In Where it works.
+  // The volume of browser tabs that do not follow the system volume (kept by the extension), in % like the player's slider. On the Sound page.
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { dbToPos, posToDb } from "../../shared/taper";
   import { ext, setWebVolume } from "../core/ext.svelte";

@@ -27,7 +27,7 @@
   const reset = () => void changeProfile((s) => {
     const d = structuredClone(DEFAULT_SETTINGS);
     switchProfile(s, BUILTIN_ID); // the defaults are the built-in profile; the others stay
-    s.eqEnabled = d.eqEnabled; s.fixedEnabled = d.fixedEnabled; s.volumeEqEnabled = d.volumeEqEnabled; s.boostAmount = d.boostAmount;
+    s.fixedEnabled = d.fixedEnabled; s.volumeEqEnabled = d.volumeEqEnabled; s.boostAmount = d.boostAmount;
     s.gear = d.gear; s.markers = d.markers; s.volumeWarnPercent = d.volumeWarnPercent; s.preampDb = d.preampDb;
     s.levelUnit = d.levelUnit;
     delete s.loudnessLab;
