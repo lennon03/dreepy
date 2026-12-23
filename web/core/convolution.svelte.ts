@@ -1,12 +1,12 @@
 // The player's impulse response on the whole computer too (shared/convolution.ts): sent to the helper when it does not have it, switched
-// with the player's own switch and "All effects", and held back while the player renders an Atmos song for headphones itself.
+// with the player's own switch, and held back while the player renders an Atmos song for headphones itself.
 import { irPeakDb, irWav, IR_RATES, trimIr, wavRate, type Convolution } from "../../shared/convolution";
 import { globalActive, IR_HOLD_MS } from "../../shared/global";
 import { linux } from "../eq/globalText";
 import { backend } from "./backend";
-import { brir, brirFile, brirOn, pushBrir } from "./brir.svelte";
+import { brir, brirFile, brirOn, dropRoom } from "./brir.svelte";
 import { globalMode, onGlobalStatus } from "./global.svelte";
-import { engine, player } from "./store.svelte";
+import { app, engine, player } from "./store.svelte";
 
 /** `error`: why the computer does not have the file. */
 export const computerConv = $state({ sending: false, error: null as string | null });
@@ -77,7 +77,7 @@ export function startConvolution(): void {
   $effect.root(() => {
     $effect(() => { if (!globalMode.status?.convolution) failed = ""; }); // a helper that comes back gets another try
     $effect(() => { void [globalMode.status?.convolution?.id, globalMode.status?.convolution?.on, brir.name, brir.enabled, brirOn()]; void sync(); });
-    $effect(() => { void brirOn(); void pushBrir().catch(() => {}); }); // "All effects" takes the convolution along
+    $effect(() => { if (app.settings.roomOff) void dropRoom().catch(() => {}); }); // imported or from another window
     $effect(() => engine.setBrirElsewhere(convolvesComputer()));
     const hold = $derived(player.playing && player.forHeadphones && convolvesComputer());
     $effect(() => {

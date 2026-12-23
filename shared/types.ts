@@ -126,7 +126,8 @@ export type LevelUnit = "percent" | "db";
 
 export interface Settings {
   version: 1;
-  eqEnabled: boolean; // master switch
+  eqEnabled: boolean; // no switch any more: always true (cleanSettings). The extension's math still reads it
+  roomOff?: boolean; // the room file has yet to be switched off, once
   fixedEnabled: boolean;
   volumeEqEnabled: boolean;
   /** One knob over all volume groups: their boost times this, 0..MAX_BOOST_AMOUNT. Absent = 1. */
