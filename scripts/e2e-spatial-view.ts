@@ -81,6 +81,7 @@ async function open(width: number, height: number) {
   page.on("console", (m: any) => { if (m.type() === "error" && !/404|ERR_/.test(m.text())) { errors.push(m.text()); console.log("console:", m.text()); } });
   ctx.on("request", (r: any) => asked.push(new URL(r.url()).pathname));
   await page.addInitScript(() => {
+    localStorage.setItem("dreepy.heard", "1"); // straight to the player, not the first-run page
     const w = window as any, A = window.Audio;
     w.Audio = function (...a: unknown[]) { const el = new (A as any)(...a); w.__el = el; w.__stalls = 0; el.addEventListener("waiting", () => w.__stalls++); return el; };
     // what the view leaves behind: running level workers, live WebGL contexts, drawn frames
@@ -132,7 +133,6 @@ async function open(width: number, height: number) {
   }, !!shots);
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await page.getByRole("button", { name: "Skip" }).click({ timeout: 8000 }).catch(() => {});
   await page.getByText("Tracks", { exact: true }).first().click();
   const row = page.locator(".row", { hasText: "First song" }).first();
   await row.waitFor({ timeout: 15000 });
@@ -317,8 +317,9 @@ try {
     await page.getByRole("button", { name: "Leave full screen" }).click();
     await page.waitForFunction(() => !document.fullscreenElement);
     // the settings take its place: nothing runs behind them; the render is switched there
-    await page.locator("footer [data-tour=settings]").click();
-    await page.locator("nav[aria-label=Settings] .item", { hasText: "Spatial & convolution" }).click();
+    await page.locator("footer").getByRole("button", { name: "Sound settings", exact: true }).click();
+    const spatialRow = page.getByRole("button", { name: /^Spatial audio/ });
+    if ((await spatialRow.getAttribute("aria-expanded")) !== "true") await spatialRow.click(); // it stays open between visits
     check((await v(page, "__workers")) === 0 && (await page.evaluate(() => (window as any).__gl.every((g: any) => g.isContextLost()))), "the settings page: the worker is stopped and the WebGL context freed");
     await page.getByRole("radio", { name: "Stereo", exact: true }).click();
     await sleep(300);
