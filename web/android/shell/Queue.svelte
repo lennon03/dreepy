@@ -9,6 +9,7 @@
   import Icon from "../../player/ui/Icon.svelte";
   import VirtualList from "../../player/ui/VirtualList.svelte";
   import { sheet, shift, swipeY } from "../../motion";
+  import { dragRow, shifted, type Drag } from "./drag";
   import MiniPlayer from "./MiniPlayer.svelte";
   import Row from "./Row.svelte";
   import { ui } from "./state.svelte";
@@ -57,42 +58,10 @@
   const swipe = { start: () => { begin(); return true; }, move: follow, end: (_: number, vy: number) => release(vy) };
 
   // ---------- reordering ----------
-  let drag = $state<{ from: number; to: number; y: number } | null>(null);
-  function grab(e: PointerEvent, i: number) {
-    const view = panel.querySelector<HTMLElement>(".view")!;
-    const box = view.getBoundingClientRect(), row = (e.currentTarget as HTMLElement).closest<HTMLElement>(".item")!.getBoundingClientRect();
-    const hold = e.clientY - row.top, max = view.scrollHeight - view.clientHeight;
-    let scroll = view.scrollTop, y = e.clientY, speed = 0, frame = 0;
-    const place = () => {
-      const to = Math.min(player.queue.length - 1, Math.max(0, Math.floor((y - box.top + scroll) / ROW)));
-      drag = { from: i, to, y: y - hold - box.top };
-    };
-    // near the top or the bottom the list runs on
-    const run = () => {
-      frame = 0;
-      if (!speed) return;
-      scroll = Math.min(max, Math.max(0, scroll + speed));
-      view.scrollTop = scroll;
-      place();
-      frame = requestAnimationFrame(run);
-    };
-    const move = (m: PointerEvent) => {
-      y = m.clientY;
-      speed = y < box.top + 56 ? -8 : y > box.bottom - 56 ? 8 : 0;
-      place();
-      if (speed && !frame) frame = requestAnimationFrame(run);
-    };
-    const up = (u: PointerEvent) => {
-      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-      cancelAnimationFrame(frame);
-      const d = drag;
-      drag = null;
-      if (d && u.type === "pointerup") player.move(d.from, d.to);
-    };
-    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
-    place();
-  }
-  const moved = (i: number) => (!drag || i === drag.from ? 0 : drag.from < i && i <= drag.to ? -ROW : drag.to <= i && i < drag.from ? ROW : 0);
+  let drag = $state<Drag | null>(null);
+  const grab = (e: PointerEvent, i: number) => dragRow(e, i, {
+    view: panel.querySelector<HTMLElement>(".view")!, row: ROW, count: player.queue.length, set: (d) => (drag = d), move: (from, to) => player.move(from, to),
+  });
 
   const spatial = $derived(!!player.current?.spatial);
   const tab = $derived(spatial ? nav.queueTab : "queue");
@@ -118,7 +87,7 @@
       {:else}
         <VirtualList bind:this={list} items={player.queue} rowHeight={ROW}>
           {#snippet row(t, i)}
-            <div class="item" class:lifted={drag?.from === i} use:shift={{ y: moved(i), dragging: !!drag }}>
+            <div class="item" class:lifted={drag?.from === i} use:shift={{ y: shifted(drag, i, ROW), dragging: !!drag }}>
               <Row art={t.hasArt ? t.id : null} title={t.title} sub="{t.artist} • {fmtTime(t.durationSec)}" current={i === player.index} dim={i < player.index}
                 onpick={() => player.jumpTo(i)} onmore={(e) => nav.openMenu(e, queueMenu(t, i))}>
                 {#snippet end()}<button class="handle noswipe" aria-label="Move {t.title}" onpointerdown={(e) => grab(e, i)} onclick={(e) => e.stopPropagation()}

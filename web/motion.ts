@@ -182,6 +182,8 @@ export const pageOut = (_: Element, o: { dir: number }) =>
 /** A bottom sheet rises and falls; --drag is where the finger left it. */
 export const rise = (_: Element) => transition(340, (_t, u) => `transform: translateY(calc(${u * 100}% + var(--drag, 0px)))`);
 export const fade = (_: Element) => transition(240, (t) => `opacity: ${t}`);
+/** A full screen over the page (search): it fades in and settles from a little below. */
+export const enterOver = (_: Element) => transition(280, (t, u) => `opacity: ${t}; transform: translateY(${u * 24}px)`);
 
 /** What a page covers steps a quarter aside, and comes back when the page leaves. */
 export function recede(node: HTMLElement, away: boolean) {

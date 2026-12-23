@@ -23,7 +23,7 @@ export async function createPlaylist(name: string, add: number[]) {
 export async function renamePlaylist(id: number, name: string) {
   try { await api.updatePlaylist(id, { name }); } catch (e) { report(e); }
 }
-async function deletePlaylist(id: number) {
+export async function deletePlaylist(id: number) {
   try {
     await api.deletePlaylist(id);
     nav.forget((v) => v.kind === "playlist" && v.id === id);
@@ -36,6 +36,16 @@ export async function addToPlaylist(id: number, ids: number[]) {
 export async function setPlaylistTracks(id: number, ids: number[]) {
   try { await api.updatePlaylist(id, { trackIds: ids }); } catch (e) { report(e); }
 }
+
+/** Moves the song at `from` to `to`, both positions in the playlist. */
+export function moveInPlaylist(p: Playlist, from: number, to: number) {
+  if (from === to) return;
+  const ids = [...p.trackIds];
+  const [x] = ids.splice(from, 1);
+  ids.splice(to, 0, x!);
+  void setPlaylistTracks(p.id, ids);
+}
+export const removeFromPlaylist = (p: Playlist, at: number) => void setPlaylistTracks(p.id, p.trackIds.filter((_, i) => i !== at));
 
 // ---------- Liked Songs: a normal playlist with that name, made on the first star ----------
 let likes: Promise<void> = Promise.resolve();
@@ -86,7 +96,7 @@ export function trackMenu(t: Track, opts: { list?: Track[]; index?: number; play
   if (list && index !== undefined) m.push({ label: "Play from here", run: () => player.playTracks(list, index) });
   m.push(queueItem([t]), abItem([t]), "sep", ...goItems(t), "sep", likeItem([t]), addItem([t]));
   if (playlist && at !== undefined) {
-    m.push("sep", { label: "Remove from playlist", icon: "playlist-x", run: () => void setPlaylistTracks(playlist.id, playlist.trackIds.filter((_, i) => i !== at)) });
+    m.push("sep", { label: "Remove from playlist", icon: "playlist-x", run: () => removeFromPlaylist(playlist, at) });
   }
   return m;
 }

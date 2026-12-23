@@ -1,17 +1,17 @@
 <script lang="ts">
-  // A row of the phone's lists: cover (or a symbol), title, subtitle, a more button. Holding the row opens the same menu.
+  // A row of the phone's lists: cover (or a symbol, or the track's number), title, subtitle, a more button. Holding the row opens the same menu.
   import type { Snippet } from "svelte";
   import Art from "../../player/ui/Art.svelte";
   import Icon from "../../player/ui/Icon.svelte";
   import type { IconName } from "../../player/ui/icons";
-  let { art = null, icon, round = false, title, sub = "", current = false, dim = false, onpick, onmore, badge, end }: {
-    art?: number | null; icon?: IconName; round?: boolean; title: string; sub?: string; current?: boolean; dim?: boolean;
+  let { art = null, icon, number, round = false, title, sub = "", current = false, dim = false, onpick, onmore, badge, end }: {
+    art?: number | null; icon?: IconName; number?: number; round?: boolean; title: string; sub?: string; current?: boolean; dim?: boolean;
     onpick: () => void; onmore?: (e: MouseEvent) => void; badge?: Snippet; end?: Snippet;
   } = $props();
 </script>
 <div class="row press" class:current class:dim role="button" tabindex="0" onclick={onpick} onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onpick(); }}
   oncontextmenu={(e) => { e.preventDefault(); onmore?.(e); }}>
-  <span class="cover" class:round>{#if icon}<span class="symbol"><Icon name={icon} size={20} /></span>{:else}<Art id={art} size={48} radius={round ? 24 : 6} />{/if}
+  <span class="cover" class:round>{#if number !== undefined}<span class="symbol number">{number}</span>{:else if icon}<span class="symbol"><Icon name={icon} size={20} /></span>{:else}<Art id={art} size={48} radius={round ? 24 : 6} />{/if}
     {#if current}<span class="playing" style:border-radius={round ? "50%" : "6px"}><Icon name="volume" size={20} /></span>{/if}</span>
   <span class="tx"><span class="ellipsis t">{title}</span>{#if sub || badge}<span class="s">{@render badge?.()}<span class="ellipsis">{sub}</span></span>{/if}</span>
   {#if end}{@render end()}
@@ -25,6 +25,9 @@
   .dim { opacity: .5; }
   .cover { flex: none; position: relative; width: 48px; height: 48px; }
   .symbol { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 6px; background: var(--art-bg); color: var(--text2); }
+  .number { font-size: 16px; }
+  .current .number { visibility: hidden; }
+  .current .number + .playing { background: var(--art-bg); color: var(--toggled); }
   .round .symbol { border-radius: 50%; }
   .playing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0000008a; color: var(--text); }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }

@@ -18,6 +18,13 @@ class Shell {
   settings = $state(false);
   /** A page of the guide, when it is open. */
   guide = $state<string | null>(null);
+  /** A playlist page is editing its songs. */
+  editing = $state(false);
+  /** The search's text and filter, kept for the way back from a result. */
+  query = $state("");
+  filter = $state<"tracks" | "albums" | "artists" | "playlists" | null>(null);
+  /** The history's depth at a page opened from the search: Back from it returns to the search. */
+  private found = 0;
   /** The settings were opened from Now Playing: Back returns there. */
   private fromNow = false;
 
@@ -57,9 +64,21 @@ class Shell {
     else this.lyrics = true;
   }
 
+  openSearch() {
+    this.query = "";
+    this.filter = null;
+    this.found = 0;
+    nav.searchOpen = true;
+  }
+
   private asked() {
     this.guide = null;
     this.queue = false;
+    this.editing = false;
+    if (nav.searchOpen) { // a result, or a menu item over the search, goes somewhere
+      nav.searchOpen = false;
+      this.found = this.detail ? nav.stack.length : 0;
+    }
     if (nav.settings) {
       if (this.now) this.fromNow = true;
       this.now = false;
@@ -88,18 +107,25 @@ class Shell {
   /** Closes the top-most thing (the back buttons; Android's Back). False: nothing was open. */
   back(): boolean {
     if (nav.menu || nav.popover || nav.confirm) nav.menu = nav.popover = nav.confirm = null;
-    else if (nav.searchOpen) nav.searchOpen = false;
     else if (nav.addTo) nav.addTo = null;
     else if (this.queue) this.queue = false;
     else if (this.now && nav.view.kind === "spatial") nav.closeSpatial();
     else if (this.now) this.now = false;
+    else if (nav.searchOpen) nav.searchOpen = false;
     else if (this.guide !== null) this.guide = null;
     else if (nav.settings) {
-      nav.settings = null;
-      if (this.fromNow) { this.fromNow = false; this.settings = false; this.now = true; }
+      if (nav.stop) nav.stop(); // a measurement or Set by ear stops first, as with Escape on the web
+      else {
+        nav.settings = null;
+        if (this.fromNow) { this.fromNow = false; this.settings = false; this.now = true; }
+      }
     } else if (this.settings) this.settings = false;
-    else if (this.detail) { if (nav.stack.length) nav.back(); else nav.view = { kind: "albums" }; }
-    else return false;
+    else if (this.editing) this.editing = false;
+    else if (this.detail) {
+      const search = this.found > 0 && this.found === nav.stack.length;
+      if (nav.stack.length) nav.back(); else nav.view = { kind: "albums" };
+      if (search) { this.found = 0; nav.searchOpen = true; }
+    } else return false;
     return true;
   }
 }

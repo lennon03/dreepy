@@ -6,7 +6,7 @@
   import { tipState } from "./tip.svelte";
   import { pop } from "../../motion";
 
-  let { menus = true }: { menus?: boolean } = $props(); // false: the host draws context menus itself (the phone's bottom sheet)
+  let { menus = true }: { menus?: boolean } = $props(); // false: the host draws context menus, the name box and the confirm dialog itself (the phone's bottom sheets)
   let armed = $state<MenuItem | null>(null);
   let mw = $state(0), mh = $state(0), pw = $state(0), ph = $state(0), tw = $state(0);
   const m = $derived(nav.menu);
@@ -122,7 +122,7 @@
   </div>
 {/if}
 
-{#if p}
+{#if p && menus}
   <div class="veil" role="presentation" onpointerdown={() => (nav.popover = null)}></div>
   <form class="elev pop" bind:offsetWidth={pw} bind:offsetHeight={ph} onsubmit={(e) => { e.preventDefault(); submit(); }}
     style:left="{Math.max(6, Math.min(p.x, innerWidth - pw - 6))}px" style:top="{Math.max(6, Math.min(p.y, innerHeight - ph - 6))}px">
@@ -131,7 +131,7 @@
   </form>
 {/if}
 
-{#if nav.confirm}
+{#if nav.confirm && menus}
   {@const c = nav.confirm}
   <dialog class="elev dlg" role="alertdialog" aria-labelledby="dlg-title" aria-describedby="dlg-msg" use:modal onkeydown={trap} onpointerdown={outside}
     oncancel={(e) => { e.preventDefault(); nav.confirm = null; }}>

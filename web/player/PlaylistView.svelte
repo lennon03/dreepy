@@ -2,7 +2,7 @@
   // playlist_view.rs. Liked Songs is shown here too, also before it exists.
   import { app, player } from "../core";
   import type { Track } from "../../shared/types";
-  import { playlistMenu, setPlaylistTracks, trackMenu } from "./actions";
+  import { moveInPlaylist, playlistMenu, trackMenu } from "./actions";
   import { lib, LIKED } from "./library.svelte";
   import { fmtTime, nav, plural } from "./nav.svelte";
   import PlayButtons from "./PlayButtons.svelte";
@@ -18,11 +18,7 @@
   const total = $derived(tracks.reduce((s, t) => s + t.durationSec, 0));
   const inList = $derived(!!player.current && !!p?.trackIds.includes(player.current.id));
   function move(from: number, to: number) {
-    if (!p || from === to || !rows[from] || !rows[to]) return;
-    const ids = [...p.trackIds];
-    const [x] = ids.splice(rows[from].at, 1);
-    ids.splice(rows[to].at, 0, x);
-    void setPlaylistTracks(p.id, ids);
+    if (p && rows[from] && rows[to]) moveInPlaylist(p, rows[from].at, rows[to].at);
   }
 </script>
 <div class="detail">

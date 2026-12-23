@@ -1,30 +1,32 @@
 <script lang="ts">
-  // The phone's player, in web/App.svelte's place (core/host.ts). Only the arrangement is its own: the lists' data, menus, detail
-  // pages, settings and panels are the web's.
+  // The phone's player, in web/App.svelte's place (core/host.ts). Only the arrangement is its own: the lists' data, menus, actions,
+  // settings and panels are the web's.
   import "../../theme.css";
   import { untrack } from "svelte";
   import { app, init, player } from "../../core";
-  import AddTo from "../../player/AddTo.svelte";
-  import AlbumView from "../../player/AlbumView.svelte";
-  import ArtistView from "../../player/ArtistView.svelte";
   import { nav, type SettingsTab, type View } from "../../player/nav.svelte";
-  import PlaylistView from "../../player/PlaylistView.svelte";
-  import Search from "../../player/Search.svelte";
   import Overlays from "../../player/ui/Overlays.svelte";
   import Toasts from "../../player/ui/Toasts.svelte";
-  import { pageIn, pageOut, pressFeedback, recede, swipeY } from "../../motion";
+  import { enterOver, pageIn, pageOut, pressFeedback, recede, swipeY } from "../../motion";
   import { DOCS_INDEX, parseRoute } from "../../router";
+  import AlbumPage from "./AlbumPage.svelte";
+  import ArtistPage from "./ArtistPage.svelte";
+  import Dialogs from "./Dialogs.svelte";
   import Guide from "./Guide.svelte";
   import Library from "./Library.svelte";
   import MenuSheet from "./MenuSheet.svelte";
   import MiniPlayer from "./MiniPlayer.svelte";
   import NowPlaying from "./NowPlaying.svelte";
+  import PlaylistPage from "./PlaylistPage.svelte";
+  import SearchPage from "./SearchPage.svelte";
   import SettingsPages from "./SettingsPages.svelte";
   import { ui } from "./state.svelte";
 
   void init();
   ui.follow();
   $effect(() => pressFeedback());
+  // Android's Back (MainActivity.java) asks here; false: nothing is open, so the app goes to the background
+  Object.assign(window, { dreepyBack: () => ui.back() });
 
   // ---------- the page over the library: one at a time ----------
   type Page = { key: string; depth: number } & ({ set: SettingsTab } | { guide: string } | { list: true } | { view: View });
@@ -72,12 +74,13 @@
           {#if "set" in p}<SettingsPages page={p.set} />
           {:else if "guide" in p}<Guide page={p.guide} />
           {:else if "list" in p}<SettingsPages page={null} />
-          {:else if p.view.kind === "album"}<div class="view"><AlbumView key={p.view.key} /></div>
-          {:else if p.view.kind === "artist"}<div class="view"><ArtistView name={p.view.name} /></div>
-          {:else if p.view.kind === "playlist"}<div class="view"><PlaylistView id={p.view.id} /></div>
-          {:else if p.view.kind === "liked"}<div class="view"><PlaylistView id={null} /></div>{/if}
+          {:else if p.view.kind === "album"}<AlbumPage key={p.view.key} />
+          {:else if p.view.kind === "artist"}<ArtistPage name={p.view.name} />
+          {:else if p.view.kind === "playlist"}<PlaylistPage id={p.view.id} />
+          {:else if p.view.kind === "liked"}<PlaylistPage id={null} />{/if}
         </div>
       {/each}
+      {#if nav.searchOpen}<div class="search" transition:enterOver><SearchPage /></div>{/if}
     </div>
     {#if app.overWarning !== null}<div class="cut" role="alert">Silent: the system volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</div>{/if}
     <div class="minibar" bind:this={mini} use:swipeY={swipe}><MiniPlayer label="Open Now Playing" onopen={() => (ui.now = true)} /></div>
@@ -85,8 +88,7 @@
   {#if player.current}<NowPlaying bind:this={now} mini={() => mini} />{/if}
 </div>
 <MenuSheet />
-{#if nav.searchOpen}<Search />{/if}
-{#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
+<Dialogs />
 <Toasts />
 <Overlays menus={false} />
 <style>
@@ -96,8 +98,7 @@
   .stack { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .base, .page { position: absolute; inset: 0; background: var(--bg1); }
   .page { display: flex; flex-direction: column; }
-  .view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
-  .view > :global(*) { flex: 1; min-height: 0; }
+  .search { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg1); }
   .page :global(.panel) { border-radius: 0; }
   .minibar { flex: none; border-top: 1px solid var(--border); }
   .minibar:empty { display: none; }
