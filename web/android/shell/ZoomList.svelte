@@ -121,7 +121,9 @@
     return {
       x: mix(o.x, q.x, p), y: mix(o.y, q.y + shift, p), w: to.cellW, hgt: to.rowH,
       cx: mix(c.x, to.cover.x, p), cy: mix(c.y, to.cover.y, p), s: to.cover.s, cs: mix(c.s, to.cover.s, p) / (to.cover.s || 1), co: mix(c.o, to.cover.o, p),
-      tx: mix(t.x, to.text.x, p), ty: mix(t.y, to.text.y, p), tw: to.text.w, to: mix(t.o, to.text.o, p),
+      tx: mix(t.x, to.text.x, p), ty: mix(t.y, to.text.y, p),
+      // names fade out and back in on the way: crossing each other they would be unreadable
+      tw: p < 0.5 ? t.w : to.text.w, to: p < 0.5 ? t.o * (1 - 2 * p) : to.text.o * (2 * p - 1),
     };
   }
   const now = $derived(move && move.p > 0.5 ? move.to : level);
