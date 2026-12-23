@@ -25,6 +25,7 @@ class Monitor {
   private raf = 0;
   private last = 0;
   private since = 0;
+  private touched = false;
   private still = matchMedia("(prefers-reduced-motion: reduce)");
 
   /** Calls `draw` on every frame with something new. Returns the way to stop. */
@@ -54,7 +55,9 @@ class Monitor {
   follow(): void { this.feed?.follow(player.current); }
   wake = (): void => { if (this.feed && !this.raf) this.raf = requestAnimationFrame(this.frame); };
   /** Draws once more without moving on: something else changed. (After a turn of the eye, `wake` is enough.) */
-  redraw(): void { for (const f of this.lookers) f(this.display); }
+  redraw(): void { untrack(() => { for (const f of this.lookers) f(this.display); }); } // an effect that asks must not come to depend on what the drawing reads
+  /** Something small changed, under the pointer: the next frame shows it, also at rest, and adds no picture of its own. */
+  touch(): void { this.touched = true; this.wake(); }
 
   private frame = (now: number): void => {
     this.raf = 0;
@@ -66,7 +69,8 @@ class Monitor {
     const render = player.spatialPlay?.render, loose = this.feed.loose(!!render && isWide(render));
     if (loose !== this.loose) this.loose = loose;
     this.last = now;
-    if (change < 0) { this.since ||= now; if (turning) this.redraw(); } else { this.since = 0; this.waiting = false; this.redraw(); }
+    if (change < 0) { this.since ||= now; if (turning || this.touched) this.redraw(); } else { this.since = 0; this.waiting = false; this.redraw(); }
+    this.touched = false;
     if (this.since && now - this.since > WAIT_MS) this.waiting = true;
     if (player.playing || change > SETTLED || turning || (this.since && !this.waiting)) this.wake();
     else this.last = 0; // at rest until something new comes

@@ -151,6 +151,7 @@ export class Room {
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.setClearColor(look.bg, 1);
     this.renderer.info.autoReset = false;
+    canvas.addEventListener("webglcontextrestored", this.restored); // after the renderer's own
 
     const SPK = `uniform vec4 spk[${NCH}];uniform vec2 row[${NCH}];${TURN}`;
     if (!look.furnish) {
@@ -365,8 +366,15 @@ export class Room {
   private setSharpness(dpr: number): void { this.dpr = dpr; this.renderer.setPixelRatio(Math.min(2, dpr) * STEPS[this.sharp.step]!); }
 
   /** Shows or hides parts of the furnished room, from the next picture on. */
-  show(parts: Parts): void { this.parts = parts; if (this.decor?.things) { this.decor.things.show(parts); this.restage(); } }
-  private restage(): void { if (this.walls) this.walls.stale = true; if (this.decor) { this.decor.stale = true; this.renderer.shadowMap.needsUpdate = true; } }
+  show(parts: Parts): void {
+    if (parts.walls === this.parts.walls && parts.speakers === this.parts.speakers) return;
+    this.parts = parts;
+    if (this.decor?.things) { this.decor.things.show(parts); this.restage(); this.renderer.shadowMap.needsUpdate = true; }
+  }
+  /** Draws what stays still anew, with the next picture. Not the shadows: they change only with what casts them. */
+  private restage(): void { if (this.walls) this.walls.stale = true; if (this.decor) this.decor.stale = true; }
+  /** The browser gave the graphics back after taking them: all that was drawn once is gone, the shadows too. */
+  private restored = (): void => { this.restage(); this.renderer.shadowMap.needsUpdate = true; };
 
   /** Fits a picture of this size (css pixels). Returns what a logo takes there, in room units. */
   resize(eye: Eye, w: number, h: number, dpr: number): number {
@@ -564,6 +572,7 @@ export class Room {
     if (this.walls) { const { base, light, still, glow } = this.walls; for (const m of [base, light]) { m.geometry.dispose(); (m.material as Material).dispose(); } still.dispose(); glow.dispose(); }
     if (this.decor) { this.decor.plain.depthTexture?.dispose(); this.decor.plain.dispose(); this.decor.lit.dispose(); free(this.decor.scene); free(this.decor.light.scene); }
     free(this.scene);
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.restored);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

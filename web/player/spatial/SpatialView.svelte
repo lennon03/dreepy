@@ -55,7 +55,7 @@
   function point(e: MouseEvent | null) {
     const h = e && at(e), was = display.hot;
     display.hot = h && { kind: h.kind, index: h.index };
-    if (was?.kind !== h?.kind || was?.index !== h?.index) monitor.redraw();
+    if (was?.kind !== h?.kind || was?.index !== h?.index) monitor.touch();
     if (!h) { over = null; return; }
     const object = h.kind === "objects", more = object ? KIND_SIGNS[display.kind[h.index]!]?.name ?? "" : h.band >= 0 ? `${BAND_NAMES[h.band]}, ${BAND_HZ[h.band]}` : upper(carried(h.index) || " ").trim();
     over = { name: nameOf(h.kind, h.index), more, x: h.x, y: h.y, object: object ? h.index : -1 };
