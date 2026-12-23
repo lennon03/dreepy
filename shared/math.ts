@@ -330,8 +330,11 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
 
   // Clip cut, one pass: only what the volume cap has not already cut, so only the larger of the two needs is met
   const all = [...fixed, ...groups.flatMap((g) => g.filters)];
-  const peakBoostDb = peakBoostOf(all, sampleRate);
-  const clipCutDb = Math.min(0, -(num(input.peakDb) + peakBoostDb + replayGain + playerVolumeDb + capCutDb)) + 0;
+  // The peak is costly and the graphs never read it: worked out when asked for.
+  let peak: number | undefined;
+  const peakOf = () => (peak ??= peakBoostOf(all, sampleRate));
+  const songPeakDb = num(input.peakDb);
+  const clipCut = () => Math.min(0, -(songPeakDb + peakOf() + replayGain + playerVolumeDb + capCutDb)) + 0;
 
   return {
     rows,
@@ -341,9 +344,9 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     fixed,
     replayGainDb: replayGain,
     playerVolumeDb,
-    peakBoostDb,
-    clipCutDb,
-    finalLevelDb: levelDb + clipCutDb,
+    get peakBoostDb() { return peakOf(); },
+    get clipCutDb() { return clipCut(); },
+    get finalLevelDb() { return levelDb + clipCut(); },
     capCutDb,
     silent: !!input.silent,
   };

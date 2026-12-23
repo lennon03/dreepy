@@ -29,8 +29,8 @@
   const bands = $derived(filtersOf("fixed"));
 
   // ----- curves -----
-  let iem = $state<CurveData | null>(null);
-  let target = $state<CurveData | null>(null);
+  let iem = $state.raw<CurveData | null>(null); // raw: hundreds of points, read over and over
+  let target = $state.raw<CurveData | null>(null);
   let message = $state("");
   $effect(() => {
     const a = app.settings.gear.iemCurveId, b = app.settings.gear.targetCurveId;
@@ -147,7 +147,7 @@
   let eqFile: HTMLInputElement;
 </script>
 
-<section class="panel peq"><Scroll memo="eq:peq"><div class="set-col wide">
+<section class="panel peq"><Scroll memo="eq:peq" later><div class="set-col wide">
   <div class="set-card pick"><ListeningOn /></div>
   <div class="set-card">
     <div class="set-block top"><b>Equalizer</b><span class="grow"></span><Switch label="Equalizer" checked={s.fixedEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>

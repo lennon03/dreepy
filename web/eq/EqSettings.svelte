@@ -65,7 +65,7 @@
   <Peq />
 {:else}
   <section class="panel body">
-    <Scroll memo={"eq:" + (tab ?? page + ":" + part)}><div class="set-col" class:wide={page === "tweak"}>
+    <Scroll memo={"eq:" + (tab ?? page + ":" + part)} later><div class="set-col" class:wide={page === "tweak"}>
       {#if part === "where"}<Places />
       {:else if part === "spatial"}<Spatial />
       {:else if part === "gear"}<Volume />

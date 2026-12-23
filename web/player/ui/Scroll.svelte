@@ -2,9 +2,17 @@
   // Scroll area with Hummingbird's floating scrollbar, which takes no room in the layout.
   import { untrack, type Snippet } from "svelte";
   import { scrollMemo } from "../nav.svelte";
-  let { children, memo, x = false, top = $bindable(0), left = $bindable(0), height = $bindable(0) }: {
-    children: Snippet; memo?: string; x?: boolean; top?: number; left?: number; height?: number;
+  // `later`: the empty frame paints first and the content mounts right after, so the click that opened the page shows at once.
+  let { children, memo, later = false, x = false, top = $bindable(0), left = $bindable(0), height = $bindable(0) }: {
+    children: Snippet; memo?: string; later?: boolean; x?: boolean; top?: number; left?: number; height?: number;
   } = $props();
+  let ready = $state(untrack(() => !later));
+  $effect(() => {
+    if (ready) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const f = requestAnimationFrame(() => (t = setTimeout(() => (ready = true))));
+    return () => { cancelAnimationFrame(f); clearTimeout(t); };
+  });
 
   let el: HTMLDivElement;
   let total = $state(0);
@@ -28,6 +36,7 @@
     return () => { ro.disconnect(); clearTimeout(timer); };
   });
   $effect(() => {
+    if (!ready) return;
     const y = memo ? (scrollMemo.get(memo) ?? 0) : 0;
     untrack(() => { el.scrollTop = y; });
   });
@@ -45,7 +54,7 @@
   }
 </script>
 <div class="wrap" onpointermove={wake} role="presentation">
-  <div class="view" class:x bind:this={el} {onscroll}><div class="in">{@render children()}</div></div>
+  <div class="view" class:x bind:this={el} {onscroll}><div class="in">{#if ready}{@render children()}{/if}</div></div>
   {#if thumb}
     <div class="bar" class:show={busy || drag} class:drag onpointerdown={down} role="presentation">
       <div class="thumb" style:height="{thumb}px" style:transform="translateY({pos}px)"></div>
