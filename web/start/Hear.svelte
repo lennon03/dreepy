@@ -225,7 +225,7 @@
     header { min-height: 52px; padding-block: 10px; }
     main { padding-top: 0; }
     h1 { margin-bottom: 8px; font-size: 22px; line-height: 28px; }
-    .vals { padding-top: 10px; }
+    .vals { padding-top: 8px; }
     .vals b { font-size: 18px; line-height: 24px; }
     .volume { height: 40px; }
     .act { margin-top: 10px; }
