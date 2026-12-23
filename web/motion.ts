@@ -177,7 +177,7 @@ export function swipeY(node: HTMLElement, h: Swipe) {
 const spring = (t: number) => (1 - Math.exp(-8 * t) * (1 + 8 * t)) / (1 - Math.exp(-8) * 9);
 
 type Transition = { duration: number; easing?: (t: number) => number; css?: (t: number, u: number) => string };
-const transition = (duration: number, css: (t: number, u: number) => string): Transition => (still() ? { duration: 0 } : { duration, easing: spring, css });
+const transition = (duration: number, css: (t: number, u: number) => string): Transition => (still() ? { duration: 0 } : { duration: duration / pace, easing: spring, css });
 
 /** A page comes: over the old one from the right (`dir` 1), or back from under it (-1). */
 // `through`: the pages have no background of their own, so the one underneath fades out altogether.

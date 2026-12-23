@@ -216,12 +216,26 @@ const openRow = async (...names: string[]) => {
 };
 /** From the library: the Sound page (the overflow menu's Settings), and on to a page. */
 const openSettings = async (...names: string[]) => {
-  await tap(button("More"));
+  await tap(`.library .screen ${button("More")}`);
   await still();
   await page.getByRole("menuitem", { name: "Settings" }).tap();
   await still(); await sleep(500);
   await openRow(...names);
 };
+/** To one of the library's lists, from wherever in the library. */
+const openList = async (name: "Songs" | "Albums" | "Artists" | "Playlists" | null) => {
+  if (await page.locator(".library .screen .back").count()) { await tap(".library .screen .back"); await still(); }
+  if (name) { await page.locator(".library .view-row", { hasText: name }).tap(); await still(); }
+};
+/** Now Playing's ⋯ menu, or its sound output menu: one of the entries. */
+const nowMenu = async (which: "More" | "Sound output", item: string) => {
+  await tap(`.now ${button(which)}`);
+  await still();
+  await page.getByRole("menuitem", { name: item }).tap();
+  await still(); await sleep(600);
+};
+/** Now Playing lies over the tab bar: shut it to reach the bar. */
+const collapse = async () => { if (await now()) { await tap(`.now ${button("Collapse")}`); await still(); } };
 /** Back, step by step, until no page lies over the library (or over Now Playing). */
 const leave = async () => { for (let i = 0; i < 5 && (await page.locator(".shell .stack > .page").count()); i++) { await back(); await still(); } };
 const nowY = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".shell > .now")!).transform).m42);
@@ -238,23 +252,25 @@ try {
   check(await page.evaluate(() => (window as any).dreepyBack()), "Back leaves the library settings");
   await still();
   check(!(await visible(".page")), "for the library");
-  await page.locator("section[aria-label=Tracks] .row").first().waitFor();
+  await shot("01b-library");
+  check((await page.locator(".library .view-row").allInnerTexts()).join() === "Playlists,Artists,Albums,Songs,Liked", "the library's front page: a row for each list, and Liked");
+  check((await page.evaluate(() => getComputedStyle(document.querySelector(".library .screen")!).backgroundColor)) === "rgb(0, 0, 0)", "on black");
+  await openList("Songs");
+  await page.locator("section[aria-label=Songs] .row").first().waitFor();
   await sleep(2500); // covers
   await shot("02-library-tracks");
-  const rows = await page.locator("section[aria-label=Tracks] .row").count();
+  const rows = await page.locator("section[aria-label=Songs] .row").count();
   check(rows > 5 && rows < 40, "the track list is virtualised", `${rows} rows in the page`);
 
-  // tabs: tap and swipe
-  await page.getByRole("tab", { name: "Albums" }).tap();
-  await still(); await sleep(1500);
+  // the other lists, and back to the front page
+  check((await page.evaluate(() => (window as any).dreepyBack())) && (await sleep(700), (await page.locator(".library .view-row").count()) === 5), "Back from a list returns to the front page");
+  await openList("Albums");
+  await sleep(1500);
   await shot("03-library-albums");
-  await swipe(330, 450, 40, 455, { steps: 8 });
-  await still();
-  check((await page.getByRole("tab", { name: "Artists" }).getAttribute("aria-selected")) === "true", "a swipe goes to the next tab");
+  await openList("Artists");
   await sleep(1000);
   await shot("04-library-artists");
-  await swipe(330, 450, 40, 455, { steps: 8 });
-  await still();
+  await openList("Playlists");
   await page.getByRole("button", { name: "New Playlist" }).tap();
   await page.locator("input[aria-label='Playlist name']").fill("Evening drive");
   await page.getByRole("button", { name: "Create" }).tap();
@@ -264,19 +280,18 @@ try {
   await tap(".page " + button("Back"));
   await still();
   await shot("05-library-playlists");
-  await page.getByRole("tab", { name: "Tracks" }).tap();
-  await still();
+  await openList("Songs");
 
   // fast scroll
   await swipe(200, 600, 200, 300, { steps: 5 });
   await sleep(150);
-  const thumb = await centre("section[aria-label=Tracks] .fast > .thumb");
+  const thumb = await centre("section[aria-label=Songs] .fast > .thumb");
   await swipe(thumb.x, thumb.y, thumb.x, 520, { steps: 10, hold: true });
   await sleep(400);
   await shot("06-fast-scroll");
-  check(await page.evaluate(() => (document.querySelector("section[aria-label=Tracks] .view") as HTMLElement).scrollTop > 3000), "the handle runs through the list");
+  check(await page.evaluate(() => (document.querySelector("section[aria-label=Songs] .view") as HTMLElement).scrollTop > 3000), "the handle runs through the list");
   await lift();
-  await page.evaluate(() => (document.querySelector("section[aria-label=Tracks] .view")!.scrollTop = 0));
+  await page.evaluate(() => (document.querySelector("section[aria-label=Songs] .view")!.scrollTop = 0));
   await still();
 
   // sheets from the bottom
@@ -287,7 +302,7 @@ try {
   await swipe(195, item.y - 30, 195, item.y + 300, { steps: 10 });
   await still();
   check(!(await visible("[role=menu]")), "the menu sheet drags away");
-  const first = await centre("section[aria-label=Tracks] .row");
+  const first = await centre("section[aria-label=Songs] .row");
   await longPress(150, first.y);
   await still();
   check(await visible("[role=menu]"), "holding a row opens its menu");
@@ -301,7 +316,7 @@ try {
   await still();
 
   // play: the mini player
-  await page.locator("section[aria-label=Tracks] .row").first().tap();
+  await page.locator("section[aria-label=Songs] .row").first().tap();
   await page.locator(".mini").first().waitFor();
   await sleep(1500);
   await shot("10-mini-player");
@@ -365,11 +380,11 @@ try {
   check((await clock()) > t0 + 20, "letting go seeks", `${t0} -> ${await clock()} s`);
   check((await now()) && (await visible(`.now ${button("Pause")}`)), "a drag on the seek bars does not move the sheet or press a button");
   await tap(`.now ${button("Like")}`);
-  // the loudness beside the volume opens its page
-  await tap(".now .gain");
-  await still(); await sleep(600);
+  // the loudness, under the output button and in its menu
+  check((await page.locator(".now .output .name").innerText()).startsWith("Loudness"), "the loudness shows under the output button");
+  await nowMenu("Sound output", "Loudness and volume limit");
   await shot("14-loudness");
-  check(!(await now()) && (await visible(".page .path")), "the loudness button opens the Loudness page");
+  check(!(await now()) && (await visible(".page .path")), "the output menu opens the Loudness page");
   await back();
   await still();
   check(await now(), "and Back returns to Now Playing");
@@ -378,62 +393,83 @@ try {
   await shot("15-now-menu");
   await page.touchscreen.tap(195, 60);
   await still();
-  await page.getByRole("button", { name: "Lyrics" }).tap();
+  await tap(`.now ${button("Lyrics")}`);
   await sleep(1200);
   await shot("16-lyrics");
-  await page.getByRole("button", { name: "Lyrics" }).tap();
+  check((await visible(".now .lyrics")) && (await visible(`.now ${button("Show cover")}`)) && (await visible(".now .volume")), "lyrics take the cover's place, the controls stay");
+  await tap(`.now ${button("Lyrics")}`);
   await still();
 
-  // the queue
-  const handle = await centre(".queue .pull");
-  await swipe(handle.x, handle.y, handle.x, handle.y - 450, { steps: 16, hold: true });
-  await sleep(200);
-  await shot("17-queue-pulling");
-  await lift();
+  // the queue: a swipe up, or its button
+  await swipe(195, 600, 195, 300, { steps: 10 });
   await still(); await sleep(500);
-  check(await visible(".queue .clear"), "the queue pulls up");
+  check(await visible(".queue .clear"), "a swipe up on Now Playing opens the queue");
   await shot("18-queue");
   const titles = () => page.locator(".queue .item .t").allTextContents();
   const before = await titles();
-  const grip = await centre(".queue .item:nth-child(3) .handle");
-  await swipe(grip.x, grip.y, grip.x, grip.y + 200, { steps: 16, ms: 30, hold: true });
+  const grip = await centre(".queue .item .handle >> nth=2");
+  await swipe(grip.x, grip.y, grip.x, grip.y + 172, { steps: 16, ms: 30, hold: true });
   await sleep(300);
   await shot("19-queue-reorder");
   await lift();
   await still();
   const after = await titles();
   check(after[5] === before[2] && after[2] === before[3], "the handle moves a song", `${before.slice(2, 6)} -> ${after.slice(2, 6)}`);
-  await tap(".queue .head .what");
+  await tap(`.now ${button("Show cover")}`);
   await still();
-  check(!(await visible(".queue .clear")) && (await now()), "the small player closes the queue");
-  await tap(".queue .pull");
+  check(!(await visible(".queue")) && (await now()), "the small cover closes the queue");
+  await tap(`.now ${button("Queue")}`);
   await still();
-  const qbar = await centre(".queue .bar");
-  await swipe(60, qbar.y, 60, qbar.y + 500, { steps: 8 });
+  await swipe(195, 50, 195, 300, { steps: 8 });
   await still();
-  check(!(await visible(".queue .clear")), "the queue drags down");
-  await swipe(230, 500, 230, 200, { steps: 8 });
+  check(!(await visible(".queue")) && (await now()), "a drag down on its header closes the queue");
+  await tap(`.now ${button("Queue")}`);
+  await still(); await sleep(500);
+
+  // history: what was played is above the queue, out of sight until scrolled to
+  const top = () => page.evaluate(() => document.querySelector(".queue .view")!.scrollTop);
+  check((await top()) > 0 && (await page.locator(".queue .past").count()) > 0, "the history lies above the queue", await top());
+  await page.evaluate(() => (document.querySelector(".queue .view")!.scrollTop = 0));
+  await sleep(400);
+  await shot("ui-history");
+  check(await visible(".queue .forget"), "with its own Clear");
+  await tap(".queue .forget");
   await still();
-  check(await visible(".queue .clear"), "a swipe up on Now Playing pulls the queue too");
-  await tap(".queue .pull");
+  check(!(await page.locator(".queue .past").count()) && (await titles()).length > 0, "which clears the history alone");
+
+  // adding songs from the queue
+  const listed = () => page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).list);
+  await page.evaluate(() => (document.querySelector(".queue .view")!.scrollTop = 1e7));
+  await sleep(400);
+  await tap(".queue .add");
+  await still();
+  await page.locator("input[aria-label='Search songs to add']").fill("salt");
+  await sleep(600);
+  await shot("ui-add-songs");
+  const added = (await page.locator(".sheet .row .t").first().innerText()).trim();
+  await page.locator(".sheet .row .circ").first().tap();
+  await sleep(300);
+  check((await back()) && (await sleep(600), !(await visible(".sheet"))) && (await visible(".queue")), "Back closes the picker, the queue stays", await listed());
+  await page.evaluate(() => (document.querySelector(".queue .view")!.scrollTop = 1e7));
+  await sleep(400);
+  check((await titles()).at(-1) === added, "its + adds the song to the queue's end", added);
+
+  // Clear asks first
+  await page.evaluate(() => (document.querySelector(".queue .view")!.scrollTop = 0));
+  await sleep(300);
+  await tap(".queue .clear");
+  await still();
+  check(await visible("[role=alertdialog]"), "Clear asks first");
+  check((await back()) && (await sleep(500), !(await visible("[role=alertdialog]"))) && (await titles()).length > 0, "and Back keeps the queue");
+  await tap(`.now ${button("Queue")}`);
   await still();
 
-  // Up next, and the big buttons at the foot
-  const next = async () => (await page.locator(".queue .next").innerText()).replace("Up next: ", "").trim();
-  const announced = await next();
-  await tap(".queue .next");
+  // the tab bar lies under Now Playing: from the library it reaches everything
+  await tap(`.now ${button("Collapse")}`);
   await still();
-  check(await visible(".queue .clear"), "Up next opens the queue", announced);
-  await shot("ui-queue");
-  await tap(button("Queue"));
-  await still();
-  check(!(await visible(".queue .clear")) && (await now()), "the Queue button shuts it again");
-  await tap(`.now ${button("Next track")}`);
-  await sleep(800);
-  check((await page.locator(".now h2").innerText()) === announced, "and Up next was right");
   await tap(button("Library"));
   await still();
-  check(!(await now()), "Library closes Now Playing");
+  check(!(await now()), "the grab handle closes Now Playing");
   await shot("ui-library");
   await tap(button("Queue"));
   await still();
@@ -445,19 +481,12 @@ try {
   await tap(button("Library"));
   await still();
   check(!(await visible(".search")), "Library shuts the search");
-  await tap(".minibar .what");
-  await still();
-  await tap(button("Search"));
-  await still();
-  check(!(await now()) && (await visible(".search")), "Search from Now Playing");
-  check((await page.evaluate(() => (window as any).dreepyBack())) && (await sleep(700), await now()), "Back from it returns to Now Playing");
-
   // the cover's colours behind Now Playing: a setting, remembered
-  check((await page.locator(".now .backdrop img").count()) > 0, "the album art is in the background");
-  check((await page.locator(".shell > .backdrop img").count()) > 0, "and behind the library");
+  check((await page.locator(".now .backdrop .fields").count()) > 0, "the cover's colours are behind Now Playing");
+  check((await page.locator(".backdrop").count()) === 1, "and not behind the library");
   await tap(button("Library"));
   await still();
-  await tap(button("More"));
+  await tap(`.library .screen ${button("More")}`);
   await still();
   await page.getByRole("menuitem", { name: "Settings" }).tap();
   await still(); await sleep(500);
@@ -473,22 +502,25 @@ try {
   await page.getByRole("radio", { name: "Thin line" }).tap();
   await tap(button("Library"));
   await still();
-  check((await page.locator("section[aria-label=Tracks] .row img").evaluateAll((all: HTMLImageElement[]) => all.filter((i) => i.naturalWidth > 0).length)) > 3, "the rows have their covers");
+  await openList("Songs");
+  await page.locator("section[aria-label=Songs] .row img").nth(3).waitFor().catch(() => {});
+  check((await page.locator("section[aria-label=Songs] .row img").evaluateAll((all: HTMLImageElement[]) => all.filter((i) => i.naturalWidth > 0).length)) > 3, "the rows have their covers");
   await tap(".minibar .what");
   await still();
   check(await visible(".now .area.line"), "the thin line is in the bars' place");
   const thin = await centre(".now .seek [role=slider]");
   const before$$ = await clock();
-  await swipe(thin.x - thin.width / 4, thin.y + thin.height / 2 - 34, thin.x + thin.width / 4, thin.y + thin.height / 2 - 34, { hold: true });
+  await swipe(thin.x - thin.width / 4, thin.y, thin.x + thin.width / 4, thin.y, { hold: true });
   await sleep(200);
   check((await visible(".now .seeking")) && !(await visible(`.now ${button("Next track")}`)), "dragging the line: the time shows, the buttons are gone");
   await shot("ui-seek-line");
   await lift();
   await sleep(500);
   check((await clock()) > before$$ + 40 && (await visible(`.now ${button("Next track")}`)), "letting go seeks forward, and the buttons are back", `${before$$} -> ${await clock()} s`);
+  await collapse();
   await tap(button("Library"));
   await still();
-  await tap(button("More"));
+  await tap(`.library .screen ${button("More")}`);
   await still();
   await page.getByRole("menuitem", { name: "Settings" }).tap();
   await still(); await sleep(500);
@@ -499,6 +531,49 @@ try {
   await tap(".minibar .what");
   await still();
 
+  // Reduce glass effects, and Fast animations: both settings, off at first
+  const blur = () => page.evaluate(() => getComputedStyle(document.querySelector(".dock .mini")!).backdropFilter);
+  /** How long the menu's rise takes, ms; -1: nothing moves. */
+  const riseMs = async () => {
+    await tap(`.now ${button("More")}`);
+    // read on the next frames: Svelte starts the real animation after an empty first one
+    const ms = await page.evaluate(async () => {
+      let most = -1;
+      for (let i = 0; i < 6; i++) {
+        await new Promise(requestAnimationFrame);
+        for (const a of document.querySelector(".sheet")?.getAnimations() ?? []) most = Math.max(most, Number(a.effect!.getComputedTiming().duration) / a.playbackRate);
+      }
+      return most;
+    });
+    await still();
+    await back();
+    await still();
+    return ms;
+  };
+  const unhurried = await riseMs();
+  const settingsRows = async (name: string) => {
+    await tap(`.now ${button("Collapse")}`);
+    await still();
+    await openSettings();
+    await page.getByRole("switch", { name }).tap();
+    await still();
+    await leave();
+    await tap(".minibar .what");
+    await still();
+  };
+  check((await blur()).includes("blur"), "the floating bars blur what is under them");
+  await settingsRows("Reduce glass effects");
+  check((await blur()) === "none" && (await page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).solid)) === true, "Reduce glass effects: solid fills, remembered");
+  await settingsRows("Reduce glass effects");
+  check((await page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).fast)) === false, "Fast animations is off at first");
+  await settingsRows("Fast animations");
+  const quick = await riseMs();
+  check(unhurried > 0 && quick > 0 && quick <= unhurried * 0.6 && (await page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).fast)) === true, "Fast animations: about half the time, remembered", `${unhurried} -> ${quick} ms`);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  check((await riseMs()) <= 0, "reduced motion still wins");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await settingsRows("Fast animations");
+
   // links out of Now Playing
   await tap(".now .artist");
   await still(); await sleep(800);
@@ -507,8 +582,7 @@ try {
   await tap(".page " + button("Back"));
   await still();
   check(!(await visible(".page")), "Back returns to the library");
-  await page.getByRole("tab", { name: "Albums" }).tap();
-  await still();
+  await openList("Albums");
   await page.locator("section[aria-label=Albums] .tile").first().tap();
   await sleep(150);
   await shot("21-page-push");
@@ -559,8 +633,8 @@ try {
   check((await back()) && (await sleep(700), !(await visible(".page"))), "Back closes the page");
 
   // ---------- playlists: the page, editing, rename, delete ----------
-  await page.getByRole("tab", { name: "Playlists" }).tap();
-  await still(); await sleep(500);
+  await openList("Playlists");
+  await sleep(500);
   await page.locator("section[aria-label=Playlists] .row", { hasText: "Evening drive" }).tap();
   await still(); await sleep(800);
   await shot("4b-playlist");
@@ -609,8 +683,7 @@ try {
   await still();
 
   // ---------- the artist page ----------
-  await page.getByRole("tab", { name: "Artists" }).tap();
-  await still();
+  await openList("Artists");
   await page.locator("section[aria-label=Artists] .row").first().tap();
   await still(); await sleep(800);
   await shot("4b-artist");
@@ -645,9 +718,9 @@ try {
   await still();
   check((await back()) && (await sleep(700), !(await now())) && (await visible(".search")), "Back closes Now Playing over the search");
   check((await back()) && (await sleep(700), !(await visible(".search"))), "Back closes the search");
+  check((await back()) && (await sleep(700), (await page.locator(".library .view-row").count()) === 5), "Back goes from a list to the library's front");
   check(!(await back()), "at the root Back is left to Android");
-  await page.getByRole("tab", { name: "Albums" }).tap();
-  await still();
+  await openList("Albums");
 
   // settings: from the overflow menu, and from Now Playing
   await openSettings();
@@ -737,8 +810,7 @@ try {
   check(!(await visible(".page")), "Back from there leaves the settings");
   await tap(".minibar .what");
   await still();
-  await tap(button("Sound settings"));
-  await still(); await sleep(600);
+  await nowMenu("Sound output", "Sound settings");
   check(!(await now()) && (await visible(".page .sound")), "sound settings from Now Playing");
   await back();
   await still();
@@ -747,8 +819,8 @@ try {
   // theatre mode: from Now Playing, over everything, upright and on its side
   const bars = () => page.evaluate(() => (window as any).__media.filter((m: any) => m.method === "theatre").at(-1) as { full: boolean; awake: boolean });
   if (!(await visible(`.now ${button("Pause")}`))) await tap(`.now ${button("Play")}`);
-  await tap(`.now ${button("Theatre mode")}`);
-  await still(); await sleep(800);
+  await nowMenu("More", "Theatre mode");
+  await sleep(200);
   check((await visible(".theatre")) && (await bars()).full && (await bars()).awake, "theatre mode opens, takes the screen and keeps it on");
   const small = () => page.locator(".theatre header button:visible, .theatre .controls button:visible").evaluateAll((all: Element[]) => all.filter((b) => { const r = b.getBoundingClientRect(); return (r.width < 40 || r.height < 40) && !b.closest(".info") && b.closest(".theatre header, .theatre .controls"); }).map((b) => b.outerHTML.slice(0, 80)));
   check(!(await small()).length, "its buttons are big enough for a finger", await small());
@@ -777,7 +849,7 @@ try {
   await back();
   await still();
   check(!(await page.locator(".theatre").count()) && !(await bars()).full && (await now()), "Back closes theatre mode, for Now Playing");
-  await tap(button("Collapse"));
+  await tap(`.now ${button("Collapse")}`);
   await still();
 
   // USB DAC output (UsbOutput). Off, nothing of it is used and the chain is the website's
@@ -862,7 +934,7 @@ try {
   await tap(`.now ${button("Next track")}`);
   await sleep(1500);
   check((await dac()).commands.split("flush").length > n && (await playing()) && (await dac()).contexts === again.contexts, "the next song goes on on the same chain");
-  await tap(button("Collapse"));
+  await tap(`.now ${button("Collapse")}`);
   await still();
 
   // the DAC is pulled out
@@ -930,7 +1002,7 @@ try {
   await tap(`.now ${button("Next track")}`);
   await sleep(1500);
   check(!(await playing()) && (await dac()).asked === null, "a song the driver cannot take leaves it paused, not on the speaker");
-  await tap(button("Collapse"));
+  await tap(`.now ${button("Collapse")}`);
   await still();
   await openSettings("Loudness");
   const rerouted = await lvl();
@@ -958,19 +1030,18 @@ try {
   await mini$("Pause");
 
   // the Atmos song: its mark, the view, the Isolation tab
-  await page.getByRole("tab", { name: "Tracks" }).tap();
-  await still();
-  await page.evaluate(() => (document.querySelector("section[aria-label=Tracks] .view")!.scrollTop = 0));
+  await openList("Songs");
+  await page.evaluate(() => (document.querySelector("section[aria-label=Songs] .view")!.scrollTop = 0));
   await tap(button("Search"));
   await page.locator("input[aria-label=Search]").fill("lifecycle");
   await sleep(500);
   await shot("33-search");
   await page.keyboard.press("Escape");
-  await page.evaluate(() => { const v = document.querySelector("section[aria-label=Tracks] .view")!; v.scrollTop = v.scrollHeight; });
+  await page.evaluate(() => { const v = document.querySelector("section[aria-label=Songs] .view")!; v.scrollTop = v.scrollHeight; });
   await sleep(300);
   // the list draws the rows of a new place a frame after the scroll: looking sooner, the search ran past the one it was after
-  for (let i = 0; i < 40 && !(await page.locator("section[aria-label=Tracks] .row", { hasText: "Lifecycle" }).count()); i++) await page.evaluate(() => new Promise<void>((drawn) => { document.querySelector("section[aria-label=Tracks] .view")!.scrollTop -= 500; requestAnimationFrame(() => requestAnimationFrame(() => drawn())); }));
-  const atmos = page.locator("section[aria-label=Tracks] .row", { hasText: "Lifecycle" });
+  for (let i = 0; i < 40 && !(await page.locator("section[aria-label=Songs] .row", { hasText: "Lifecycle" }).count()); i++) await page.evaluate(() => new Promise<void>((drawn) => { document.querySelector("section[aria-label=Songs] .view")!.scrollTop -= 500; requestAnimationFrame(() => requestAnimationFrame(() => drawn())); }));
+  const atmos = page.locator("section[aria-label=Songs] .row", { hasText: "Lifecycle" });
   await atmos.scrollIntoViewIfNeeded();
   await atmos.tap();
   await sleep(2500);
@@ -985,28 +1056,28 @@ try {
   await tap(".minibar .what");
   await still();
   await shot("34-now-atmos");
-  await page.getByRole("button", { name: "Visualiser" }).tap();
-  await sleep(4000);
+  await nowMenu("More", "Visualiser");
+  await sleep(3000);
   await shot("35-visualiser");
   await tap(".now .spatial " + button("Back"));
   await still();
   check(await now(), "Back leaves the visualiser for Now Playing");
-  await page.getByRole("button", { name: "Visualiser" }).tap();
-  await sleep(1500);
+  await nowMenu("More", "Visualiser");
+  await sleep(900);
   await page.getByRole("button", { name: "Isolate" }).tap();
   await still(); await sleep(500);
   check((await now()) && (await visible(".queue [role=tab][aria-selected=true]")) && !(await visible(".shell > .now > .spatial")), "the visualiser's Isolate button opens the Isolation tab");
-  await tap(".queue .head .what");
+  await tap(`.now ${button("Show cover")}`);
   await still();
-  await tap(".queue .pull");
+  await tap(`.now ${button("Queue")}`);
   await still();
   await page.getByRole("tab", { name: "Isolation" }).tap().catch(() => {});
   await sleep(1500);
   await shot("36-isolation");
 
-  await tap(".queue .head .what");
+  await tap(`.now ${button("Show cover")}`);
   await still();
-  await tap(button("Collapse"));
+  await tap(`.now ${button("Collapse")}`);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await tap(".minibar .what");
   await sleep(80);
