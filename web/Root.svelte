@@ -3,13 +3,14 @@
   // sits on the player's start-up path. The installed app opens straight into the player.
   import "./theme.css";
   import { hasPlayer } from "../shared/mode";
+  import { host } from "./core/host";
   import { currentPlace } from "./core/mode.svelte";
   import { parseRoute, settingsPath } from "./router";
   import { route, standalone } from "./router.svelte";
 
   // the Settings button of older extensions opens /#extension
   if (route.now.view === "hub" && location.hash === "#extension") { history.replaceState(null, "", "/settings/where"); route.now = parseRoute("/settings/where"); }
-  if (route.now.view === "hub" && standalone()) { history.replaceState(null, "", "/player"); route.now = parseRoute("/player"); }
+  if (route.now.view === "hub" && (host.app || standalone())) { history.replaceState(null, "", "/player"); route.now = parseRoute("/player"); }
   const r = $derived(route.now);
   // Outside the player's place the player's address shows the settings. The entry is replaced, so Back leaves it and nothing loops.
   let instead = $state(false);
@@ -23,7 +24,7 @@
 </script>
 
 {#if r.view === "player"}
-  {#if there}{#await import("./App.svelte") then m}<m.default />{/await}{/if}
+  {#if there}{#await host.player?.() ?? import("./App.svelte") then m}<m.default />{/await}{/if}
 {:else if r.view === "settings"}
   {#await import("./settings/SettingsPage.svelte") then m}<m.default section={r.section} {instead} />{/await}
 {:else if r.view === "start"}

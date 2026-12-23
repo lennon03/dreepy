@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#121213</color>
+    <!-- the frame colour of web/theme.css: the splash and everything behind the page -->
+    <color name="frame">#010102</color>
+</resources>

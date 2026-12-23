@@ -37,10 +37,12 @@ export interface Site {
   head?: string;
   /** Files copied as they are, [url, path from the root]. */
   extra?: [string, string][];
+  /** Changes a guide page's markdown before it is rendered. */
+  guide?: (md: string) => string;
 }
 
 /** Writes everything both builds have into `out`. `urls` lists what is worth precaching; `write` adds to it. */
-export async function buildSite({ entry, out, head = "", extra = [] }: Site) {
+export async function buildSite({ entry, out, head = "", extra = [], guide = (md) => md }: Site) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
 
@@ -87,7 +89,7 @@ export async function buildSite({ entry, out, head = "", extra = [] }: Site) {
     const order = [...readFileSync(join(dir, "README.md"), "utf8").matchAll(/\]\(([\w-]+)\.md\)/g)].map((m) => m[1]!); // the index lists the pages in reading order
     const rank = (f: string) => { const i = order.indexOf(f.slice(0, -3)); return i < 0 ? order.length : i; };
     for (const f of readdirSync(dir).filter((n) => n.endsWith(".md")).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
-      const md = readFileSync(join(dir, f), "utf8");
+      const md = guide(readFileSync(join(dir, f), "utf8"));
       const slug = f === "README.md" ? DOCS_INDEX : f.slice(0, -3);
       const title = md.match(/^#\s+(.+)$/m)?.[1] ?? slug;
       const html = renderMarkdown(md, { link: docLink, image: (s) => { const u = docImage(s); images.add(u.slice("/docs-img/".length)); return u; } });

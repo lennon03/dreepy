@@ -1,6 +1,7 @@
 <script lang="ts">
   import "./theme.css";
   import { app, init, player } from "./core";
+  import { host } from "./core/host";
   import TourOverlay from "./tour/TourOverlay.svelte";
   import { tour } from "./tour/tour.svelte";
   import AddTo from "./player/AddTo.svelte";
@@ -25,7 +26,7 @@
 
   void init();
   // the tour shows once, on the first launch, when the app is loaded
-  $effect(() => { if (app.ready && !nav.sent) tour.startOnce(); });
+  $effect(() => { if (host.onboarding && app.ready && !nav.sent) tour.startOnce(); });
   $effect(() => pressFeedback()); // Motion: buttons squeeze under the pointer
   const v = $derived(nav.view);
 

@@ -5,6 +5,7 @@
   import { MAX_BOOST_AMOUNT, boostAmountOf } from "../../shared/math";
   import { hasPlayer } from "../../shared/mode";
   import { app } from "../core";
+  import { host } from "../core/host";
   import { install, installApp } from "../core/install.svelte";
   import { currentPlace } from "../core/mode.svelte";
   import { reveal } from "../motion";
@@ -91,8 +92,8 @@
         {/if}
       {:else if part === "about"}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Dreepy</h3></div><div class="set-card">
-          <div class="lab set-row"><div class="t">Setup</div><a class="btn" href="/start">Open setup</a></div>
-          {#if !nav.standalone}<div class="lab set-row"><div class="t">Player tour</div><button class="btn" onclick={() => tour.start()}>Start</button></div>{/if}
+          {#if host.onboarding}<div class="lab set-row"><div class="t">Setup</div><a class="btn" href="/start">Open setup</a></div>{/if}
+          {#if host.onboarding && !nav.standalone}<div class="lab set-row"><div class="t">Player tour</div><button class="btn" onclick={() => tour.start()}>Start</button></div>{/if}
           {#if install.show}<div class="lab set-row"><div class="t">Install Dreepy</div><button class="btn primary" onclick={installApp}>Install</button></div>{/if}
           <div class="lab set-row"><div class="t">Guide</div><a class="btn" href="/docs">Open guide</a></div>
         </div></section>

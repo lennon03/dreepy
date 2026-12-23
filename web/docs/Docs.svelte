@@ -5,6 +5,7 @@
   import Icon from "../player/ui/Icon.svelte";
   import { DOCS_INDEX, docsPath } from "../router";
   import { follow } from "../router.svelte";
+  import { host } from "../core/host";
 
   let { page }: { page: string } = $props();
   let pages = $state<{ slug: string; title: string }[]>([]);
@@ -34,7 +35,7 @@
 <div class="page" bind:this={box}>
   <div class="col">
     <nav class="top" aria-label="Dreepy">
-      <a class="btn minimal" href="/"><Icon name="arrow-left" /> Home</a>
+      {#if !host.app}<a class="btn minimal" href="/"><Icon name="arrow-left" /> Home</a>{/if}
       <a class="btn minimal" href="/player"><Icon name="music" /> Player</a>
     </nav>
     <div class="body">

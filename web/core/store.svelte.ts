@@ -1,5 +1,6 @@
 // Reactive client state: `app` (settings, library, Windows volume, live math) and `player` (queue + audio).
 import { untrack } from "svelte";
+import { host } from "./host";
 import { DEFAULT_SETTINGS, REFERENCE_LUFS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { activeLab } from "../../shared/loudness/config";
 import { neutralLevel } from "../../shared/global";
@@ -880,7 +881,7 @@ export async function init(): Promise<void> {
   restorePlayback();
   startGlobal(() => app.settings);
   startExtensionWatch();
-  void import("./lastfm.svelte").then((m) => m.startLastfm());
+  if (host.lastfm) void import("./lastfm.svelte").then((m) => m.startLastfm());
   app.ready = true;
   if (app.error?.startsWith("Could not load")) app.error = null;
 }

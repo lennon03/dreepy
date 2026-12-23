@@ -1,0 +1,14 @@
+// The Android app (build-android.ts): the same pages as the website, opening straight on the player.
+// No install offer, no update toast and no precache: the files come with the app.
+import { mount } from "svelte";
+import Root from "../Root.svelte";
+import { host } from "../core/host";
+import { install } from "../core/install.svelte";
+
+Object.assign(host, { app: true, onboarding: false, lastfm: false });
+install.show = false;
+
+mount(Root, { target: document.getElementById("app")! });
+
+// for Atmos songs only (web/android/sw.js)
+if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});

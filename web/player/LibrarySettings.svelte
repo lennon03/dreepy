@@ -7,9 +7,10 @@
   import { nav, plural } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
   import { tip } from "./ui/tip.svelte";
+  import { host } from "../core/host";
   import { lastfm } from "../core/lastfm.svelte";
   import Switch from "./ui/Switch.svelte";
-  void lastfm.check();
+  if (host.lastfm) void lastfm.check();
   let busy = $state(false);
   async function pick() { busy = true; try { await api.pickFolder(); } catch (e) { report(e); } busy = false; }
   async function pickFiles() { busy = true; try { await api.pickFiles(); } catch (e) { report(e); } busy = false; }
@@ -59,6 +60,7 @@
     {/if}
   </div>
 </section>
+{#if host.lastfm}
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">Last.fm</h3></div>
   <div class="set-card">
@@ -71,6 +73,7 @@
     {/if}
   </div>
 </section>
+{/if}
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">Lyrics</h3></div>
   <div class="set-card">
