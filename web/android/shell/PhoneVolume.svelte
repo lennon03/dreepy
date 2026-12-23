@@ -6,9 +6,11 @@
   import { setFollow } from "../../core/places.svelte";
   import Switch from "../../player/ui/Switch.svelte";
   import NumInput from "../../eq/NumInput.svelte";
+  import { usb } from "../usb/usb.svelte";
+  import UsbOutput from "./UsbOutput.svelte";
 
   const vol = $derived(app.windowsVolume);
-  const state = $derived(!modeState.follow ? "Off. The boost follows Dreepy's own slider"
+  const state = $derived(usb.active ? "Not used while the sound goes to the USB DAC" : !modeState.follow ? "Off. The boost follows Dreepy's own slider"
     : vol.available ? `Now ${Math.round(vol.scalar * 100)}%${vol.muted ? ", muted" : ""}` : "It cannot be read now");
 </script>
 
@@ -20,6 +22,7 @@
       <div class="num"><NumInput value={app.settings.volumeWarnPercent} min={1} max={100} step={1} decimals={0} onchange={(v) => (app.settings.volumeWarnPercent = v)} title="Volume limit, %" /><span class="muted">%</span></div></div>
   {/if}
 </div>
+<UsbOutput />
 
 <style>
   .set-card { margin-top: 8px; }

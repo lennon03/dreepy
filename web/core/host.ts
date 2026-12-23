@@ -1,7 +1,7 @@
 // What a host other than the website can replace. The website runs on the defaults; web/android/main.ts changes them before it mounts.
 // Read these when something runs, not when a module loads: the host sets them after the imports are done.
 import type { Component } from "svelte";
-import type { ServerMessage } from "../../shared/types";
+import type { ServerMessage, Track } from "../../shared/types";
 import type { DirHandle, FileHandle } from "./web/files";
 
 export const host = {
@@ -21,6 +21,11 @@ export const host = {
   volumeSettings: null as Component | null,
   /** Library settings, syncing: what the host has in place of the website's "Sync with phone". */
   librarySync: null as Component | null,
+  /**
+   * The host's own way out for the sound (the app's USB output), asked before each song loads with its source. null: nothing to do, the
+   * browser plays as ever. `rate`: the context's; `sink`: what the chain goes into instead of the speakers.
+   */
+  output: null as null | ((t: Track, src: string) => Promise<{ rate?: number; sink?: (ctx: AudioContext) => Promise<AudioNode> }> | null),
   /** A remembered folder was removed from the library. */
   releaseFolder: (_: DirHandle): void => {},
 };

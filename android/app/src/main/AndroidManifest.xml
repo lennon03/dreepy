@@ -49,4 +49,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- the CPU stays awake with the screen off while the next song is read and measured -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- the USB DAC's mixer attributes (UsbOutputPlugin) -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 </manifest>

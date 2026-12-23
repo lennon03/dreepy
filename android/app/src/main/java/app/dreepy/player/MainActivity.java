@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MediaControlsPlugin.class);
         registerPlugin(PhoneVolumePlugin.class);
         registerPlugin(SyncPlugin.class);
+        registerPlugin(UsbOutputPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // the volume keys move the media volume, also while nothing plays

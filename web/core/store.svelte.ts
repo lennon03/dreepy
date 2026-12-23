@@ -601,6 +601,18 @@ class Player {
       catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
       if (token !== this.token) return;
     }
+    const way = host.output?.(t, src);
+    if (way) {
+      // the host's own output: the chain is set up for it while nothing sounds yet
+      const out = await way.catch(() => ({ rate: undefined, sink: undefined }));
+      if (token !== this.token) return;
+      if (engine.retune(out.rate, !!out.sink)) this.wire();
+      if (out.sink) {
+        startEngine();
+        try { await engine.setSink(out.sink); } catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
+        if (token !== this.token) return;
+      }
+    }
     engine.setBrirBypass(this.forHeadphones = binaural);
     lab.off(); // silent here
     if (activeLab(app.settings) && t.spatial) void this.wantProfile(t); // it takes a while for an Atmos song: the lab joins in when it is there
@@ -742,8 +754,15 @@ class Player {
     } catch {}
   }
 
-  /** Wires element events, the time poll and the media keys. Called once by init(). */
-  attach() {
+  /** The host's output changed: the song at hand is loaded again where it was, paused (nothing may get loud by itself). */
+  reloadOutput() {
+    if (!this.current || this.loadedId !== this.current.id) return;
+    this.resumeAt = this.timeSec;
+    void this.load(this.index, false);
+  }
+
+  /** Wires the element's events (again after the host's output replaced it). */
+  private wire() {
     const el = engine.el;
     el.addEventListener("error", () => {
       if (!el.getAttribute("src")) return;
@@ -758,10 +777,15 @@ class Player {
       if (Number.isFinite(el.duration) && el.duration > 0) this.durationSec = el.duration;
     });
     el.addEventListener("ended", () => { if (this.playing) this.advanceOrRepeat(); });
+  }
+
+  /** Wires element events, the time poll and the media keys. Called once by init(). */
+  attach() {
+    this.wire();
     setInterval(() => {
       if (!this.current || this.loadedId !== this.current.id) return; // not loaded: the element says nothing about this song
       if (this.reloadAt !== null) return; // nor while its stream is loaded again
-      const t = el.currentTime;
+      const el = engine.el, t = el.currentTime;
       if (this.loop && loopOk(this.loop) && this.playing && t >= this.loop.endSec) {
         el.currentTime = this.loop.startSec;
         this.timeSec = this.loop.startSec;

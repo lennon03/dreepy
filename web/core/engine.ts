@@ -39,7 +39,10 @@ interface Targets {
 
 export class Engine {
   ctx: AudioContext | null = null;
-  readonly el: HTMLAudioElement;
+  el!: HTMLAudioElement;
+  /** A host's own output (core/host.ts): the context's rate, and a node between the chain and the destination. */
+  private rate: number | undefined;
+  private sink: AudioNode | null = null;
   private rg!: GainNode;
   private lab!: GainNode; // the loudness lab's gain; 1 when the lab is off
   private labFilters: BiquadFilterNode[] = []; // its adaptive EQ (native shelves have the fixed Q the lab's shelves use)
@@ -76,10 +79,40 @@ export class Engine {
   private lastCutDb = 0;
   private test: AudioBufferSourceNode | null = null;
 
-  constructor() {
+  constructor() { this.newElement(); }
+
+  private newElement() {
     this.el = new Audio();
     this.el.preload = "auto";
     this.el.crossOrigin = "anonymous";
+  }
+
+  /**
+   * A host's own output: another context rate (undefined: the browser's), or none of the host's node any more. The graph is dropped
+   * (start() builds it again) with its element, which only one context can ever capture. Only while silent. True when it did.
+   */
+  retune(rate: number | undefined, sink: boolean): boolean {
+    if (rate === this.rate && (sink || !this.sink)) return false;
+    this.rate = rate;
+    if (!this.ctx) return false;
+    this.close();
+    this.sink = this.analyser = this.brirWet = this.brirSplit = this.test = null;
+    this.fixedSlots = []; this.volSlots = []; this.shelfSlots = []; this.labFilters = [];
+    this.held = true;
+    this.el.removeAttribute("src");
+    this.el.load();
+    this.newElement();
+    return true;
+  }
+
+  /** Puts the host's node where the speakers were. */
+  async setSink(make: (ctx: AudioContext) => Promise<AudioNode>): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx || this.sink) return;
+    const node = await make(ctx);
+    if (this.ctx !== ctx || this.sink) return;
+    this.sink = node;
+    this.rewire();
   }
 
   get ready() { return this.ctx !== null; }
@@ -91,7 +124,7 @@ export class Engine {
    */
   start(live: MathResult, stream?: MediaStream): void {
     if (!this.ctx) {
-      const ctx = new AudioContext({ latencyHint: "playback" });
+      const ctx = new AudioContext({ latencyHint: "playback", ...(this.rate ? { sampleRate: this.rate } : {}) });
       this.ctx = ctx;
       let src: AudioNode;
       if (stream) {
@@ -195,7 +228,7 @@ export class Engine {
     for (const [, out] of nodes) { try { out.disconnect(); } catch {} }
     for (let i = 0; i < nodes.length - 1; i++) nodes[i][1].connect(nodes[i + 1][0]);
     // the last node is connected to the destination by start()
-    if (this.ctx && this.volume) { try { this.volume.connect(this.ctx.destination); } catch {} }
+    if (this.ctx && this.volume) { try { this.volume.connect(this.sink ?? this.ctx.destination); } catch {} }
     if (this.analyser) { try { this.brirOut.connect(this.analyser); } catch {} }
   }
 

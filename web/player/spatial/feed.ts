@@ -136,6 +136,7 @@ export class Feed {
   }
   // paused: the last picture stays
   private readStereo(dt: number): void {
+    if (this.tap && this.tap.left.context !== engine.ctx) (this.tap = null), (this.bands = new Int8Array(0)); // the app's USB output rebuilds the graph
     this.tap ??= engine.tapSong(FFT);
     const { tap, bins, power } = this;
     if (!tap || !player.playing) return;

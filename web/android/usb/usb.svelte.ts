@@ -1,0 +1,225 @@
+// The app's sound on a USB DAC without Android resampling, mixing or turning it down (Android 14's bit-perfect mixer;
+// UsbOutputPlugin.java). Dreepy's own processing stays: the chain the website uses runs at the song's sample rate and ends in a
+// worklet (tap.ts) instead of the speakers, whose samples go to native over the "dreepyPcm" message object. The DAC's clock sets the
+// pace: when native has enough, the audio context is held until native says it has run down.
+import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import type { Track } from "../../../shared/types";
+import { host } from "../../core/host";
+import { engine, player } from "../../core/store.svelte";
+import { volumeUnused } from "../shims/volume";
+import { formatOf, khz, type SongFormat } from "./format";
+import { TAP } from "./tap";
+
+export interface Dac { name: string; formats: { rate: number; bits: number }[] }
+export interface Devices { sdk: number; problem?: string; devices: Dac[] }
+export interface Status {
+  open: boolean; sdk: number; bitPerfect?: boolean; accepted?: string; device?: string; routed?: string;
+  rate?: number; bits?: number; sourceBits?: number; trackRate?: number; trackEncoding?: number;
+  underruns?: number; starved?: number; dropped?: number; written?: number; queued?: number;
+}
+interface Native {
+  devices(): Promise<Devices>;
+  open(o: { device?: string; rate: number; sourceBits: number }): Promise<Status & { ok: boolean; reason?: string }>;
+  close(): Promise<void>;
+  status(): Promise<Status>;
+  addListener(event: "devices", listener: () => void): Promise<PluginListenerHandle>;
+  addListener(event: "lost", listener: (e: { reason: string }) => void): Promise<PluginListenerHandle>;
+}
+/** Native's message object: ArrayBuffers of samples and command strings go in order, its answers come back. */
+interface Pipe { postMessage(data: ArrayBuffer | string): void; onmessage: ((e: { data: string }) => void) | null }
+
+const KEY = "dreepy.usb";
+const saved = (): { on: boolean; device: string | null } => {
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return { on: v?.on === true, device: typeof v?.device === "string" ? v.device : null }; }
+  catch { return { on: false, device: null }; }
+};
+
+export const usb = $state({
+  ...saved(),
+  /** The song of the player goes to the DAC. */
+  active: false,
+  /** Why it does not, while the setting is on. */
+  note: null as string | null,
+  /** What Android reported for the song that is open. */
+  status: null as Status | null,
+  list: null as Devices | null,
+  /** The context's rate, and whether the WebView runs it without any output of its own. */
+  contextRate: 0,
+  silentSink: false,
+});
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: usb.on, device: usb.device })); } catch {} };
+
+let native: Native;
+const pipe = () => (window as unknown as { dreepyPcm?: Pipe }).dreepyPcm;
+const send = (data: ArrayBuffer | string) => pipe()?.postMessage(data);
+
+// ---------- the running context ----------
+interface Link { ctx: AudioContext; el: HTMLAudioElement; node: AudioWorkletNode }
+let link: Link | null = null;
+let format = ""; // rate and bits that are open
+let ended = false; // the song ran to its end: what is queued still plays
+let full = false; // the context is held until native runs low
+let emptied: (() => void) | null = null;
+
+function answered(data: string) {
+  const [what, n] = data.split(":");
+  const frames = Number(n);
+  if (!link) return;
+  const { ctx } = link, rate = ctx.sampleRate;
+  if (what === "q" && !full && frames > rate * 0.7) {
+    full = true;
+    void ctx.suspend();
+    send(`wake:${Math.round(rate * 0.45)}`);
+  } else if (what === "low") {
+    if (frames === 0) emptied?.();
+    if (full) { full = false; void ctx.resume(); }
+  }
+}
+
+function attach(ctx: AudioContext, node: AudioWorkletNode) {
+  const l: Link = (link = { ctx, el: engine.el, node });
+  const { el } = l;
+  let tested = false;
+  full = false;
+  node.port.onmessage = (e: MessageEvent<Float32Array>) => {
+    if (link !== l) return;
+    const testing = player.testing; // Set by ear's test song plays without the element
+    // paused, the chain puts out zeros, which are not sent; a fade's tail is
+    if (el.paused && !testing) {
+      if (tested) { tested = false; send("pause"); }
+      if (e.data.every((v) => v === 0)) return;
+    } else if (testing) { tested = true; send("play"); }
+    send(e.data.buffer as ArrayBuffer);
+  };
+  const on = (type: string, f: () => void) => el.addEventListener(type, () => { if (link === l) f(); });
+  on("play", () => { ended = false; send("play"); });
+  on("pause", () => send(el.ended ? "drain" : "pause"));
+  on("ended", () => { ended = true; send("drain"); });
+  on("seeking", () => {
+    const loop = player.loop; // the passage loop goes back by itself: its end is still to be heard
+    if (ended || (loop && Math.abs(el.currentTime - loop.startSec) < 0.05)) return;
+    node.port.postMessage("flush");
+    send("flush");
+  });
+}
+
+async function sink(ctx: AudioContext): Promise<AudioNode> {
+  const url = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
+  try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+  // no output of the WebView's own at all, where it can do that (else its output only ever gets the tap's silence)
+  try {
+    const c = ctx as AudioContext & { setSinkId?: (id: { type: "none" }) => Promise<void> };
+    await c.setSinkId?.({ type: "none" });
+    usb.silentSink = !!c.setSinkId;
+  } catch { usb.silentSink = false; }
+  const node = new AudioWorkletNode(ctx, "usb-tap", { outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit" });
+  node.connect(ctx.destination);
+  usb.contextRate = ctx.sampleRate;
+  attach(ctx, node);
+  return node;
+}
+
+// ---------- each song ----------
+async function songFormat(t: Track, src: string): Promise<SongFormat | null> {
+  if (t.spatial) return { rate: 48000, bits: 0, channels: 2 }; // the Atmos render
+  const { parseBlob } = await import("music-metadata");
+  return formatOf((await parseBlob(await (await fetch(src)).blob(), { skipCovers: true })).format);
+}
+
+async function close(): Promise<void> {
+  link = null;
+  format = "";
+  full = false;
+  usb.status = null;
+  setActive(false);
+  await native.close().catch(() => {});
+}
+
+function setActive(on: boolean) {
+  usb.active = on;
+  volumeUnused(on); // the phone's volume does nothing to this output, so the boost must not follow it
+}
+
+/** The song plays the normal way, and why. */
+async function normal(reason: string | null): Promise<Record<string, never>> {
+  await close();
+  usb.note = reason;
+  return {};
+}
+
+let used = false; // once used, a song must be able to take it away again
+
+async function prepare(t: Track, src: string) {
+  if (!usb.on) { used = false; return normal(null); }
+  if (!pipe()) return normal(usb.list?.problem ?? "This phone cannot send the sound to the app");
+  let song: SongFormat | null = null;
+  try { song = await songFormat(t, src); } catch {}
+  if (!song) return normal("The file's sample rate cannot be read");
+  if (song.channels > 2) return normal(`A ${song.channels}-channel file: the DAC gets stereo only`);
+  const next = `${song.rate}:${song.bits}`;
+  if (link && !ended) send("flush");
+  else if (link && next !== format) await drain(); // the end of the last song, before the DAC changes rate
+  ended = false;
+  const r = await native.open({ device: usb.device ?? undefined, rate: song.rate, sourceBits: song.bits });
+  if (!r.ok) return normal(r.reason ?? "The DAC could not be opened");
+  format = next;
+  usb.note = null;
+  usb.status = r;
+  setActive(true);
+  return { rate: song.rate, sink };
+}
+
+async function drain() {
+  await new Promise<void>((done) => {
+    const timer = setTimeout(done, 3000);
+    emptied = () => { emptied = null; clearTimeout(timer); setTimeout(done, 300); }; // (and what the track itself holds)
+    send("drain");
+    send("wake:0");
+  });
+}
+
+// ---------- the switch, the device ----------
+const pauseAndReload = () => {
+  if (player.playing) player.toggle();
+  player.reloadOutput(); // loads paused: nothing gets louder by itself
+};
+
+export function setUsb(on: boolean): void {
+  usb.on = on;
+  if (on) used = true;
+  else usb.note = null;
+  keep();
+  pauseAndReload();
+}
+
+export function setDac(name: string | null): void {
+  usb.device = name;
+  keep();
+  if (usb.on) pauseAndReload();
+}
+
+export async function refreshDevices(): Promise<void> {
+  try { usb.list = await native.devices(); } catch { usb.list = null; }
+}
+
+export async function refreshStatus(): Promise<void> {
+  if (usb.active) try { usb.status = await native.status(); } catch {}
+}
+
+export function startUsb(): void {
+  native = registerPlugin<Native>("UsbOutput");
+  const p = pipe();
+  if (p) p.onmessage = (e) => answered(e.data);
+  used = usb.on;
+  host.output = (t, src) => (usb.on || used ? prepare(t, src) : null);
+  void native.addListener("lost", ({ reason }) => {
+    link = null; // nothing more goes out
+    if (player.playing) player.toggle(); // never on to the speaker
+    void normal(reason).then(() => player.reloadOutput());
+  });
+  void native.addListener("devices", () => void refreshDevices().then(() => {
+    // a DAC arrived: the song moves to it, paused
+    const there = usb.list?.devices.some((d) => usb.device === null || d.name === usb.device);
+    if (usb.on && !usb.active && there && !usb.list?.problem) pauseAndReload();
+  }));
+}
