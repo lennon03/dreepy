@@ -235,10 +235,14 @@
   /* over the living room the controls are frosted glass */
   .living { --bg2: #ffffff14; --secondary: #ffffff14; --secondary-hover: #ffffff24; --secondary-active: #ffffff33; --control-border: #ffffff1f; --primary: #ffffff2b; --nav-hover: #ffffff1a; --border: transparent; }
   .room.living { background: #1d1e26; }
+  .living .looks :global(.seg), .living .spots :global(.seg) { background: #1a1a1fe6; }
+  .living .spots :global(button.on) { background: #45454cf2; }
+  .living .looks :global(button.on) { background: #45454cf2; }
+  .living .key { left: 50%; right: auto; bottom: 51px; width: max-content; transform: translateX(-50%); padding: 1px 10px; border-radius: 6px; background: #1a1a1fe6; color: var(--text); }
   .living .what { border-color: #ffffff24; background: #1a1a1fd9; }
   .parts { position: absolute; z-index: 1; top: 12px; left: 12px; display: flex; gap: 6px; }
-  .parts button { padding: 5px 12px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1a1a1f8c; color: var(--text2); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
-  .parts button.lit { background: #ffffff2b; color: var(--text); }
+  .parts button { padding: 5px 12px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1a1a1fe6; color: var(--text2); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
+  .parts button.lit { background: #45454cf2; color: var(--text); }
   .parts button:hover { border-color: #ffffff4d; }
   .looks { width: 220px; }
   .spots { position: absolute; z-index: 3; bottom: 14px; left: 50%; width: 220px; transform: translateX(-50%); }

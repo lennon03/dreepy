@@ -183,7 +183,12 @@ function place() {
   for (const p of parts) {
     reword(p); anchor(p); const back = at.clone().applyMatrix4(room.camera.matrixWorldInverse).z > -0.1; at.project(room.camera);
     p.w ||= p.el.offsetWidth; p.h ||= p.el.offsetHeight;
-    const X = ((at.x + 1) / 2) * W, Y = ((1 - at.y) / 2) * H, slack = p.shown ? -3 : 2, chosen = solo && own(p) === 1;
+    let X = ((at.x + 1) / 2) * W; const Y = ((1 - at.y) / 2) * H, slack = p.shown ? -3 : 2, chosen = solo && own(p) === 1;
+    // from outside, a name at the ring's left or right end stands beyond it, not half on its lines, as far as the picture has room
+    if (p.kind === "speaker" && p.i < 8 && eye.in < 0.5 && spot !== "above") {
+      const q = SPEAKERS[p.i], near = (q.x * Math.sin(eye.yaw) + q.z * Math.cos(eye.yaw)) / 2.35, side = (q.x * Math.cos(eye.yaw) - q.z * Math.sin(eye.yaw)) / 2.35;
+      if (near <= 0.45 && Math.abs(side) > 0.75) X = Math.min(W - p.w / 2 - 3, Math.max(p.w / 2 + 3, X + Math.sign(X - W / 2) * (p.w / 2 + 8)));
+    }
     let x = X, y = Y, l = 0, u = 0, fits = false;
     if (!back && heardOf(p) > 0.02) for (const k of [p.way ?? 0, 0, 1, 2, 3]) { // a little aside when something else is there
       const [dx, dy] = ASIDE[k]; x = X + dx; y = Y + dy; l = x - p.w / 2; u = y - p.h / 2;
