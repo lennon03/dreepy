@@ -122,6 +122,8 @@ async function add(page: any) {
   await page.evaluate(() => (window as any).dreepyBack());
   await page.evaluate(() => (window as any).dreepyBack());
   await sleep(700);
+  // the songs are a tap from the library's front page, which is remembered
+  await page.locator(".library .view-row", { hasText: "Songs" }).tap({ timeout: 8000 });
 }
 const stored = (page: any): Promise<{ title: string; unread?: boolean; trackGainDb: number | null }[]> => page.evaluate(() => new Promise((done, fail) => {
   const open = indexedDB.open("dreepy");
@@ -130,7 +132,7 @@ const stored = (page: any): Promise<{ title: string; unread?: boolean; trackGain
 }));
 const titles = async (page: any) => (await stored(page)).map((t) => t.title).sort();
 const until = async (what: () => Promise<boolean>, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await what()) return true; return false; };
-const shown = (page: any, text: string) => page.locator("section[aria-label=Tracks]").getByText(text, { exact: true }).first();
+const shown = (page: any, text: string) => page.locator("section[aria-label=Songs]").getByText(text, { exact: true }).first();
 const REAL = names.map((_, i) => `Real 0${i + 1}`), NAMED = names.map((n) => n.slice(0, -5)), QUICK = ["06", ...names.slice(0, 5).map((_, i) => `Quick 0${i + 1}`)];
 const report = (page: any) => page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.scanReport")!)?.folders[0]);
 
