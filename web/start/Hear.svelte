@@ -135,7 +135,7 @@
         {#if started}<HoldButton />
         {:else}<button class="play" disabled={starting || !app.ready} onclick={() => void play()}><Icon name="player-play" size={16} />Play</button>{/if}
       </div>
-      <a class="continue" class:tried href={to} onclick={leave}>Continue</a>
+      <a class="continue" class:tried={tried && !original.held} href={to} onclick={leave}>Continue</a>
     </div>
     <p class="status" role="status">{failed ? "Sound could not start. You can continue." : heard.silent ? "Silent: the system volume is over your limit." : ""}</p>
     <p class="sr" role="status">{original.held ? "Original" : tried ? "Boost on" : ""}</p>
