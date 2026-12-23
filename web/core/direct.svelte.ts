@@ -17,6 +17,8 @@ export const direct = $state({
   /** From the engine to the device, seconds. */
   delaySec: 0,
   status: null as OutputStatus | null,
+  /** Why it is not playing: shown in the card too, until the next try. */
+  error: null as string | null,
 });
 
 export interface DirectHost {
@@ -63,7 +65,7 @@ const post = (m: DirectWorkerIn, transfer: Transferable[] = []) => worker?.postM
 function perform(f: DirectEffect): void {
   if (f.do === "block") host.engine.setOutput("silent");
   else if (f.do === "pause") void host.pause();
-  else if (f.do === "say") { if (f.message) host.say(f.message); }
+  else if (f.do === "say") { if (f.message) host.say((direct.error = f.message)); }
   else if (f.do === "shift-volume") host.takeOverVolume(system);
   else if (f.do === "disconnect") {
     host.engine.setOutput("silent");
@@ -124,6 +126,7 @@ export function chooseDirect(): void { apply({ type: "choose" }); }
 
 async function connect(): Promise<boolean> {
   apply({ type: "engage" });
+  direct.error = null;
   const still = () => state.phase === "opening";
   try {
     const why = directUnsupported();
@@ -150,14 +153,13 @@ async function connect(): Promise<boolean> {
     known = false;
     await within<void>(5000, "The helper is not running", (done, fail) => {
       w.onerror = () => fail(new Error("Direct to DAC could not start"));
+      let open = false;
       w.onmessage = (e: MessageEvent<DirectWorkerOut>) => {
         if (worker !== w) return;
-        if (e.data.type === "open") done();
+        if (e.data.type === "open") { open = true; done(); }
         else if (e.data.type === "status") heard(e.data.status as OutputStatus);
-        else {
-          fail(new Error("The helper is not running"));
-          apply({ type: "failed", message: "The helper stopped. Playback is paused." });
-        }
+        else if (open) apply({ type: "failed", message: "The helper stopped. Playback is paused." });
+        else fail(new Error("The helper is not running"));
       };
       post({ type: "open", url: `ws://127.0.0.1:${HELPER_PORT}/ws/output?client=${client}`, port: channel.port2 }, [channel.port2]);
     });
@@ -197,6 +199,7 @@ export async function leaveDirect(): Promise<void> {
   await host.engine.hold();
   const ctx = host.engine.ctx as Sink | null;
   apply({ type: "leave" });
+  direct.error = null;
   try { await ctx?.setSinkId?.(""); } catch {} // should it refuse, the browser stays silent
   host.engine.setOutput("speakers");
 }

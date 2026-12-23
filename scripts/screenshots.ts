@@ -18,6 +18,7 @@ const W = 1280, H = 800, SCALE = 2, POPUP_W = 336;
 interface Sc {
   ext: boolean; helper: boolean; vol: number; muted: boolean; volOk: boolean; // system volume 0..1
   global: Record<string, unknown>; webDb: number; live: boolean; tabs: number; oldExt: boolean;
+  output?: "files" | "live"; // the helper's output: song files only, or live sound too (none: a helper from before)
 }
 const SC: Sc = { ext: false, helper: false, vol: 0.25, muted: false, volOk: true, global: {}, webDb: -8, live: true, tabs: 1, oldExt: false };
 const READY: Partial<Sc> = { ext: true, helper: true, global: { supported: true } };
@@ -56,6 +57,8 @@ function fakes(sc: Sc) {
         { name: "config.txt", where: "C:\\Program Files\\EqualizerAPO\\config\\config.txt", text: "Include: dreepy.txt\r\nPreamp: -6 dB\r\nInclude: example.txt\r\n" },
       ] } };
     if (path === "/api/global/table") return { http: 200, data: g };
+    if (path === "/api/output/song" && sc.output) return { http: 200, data: { ok: true } };
+    if (path === "/api/output" && sc.output) return { http: 200, data: method === "PUT" ? { ok: true } : { supported: true, problem: null, device: null, devices: [{ id: "d1", name: "USB DAC" }], ...(sc.output === "live" ? { live: true } : {}) } };
     if (path === "/api/system-volume") {
       if (typeof body?.scalar === "number") { vol.scalar = body.scalar; vol.db = dbOf(body.scalar); }
       else if (typeof body?.db === "number") { vol.db = body.db; vol.scalar = Math.pow(10, body.db / 40); }
@@ -902,6 +905,46 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
       await enter(p);
       check(`(t) ${width}: nothing is wider or taller than the window`, await p.eval<boolean>(`(() => { const t = document.querySelector(".theatre"); return !!t && [...t.querySelectorAll("button, [role=slider]")].filter((e) => !e.closest(".pane")).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }); })()`));
     });
+  // (u) the output control in Advanced: off, a helper that is too old, Direct to DAC on, and bit-perfect's warning
+  const advanced = (output: Sc["output"], ls: Record<string, string> = {}): Partial<Opts> => ({ ...MUSIC, sc: { ...READY, output }, ls: { ...MUSIC.ls, "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "advanced" }), ...ls } });
+  const chosen = (p: Page) => p.eval<string>(`[...document.querySelectorAll("[role=group][aria-label=Output] button")].map((b) => b.textContent.trim() + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join()`);
+  const has = (p: Page, t: string) => p.eval<boolean>(`document.body.innerText.includes(${JSON.stringify(t)})`);
+  const direct = (p: Page) => p.click("[role=group][aria-label=Output] button", "Direct to DAC");
+  await use("(u) output off", advanced("live"), async (p) => {
+    check("(u) one control, off, first in Advanced", await chosen(p) === "Off*,Direct to DAC,Bit-perfect" && await p.eval<boolean>(`!document.querySelector("[role=switch][aria-label*='erfect']")`), await chosen(p));
+    check("(u) off: the helper is not asked about the output", !(await calls(p)).some((c) => c.path === "/api/output"));
+  });
+  for (const [kind, output] of [["from before bit-perfect", undefined], ["without live sound", "files"]] as const)
+    await use(`(u) a helper ${kind}`, advanced(output), async (p) => {
+      await direct(p); await sleep(900);
+      check(`(u) a helper ${kind}: Direct to DAC needs a newer one, and stays off`, await has(p, "Direct to DAC needs a newer helper.") && await chosen(p) === "Off*,Direct to DAC,Bit-perfect" && (await lsGet(p, "dreepy.output")) === null);
+    });
+  await use("(u) direct on", advanced("live"), async (p) => {
+    await direct(p); await sleep(900);
+    check("(u) Direct to DAC warns before it is on", await has(p, "Turn your DAC or amplifier down first") && await p.eval<boolean>(`!localStorage.getItem("dreepy.output")`));
+    await p.click(".set-card .btn", "Turn on"); await sleep(4500);
+    check("(u) on", await chosen(p) === "Off,Direct to DAC*,Bit-perfect" && await p.eval<boolean>(`localStorage.getItem("dreepy.output") === "direct" && localStorage.getItem("dreepy.bitperfect") === "0"`), await chosen(p));
+    // (nothing listens on the helper's port here, so its live socket fails)
+    check("(u) on without the helper's socket: it says so", await has(p, "The helper is not running"));
+    await p.click("[role=group][aria-label=Output] button", "Off"); await sleep(900);
+    check("(u) off again", await chosen(p) === "Off*,Direct to DAC,Bit-perfect");
+  });
+  await use("(u) warning", { ...advanced("live", { "dreepy.bitperfect": "1", "dreepy.quieter": "1" }) }, async (p) => {
+    check("(u) who had bit-perfect on keeps it", await chosen(p) === "Off,Direct to DAC,Bit-perfect*", await chosen(p));
+    // the demo songs have no files: the current one gets one, then the page starts again
+    await p.eval(`(async () => {
+      const root = await navigator.storage.getDirectory(), file = await root.getFileHandle("warn.wav", { create: true });
+      const w = await file.createWritable(); await w.write(new Uint8Array(4096)); await w.close();
+      const db = await new Promise((res) => { const r = indexedDB.open("dreepy"); r.onsuccess = () => res(r.result); });
+      const tx = db.transaction(["folders", "tracks"], "readwrite"), store = tx.objectStore("tracks");
+      tx.objectStore("folders").put({ id: 1, path: "Demo Music", handle: root });
+      store.get(2).onsuccess = (e) => store.put({ ...e.target.result, path: "warn.wav", size: 4096, spatial: false, handle: file });
+      await new Promise((res) => (tx.oncomplete = res)); db.close();
+    })()`);
+    await p.cmd("Page.reload"); await sleep(3000);
+    await p.click("footer button[aria-label=Play]"); await sleep(2500);
+    check("(u) a full-level song after quieter sound: paused, with a warning and a button", await p.eval<boolean>(`(() => { const d = document.querySelector("dialog"); return !!d && d.textContent.includes("Full volume ahead") && [...d.querySelectorAll("button")].map((b) => b.textContent).join() === "Cancel,Play"; })()`) && await p.eval<boolean>(`!!document.querySelector("footer button[aria-label=Play]")`));
+  });
   await use("(t) theatre mode", { ...MUSIC, ls: { ...MUSIC.ls, ...play } }, async (p) => {
     const before = await others(p);
     await enter(p);

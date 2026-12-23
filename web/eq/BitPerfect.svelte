@@ -93,6 +93,7 @@
     {/if}
     {#if label}<div class="lab set-row"><div class="t">{label.short}<small>{label.long}</small></div></div>{/if}
     {#if now}<div class="lab set-row"><div class="t">Direct<small>{now}</small></div></div>{/if}
+    {#if mode === "direct" && direct.error}<div class="set-row"><p class="bad" role="alert">{direct.error}</p></div>{/if}
     {#if failed}<div class="set-row"><p class="bad" role="alert">{failed}</p></div>{/if}
   </div>
 </section>
