@@ -7,6 +7,7 @@
   import { DEFAULT_MARKERS } from "../../shared/defaults";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { borrowSound } from "../core/output.svelte";
   import { nav, type Menu } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -25,6 +26,7 @@
 
   const MAX_RESULTS = 30, MAX_DOTS = 20, NEXT_GAP_DB = 10;
   let active = $state(false); // the flow is open (else: start, continue the draft, or the result)
+  $effect(() => { if (active) return borrowSound(); }); // it changes the sound: not while the helper plays bit-perfect
   let startVol: number | null = null; // the player volume when the flow was opened
 
   const s = $derived(app.settings);

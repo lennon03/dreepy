@@ -51,6 +51,18 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
 
 ![The living room](../screenshots/spatial-living.webp)
 
+## Turning your head
+
+While an Atmos song plays on a head model, **Turn head** in the Spatial audio view shows a head under the room. Drag it to turn your head: the sound stays where it is in the room, so what was in front moves to one ear. The arrow keys turn it too. Double-click it, or press **Front**, to face front again. There is no head tracker to set up: the head moves only when you move it.
+
+- You can turn all the way round, and look up or down as far as 60°.
+- Seen from **Listener**, the picture turns with your head, and dragging the picture turns the head too. The other views stay where they are.
+- A turned head can make a sound louder than it is facing front. Dreepy turns those moments down, so that nothing gets louder than the volume allows.
+- It stays on, also with the view closed, until you press **Turn head** again or restart the app.
+- Switching it on or off makes the song load again at the same place, so there is a short pause. Turning is heard almost at once.
+- It uses noticeably more power, most with 9.1.6. If the sound crackles, switch it off.
+- It has no effect in **Stereo**.
+
 ## Hearing one part
 
 While an Atmos song plays, the queue panel has a second tab, **Isolation**. **Isolate** in the Spatial audio view opens it too.

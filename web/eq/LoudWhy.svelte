@@ -17,6 +17,7 @@
   const LO = -30, HI = 20, X = (v: number) => ((Math.min(HI, Math.max(LO, v)) - LO) / (HI - LO)) * 100;
 
   const none = $derived.by(() => {
+    if (loud.direct) return "Bit-perfect plays the file as it is.";
     if (currentPlace() === "browser" && loud.volume === null) return "The tab volume is not known without the browser extension.";
     if (loud.volume === null) return "The system volume cannot be read.";
     if (loud.muted) return "Muted.";

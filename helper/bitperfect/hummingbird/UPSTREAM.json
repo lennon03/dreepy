@@ -1,0 +1,6 @@
+{
+  "repo": "https://github.com/hummingbird-player/hummingbird",
+  "commit": "9affb9026ce5da6dbed1bdece6cf7478e0aba2e4",
+  "copied": ["src/devices.rs", "src/devices", "src/media/pipeline.rs", "src/media/playback.rs"],
+  "watched": ["src/playback/thread/audio_engine.rs", "src/playback/thread/device_controller.rs", "src/media/builtin/symphonia.rs"]
+}

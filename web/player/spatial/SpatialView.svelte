@@ -3,12 +3,15 @@
   // This file is the shell (loading, full screen, turning, clicks in the room); the values come from monitor.svelte.ts, the drawing from
   // scene.ts, where things are from layout.ts. A click isolates, as in the queue panel's Isolation tab.
   import { untrack } from "svelte";
-  import { player } from "../../core";
+  import { headUi, player, turnTo } from "../../core";
+  import { FRONT } from "../../../shared/spatial/head-pose";
+  import { bit } from "../../core/output.svelte";
   import { nav } from "../nav.svelte";
   import Icon from "../ui/Icon.svelte";
   import Seg from "../ui/Seg.svelte";
   import { tip } from "../ui/tip.svelte";
   import ViewHeader from "../ViewHeader.svelte";
+  import HeadPad from "./HeadPad.svelte";
   import { BAND_COLORS, BAND_HZ, BAND_NAMES, KIND_SIGNS } from "./colors";
   import { SIGNS } from "./display";
   import { hearAll, hearPart, isolation, nameOf, objectName } from "./isolate.svelte";
@@ -29,18 +32,20 @@
     if (ring) light?.go(v);
     else { eye.go(v); moved(); }
   }
-  let ringBox = $state<HTMLDivElement>(), light = $state.raw<{ go(s: string): void; wake(): void; stop(): void } | null>(null);
+  let ringBox = $state<HTMLDivElement>(), light = $state.raw<{ go(s: string): void; face(p: { yaw: number; pitch: number } | null): void; wake(): void; stop(): void } | null>(null);
   $effect(() => {
     const box = ringBox;
     if (!box) return;
     let gone = false;
     error = null;
-    import("./ring").then((m) => { if (gone) return; try { light = m.mount(box, untrack(() => spot)); } catch { error = "This view needs WebGL, which this browser does not offer."; } }, () => { error = "Could not load this view. Check your connection and reload the page."; });
+    import("./ring").then((m) => { if (gone) return; try { light = m.mount(box, untrack(() => spot), steer); } catch { error = "This view needs WebGL, which this browser does not offer."; } }, () => { error = "Could not load this view. Check your connection and reload the page."; });
     return () => { gone = true; light?.stop(); light = null; };
   });
   $effect(() => { player.solo; player.current; light?.wake(); });
   let colors = $state<readonly string[]>(BAND_COLORS);
   const spatial = $derived(!!player.current?.spatial);
+  // a head can be turned where there is one: an Atmos song in a binaural render
+  const headed = $derived(spatial && !!player.spatialPlay && player.spatialPlay.render !== "stereo");
   const isolating = $derived(nav.panel === "queue" && nav.queueTab === "isolate");
   const { display } = monitor, { eye } = display;
   let turned = $state(eye.turned), dragging = $state(false);
@@ -48,6 +53,15 @@
   const upper = (t: string) => t[0]!.toUpperCase() + t.slice(1);
   /** The kinds of sound that stand on a speaker, in words. */
   const carried = (c: number) => KIND_SIGNS.filter((_, k) => display.signs[c * SIGNS + k]! > 0.5).map((k) => k.name.toLowerCase()).join(", ");
+  // Seen from the listener while the head is turned: the view and the head are one, so turning either turns both.
+  const DEG = 180 / Math.PI;
+  const together = () => headUi.on && headed && spot === "listener";
+  /** Turns the head by the angle the view would have turned. False: the view is on its own. */
+  function steer(az: number, pitch: number): boolean {
+    if (!together()) return false;
+    turnTo({ yaw: headUi.pose.yaw - az * DEG, pitch: headUi.pose.pitch - pitch * DEG });
+    return true;
+  }
   function at(e: MouseEvent) {
     const r = stage!.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, hit = eye.pick(x, y, display.place, display.drawn);
     return hit ? { ...hit, x, y } : null;
@@ -88,7 +102,7 @@
       const was = Math.hypot(p.x - q.x, p.y - q.y), now = Math.hypot(e.clientX - q.x, e.clientY - q.y);
       eye.pan((-dx / 2) * eye.k, (dy / 2) * eye.k);
       if (was > 20) eye.zoom(now / was, (e.clientX + q.x) / 2 - r.left, (e.clientY + q.y) / 2 - r.top);
-    } else if (held.size === 1) { const s = eye.to.inside ? -0.72 * TURN : TURN; eye.turn(-dx * s, dy * s); } // from the head, what is under the finger follows it
+    } else if (held.size === 1) { const s = eye.to.inside ? -0.72 * TURN : TURN; if (!steer(-dx * s, dy * s)) eye.turn(-dx * s, dy * s); } // from the head, what is under the finger follows it
     far = STEADY;
     p.x = e.clientX; p.y = e.clientY;
     dragging = true;
@@ -108,10 +122,10 @@
     n.addEventListener("wheel", f, { passive: false });
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
-  function back() { eye.back(); moved(); }
-  const arrow = (az: number, pitch: number) => { const s = eye.to.inside ? -1 : 1; eye.turn(s * az, s * pitch); };
+  function back() { eye.back(); if (together()) turnTo(FRONT); moved(); }
+  const arrow = (az: number, pitch: number) => { const s = eye.to.inside ? -1 : 1; if (!steer(s * az, s * pitch)) eye.turn(s * az, s * pitch); };
   const keys: Record<string, () => void> = {
-    ArrowLeft: () => arrow(-0.12, 0), ArrowRight: () => arrow(0.12, 0), ArrowUp: () => arrow(0, 0.08), ArrowDown: () => arrow(0, -0.08), "+": () => eye.zoom(1.2), "=": () => eye.zoom(1.2), "-": () => eye.zoom(1 / 1.2), "0": () => eye.back(),
+    ArrowLeft: () => arrow(-0.12, 0), ArrowRight: () => arrow(0.12, 0), ArrowUp: () => arrow(0, 0.08), ArrowDown: () => arrow(0, -0.08), "+": () => eye.zoom(1.2), "=": () => eye.zoom(1.2), "-": () => eye.zoom(1 / 1.2), "0": () => back(),
   };
   function key(e: KeyboardEvent) {
     const f = !e.ctrlKey && !e.metaKey && !e.altKey && keys[e.key];
@@ -125,6 +139,17 @@
   $effect(() => { eye.raised = living && nav.ui.roomSpeakers; eye.furnished = living; eye.update(); });
   $effect(() => { const look = nav.ui.room; if (look !== "ring") untrack(() => { eye.go(nav.ui.seen[look] ?? "room", true); moved(); }); });
   $effect(() => { const p = parts(); if (made) { made.show(p); monitor.redraw(); } });
+  // the view from the listener looks where the head does, and faces front again when head turning ends
+  let followed = false;
+  $effect(() => {
+    const on = headUi.on && headed, { yaw, pitch } = headUi.pose;
+    light?.face(on ? { yaw, pitch } : null);
+    if (nav.ui.room === "ring") return;
+    if (on && spot === "listener") { eye.face(yaw, pitch); followed = true; }
+    else if (followed) { followed = false; if (spot === "listener") eye.back(); }
+    else return;
+    untrack(moved);
+  });
   // a stereo song's two speakers come closer; at once when the view opens
   $effect(() => { eye.to.pair = player.current && !player.current.spatial ? 1 : 0; if (!untrack(() => made)) eye.step(0, true); monitor.wake(); });
   $effect(() => {
@@ -214,6 +239,7 @@
   {#snippet button()}{#if turned && !ring}<button class="nav-btn" onclick={back} use:tip={"Back to the usual angle"}><Icon name="refresh" /></button>{/if}<button class="nav-btn" onclick={fullscreen} use:tip={full ? "Leave full screen" : "Full screen"}><Icon name={full ? "minimize" : "maximize"} /></button>{/snippet}
   {#snippet isolate()}
     <div class="looks"><Seg label="Look" value={nav.ui.room} options={[{ id: "studio", label: "Studio" }, { id: "living", label: "Living room" }, { id: "ring", label: "Ring" }]} onpick={(v) => (nav.ui.room = v)} /></div>
+    {#if headed}<button class="btn sm" class:on={headUi.on} aria-pressed={headUi.on} onclick={() => player.turnHead(!headUi.on)} use:tip={"Turn your head by hand: the sound stays where it is in the room"}>Turn head</button>{/if}
     {#if full && player.solo}<button class="btn sm" onclick={hearAll}>Hear all</button>{/if}
     {#if spatial && !full}<button class="btn sm" class:on={isolating} aria-pressed={isolating} onclick={() => nav.toggleIsolate()} use:tip={"Hear only some speakers or objects"}>Isolate</button>{/if}
   {/snippet}
@@ -233,8 +259,9 @@
     <div class="key" role="img" aria-label="The bars go from low sounds on the left to high ones on the right">Low{#each colors as c (c)}<i style:background={c}></i>{/each}High</div>
     {/if}
     <div class="spots"><Seg label="Seen from" value={spot} options={[{ id: "room", label: "Room" }, { id: "listener", label: "Listener" }, { id: "above", label: "Above" }]} onpick={see} /></div>
-    {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{/if}
+    {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{:else if bit.using}<p>Bit-perfect is on: the browser does not get the sound, so there is nothing to show.</p>{/if}
   </div>
+  {#if headUi.on && headed}<HeadPad />{/if}
 </div>
 <style>
   .on { background: var(--primary); color: var(--primary-text); }
@@ -288,7 +315,7 @@
   .leave { position: absolute; top: 12px; right: 12px; z-index: 1; opacity: .5; }
   .leave:hover, .leave:focus-within { opacity: 1; }
   .leave, .spots, .parts, .key, .ring :global(.names) { transition: opacity .4s; }
-  .idle .leave, .idle .spots, .idle .parts, .idle .key, .idle .ring :global(.names), .idle .ring :global(.card) { opacity: 0; }
-  .idle .leave, .idle .spots, .idle .parts, .idle .ring :global(.name), .idle .spots :global(*), .idle .leave :global(*) { pointer-events: none !important; }
+  .idle .leave, .idle .spots, .idle .parts, .idle .key, .idle .ring :global(.names), .idle .ring :global(.card), .idle :global(.pad) { opacity: 0; }
+  .idle .leave, .idle .spots, .idle .parts, .idle .ring :global(.name), .idle .spots :global(*), .idle .leave :global(*), .idle :global(.pad), .idle :global(.pad *) { pointer-events: none !important; }
   .idle, .idle :global(*) { cursor: none !important; }
 </style>

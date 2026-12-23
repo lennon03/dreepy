@@ -1,14 +1,14 @@
-// A spatial (E-AC-3 / Atmos) song as a seekable float32 stereo WAV, decoded by OpenJOC only as the player pulls it.
+// A spatial (E-AC-3 / Atmos) song as a seekable float32 WAV (stereo, or the virtual speakers for a head that turns), decoded by OpenJOC only as the player pulls it.
 // A player asks for byte ranges, so any start works: the decoder restarts a few AUs before it (bit-identical to a
 // continuous decode) and the output is cut to the bytes asked for. Pure: no Node / Bun APIs, it runs in a service worker.
 import type { JocDecoder, Pcm, Solo } from "../openjoc";
 import { AU_SAMPLES, type Reader, type Units } from "./units";
 
-const HEADER = 44, FRAME = 8; // a stereo float32 sample frame
+const HEADER = 44, PLAIN = 44, WIDE = 68; // the header of a stereo WAV, and of one with more channels
 const PREROLL = 3; // AUs decoded and dropped before the first wanted one; 2 is not always clean, more gains nothing
 const READ_AHEAD = 128 * 1024;
 
-export const wavSize = (u: Units): number => HEADER + u.totalSamples * FRAME;
+export const wavSize = (u: Units, channels = 2): number => (channels > 2 ? WIDE : PLAIN) + u.totalSamples * channels * 4;
 
 /** Parse a single "bytes=" range. null = no/ignored header, "invalid" = unsatisfiable. */
 export function parseRange(header: string | null, size: number): { start: number; end: number } | null | "invalid" {
@@ -68,22 +68,31 @@ export type WavOptions = {
   eager?: boolean;
   /** Only these objects or speakers. A 7.1.4 speaker decoder in the pool is mixed down to two channels. */
   solo?: Solo | null;
+  /** 2 by default. 12 or 16: the pool's decoders are "virtual" ones, and their speakers are sent as they are. */
+  channels?: number;
 };
 
-function wavHeader(u: Units): Uint8Array {
-  const b = new Uint8Array(HEADER), v = new DataView(b.buffer), data = u.totalSamples * FRAME;
+function wavHeader(u: Units, channels: number): Uint8Array {
+  const wide = channels > 2, frame = channels * 4, data = u.totalSamples * frame;
+  const b = new Uint8Array(wide ? WIDE : PLAIN), v = new DataView(b.buffer), HEADER = b.length;
   b.set([...("RIFF")].map((c) => c.charCodeAt(0)), 0);
   v.setUint32(4, (36 + data) >>> 0, true);
   b.set([..."WAVEfmt "].map((c) => c.charCodeAt(0)), 8);
-  v.setUint32(16, 16, true);
-  v.setUint16(20, 3, true); // IEEE float
-  v.setUint16(22, 2, true);
+  v.setUint32(16, wide ? 40 : 16, true);
+  v.setUint16(20, wide ? 0xfffe : 3, true); // IEEE float (more than two channels: "extensible", which says it further down)
+  v.setUint16(22, channels, true);
   v.setUint32(24, u.sampleRate, true);
-  v.setUint32(28, u.sampleRate * FRAME, true);
-  v.setUint16(32, FRAME, true);
+  v.setUint32(28, u.sampleRate * frame, true);
+  v.setUint16(32, frame, true);
   v.setUint16(34, 32, true);
-  b.set([..."data"].map((c) => c.charCodeAt(0)), 36);
-  v.setUint32(40, data >>> 0, true);
+  if (wide) {
+    v.setUint16(36, 22, true); // extension size
+    v.setUint16(38, 32, true); // valid bits
+    v.setUint32(40, 0, true); // no speaker mask: the channels stay as they are
+    b.set([3, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113], 44); // the IEEE float subformat
+  }
+  b.set([..."data"].map((c) => c.charCodeAt(0)), HEADER - 8);
+  v.setUint32(HEADER - 4, data >>> 0, true);
   return b;
 }
 
@@ -91,8 +100,8 @@ function wavHeader(u: Units): Uint8Array {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 export function spatialWav(o: WavOptions): SpatialWav {
-  const { units, read, pool } = o;
-  const size = wavSize(units);
+  const { units, read, pool, channels = 2 } = o;
+  const size = wavSize(units, channels), HEADER = channels > 2 ? WIDE : PLAIN, FRAME = channels * 4;
   const whole = o.start === undefined && o.end === undefined;
   const start = Math.max(0, o.start ?? 0), end = Math.min(size - 1, o.end ?? size - 1);
   const headers: Record<string, string> = {
@@ -102,12 +111,12 @@ export function spatialWav(o: WavOptions): SpatialWav {
   const status = whole ? 200 : 206;
   if (o.head) return { status, headers, body: null };
 
-  const head = start < HEADER ? wavHeader(units).subarray(start, Math.min(end + 1, HEADER)) : null;
+  const head = start < HEADER ? wavHeader(units, channels).subarray(start, Math.min(end + 1, HEADER)) : null;
   // the sample frames wanted: s0..s1, the first cut `skip` bytes in
   const first = Math.max(start, HEADER) - HEADER, last = end - HEADER;
   const s0 = Math.floor(first / FRAME), s1 = last < 0 ? -1 : Math.floor(last / FRAME);
   let skip = first - s0 * FRAME, left = last < 0 ? 0 : last - first + 1; // body bytes still to send
-  const src = left ? new Source(units, read, pool, s0, s1, o.eager, o.solo ?? null) : null;
+  const src = left ? new Source(units, read, pool, s0, s1, o.eager, o.solo ?? null, channels) : null;
 
   let sentHead = !head;
   const body = new ReadableStream<Uint8Array>({
@@ -157,7 +166,7 @@ class Source {
   private outEnd = 0; // decoder output position after the last PCM
   private closed = false;
   private cache: { at: number; bytes: Uint8Array } = { at: 0, bytes: new Uint8Array(0) };
-  constructor(private u: Units, private read: Reader, private pool: DecoderPool, s0: number, private s1: number, private eager = false, private solo: Solo | null = null) { this.pos = s0; }
+  constructor(private u: Units, private read: Reader, private pool: DecoderPool, s0: number, private s1: number, private eager = false, private solo: Solo | null = null, private channels = 2) { this.pos = s0; }
 
   /** The next bytes, or null once everything up to s1 was sent. */
   async next(): Promise<Uint8Array | null> {
@@ -238,17 +247,19 @@ class Source {
       zeros = Math.min(this.s1 - this.pos + 1, 16384);
     }
     if (pcm && !pcm.samplesDecoded) return null;
-    if (pcm?.channelData.length === 12) pcm = { ...pcm, channelData: mixDown(pcm.channelData) };
-    if (pcm && pcm.channelData.length !== 2) throw new Error("the spatial render is not stereo");
+    if (this.channels === 2 && pcm?.channelData.length === 12) pcm = { ...pcm, channelData: mixDown(pcm.channelData) };
+    if (pcm && pcm.channelData.length !== this.channels) throw new Error(`the spatial render does not have ${this.channels} channels`);
     const n = pcm ? pcm.samplesDecoded : zeros;
     const t = pcm ? (pcm.ptsSamples ?? this.outEnd) - this.latency : this.pos; // WAV sample of the PCM's first sample
     if (pcm) this.outEnd = (pcm.ptsSamples ?? this.outEnd) + n;
     const from = Math.max(t, this.pos), to = Math.min(t + n - 1, this.s1); // WAV samples to take
     if (to < from) return null; // preroll, or beyond the end
-    const out = new Float32Array((to - this.pos + 1) * 2); // a gap before `from` stays zero
+    const ch = this.channels, out = new Float32Array((to - this.pos + 1) * ch); // a gap before `from` stays zero
     if (pcm) {
-      const l = pcm.channelData[0]!, r = pcm.channelData[1]!;
-      for (let w = from, o = (from - this.pos) * 2; w <= to; w++, o += 2) { out[o] = l[w - t]!; out[o + 1] = r[w - t]!; }
+      for (let c = 0; c < ch; c++) {
+        const plane = pcm.channelData[c]!;
+        for (let w = from, o = (from - this.pos) * ch + c; w <= to; w++, o += ch) out[o] = plane[w - t]!;
+      }
     }
     this.pos = to + 1;
     return new Uint8Array(out.buffer);

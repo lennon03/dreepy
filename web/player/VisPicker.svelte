@@ -20,7 +20,7 @@
   });
 
   // The boost has no sound to follow: it shows the boost now while a song plays and there is one, else an example that swells.
-  const real = $derived(offText() ? [] : curvesOf((id) => loud.r.groups.find((g) => g.id === id)?.filters ?? []));
+  const real = $derived(offText() || loud.direct ? [] : curvesOf((id) => loud.r.groups.find((g) => g.id === id)?.filters ?? []));
   const flat = $derived(!real.some((c) => c.db.some((d) => Math.abs(d) > 0.5)));
   const full = $derived(curvesOf((id) => app.settings.groups.find((g) => g.id === id)?.filters.filter((f) => f.enabled !== false) ?? []));
   let swell = $state(0.55);
@@ -41,7 +41,7 @@
     const seen = [...drawn.values()].filter((d) => d.seen), playing = player.playing, calm = reduced();
     if (!seen.length) return;
     if (t - last >= 1000 / 30 - 2) {
-      const an = playing ? getAnalyser() : null;
+      const an = playing && !loud.direct ? getAnalyser() : null; // bit-perfect: the browser has no sound
       if (an) { an.getByteFrequencyData(freq); an.getByteTimeDomainData(wave); }
       else madeUp(calm ? 1 : t / 1000);
       // still and not playing: at once to the picture that stays

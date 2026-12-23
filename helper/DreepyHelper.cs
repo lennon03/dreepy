@@ -146,6 +146,7 @@ namespace Dreepy
         static void Uninstall()
         {
             if (MessageBox.Show("Remove Dreepy Helper from this computer?", "Dreepy Helper", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            Output.Stop();
             Global.I.Uninstall(); // flat, and Dreepy's line and file out of Equalizer APO
             FlatGuard.Stop(); // it runs from the exe that is deleted below
             SetAutostart(false, null);
@@ -166,7 +167,9 @@ namespace Dreepy
             }
             Global.I = new Global(Global.DataDir(portable), EqualizerApo.Find());
             Global.I.Start();
-            new Thread(() => { while (true) { var c = listener.AcceptTcpClient(); new Thread(() => Serve(c)) { IsBackground = true }.Start(); } }) { IsBackground = true }.Start();
+            Output.Start(Global.DataDir(portable), SayOutput);
+            Output.NoInherit(listener.Server.Handle);
+            new Thread(() => { while (true) { var c = listener.AcceptTcpClient(); Output.NoInherit(c.Client.Handle); new Thread(() => Serve(c)) { IsBackground = true }.Start(); } }) { IsBackground = true }.Start();
             new Thread(Watch) { IsBackground = true }.Start();
 
             var menu = new ContextMenuStrip();
@@ -215,6 +218,7 @@ namespace Dreepy
                 AppDomain.CurrentDomain.ProcessExit += (s, e) => Global.I.Shutdown();
                 Application.Run();
                 tray.Visible = false;
+                Output.Stop();
                 Global.I.Shutdown();
                 FlatGuard.Stop(); // a normal quit: flat already, and an update must be able to replace the exe
             }
@@ -225,6 +229,16 @@ namespace Dreepy
         /// <summary>The system volume in dB (0 when it cannot be read), for the level of global mode.</summary>
         internal static double VolumeDb { get { var v = volume; return v.Available ? v.Db : 0; } }
         static readonly List<NetworkStream> Sockets = new List<NetworkStream>();
+        /// <summary>The sockets of pages that play through the helper (bit-perfect), with the page's id.</summary>
+        static readonly Dictionary<NetworkStream, string> OutputSockets = new Dictionary<NetworkStream, string>();
+
+        static void SayOutput(string message)
+        {
+            var bytes = Encoding.UTF8.GetBytes(message);
+            lock (OutputSockets)
+                foreach (var s in new List<NetworkStream>(OutputSockets.Keys))
+                    if (!Send(s, 1, bytes)) s.Close(); // its own thread notices and removes it
+        }
 
         static void Watch()
         {
@@ -301,7 +315,9 @@ namespace Dreepy
                     var path = first[1];
 
                     if (method == "OPTIONS") { Reply(s, 204, origin, ""); return; }
-                    if (method == "GET" && path == "/ws") { Socket(s, headers, origin); return; }
+                    if (method == "GET" && path == "/ws") { Socket(s, headers, origin, null); return; }
+                    if (method == "GET" && path.StartsWith("/ws/output?client=", StringComparison.Ordinal)) { Socket(s, headers, origin, path.Substring("/ws/output?client=".Length)); return; }
+                    if (method == "GET" && path == "/api/output") { Reply(s, 200, origin, Output.InfoJson()); return; }
                     if (method == "GET" && path == "/api/global") { Reply(s, 200, origin, Global.I.StatusJson()); return; }
                     if (method == "GET" && path == "/api/global/output") { Reply(s, 200, origin, Global.I.OutputJson()); return; }
                     if (method == "GET" && path == "/api/status") { Reply(s, 200, origin, "{\"version\":\"" + Version + "\",\"autostart\":" + (Autostart() ? "true" : "false") + "}"); return; }
@@ -309,6 +325,15 @@ namespace Dreepy
 
                     string length;
                     int n;
+                    if (path.StartsWith("/api/output/song?", StringComparison.Ordinal))
+                    {
+                        long size;
+                        if (!headers.TryGetValue("content-length", out length) || !long.TryParse(length, out size)) { Reply(s, 400, origin, "{\"error\":\"bad body\"}"); return; }
+                        var why = Output.Load(s, size, path.Substring("/api/output/song?".Length));
+                        if (why != null) Reply(s, 400, origin, "{\"error\":" + Json.Q(why) + "}");
+                        else Reply(s, 200, origin, "{}");
+                        return;
+                    }
                     if (!headers.TryGetValue("content-length", out length) || !int.TryParse(length, out n) || n < 1 || n > (path == "/api/global/convolution" ? 18 * 1024 * 1024 : path == "/api/global/table" ? 64 * 1024 : 1024)) { Reply(s, 400, origin, "{\"error\":\"bad body\"}"); return; }
                     var bytes = new byte[n];
                     for (var got = 0; got < n;)
@@ -319,7 +344,13 @@ namespace Dreepy
                     }
                     var body = Encoding.UTF8.GetString(bytes);
 
-                    if (path == "/api/autostart")
+                    if (path == "/api/output")
+                    {
+                        var why = Output.Command(body);
+                        if (why != null) Reply(s, 400, origin, "{\"error\":" + Json.Q(why) + "}");
+                        else Reply(s, 200, origin, "{}");
+                    }
+                    else if (path == "/api/autostart")
                     {
                         var m = Regex.Match(body, "\"enabled\"\\s*:\\s*(true|false)");
                         if (!m.Success || portable) { Reply(s, portable ? 409 : 400, origin, "{\"error\":\"cannot set\"}"); return; }
@@ -397,7 +428,7 @@ namespace Dreepy
             s.Write(body, 0, body.Length);
         }
 
-        static void Socket(NetworkStream s, Dictionary<string, string> headers, string origin)
+        static void Socket(NetworkStream s, Dictionary<string, string> headers, string origin, string client)
         {
             string key;
             if (!headers.TryGetValue("sec-websocket-key", out key)) { Reply(s, 400, origin, "{\"error\":\"websocket upgrade required\"}"); return; }
@@ -406,7 +437,8 @@ namespace Dreepy
             var h = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
             s.Write(h, 0, h.Length);
             s.ReadTimeout = Timeout.Infinite;
-            lock (Sockets) { Send(s, 1, Encoding.UTF8.GetBytes(volume.Message())); Send(s, 1, Encoding.UTF8.GetBytes(Global.I.Message())); Sockets.Add(s); }
+            if (client != null) lock (OutputSockets) OutputSockets[s] = client;
+            else lock (Sockets) { Send(s, 1, Encoding.UTF8.GetBytes(volume.Message())); Send(s, 1, Encoding.UTF8.GetBytes(Global.I.Message())); Sockets.Add(s); }
             try
             {
                 while (true) // nothing is expected from the page: answer pings, leave on close
@@ -433,7 +465,17 @@ namespace Dreepy
                     }
                 }
             }
-            finally { lock (Sockets) Sockets.Remove(s); }
+            catch (IOException) { } // cut off
+            finally
+            {
+                if (client == null) lock (Sockets) Sockets.Remove(s);
+                else
+                {
+                    bool last;
+                    lock (OutputSockets) { OutputSockets.Remove(s); last = !OutputSockets.ContainsValue(client); }
+                    if (last) Output.Left(client);
+                }
+            }
         }
     }
 

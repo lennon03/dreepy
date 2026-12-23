@@ -158,6 +158,14 @@ export class Engine {
     return { left: left!, right: right!, stop() { src.disconnect(wide); wide.disconnect(); split.disconnect(); } };
   }
 
+  /** Puts `node` right after the song, for good (the web version's head turner, which passes stereo on unchanged). Call after start(). */
+  insertHead(node: AudioNode): void {
+    const { src } = this;
+    if (!src) return;
+    src.connect(node).connect(this.rg);
+    src.disconnect(this.rg);
+  }
+
   /** Loop `samples` through the same chain as songs, fading in over `fadeSec`. Call after start(). */
   playTest(samples: Float32Array<ArrayBuffer>, fadeSec = 0): void {
     if (!this.ctx) return;
@@ -549,6 +557,10 @@ export class Engine {
     this.rampTo(this.volume.gain, 0, 0);
     return new Promise((r) => setTimeout(r, RAMP * 1000 + 15));
   }
+
+  /** Lets go of the sound output while something else plays (bit-perfect: the helper has the device). */
+  sleep(): void { void this.ctx?.suspend().catch(() => {}); } // whatever its state says: a resume() may be under way
+  wake(): void { void this.ctx?.resume().catch(() => {}); }
 
   /** Fade the output back to the player volume. */
   release(live: MathResult): void {

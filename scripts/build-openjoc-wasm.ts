@@ -31,7 +31,7 @@ const commit = run(["git", "rev-parse", "HEAD"], src);
 if (process.argv[2] && commit !== PINNED) console.warn(`warning: checkout is ${commit}, pinned is ${PINNED}`);
 
 // Dreepy's changes, applied in this order:
-// - the level, size and own samples of each object for the Spatial audio view, isolating objects or speakers, and the 9.1.6 virtual layout. Without those options the sound is the same bit for bit.
+// - the level, size and own samples of each object for the Spatial audio view, isolating objects or speakers, the 9.1.6 virtual layout, and the head turner (the virtual speakers on their own, and OpenJOC's listener orientation over them). Without those options the sound is the same bit for bit.
 // - the inverse transform, the QMF bank and the head model's convolution done by FFT, several times faster; the PCM differs by rounding only (about 1e-16).
 const PATCHES = ["object-levels.patch", "fast-transforms.patch"];
 if (!readFileSync(join(src, "crates/openjoc-wasm/src/ffi.rs"), "utf8").includes("object_levels_ptr")) run(["git", "apply", join(out, PATCHES[0]!)], src);

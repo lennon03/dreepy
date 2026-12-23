@@ -18,6 +18,7 @@
   import Scroll from "../player/ui/Scroll.svelte";
   import FreqGraph from "./FreqGraph.svelte";
   import NumInput from "./NumInput.svelte";
+  import { loud } from "./loud.svelte";
   import ListeningOn from "./ListeningOn.svelte";
   import FilterType from "./FilterType.svelte";
   import Switch from "../player/ui/Switch.svelte";
@@ -155,7 +156,7 @@
 
     <div class="set-block top">
       <b>Preamp</b>
-      <NumInput value={s.preampDb} min={-20} max={20} step={0.5} decimals={1} title="Preamp in dB, added to every song" onchange={(v) => (s.preampDb = v)} /><span class="muted">dB</span>
+      <NumInput disabled={loud.direct} value={s.preampDb} min={-20} max={20} step={0.5} decimals={1} title="Preamp in dB, added to every song" onchange={(v) => (s.preampDb = v)} /><span class="muted">dB</span>
       {#if app.live.clipCutDb < -0.05}<span class="muted hint">{fmt(app.live.clipCutDb, 1)} dB more to avoid clipping</span>{/if}
       <span class="grow"></span>
       <button class="ic" aria-label="Undo" disabled={!depth.undo} onclick={undo}><Icon name="arrow-back-up" size={18} /></button>

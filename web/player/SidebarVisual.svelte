@@ -10,7 +10,7 @@
   import Visualizer from "./Visualizer.svelte";
 
   const look = $derived(nav.ui.sidebarVis);
-  const off = $derived(offText() || (loud.muted ? "Muted" : loud.r.silent ? "Silent" : ""));
+  const off = $derived((loud.direct ? "Bit-perfect" : "") || offText() || (loud.muted ? "Muted" : loud.r.silent ? "Silent" : ""));
   const curves = $derived(look === "gain" ? curvesOf((id) => loud.r.groups.find((g) => g.id === id)?.filters ?? []) : []);
   const groups = $derived(app.settings.groups.flatMap((g, i) => {
     if (g.enabled === false) return [];
@@ -56,6 +56,7 @@
         <span><span class="name"><i style:background={g.color}></i><span class="ellipsis">{g.name}</span></span><em>{g.text}</em></span>
       {/each}
     </span>
+  {:else if loud.direct}<span class="direct">Bit-perfect: nothing to show</span>
   {:else}<Visualizer mode={look} />{/if}
 </button>
 <style>
@@ -66,6 +67,7 @@
   .key { display: grid; gap: 4px 6px; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--text2); font-variant-numeric: tabular-nums; }
   .key > span { min-width: 0; }
   .name { display: flex; align-items: center; gap: 6px; }
+  .direct { display: block; padding: 24px 6px; text-align: center; font-size: 12px; line-height: 16px; color: var(--text2); }
   i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
   em { display: block; margin-left: 13px; font-style: normal; color: var(--text); white-space: nowrap; }
 </style>

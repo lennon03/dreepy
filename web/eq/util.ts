@@ -4,6 +4,7 @@ import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Setti
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { dbToPos } from "../../shared/taper";
 import { api, app, player } from "../core";
+import { bit } from "../core/output.svelte";
 import { preview } from "./previewState.svelte";
 import { features } from "../core/platform";
 
@@ -149,6 +150,7 @@ function sendSystemVolume(db: number) {
 
 /** Makes the level at the ear `db` by moving the real volume: the player volume, or the system volume through the helper (at most every ~50 ms). */
 export function setListeningLevel(db: number) {
+  if (bit.using) return; // bit-perfect: nothing here sets the level
   const delta = db - (app.live.levelDb - app.live.capCutDb); // 1 dB of volume is 1 dB of level
   if (features.systemVolume) {
     const w = app.windowsVolume;

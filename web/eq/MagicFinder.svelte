@@ -106,7 +106,9 @@
 
 <div class="set-card finder" role="group" aria-label="Magic finder">
   <div class="top"><b>Magic finder</b><span>Fits the bass and treble to your gear.</span></div>
-  {#if mobile && !ready}
+  {#if loud.direct}
+    <p class="step phone" role="status">Not while bit-perfect plays.</p>
+  {:else if mobile && !ready}
     <p class="step phone">Needs a computer.</p>
   {:else}
     <div class="step">
@@ -163,7 +165,7 @@
   {#if last}
     <div class="res">
       <div class="hd"><b>{undoable ? `Saved in ${profileName}` : "Last result"}</b>
-        <button class="btn" disabled={!undoable} title={undoable ? "Put it back as it was" : "The profile changed since"} onclick={undoMagic}><Icon name="arrow-back-up" size={14} />Undo</button></div>
+        <button class="btn" disabled={!undoable || loud.direct} title={loud.direct ? "Not while bit-perfect plays" : undoable ? "Put it back as it was" : "The profile changed since"} onclick={undoMagic}><Icon name="arrow-back-up" size={14} />Undo</button></div>
       {#each results as r (r.id)}
         <div class="g">
           <div class="words"><span class="nm"><i style:background={groupColor(r.ci)}></i><b class="ellipsis">{r.name}</b></span>
@@ -173,10 +175,10 @@
             <path class="was" d={path(r.was)} /><path d={path(r.is)} style:stroke={groupColor(r.ci)} /></svg>
         </div>
       {/each}
-      <p class="sub">Curves: quiet to loud, grey is before.{!s.eqEnabled || !s.volumeEqEnabled ? " Volume boost is off, so you do not hear it yet." : ""}</p>
+      <p class="sub">Curves: quiet to loud, grey is before.{!loud.direct && (!s.eqEnabled || !s.volumeEqEnabled) ? " Volume boost is off, so you do not hear it yet." : ""}</p>
     </div>
   {/if}
-  {#if !mobile || ready}<p class="note">An estimate, it may be inaccurate. Your ears decide.</p>{/if}
+  {#if (!mobile || ready) && !loud.direct}<p class="note">An estimate, it may be inaccurate. Your ears decide.</p>{/if}
 </div>
 
 <style>

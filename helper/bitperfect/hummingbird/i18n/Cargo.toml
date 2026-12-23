@@ -1,0 +1,6 @@
+# Stand-in for upstream's translation crate: tr! gives the English text.
+[package]
+name = "cntp_i18n"
+version = "0.0.0"
+edition = "2024"
+publish = false

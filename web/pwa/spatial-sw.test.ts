@@ -180,3 +180,42 @@ describe("spatial service worker handler (Dreepy head)", () => {
     h.free();
   }, 60_000);
 });
+
+describe("spatial service worker handler (head turning)", () => {
+  test("a binaural render goes out as its virtual speakers, seekable, under the render's own name", async () => {
+    const sofa = new Uint8Array(readFileSync(DREEPY));
+    const file = fixture("joc.lifecycle.ec3");
+    const { h } = make({ hrtf: async () => sofa });
+    for (const [id, render, channels] of [[1, "binaural-dreepy", 12], [2, "binaural-dreepy+916", 16]] as const) {
+      h.add({ id, file, render, turn: true });
+      const r = await h.handle(req(id), "c");
+      expect(r!.headers.get("x-spatial-render")).toBe(render);
+      const all = await bytes(r!), v = new DataView(all.buffer);
+      expect([v.getUint16(20, true), v.getUint16(22, true), v.getUint16(32, true)]).toEqual([0xfffe, channels, channels * 4]);
+      expect(v.getUint32(64, true)).toBe(all.length - 68);
+      expect(String(all.length)).toBe(r!.headers.get("content-length")!);
+      // the same samples as the decoder itself gives, and a range in the middle (mid sample) equals that part of the whole
+      const part = await h.handle(req(id, { headers: { range: "bytes=2000001-2400002" } }), "c");
+      expect(await bytes(part!)).toEqual(all.subarray(2000001, 2400003));
+      const straight = await streamOfSpeakers(file, render.endsWith("+916"), channels);
+      expect(all).toEqual(straight);
+    }
+    h.free();
+  }, 60_000);
+
+  test("stereo stays stereo", async () => {
+    const { h } = make();
+    h.add({ id: 3, file: fixture("joc.lifecycle.ec3"), render: "stereo", turn: true });
+    const all = await bytes((await h.handle(req(3), "c"))!);
+    expect(new DataView(all.buffer).getUint16(22, true)).toBe(2);
+  });
+});
+
+async function streamOfSpeakers(f: File, wide: boolean, channels: number): Promise<Uint8Array<ArrayBuffer>> {
+  const b = new Uint8Array(await f.arrayBuffer());
+  const joc = await loadOpenJoc(readFileSync(WASM));
+  const pool = new DecoderPool(() => joc.create({ renderer: "virtual", wide }));
+  const out = await bytesOf(spatialWav({ units: await auTable(async (o, n) => b.slice(o, o + n)), read: async (o, n) => b.slice(o, o + n), pool, channels }));
+  pool.free();
+  return out as Uint8Array<ArrayBuffer>;
+}
