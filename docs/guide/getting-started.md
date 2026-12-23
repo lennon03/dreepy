@@ -2,7 +2,7 @@
 
 ## 1. Open it and install it
 
-Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. The first time, **Hear the difference** comes up: press **Play** for a short loop at a low volume, and hold **Hold for original** to take the bass and treble boost out. Nothing you do there is saved. **Continue** or **Skip** opens the music player. To see it again, open Settings, **Advanced**, **Hear the difference**.
+Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. The first time, **Hear the difference** comes up: the volume goes up and down by itself, and the graph shows what changes with it: more bass and treble when quiet, softer upper mids when loud. **Play with sound** plays a short loop along with it. It is an example: nothing there is saved. **Continue** or **Skip** opens the music player. To see it again, open Settings, **Advanced**, **Hear the difference**.
 
 ![Hear the difference](../screenshots/hear.webp)
 
