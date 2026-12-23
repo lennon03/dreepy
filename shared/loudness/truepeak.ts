@@ -25,6 +25,7 @@ export class TruePeak {
   private buf = new Float64Array(TAPS);
   private pos = 0;
   private line = new Float64Array(0);
+  private highest = new Float64Array(0);
   peak = 0;
 
   push(x: number) {
@@ -46,16 +47,28 @@ export class TruePeak {
     if (this.line.length < n + TAPS - 1) this.line = new Float64Array(n + TAPS - 1);
     const w = this.line;
     for (let k = 1; k < TAPS; k++) w[TAPS - 1 - k] = this.buf[(this.pos - k + TAPS) % TAPS]!;
-    for (let i = 0; i < n; i++) w[TAPS - 1 + i] = x[from + i]!;
-    let peak = this.peak;
-    // the highest sample first: then most of what follows cannot reach it and is skipped
-    for (let i = TAPS - 1; i < n + TAPS - 1; i++) { const v = Math.abs(w[i]!); if (v > peak) peak = v; }
-    for (let from = TAPS - 1, end = n + TAPS - 1; from < end; from += STRIDE) {
-      const to = Math.min(end, from + STRIDE);
+    // one pass copies them in and finds each stride's highest sample: what follows is measured against the highest of all
+    const strides = Math.ceil(n / STRIDE);
+    if (this.highest.length < strides) this.highest = new Float64Array(strides);
+    const highest = this.highest;
+    let peak = this.peak, before = 0;
+    for (let k = 0; k < TAPS - 1; k++) { const v = Math.abs(w[k]!); if (v > before) before = v; }
+    for (let b = 0, i = 0; b < strides; b++) {
       let max = 0;
-      for (let i = from - TAPS + 1; i < to; i++) { const v = Math.abs(w[i]!); if (v > max) max = v; }
+      for (const end = Math.min(n, i + STRIDE); i < end; i++) {
+        const s = x[from + i]!, v = Math.abs(s);
+        w[TAPS - 1 + i] = s;
+        if (v > max) max = v;
+      }
+      highest[b] = max;
+      if (max > peak) peak = max;
+    }
+    for (let b = 0, at = TAPS - 1, end = n + TAPS - 1; b < strides; b++, at += STRIDE) {
+      // (the stride before holds the other samples these windows reach back to)
+      const to = Math.min(end, at + STRIDE), max = Math.max(before, highest[b]!);
+      before = highest[b]!;
       if (max * REACH <= peak) continue; // nothing between these samples can be higher than the peak so far
-      for (let i = from; i < to; i++) {
+      for (let i = at; i < to; i++) {
         for (let p = 0; p < KERNELS.length; p++) {
           const h = KERNELS[p]!;
           const y = Math.abs(

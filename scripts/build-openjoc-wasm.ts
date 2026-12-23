@@ -1,5 +1,5 @@
 // `bun scripts/build-openjoc-wasm.ts [path-to-openjoc-checkout]`: builds OpenJOC's wasm bridge (HRTF embedded and external) into vendor/openjoc/.
-// Only vendor/openjoc/openjoc.wasm (the external build), BUILD.json and the patch applied to the checkout are committed; the rest is ignored by git.
+// Only vendor/openjoc/openjoc.wasm (the external build), BUILD.json and the patches applied to the checkout are committed; the rest is ignored by git.
 // With no path it clones the pinned commit into a temp dir. Needs git, cargo and the wasm32-unknown-unknown rust target; wasm-opt is used if it is on PATH.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,9 +30,12 @@ if (!existsSync(join(src, "crates", "openjoc-wasm"))) { console.error("not an Op
 const commit = run(["git", "rev-parse", "HEAD"], src);
 if (process.argv[2] && commit !== PINNED) console.warn(`warning: checkout is ${commit}, pinned is ${PINNED}`);
 
-// Dreepy's changes: the level, size and own samples of each object for the Spatial audio view, isolating objects or speakers, and the 9.1.6 virtual layout. Without those options the sound is the same bit for bit.
-const PATCH = "object-levels.patch";
-if (!readFileSync(join(src, "crates/openjoc-wasm/src/ffi.rs"), "utf8").includes("object_levels_ptr")) run(["git", "apply", join(out, PATCH)], src);
+// Dreepy's changes, applied in this order:
+// - the level, size and own samples of each object for the Spatial audio view, isolating objects or speakers, and the 9.1.6 virtual layout. Without those options the sound is the same bit for bit.
+// - the inverse transform, the QMF bank and the head model's convolution done by FFT, several times faster; the PCM differs by rounding only (about 1e-16).
+const PATCHES = ["object-levels.patch", "fast-transforms.patch"];
+if (!readFileSync(join(src, "crates/openjoc-wasm/src/ffi.rs"), "utf8").includes("object_levels_ptr")) run(["git", "apply", join(out, PATCHES[0]!)], src);
+if (!existsSync(join(src, "crates/openjoc-render/src/fft_fir.rs"))) run(["git", "apply", join(out, PATCHES[1]!)], src);
 
 const base = ["cargo", "build", "-p", "openjoc-wasm", "--release", "--locked", "--target", "wasm32-unknown-unknown"];
 const builds = [
@@ -72,7 +75,7 @@ record("sadie-ii-d1-ku100.ojhrtf");
 
 writeFileSync(join(out, "BUILD.json"), JSON.stringify({
   openjocCommit: commit,
-  patch: `vendor/openjoc/${PATCH}`,
+  patches: PATCHES.map((p) => `vendor/openjoc/${p}`),
   rustc: run(["rustc", "-V"]),
   target: "wasm32-unknown-unknown",
   features: Object.fromEntries(builds.map((b) => [b.name, b.features])),

@@ -5,11 +5,15 @@ import type { LoudnessProfile } from "../../../shared/types";
 import { asHeard, peakDbOf } from "./measuring";
 
 export type JobRequest =
-  | { type: "start"; sampleRate: number; channels: number; profile: boolean }
+  | { type: "start"; sampleRate: number; channels: number; want: "loudness" | "peak"; profile?: boolean }
   | { type: "pcm"; channels: Float32Array[] }
   | { type: "end" };
 /** "more" asks for the next piece, so a second copy of the song never piles up. */
-export type JobReply = { type: "more" } | { type: "done"; lufs: number | null; peakDb: number | null; profile?: LoudnessProfile } | { type: "error"; error: string };
+export type JobReply =
+  | { type: "more" }
+  | { type: "loudness"; lufs: number | null; profile?: LoudnessProfile }
+  | { type: "peak"; peakDb: number | null }
+  | { type: "error"; error: string };
 
 /**
  * The true peak of the song's channels. Of 5.1 also of the stereo mix the browser plays on two speakers (L + 0.707 (C + Ls)),
@@ -31,25 +35,31 @@ function peakMeter(channels: number) {
   };
 }
 
+/**
+ * One song at a time, either its loudness or its peak: they are two runs over the same PCM, so that the gain is known
+ * without waiting for the peak, which takes longer.
+ */
 export function measureJob(): (m: JobRequest) => JobReply {
-  let peaks: ReturnType<typeof peakMeter> | null = null;
-  let meter: LoudnessMeter | null = null, analyzer: LoudnessAnalyzer | null = null;
+  let meter: LoudnessMeter | null = null, analyzer: LoudnessAnalyzer | null = null, peaks: ReturnType<typeof peakMeter> | null = null;
   return (m) => {
     if (m.type === "start") {
       const channels = Math.max(2, m.channels); // a mono song counts as both ears
-      peaks = peakMeter(m.channels);
-      meter = new LoudnessMeter(m.sampleRate, channels);
-      analyzer = m.profile ? new LoudnessAnalyzer(m.sampleRate, channels) : null;
+      const loudness = m.want === "loudness";
+      peaks = loudness ? null : peakMeter(m.channels);
+      meter = loudness ? new LoudnessMeter(m.sampleRate, channels) : null;
+      analyzer = loudness && m.profile ? new LoudnessAnalyzer(m.sampleRate, channels) : null;
       return { type: "more" };
     }
     if (m.type === "pcm") {
-      const heard = asHeard(m.channels);
-      meter!.push(heard);
-      analyzer?.pushPlanar(heard);
-      peaks!.push(m.channels);
+      if (peaks) peaks.push(m.channels);
+      else {
+        const heard = asHeard(m.channels);
+        meter!.push(heard);
+        analyzer?.pushPlanar(heard);
+      }
       return { type: "more" };
     }
-    const done: JobReply = { type: "done", lufs: meter!.lufs(), peakDb: peaks!.db(), ...(analyzer ? { profile: analyzer.finish() } : {}) };
+    const done: JobReply = peaks ? { type: "peak", peakDb: peaks.db() } : { type: "loudness", lufs: meter!.lufs(), ...(analyzer ? { profile: analyzer.finish() } : {}) };
     meter = analyzer = peaks = null;
     return done;
   };
