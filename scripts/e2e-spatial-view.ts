@@ -477,6 +477,9 @@ try {
       await round(490); await round(490);
       const behind = (await names()).join(" | ").replaceAll("\n", " ");
       check(/Center/.test(front) && /Back (left|right)/.test(behind) && !/Center/.test(behind), "Ring from the listener: dragging turns all round", `front: ${front}; behind: ${behind}`);
+      // paused: the names sway with the camera while it plays, and a click waits for one to hold still
+      await page.locator("button.pb[aria-label=Pause]").click();
+      await sleep(3000);
       await page.locator(".room .ring .name.speaker.on", { hasText: "Back" }).first().click();
       await page.locator("footer .alone").waitFor({ timeout: 5000 });
       await page.keyboard.press("Escape");
