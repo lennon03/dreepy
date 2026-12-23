@@ -19,6 +19,8 @@ export const host = {
   listen: (_: (m: ServerMessage) => void): void => {},
   /** Under Headphones & volume, Volume: what the host adds. */
   volumeSettings: null as Component | null,
+  /** Library settings, syncing: what the host has in place of the website's "Sync with phone". */
+  librarySync: null as Component | null,
   /** A remembered folder was removed from the library. */
   releaseFolder: (_: DirHandle): void => {},
 };

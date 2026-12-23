@@ -20,6 +20,7 @@
   import PlaylistPage from "./PlaylistPage.svelte";
   import SearchPage from "./SearchPage.svelte";
   import SettingsPages from "./SettingsPages.svelte";
+  import SyncPage from "./SyncPage.svelte";
   import { ui } from "./state.svelte";
 
   void init();
@@ -29,10 +30,11 @@
   Object.assign(window, { dreepyBack: () => ui.back() });
 
   // ---------- the page over the library: one at a time ----------
-  type Page = { key: string; depth: number } & ({ set: SettingsTab } | { guide: string } | { list: true } | { view: View });
+  type Page = { key: string; depth: number } & ({ sync: true } | { set: SettingsTab } | { guide: string } | { list: true } | { view: View });
   let was = 0;
   const page = $derived.by((): Page | null => {
     if (ui.guide !== null) return { key: "guide", depth: 1002, guide: ui.guide };
+    if (ui.sync) return { key: "sync", depth: 1003, sync: true };
     const set = nav.settings;
     if (set) return { key: `set:${set}:${set === "main" ? nav.main.page : set === "equalizer" ? nav.eq.tab : ""}`, depth: 1001, set };
     if (ui.settings) return { key: "settings", depth: 1000, list: true };
@@ -71,7 +73,8 @@
       <div class="base" use:recede={!!page}><Library /></div>
       {#each page ? [page] : [] as p (p.key)}
         <div class="page" in:pageIn|global={move} out:pageOut|global={move}>
-          {#if "set" in p}<SettingsPages page={p.set} />
+          {#if "sync" in p}<SyncPage />
+          {:else if "set" in p}<SettingsPages page={p.set} />
           {:else if "guide" in p}<Guide page={p.guide} />
           {:else if "list" in p}<SettingsPages page={null} />
           {:else if p.view.kind === "album"}<AlbumPage key={p.view.key} />

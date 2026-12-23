@@ -7,9 +7,10 @@ import Root from "../Root.svelte";
 import { host } from "../core/host";
 import { install } from "../core/install.svelte";
 import PhoneVolume from "./shell/PhoneVolume.svelte";
+import SyncRow from "./shell/SyncRow.svelte";
 import { startPhoneVolume } from "./shims/volume";
 
-Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte"), volumeSettings: PhoneVolume });
+Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte"), volumeSettings: PhoneVolume, librarySync: SyncRow });
 startPhoneVolume();
 install.show = false;
 

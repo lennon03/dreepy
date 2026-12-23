@@ -99,7 +99,8 @@ public class FoldersPlugin extends Plugin {
     @PluginMethod
     public void release(PluginCall call) {
         try {
-            resolver().releasePersistableUriPermission(Uri.parse(call.getString("tree")), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // writing too, where a sync asked for it (SyncPlugin)
+            resolver().releasePersistableUriPermission(Uri.parse(call.getString("tree")), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (SecurityException ignored) {
             // not held any more
         }

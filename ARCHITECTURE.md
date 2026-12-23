@@ -54,6 +54,17 @@ Native plugins, in `android/app/src/main/java/app/dreepy/player/`: `FoldersPlugi
 
 Build: `bun run apk` (Java 21, `ANDROID_HOME`; minSdk 26). Test: `bun test`, `bun run check`, then `bun run build:android && bun scripts/e2e-android.ts` (the screens in Chromium at a phone's size, the native plugins faked).
 
+## Library sync over local Wi-Fi
+
+The website (Settings, Library, "Sync with phone"; `web/player/SyncPhone.svelte`) and the Android app's Sync screen (`web/android/shell/SyncPage.svelte`): songs, lyric and cover files, playlists and likes, both ways. A page cannot listen, so the phone serves.
+
+- **All deciding is shared TypeScript, `web/core/sync/`**: `plan.ts` (pure, tested: manifest, what is read to be compared, conflicts, the answers, playlist changes), `paths.ts` (which names are safe, which files belong together), `files.ts` (the folder), `library.ts` (a device's own end), `run.ts` and `client.ts` (the website), `phone.ts` (what the phone's page answers). Native code only moves bytes.
+- **Non-destructive.** A file is replaced only when its conflict was answered so, after a confirmation; playlists lose songs only on "use the other's"; deletions are not carried over. A version counts as present when any file of its family (`x`, `x (phone)`, `x (web)`) holds it, so "keep both" settles and a second run does nothing. Content is compared by size, then a fingerprint of three 64 KB samples (not the whole file). Answers that leave a difference are remembered in the website's `localStorage` per phone and folder.
+- **The server, `android/app/src/main/java/app/dreepy/player/sync/SyncServer.java`**, is plain Java over a `Tree` (SAF in `SyncPlugin.java`, a folder in `android/sync-harness/Harness.java`). It runs only while the Sync screen is in front, bound to the Wi-Fi address (port 47800), every request carries the 6-digit code (`x-dreepy-code`; five wrong ones make a new code and lock for 30 s). Routes: `GET /v1/hello`, `POST /v1/app/{manifest,prints,apply}` (passed to the phone's page), `GET`/`PUT /v1/file?path=`. A file is written under `.dreepy-*.part`, its size checked, then renamed.
+- **Browser side:** Chromium only (writing to a folder, and reaching an http server from an https page: `fetch(..., { targetAddressSpace: "local" })` plus the local-network permission). Its writes go through `createWritable`, which changes the file only on close.
+- **Access:** the website asks for readwrite on the folder when connecting; the phone's folder is read only until "Allow changes" picks it again with write access. Songs added one by one have no folder and are not synced.
+- Tests: `bun test` (`plan.test.ts`; `server.test.ts` runs the Java server, needs a JDK), `bun scripts/e2e-sync.ts` (website, server and phone app in Chromium).
+
 ## Web backend routes
 
 `web/core/backend.ts` is the page's one interface to its storage and library (settings, folders, tracks, playlists, curves, BRIR, gain measuring, the system volume and global mode through the helper). The web version has no server: there are no HTTP routes of its own except the service worker's `GET`/`HEAD /spatial/<id>.wav` (the seekable WAV of `shared/spatial` for a song the page handed to the worker; the page's `x-spatial-render` header says which render). The helper's routes are below.

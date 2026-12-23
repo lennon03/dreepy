@@ -179,6 +179,14 @@ function runScan(job: () => Promise<void>): Promise<void> {
   return scanning;
 }
 
+/** Reads one remembered folder again (a sync put files into it). No prompt: access to it is there already. */
+export async function rescanFolder(id: number): Promise<void> {
+  await load();
+  const f = folders.get(id);
+  if (!f?.handle) return;
+  await runScan(async () => { const list = await walk(f.handle!); await scanFolder(f, list.files, list.covers, true); });
+}
+
 async function addFolder(f: Omit<WebFolder, "id">): Promise<WebFolder> {
   const folder = { ...f, id: 0 } as WebFolder;
   delete (folder as Partial<WebFolder>).id;

@@ -18,6 +18,8 @@ class Shell {
   settings = $state(false);
   /** A page of the guide, when it is open. */
   guide = $state<string | null>(null);
+  /** The Sync screen is open. */
+  sync = $state(false);
   /** A playlist page is editing its songs. */
   editing = $state(false);
   /** The search's text and filter, kept for the way back from a result. */
@@ -73,6 +75,7 @@ class Shell {
 
   private asked() {
     this.guide = null;
+    this.sync = false;
     this.queue = false;
     this.editing = false;
     if (nav.searchOpen) { // a result, or a menu item over the search, goes somewhere
@@ -113,6 +116,7 @@ class Shell {
     else if (this.now) this.now = false;
     else if (nav.searchOpen) nav.searchOpen = false;
     else if (this.guide !== null) this.guide = null;
+    else if (this.sync) this.sync = false;
     else if (nav.settings) {
       if (nav.stop) nav.stop(); // a measurement or Set by ear stops first, as with Escape on the web
       else {
