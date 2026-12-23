@@ -20,6 +20,8 @@ import { Engine } from "./engine";
 import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
+import { bit, helperAudio } from "./output.svelte";
+import { mobile } from "./mobile";
 import { renderOf } from "./web/spatial-sw";
 import { chooseSpatial, ensureDefaultHead, loadHeads, onSpatialPick, spatialUi } from "./spatial-state.svelte";
 import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
@@ -35,7 +37,10 @@ let spatialTick = $state(0); // counts the changes of the Atmos render (a head m
 
 /** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
 function startEngine() {
+  // while the helper plays, the browser must not take the sound output again (the chain is still made, within a click)
+  if (player.viaHelper && engine.ready) return;
   engine.start(app.audio);
+  if (player.viaHelper) engine.sleep();
   if (sampleRate !== engine.sampleRate) {
     sampleRate = engine.sampleRate;
     engine.applyDirect(app.audio);
@@ -326,6 +331,11 @@ class Player {
   private profileFailed = new Set<number>(); // the lab could not analyse these this session: not tried again
   private locked = new Set<number>(); // no access to read these for now: skipped by the background measure, not failed
   private resumeAt = 0; // a restored position (after a reload): the next load of that song starts there
+  private deck: HTMLAudioElement | typeof helperAudio = engine.el; // who plays the song: the element, or the helper (bit-perfect)
+  private wantsPlay = false; // the song is playing, or will once it is loaded
+  private loadingToken = -1; // the token of the load that is on its way; one that was overtaken no longer counts
+  private get loading() { return this.loadingToken === this.token; }
+  private fallback: { id: number; reason: string } | null = null; // the helper could not play this one: the element does
 
   /** After a reload: the saved queue, song and position, paused. Nothing loads until play is pressed. */
   restore(saved: { ids: number[]; index: number; timeSec: number; shuffle?: boolean; repeat?: "off" | "all" | "one"; loop?: { startSec: number; endSec: number } | null }, all: Track[]) {
@@ -344,6 +354,7 @@ class Player {
     this.timeSec = Math.max(0, saved.timeSec || 0);
     this.durationSec = q[i]!.durationSec;
     this.resumeAt = this.timeSec;
+    if (bit.on) void this.useDeck(q[i]!); // so that the player bar says at once who will play it
     this.syncMediaSession();
   }
 
@@ -400,9 +411,9 @@ class Player {
   clear() {
     this.token++;
     void engine.hold();
-    engine.el.pause();
-    engine.el.removeAttribute("src");
-    engine.el.load();
+    this.deck.pause();
+    this.deck.removeAttribute("src");
+    this.deck.load();
     this.queue = []; this.heard = []; this.history = [];
     this.index = -1; this.playing = false; this.timeSec = 0; this.durationSec = 0;
     this.loadedId = null; this.loop = null; this.fails = 0; this.gaining = false;
@@ -435,12 +446,12 @@ class Player {
   }
   seek(sec: number) {
     if (!this.current || !Number.isFinite(sec)) return;
-    const dur = this.loadedId === this.current.id && Number.isFinite(engine.el.duration) ? engine.el.duration : this.current.durationSec;
+    const dur = this.loadedId === this.current.id && Number.isFinite(this.deck.duration) ? this.deck.duration : this.current.durationSec;
     const t = Math.min(Math.max(0, sec), dur > 0 ? dur : sec);
     this.timeSec = t;
     if (this.loadedId !== this.current.id) { this.resumeAt = t; return; } // not loaded yet (after a reload, or still loading): it starts there
     if (this.reloadAt !== null) { this.reloadAt = t; return; } // its stream is loading again
-    try { engine.el.currentTime = t; } catch {}
+    try { this.deck.currentTime = t; } catch {}
   }
 
   /** Pauses the queue and loops the test song. Call from a user gesture. */
@@ -448,6 +459,8 @@ class Player {
     startEngine();
     if (this.playing) await this.pause();
     else await engine.hold();
+    if (this.deck === helperAudio) await this.leaveHelper(); // the test song is made by the browser
+    else engine.wake();
     this.testing = true;
     engine.applyDirect(app.audio); // still silent
     engine.playTest(testSong(engine.sampleRate));
@@ -496,18 +509,19 @@ class Player {
   }
 
   private async pause() {
-    this.playing = false;
+    this.playing = this.wantsPlay = false;
     await engine.hold();
-    if (!this.playing) engine.el.pause();
+    if (!this.playing) this.deck.pause();
     this.syncMediaSession();
   }
 
   private async resume() {
     if (!hasPlayer(currentPlace())) return; // a song that was still loading when the player went away
+    this.wantsPlay = true;
     await this.stopTest();
     const token = this.token;
     try {
-      await engine.el.play();
+      await this.deck.play();
     } catch (e) {
       if ((e as Error)?.name !== "AbortError" && token === this.token) this.fail(token, e);
       return;
@@ -605,10 +619,15 @@ class Player {
     if (!t) return;
     const token = ++this.token;
     this.playing = false;
+    this.wantsPlay = autoplay;
+    this.loadingToken = token;
     await this.stopTest();
     if (engine.ready) await engine.hold(); // the old song is silent before anything changes
     if (token !== this.token) return;
-    engine.el.pause();
+    this.deck.pause();
+    await this.useDeck(t);
+    if (token !== this.token) return;
+    const helper = this.helperFor(t);
     let at = i === this.index && this.resumeAt > 0 ? this.resumeAt : 0;
     this.resumeAt = 0;
     this.index = i;
@@ -635,10 +654,10 @@ class Player {
       render = targetRender();
       this.spatialPlay = { id: t.id, render, gainDb: spatialGain(t, render).gainDb };
       void this.measureSpatial(t);
-    } else if (t.trackGainDb === null) {
+    } else if (t.trackGainDb === null && !helper) { // (the helper applies no gain)
       // no gain yet: nothing is loaded until the server has measured the song (a failure plays it with the fallback gain)
-      engine.el.removeAttribute("src");
-      engine.el.load();
+      this.deck.removeAttribute("src");
+      this.deck.load();
       this.loadedId = null;
       this.syncMediaSession();
       this.gaining = true;
@@ -666,7 +685,7 @@ class Player {
     engine.setBrirBypass(this.forHeadphones = binaural);
     lab.off(); // silent here
     if (activeLab(app.settings) && t.spatial) void this.wantProfile(t); // it takes a while for an Atmos song: the lab joins in when it is there
-    else if (activeLab(app.settings)) { // loudness lab on: the song's profile before it plays (cached after the first time)
+    else if (activeLab(app.settings) && !helper) { // loudness lab on: the song's profile before it plays (cached after the first time)
       this.gaining = true;
       await this.wantProfile(t);
       if (token !== this.token) return;
@@ -676,9 +695,14 @@ class Player {
     const from = at;
     this.loadedId = t.id;
     this.playPeak = { id: t.id, db: loadPeakDb(t, render ?? null), multichannel };
-    engine.el.src = src;
-    engine.el.load();
-    if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(from); }, { once: true });
+    this.loadingToken = -1;
+    const deck = this.deck;
+    deck.src = src;
+    deck.load();
+    if (at > 0) {
+      if (helper) deck.currentTime = from; // it is given the start with the song
+      else deck.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(from); }, { once: true });
+    }
     // the new song's ReplayGain and clip cut are set while the output is still silent
     if (engine.ready) { engine.applyDirect(app.audio); labTick(true); }
     this.syncMediaSession();
@@ -690,6 +714,7 @@ class Player {
   private fail(token: number, e?: unknown, message?: string) {
     if (token !== this.token || this.failedToken === token) return;
     this.failedToken = token;
+    this.loadingToken = -1;
     const t = this.current;
     if (e && (e as Error).name === "NotAllowedError") {
       app.error = "The browser blocked playback. Press play again.";
@@ -716,7 +741,7 @@ class Player {
    * again, back at the same position and playing if it was. Twice at most, then the error is shown as for any song. True if it started.
    */
   private recover(): boolean {
-    const t = this.current, el = engine.el;
+    const t = this.current;
     if (!t?.spatial || t.id !== this.loadedId) return false;
     const now = Date.now();
     if (now - this.recoveredAt > 30_000) this.recoveries = 0; // it played on for a while since the last one
@@ -790,7 +815,8 @@ class Player {
 
   /** The player came or went with the place (shared/mode.ts): without it nothing of the queue plays, and the media keys are not ours. */
   placeChanged(there: boolean) {
-    if (!there && this.playing) void this.pause();
+    if (!there && this.deck === helperAudio) { this.playing = this.wantsPlay = false; void this.leaveHelper(); this.syncMediaSession(); }
+    else if (!there && this.playing) void this.pause();
     else this.syncMediaSession();
   }
 
@@ -809,24 +835,34 @@ class Player {
 
   /** Wires element events, the time poll and the media keys. Called once by init(). */
   attach() {
-    const el = engine.el;
-    el.addEventListener("error", () => {
-      if (!el.getAttribute("src")) return;
+    engine.el.addEventListener("error", () => {
+      if (this.deck !== engine.el || !engine.el.getAttribute("src")) return;
       if (this.recover()) return;
       this.fail(this.token);
     });
-    el.addEventListener("playing", () => {
-      this.fails = 0;
-      if (this.ownError) { this.ownError = false; app.error = null; }
+    helperAudio.addEventListener("error", () => this.helperFailed());
+    helperAudio.addEventListener("taken", () => {
+      if (this.deck !== helperAudio) return;
+      this.playing = this.wantsPlay = false;
+      this.resumeAt = this.timeSec;
+      this.loadedId = null;
+      this.syncMediaSession();
     });
-    el.addEventListener("loadedmetadata", () => {
-      if (Number.isFinite(el.duration) && el.duration > 0) this.durationSec = el.duration;
-    });
-    el.addEventListener("ended", () => { if (this.playing) this.advanceOrRepeat(); });
+    for (const deck of [engine.el, helperAudio]) {
+      deck.addEventListener("playing", () => {
+        if (deck !== this.deck) return;
+        this.fails = 0;
+        if (this.ownError) { this.ownError = false; app.error = null; }
+      });
+      deck.addEventListener("loadedmetadata", () => {
+        if (deck === this.deck && Number.isFinite(deck.duration) && deck.duration > 0) this.durationSec = deck.duration;
+      });
+      deck.addEventListener("ended", () => { if (deck === this.deck && this.playing) this.advanceOrRepeat(); });
+    }
     setInterval(() => {
       if (!this.current || this.loadedId !== this.current.id) return; // not loaded: the element says nothing about this song
       if (this.reloadAt !== null) return; // nor while its stream is loaded again
-      const t = el.currentTime;
+      const el = this.deck, t = el.currentTime;
       if (this.loop && loopOk(this.loop) && this.playing && t >= this.loop.endSec) {
         el.currentTime = this.loop.startSec;
         this.timeSec = this.loop.startSec;
@@ -845,11 +881,87 @@ class Player {
 
   private advanceOrRepeat() {
     if (this.repeat === "one") {
-      engine.el.currentTime = 0;
-      void engine.el.play().catch(() => {});
+      this.deck.currentTime = 0;
+      void this.deck.play().catch(() => {});
       return;
     }
     this.advance(true, false);
+  }
+
+  // ----- bit-perfect: the helper plays the song in place of the element (output.svelte.ts) -----
+
+  /** The position of the song that is loaded, as its player says it. */
+  get elementTime() { return this.deck.currentTime; }
+
+  /** The current song is played by the helper, or will be. */
+  get viaHelper(): boolean { return !!this.current && this.helperFor(this.current); }
+
+  private helperFor(t: Track): boolean {
+    return bit.on && !bit.borrowed && !mobile && !t.spatial && this.fallback?.id !== t.id;
+  }
+
+  /** Picks who plays `t`. The one left behind is emptied: the helper then gives the device back, which the browser may need. */
+  private async useDeck(t: Track): Promise<void> {
+    const next = this.helperFor(t) ? helperAudio : engine.el;
+    if (next !== this.deck) {
+      this.deck.removeAttribute("src");
+      this.deck.load();
+      this.deck = next;
+    }
+    bit.using = next === helperAudio;
+    bit.note = !bit.on || bit.using ? null : t.spatial ? "Atmos songs play through the browser" : bit.borrowed ? "Paused while a sound tool is open" : this.fallback?.id === t.id ? this.fallback.reason : null;
+    if (bit.using) return engine.sleep();
+    await helperAudio.settled();
+    engine.wake();
+  }
+
+  private async leaveHelper(): Promise<void> {
+    this.token++;
+    this.resumeAt = this.timeSec;
+    this.loadedId = null;
+    this.deck.removeAttribute("src");
+    this.deck.load();
+    this.deck = engine.el;
+    bit.using = false;
+    await helperAudio.settled();
+    engine.wake();
+  }
+
+  /**
+   * The setting, the device or a borrowing tool changed: the song moves. Into the helper it waits paused: there it plays at full
+   * scale, so it must not start by itself. Back into the browser it goes on as it was.
+   */
+  switchOutput(deviceChanged = false) {
+    const t = this.current;
+    if (bit.on && !bit.borrowed) this.fallback = null;
+    if (!t || this.testing) return;
+    const helper = this.helperFor(t), there = this.deck === helperAudio;
+    if (helper === there && !(helper && deviceChanged)) return;
+    if (this.loadedId !== t.id && !this.loading) { void this.useDeck(t); return; }
+    this.resumeAt = this.timeSec;
+    void this.load(this.index, !helper && this.wantsPlay);
+  }
+
+  /** The test song is over: a song that is not loaded says at once who will play it. */
+  afterTest() {
+    if (this.current && !this.loading && this.loadedId !== this.current.id) void this.useDeck(this.current);
+  }
+
+  /** A song or format the helper cannot play goes through the browser, and says why. A device that fails stops: it is not skipped past. */
+  private helperFailed() {
+    const t = this.current, e = helperAudio.error;
+    if (this.deck !== helperAudio || !t || !e) return;
+    this.resumeAt = this.timeSec;
+    if (e.code === "unsupported-song" || e.code === "unsupported-format" || e.code === "helper") {
+      this.fallback = { id: t.id, reason: e.message };
+      void this.load(this.index, this.wantsPlay);
+      return;
+    }
+    this.playing = this.wantsPlay = false;
+    this.loadedId = null;
+    app.error = e.message;
+    this.ownError = true;
+    this.syncMediaSession();
   }
 }
 
@@ -872,6 +984,15 @@ export async function init(): Promise<void> {
       const there = hasPlayer(currentPlace());
       untrack(() => player.placeChanged(there));
     });
+    // bit-perfect on, off, borrowed by a tool, or another device: the song moves
+    let device = bit.device;
+    $effect(() => {
+      bit.on; bit.borrowed;
+      const changed = bit.device !== device;
+      device = bit.device;
+      untrack(() => player.switchOutput(changed));
+    });
+    $effect(() => { if (!player.testing) untrack(() => player.afterTest()); });
     // audio follows app.live and nothing else
     $effect(() => {
       const live = app.audio;
@@ -974,7 +1095,7 @@ function labTick(direct = false) {
   lab.tick({
     lab: app.globalNeutral ? undefined : activeLab(app.settings), // global mode: the lab's stage goes back to unity
     profile: p && cur && p.id === cur.id && !player.testing ? p.profile : null,
-    timeSec: engine.el.currentTime,
+    timeSec: player.elementTime,
     levelDb: app.live.levelDb,
     flatDb: flatAt(app.settings),
     flat: original.held,

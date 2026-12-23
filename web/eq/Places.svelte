@@ -1,7 +1,7 @@
 <script lang="ts">
   // Where it works: the one choice of a place, what that place needs, and the settings that only count there.
   import type { HelperStatus } from "../../shared/extension";
-  import { placeInfo, type Place } from "../../shared/mode";
+  import { hasPlayer, placeInfo, type Place } from "../../shared/mode";
   import { app } from "../core";
   import { ext, setLiveCorrection, watchExtension } from "../core/ext.svelte";
   import { pollGlobal } from "../core/global.svelte";
@@ -9,6 +9,7 @@
   import { currentMode, currentPlace, modeState } from "../core/mode.svelte";
   import { mobile } from "../core/mobile";
   import { PLACE_ICON, lacks, pickPlace, places, setFollow, wanted } from "../core/places.svelte";
+  import BitPerfect from "./BitPerfect.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import EffectsTable from "../ui/EffectsTable.svelte";
@@ -83,6 +84,8 @@
   </div>
 </section>
 {/if}
+
+{#if !mobile && hasPlayer(place)}<BitPerfect />{/if}
 
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">What works where</h3></div>

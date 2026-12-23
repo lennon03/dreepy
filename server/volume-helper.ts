@@ -1,6 +1,8 @@
 // The helper (`server/main.ts`): serves the system volume on localhost, for the web version (PWA) and the extension, which cannot read it. Safety: the volume is set only on Windows, only by PUT /api/system-volume (the Gain feature).
 import type { ServerMessage } from "../shared/types";
 import { IR_MAX_BODY } from "../shared/convolution";
+import type { OutputCommand } from "../shared/output";
+import { createOutput, SONG_MAX } from "./output";
 import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalOutput, type GlobalPatch, type GlobalStatus } from "../shared/global";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -58,21 +60,26 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
   });
   const withCors = (r: Response, origin: string) => { for (const [k, v] of Object.entries(cors(origin))) r.headers.set(k, v); return r; };
 
-  let server: ReturnType<typeof Bun.serve<Record<string, never>>>;
+  // bit-perfect playback; `client` is set on the sockets of a page that plays through it
+  const output = createOutput({ dataDir: DATA_DIR, env, platform: process.platform, publish: (m) => server.publish("output", m) });
+  const clients = new Map<string, number>(); // open sockets per page
+
+  let server: ReturnType<typeof Bun.serve<{ client: string | null }>>;
   try {
-    server = Bun.serve<Record<string, never>>({
+    server = Bun.serve<{ client: string | null }>({
       hostname: HOST,
       port,
-      maxRequestBodySize: IR_MAX_BODY, // for PUT /api/global/convolution only: the other routes are held to their own limits below
+      maxRequestBodySize: SONG_MAX, // for PUT /api/output/song only: the other routes are held to their own limits below
       async fetch(req, srv) {
         const origin = req.headers.get("origin");
         // Host must be us (DNS rebinding); Origin must be listed (other websites stay out).
         if (!isLocalHost(req.headers.get("host"), port) || !helperOriginAllowed(origin, extra)) return fail(403, "forbidden");
         const o = origin!;
-        const path = new URL(req.url).pathname;
+        const url = new URL(req.url), path = url.pathname;
         if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(o) });
-        if (path === "/ws") {
-          if (srv.upgrade(req, { data: {} })) return undefined as unknown as Response;
+        if (path === "/ws" || path === "/ws/output") {
+          const client = path === "/ws/output" ? (url.searchParams.get("client") ?? "").slice(0, 64) : null;
+          if (srv.upgrade(req, { data: { client } })) return undefined as unknown as Response;
           return withCors(fail(400, "websocket upgrade required"), o);
         }
         if (path === "/api/global" && req.method === "GET") return withCors(json(globalStatus()), o);
@@ -104,11 +111,33 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
           else return withCors(fail(400, "db or scalar must be a number"), o);
           return withCors(ok ? json(getSystemVolume()) : fail(409, "the system volume cannot be set"), o);
         }
+        if (path === "/api/output" && req.method === "GET") return withCors(json(await output.info()), o);
+        if (path === "/api/output" && req.method === "PUT") {
+          const b = await readJson(req, SMALL_BODY);
+          const error = typeof b === "string" || Array.isArray(b) ? "body must be an object" : await output.command(b as unknown as OutputCommand);
+          return withCors(error ? fail(400, error) : json({}), o);
+        }
+        if (path === "/api/output/song" && req.method === "PUT") {
+          const error = await output.load(req, url.searchParams);
+          return withCors(error ? fail(400, error) : json({}), o);
+        }
         return withCors(fail(404, "not found"), o);
       },
       websocket: {
-        open(ws) { ws.subscribe("volume"); ws.send(msg()); ws.send(globalMsg()); },
+        open(ws) {
+          const { client } = ws.data;
+          if (client === null) { ws.subscribe("volume"); ws.send(msg()); ws.send(globalMsg()); return; }
+          clients.set(client, (clients.get(client) ?? 0) + 1);
+          ws.subscribe("output");
+        },
         message() {},
+        close(ws) {
+          const { client } = ws.data;
+          if (client === null) return;
+          const left = (clients.get(client) ?? 1) - 1;
+          if (left > 0) clients.set(client, left);
+          else { clients.delete(client); output.left(client); }
+        },
       },
     });
   } catch (e) {

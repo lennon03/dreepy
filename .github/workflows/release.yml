@@ -17,9 +17,34 @@ env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
-  # The helper for Linux and macOS and the extension zip are built here; the draft release is created and filled. Nothing is passed between jobs as artifacts.
+  # The bit-perfect output program that the Linux helpers carry (helper/bitperfect), built on each processor. In a Debian 12
+  # container: the sound code needs PipeWire 0.3.53 or newer, and an older C library here runs on more systems.
+  output:
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    container: rust:1-bookworm
+    steps:
+      - uses: actions/checkout@v7
+      - run: apt-get update && apt-get install -y --no-install-recommends pkg-config clang libasound2-dev libpipewire-0.3-dev libdbus-1-dev
+      - run: cargo test --locked --workspace
+        working-directory: helper/bitperfect
+      - run: cargo build --release --locked
+        working-directory: helper/bitperfect
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dreepy-output-${{ matrix.arch }}
+          path: helper/bitperfect/target/release/dreepy-output
+          if-no-files-found: error
+          retention-days: 1
+
+  # The helper for Linux and macOS and the extension zip are built here; the draft release is created and filled. Only the output program above comes from another job.
   # Asset names: never one the legacy desktop app's updater looks for (Dreepy.exe, Dreepy-*.AppImage, Dreepy-macos-*): see ARCHITECTURE.md, Releases.
   linux:
+    needs: output
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.info.outputs.tag }}
@@ -42,7 +67,18 @@ jobs:
         run: '[ "$TAG" = "v$VERSION" ] || { echo "tag $TAG does not match package.json version $VERSION"; exit 1; }'
       - run: bun run check
       - run: bun test
+      - name: Hummingbird's copied files are unchanged
+        run: bun scripts/sync-hummingbird.ts --check
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dreepy-output-*
+          path: .output
+      - name: The libraries the output program loads
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libpipewire-0.3-dev
       - run: bun run build linux macos
+        env:
+          DREEPY_OUTPUT_LINUX_X64: ${{ github.workspace }}/.output/dreepy-output-x64/dreepy-output
+          DREEPY_OUTPUT_LINUX_ARM64: ${{ github.workspace }}/.output/dreepy-output-arm64/dreepy-output
       - run: bun run zip:extension
       - name: Smoke test the Linux x64 helper
         env:
@@ -73,6 +109,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+      - name: The libraries the output program loads
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libpipewire-0.3-dev
       - name: Smoke test the Linux arm64 helper
         env:
           EXPECT_COMMIT: ${{ github.sha }}
@@ -109,6 +147,9 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      - name: Test the output program
+        run: cargo test --locked --workspace
+        working-directory: helper/bitperfect
       - run: bun run build:helper
       - name: Upload
         env:

@@ -6,6 +6,7 @@
   import { flatAt } from "../../shared/math";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { borrowSound } from "../core/output.svelte";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -36,6 +37,8 @@
   let side = $state<Side>("loud"), hold = $state(false), saved = $state<EarResult | null>(null);
   let startVol: number | null = null;
   const now = $derived(run.at(-1)), asked = $derived(now ? plan(now.ids) : []);
+  const comparing = $derived(!!now);
+  $effect(() => { if (comparing) return borrowSound(); }); // it changes the sound: not while the helper plays bit-perfect
   const done = $derived(!!now && now.n >= asked.length), q = $derived(now && !done ? asked[now.n]! : null);
   const turns = $derived<Side[]>(done ? ["on", "off", "on", "off", "loud"] : ["loud", "A", "B", "A", "B"]);
   let turn = 0;
