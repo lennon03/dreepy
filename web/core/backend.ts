@@ -32,6 +32,8 @@ export interface Backend {
   trackGain(id: number): Promise<GainResult>;
   /** The song's true peak (dBFS), measuring it when it is not known; a gain the song has stays. */
   trackPeak(id: number): Promise<number | null>;
+  /** How many channels the song's file has; read from it for a song scanned before this was kept. Undefined: the file does not say. */
+  channels(id: number): Promise<number | undefined>;
   /** An Atmos song that is being measured goes before the others (the one that plays). */
   measureFirst(id: number): void;
   /** `f` hears how far the measure of an Atmos song is (0..1), and null when it is over. */

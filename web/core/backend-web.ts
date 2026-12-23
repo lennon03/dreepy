@@ -460,6 +460,14 @@ export const webBackend: Backend = {
   getTracks: async () => { await load(); return [...tracks.values()].map(publicTrack); },
   askAccess: async (id) => { await load(); await fileOf(id, true); },
   trackGain: async (id) => { await load(); return measureTrack(id); },
+  channels: async (id) => {
+    await load();
+    const t = tracks.get(id);
+    // not saved: knownPeakDb would start to trust the tag's peak of an old record, which changes its level
+    if (t?.channels !== undefined) return t.channels;
+    const { parseBlob } = await import("music-metadata");
+    return (await parseBlob(await fileOf(id, false), { skipCovers: true })).format.numberOfChannels;
+  },
   trackPeak: async (id) => {
     await load();
     if (!peaking.has(id)) await measureTrack(id, true);

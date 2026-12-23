@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS as SHIPPED, PLAYER_MIN_DB } from "./defaults";
 import { KNOWN_GEAR as DEFAULT_SETTINGS } from "./test-settings";
 import type { Settings } from "./types";
 import {
-  EAR_BEYOND_DB, combinedResponseDb, computeLevel, headroomPeakDb, unreadSystemDb, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,
+  EAR_BEYOND_DB, combinedResponseDb, computeLevel, headroomPeakDb, MIX_PEAK_DB, unreadSystemDb, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,
 } from "./math";
 
 const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [], playerVolumeDb: -40 }); // no markers, player at -40 dB so the volume cap does not hold the level
@@ -361,5 +361,21 @@ describe("the song's peak", () => {
     expect(headroomPeakDb(-8)).toBe(-8);
     expect(headroomPeakDb(null)).toBe(0);
     for (const chain of [{ labGain: true }, { convolution: true }, { solo: true }]) expect(headroomPeakDb(-8, chain)).toBe(0);
+  });
+  test("more than two channels keep room for the mix down while the peak is not known", () => {
+    expect(MIX_PEAK_DB).toBeCloseTo(7.66, 2); // L + 0.707 C + 0.707 Ls, all at full scale
+    expect(headroomPeakDb(null, { multichannel: true })).toBe(MIX_PEAK_DB);
+    expect(headroomPeakDb(null, { multichannel: false })).toBe(0);
+    expect(headroomPeakDb(-1.5, { multichannel: true })).toBe(-1.5); // measured with the mix in it
+    expect(headroomPeakDb(null, { multichannel: true, convolution: true })).toBe(MIX_PEAK_DB);
+    expect(headroomPeakDb(-1.5, { multichannel: true, labGain: true })).toBe(0);
+    expect(headroomPeakDb(3, { multichannel: true, labGain: true })).toBe(3);
+    // a song with 0 dB ReplayGain at full volume: before +7.66 dBFS at the output, now 0
+    const out = (peakDb: number) => {
+      const r = computeLevel({ settings: { ...clone(), playerVolumeDb: 0, eqEnabled: false }, windowsVolumeDb: -40, track: { trackGainDb: 0 }, sampleRate: 48000, peakDb });
+      return MIX_PEAK_DB + r.replayGainDb + r.playerVolumeDb + r.capCutDb + r.clipCutDb;
+    };
+    expect(out(headroomPeakDb(null))).toBeCloseTo(7.66, 2);
+    expect(out(headroomPeakDb(null, { multichannel: true }))).toBeCloseTo(0, 6);
   });
 });
