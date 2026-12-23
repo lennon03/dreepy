@@ -1,6 +1,6 @@
 # Where it works
 
-Dreepy can improve the sound in three places. You pick one in the [setup](https://dreepy-inky.vercel.app/start), later at the top of Settings (on a phone, under the graph), or, while you are in the music player, with the button at its bottom left.
+Dreepy can improve the sound in three places. You pick one at the top of Settings (on a phone, under the graph), or, while you are in the music player, with the button at its bottom left.
 
 ![The menu in the player](../screenshots/place-menu-ready.webp)
 

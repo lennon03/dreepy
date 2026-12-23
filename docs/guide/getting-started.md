@@ -2,7 +2,11 @@
 
 ## 1. Open it and install it
 
-Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge, then press **Set up**. It asks where you want better sound, what you listen on and how much boost you like, and installs only what that needs. To just play music, press **Open** under **Music player**. If you picked Browser or Whole computer before, this switches back to Dreepy player. Your music is read in the browser and stays on your device.
+Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. The first time, **Hear the difference** comes up: press **Play** for a short loop at a low volume, and hold **Hold for original** to take the bass and treble boost out. Nothing you do there is saved. **Continue** or **Skip** opens the music player. To see it again, open Settings, **Advanced**, **Hear the difference**.
+
+![Hear the difference](../screenshots/hear.webp)
+
+After that the address shows the home page: press **Open** under **Music player** to play music. If you picked Browser or Whole computer before, this switches back to Dreepy player. Your music is read in the browser and stays on your device.
 
 To install it as an app, press **Install** under **Install app** on the home page, or in the sidebar (or use the install button in the address bar). Other browsers show a note on how to install by hand.
 
@@ -24,7 +28,7 @@ Click an album, then a song. Search, playlists, liked songs and the queue are in
 
 ## 4. The player volume
 
-The slider in the player bar is the player volume, in %. The more you turn it down, the more bass and treble Dreepy adds. At full volume it adds nothing.
+The slider in the player bar is the player volume, in %. Without the helper, set your system volume once, to the loudest you would ever want, and use this slider from then on. The more you turn it down, the more bass and treble Dreepy adds. At full volume it adds nothing.
 
 ## 5. Say what is loud
 

@@ -26,7 +26,7 @@
     nav.popover = { x: r.right + 12, y: r.top, id: null, value: "", add: [] };
   }
 </script>
-<nav class="panel" data-tour="sidebar" class:collapsed style:width="{collapsed ? 52 : nav.ui.size.sidebar}px" aria-label="Library">
+<nav class="panel" class:collapsed style:width="{collapsed ? 52 : nav.ui.size.sidebar}px" aria-label="Library">
   <div class="search"><SidebarItem icon="search" label="Search" {collapsed} onclick={() => { nav.drawer = false; nav.searchOpen = true; }} /></div>
   <SidebarItem icon="disc" label="Albums" {collapsed} active={v.kind === "albums" || v.kind === "album"} onclick={go({ kind: "albums" })} />
   <SidebarItem icon="users" label="Artists" {collapsed} active={v.kind === "artists" || v.kind === "artist"} onclick={go({ kind: "artists" })} />

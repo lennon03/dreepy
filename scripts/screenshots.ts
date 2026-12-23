@@ -437,7 +437,7 @@ const SCENES: Scene[] = [
   whole("where-computer-even", modePage("computer", { ...COMPUTER, global: { ...COMPUTER.global, loudness: false, lufs: null, correctionDb: 0 } }), "Already evened out"),
   { name: "lyrics", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { queueOpen: false, lyricsOpen: true, lyricsWeb: true } } }, run: async (p) => { await ready(p); await p.until(`document.querySelectorAll("button.line").length > 5`, "the lyrics"); await full(p); } },
   whole("spatial", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "spatial" }) } }, "KEMAR head"),
-  whole("about", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "about" }) } }, "Open setup"),
+  whole("about", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "about" }) } }, "Open guide"),
   { name: "boost-fine", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "boost-edit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await sleep(300); await p.click('[aria-label="Edit Bass"]'); await p.eval(`__f("summary").scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "boost", opts: eqPage("preview", { view: "volume" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.top(); await full(p); } },
@@ -471,18 +471,10 @@ const box = (name: string, t: string) => `[...document.querySelectorAll(".box")]
 const hubWait = `__f(".hub-grid") && ${box("Helper", "Connected")} && ${box("Extension", "Connected")}`;
 const HUB: Partial<Opts> = { ...TABS, seed: false, path: "/" };
 const onHub = (p: Page) => p.until(hubWait, "the hub");
-/** The setup, with this place picked, `steps` steps further. */
-const start = async (p: Page, place: string, steps: number) => {
-  await p.until(`__f(".card") && !__f("button.xl").disabled`, "the setup"); await sleep(600);
-  await p.click(".card", place);
-  for (let i = 0; i < steps; i++) { await p.click(".act button.xl"); await sleep(500); }
-};
 SCENES.push(
   { name: "hub", opts: { ...HUB, height: 900 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
   { name: "hub-narrow", opts: { ...HUB, width: 420, height: 1100 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
-  ...([["start-where", {}, "Whole computer", 0], ["start-connect", {}, "Browser", 1], ["start-ready", READY, "Browser", 1], ["start-computer", { helper: true, ext: true, global: { supported: false, problem: null } }, "Whole computer", 1], ["start-listening", {}, "Dreepy player", 2], ["start-boost", {}, "Dreepy player", 3], ["start-done", {}, "Dreepy player", 4]] as [string, Partial<Sc>, string, number][])
-    .map(([name, sc, place, steps]): Scene => ({ name, opts: { sc, path: "/start", seed: false, height: 860 }, run: async (p) => { await start(p, place, steps); await p.settle(600); await p.shot(); } })),
-  { name: "start-narrow", opts: { sc: {}, path: "/start", seed: false, width: 420, height: 900 }, run: async (p) => { await start(p, "Browser", 0); await p.settle(600); await p.shot(); } },
+  { name: "hear", opts: { ...HUB, path: "/start", seed: false, height: 720, width: 1100 }, run: async (p) => { await p.until(`__f(".play") && !__f(".play").disabled`, "the first screen"); await p.click(".play"); await p.until(`__f(".hear .hold")`, "playing"); await p.settle(600); await p.shot(); } },
   { name: "settings-narrow", opts: { ...HUB, path: "/settings", width: 420, height: 900 }, run: async (p) => { await p.until(text("Listening on"), "the settings"); await p.settle(); await p.shot(); } },
   { name: "settings-page", opts: { ...HUB, path: "/settings", seed: false, height: 900 }, run: async (p) => { await p.until(text("Listening on"), "the settings"); await p.settle(); await p.shot(); } },
   { name: "docs-binaural", opts: { ...HUB, path: "/docs/better-binaural", height: 900 }, run: async (p) => { await p.until(`__f(".doc h1")?.textContent.includes("Better binaural")`, "the page"); await p.settle(); await p.shot(); } },
@@ -490,7 +482,7 @@ SCENES.push(
 );
 
 /** What docs/screenshots holds: the scenes the guide and the README use. The others run by name. */
-const DOC_SCENES = ["albums", "lyrics", "library", "volume", "place-menu", "place-menu-ready", "hub", "start-where", "sound", "sound-need", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
+const DOC_SCENES = ["albums", "lyrics", "library", "volume", "place-menu", "place-menu-ready", "hub", "hear", "sound", "sound-need", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
   "boost", "boost-out", "response", "markers", "ear-start", "ear-markers", "ear-map", "ear-result", "ear-saved", "popup-web", "popup-system"];
 
 // ---------- running ----------
@@ -523,7 +515,7 @@ async function open(cdp: Cdp, base: string, o: Partial<Opts>, popup?: Scene["pop
     await p.go("/ext/popup.html");
     return p;
   }
-  const ls: Record<string, string> = { "dreepy:tour-done": "1", "dreepy:settings": JSON.stringify(settingsFor(opts)) };
+  const ls: Record<string, string> = { "dreepy:settings": JSON.stringify(settingsFor(opts)) };
   for (const [k, v] of Object.entries(opts.ls)) if (v !== undefined) ls[k] = typeof v === "string" ? v : JSON.stringify(v);
   await p.go("/seed");
   const lib = library();
@@ -609,7 +601,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await p.click(".foot .nav-btn"); await sleep(500);
     check("(a) sidebar collapsed: small bars shown", !(await big(p)) && (await small(p)));
     await p.click(".foot .nav-btn"); await sleep(500);
-    await p.click("footer [data-tour=settings]"); await row(p, "Visualiser, export and lab");
+    await p.click("footer [data-nav=settings]"); await row(p, "Visualiser, export and lab");
     await p.setValue("select[aria-label='Sidebar visualiser']", "wave");
     await toSound(p); await p.click(".sound header button", "Music"); await sleep(600);
     check("(a) another visualiser: small bars shown", !(await big(p)) && (await small(p)));
@@ -705,34 +697,38 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     finally { if (p) { for (const e of new Set(p.errors)) check(`${name}: no app errors`, false, e.slice(0, 160)); await p.close(); } }
   };
   for (const width of [1280, 700, 420]) for (const path of ["/", "/start"])
-    await site(`(h) ${path} ${width}`, { width, path }, path === "/" ? hubWait : `__f(".card")`, async (p) => {
+    await site(`(h) ${path} ${width}`, { width, path }, path === "/" ? hubWait : `__f(".hear h1")`, async (p) => {
       const r = await p.eval<{ doc: number; w: number }>(`({ doc: document.documentElement.scrollWidth, w: innerWidth })`);
       check(`(h) ${path} at ${width}: no horizontal overflow`, r.doc <= r.w, `${r.doc} of ${r.w}`);
     });
   await site("(h) hub content", {}, hubWait, async (p) => {
     const hrefs = await p.eval<string[]>(`[...document.querySelectorAll(".page a")].map((a) => a.getAttribute("href"))`);
-    check("(h) hub: leads to the setup, the player, the settings and the guide", ["/start", "/player", "/settings", "/docs", "/docs/better-binaural"].every((h) => hrefs.includes(h)), hrefs.join(" "));
+    check("(h) hub: leads to the player, the settings and the guide", ["/player", "/settings", "/docs", "/docs/better-binaural"].every((h) => hrefs.includes(h)), hrefs.join(" "));
     check("(h) hub: six boxes, and what Dreepy is for", await p.eval<boolean>(`document.querySelectorAll(".box").length === 6 && ${text("spatial audio and convolution")}`));
     check("(h) hub: OpenJOC credit links the repository", hrefs.includes("https://github.com/chyinan/OpenJOC"));
   });
   await site("(h) hub, nothing connected", { sc: {}, ls: {} }, box("Helper", "Not running"), async (p) => {
     check("(h) hub: the extension shows as not connected", await p.eval<boolean>(box("Extension", "Not found")));
   });
-  // (s) the setup: every choice ends up in the settings, and the whole computer is only switched on at its own button
-  await site("(s) setup, player", { sc: {}, ls: {}, path: "/start" }, `__f(".card")`, async (p) => {
-    await start(p, "Dreepy player", 2); await p.click(".pick button", "Headphones"); await p.click(".act button.xl"); await sleep(400);
-    await p.click(".pick button", "Strong"); await p.click(".act button.xl"); await sleep(400);
-    const st = await saved(p);
-    check("(s) setup: gear and amount are saved", st.gear.kind === "headphones" && st.boostAmount === 1.4, `${st.gear.kind} ${st.boostAmount}`);
-    check("(s) setup: done is remembered", await p.eval<boolean>(`localStorage.getItem("dreepy.setUp") === "1" && ${text("Dreepy is set up")}`));
-  });
-  await site("(s) setup, whole computer", { ...TABS, path: "/start" }, `__f(".card")`, async (p) => {
-    const on = async () => (await calls(p)).filter((c) => c.body?.enabled === true).length;
-    await start(p, "Whole computer", 1);
-    check("(s) setup: not switched on by picking it", (await on()) === 0);
-    await p.click("button", "Turn on Whole computer"); await sleep(900);
-    check("(s) setup: switched on once by the button", (await on()) === 1, String(await on()));
-  });
+  // (s) the first screen: who sees it by itself, and nothing is saved by trying it
+  const first = `__f(".hear h1") && location.pathname === "/start"`;
+  for (const path of ["/", "/player"])
+    await site(`(s) somebody new at ${path}`, { sc: {}, path: "/docs", seed: false }, `__f(".doc h1")`, async (p) => {
+      // the seeded values are taken away again, as in a browser that never had Dreepy
+      await p.eval(`localStorage.clear()`); await p.go(path); await p.until(first, "the first screen");
+      await p.until(`__f(".play") && !__f(".play").disabled`, "play"); await p.click(".play"); await p.until(`__f(".hear .hold")`, "playing");
+      await p.click("a.continue"); await p.until(`location.pathname === "/player" && ${text("No music yet.")}`, "the empty library");
+      check(`(s) ${path}: the music player offers to add a folder`, await p.eval<boolean>(`!!__f("button", "Add Folders")`));
+      check(`(s) ${path}: no settings saved by trying it`, await p.eval<boolean>(`localStorage.getItem("dreepy:settings") === null`));
+      await p.go("/"); await p.until(`__f(".hub-grid")`, "the hub");
+      check(`(s) ${path}: not shown a second time`, await p.eval<boolean>(`location.pathname === "/"`));
+    });
+  for (const key of ["dreepy.setUp", "dreepy:tour-done", "dreepy:settings"])
+    await site(`(s) somebody with ${key}`, { sc: {}, seed: false, path: "/docs" }, `__f(".doc h1")`, async (p) => {
+      await p.eval(`localStorage.clear(); localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(key === "dreepy:settings" ? "{}" : "1")})`);
+      await p.go("/"); await p.until(`__f(".hub-grid")`, "the hub");
+      check(`(s) with ${key}: the home page, not the first screen`, await p.eval<boolean>(`location.pathname === "/"`));
+    });
   await site("(h) hub to guide and back, no reload", {}, hubWait, async (p) => {
     await p.eval(`window.__same = 1`);
     await p.click("header a", "Guide");

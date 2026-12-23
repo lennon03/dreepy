@@ -31,7 +31,7 @@ Quiet music sounds thin, because ears hear less bass and treble at low volume. D
 
 ## Where it works
 
-The setup asks for it, and Settings changes it. [All the details](docs/guide/modes.md)
+Settings changes it. [All the details](docs/guide/modes.md)
 
 | Place | What it changes | What it needs |
 |---|---|---|

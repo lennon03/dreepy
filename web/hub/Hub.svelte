@@ -10,7 +10,6 @@
   import { EXTENSION_ZIP, RELEASES, linux } from "../eq/globalText";
   import Icon from "../player/ui/Icon.svelte";
   import { follow } from "../router.svelte";
-  import { isSetUp } from "../start/done";
 
   const LATEST = RELEASES + "/latest";
   const win = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
@@ -26,7 +25,6 @@
   startHelper(() => {}); // the link to the helper, so the box can say whether it is there
   $effect(() => watchExtension());
   const x = $derived(ext.status);
-  const setUp = isSetUp();
   // "Music player" switches back to the player's place first (the switch is loaded only then)
   async function music(e: MouseEvent) {
     if (hasPlayer(currentPlace()) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -42,7 +40,6 @@
       <img src="/icon.svg" alt="" width="48" height="48">
       <h1>Dreepy</h1>
       <a class="btn" href="/docs"><Icon name="book" /> Guide</a>
-      <a class="btn" class:primary={!setUp} href="/start">Set up</a>
     </header>
     <p class="what">Better sound for your music, your browser or your whole computer: volume-aware EQ, spatial audio and convolution.</p>
 

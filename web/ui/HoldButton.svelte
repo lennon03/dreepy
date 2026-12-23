@@ -10,10 +10,14 @@
     e.stopPropagation(); // Space is not play / pause here
     if (!e.repeat) hold();
   }
+  // Space clicks on release in some browsers: not for a key, which holds
+  function up(e: KeyboardEvent) { if (e.key === " ") e.preventDefault(); }
+  // a screen reader may only be able to click (no key, no pointer): that switches it on and off
+  function click(e: MouseEvent) { if (e.detail === 0) (original.held ? release : hold)(); }
   onDestroy(release);
 </script>
 
-<button class="hold" class:on={original.held} aria-pressed={original.held} onpointerdown={down} onkeydown={key} onblur={release}
+<button class="hold" class:on={original.held} aria-pressed={original.held} onpointerdown={down} onkeydown={key} onkeyup={up} onclick={click} onblur={release}
   oncontextmenu={(e) => e.preventDefault()}>{original.held ? "Original" : "Hold for original"}</button>
 
 <style>

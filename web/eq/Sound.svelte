@@ -16,7 +16,6 @@
   import Scroll from "../player/ui/Scroll.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
-  import { tour } from "../tour/tour.svelte";
   import HoldButton from "../ui/HoldButton.svelte";
   import Range from "../ui/Range.svelte";
   import { openEntry } from "./entries";
@@ -92,6 +91,7 @@
               {/each}
             </div>
           {/if}
+          {#if place === "browser" && !short}<p class="tabs">Click the Dreepy icon in each tab that plays sound.</p>{/if}
           {#if short}{#key short}<PlaceNeeds place={short} />{/key}{/if}
           {#if !s.eqEnabled}<div class="set-card offnote" role="status"><span>All effects are off</span><button class="btn" onclick={() => (s.eqEnabled = true)}>Switch on</button></div>{/if}
           <div class="set-card list">
@@ -118,8 +118,7 @@
                 {@render link("Convolution", () => openEntry("spatial"))}
                 {@render link("Library", library)}
                 {@render link("Visualiser, export and lab", () => openEntry("advanced"))}
-                <div class="more"><span class="t">Setup</span><a class="btn" href="/start">Open</a></div>
-                {#if !nav.standalone}<div class="more"><span class="t">Player tour</span><button class="btn" onclick={() => tour.start()}>Start</button></div>{/if}
+                <div class="more"><span class="t">Hear the difference</span><a class="btn" href="/start">Open</a></div>
                 {#if install.show}<div class="more"><span class="t">Install Dreepy</span><button class="btn" onclick={installApp}>Install</button></div>{/if}
                 {@render link("About", () => openEntry("about"))}
               </div>
@@ -138,6 +137,7 @@
   .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--text); text-decoration: none; }
   h2 { font-size: 16px; font-weight: 600; }
   a.btn { text-decoration: none; }
+  .tabs { font-size: 13px; color: var(--text2); }
   .warn { display: flex; color: var(--error); }
   .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .left, .right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

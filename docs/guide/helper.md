@@ -19,7 +19,7 @@ Whole computer puts your loud, EQ and volume boost on everything the computer pl
 
 1. Install [Equalizer APO](https://sourceforge.net/projects/equalizerapo/).
 2. In its Configurator, enable it for your output device (the Device Selector). If it is not on your device, Dreepy says so: open its Device Selector and tick the device.
-3. In Dreepy, choose **Whole computer** in the setup or at the top of Settings, and turn it on.
+3. In Dreepy, choose **Whole computer** at the top of Settings, and turn it on.
 
 Dreepy writes only these things, and only after you turn Whole computer on:
 
