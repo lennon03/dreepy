@@ -2,6 +2,9 @@
 //! It ends when stdin closes, so it never outlives the helper (and never keeps the device).
 
 mod decode;
+mod live;
+#[cfg(test)]
+mod live_tests;
 mod player;
 mod status;
 #[cfg(test)]

@@ -22,3 +22,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 opt-level = "s"
 lto = "thin"
 strip = "symbols"
+
+# the live path's tests simulate many minutes of sound
+[profile.test]
+opt-level = 3
