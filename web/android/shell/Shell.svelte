@@ -11,6 +11,7 @@
   import { DOCS_INDEX, parseRoute } from "../../router";
   import AlbumPage from "./AlbumPage.svelte";
   import ArtistPage from "./ArtistPage.svelte";
+  import BottomBar from "./BottomBar.svelte";
   import Dialogs from "./Dialogs.svelte";
   import Guide from "./Guide.svelte";
   import Library from "./Library.svelte";
@@ -87,6 +88,7 @@
     </div>
     {#if app.overWarning !== null}<div class="cut" role="alert">Silent: the phone volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%. <button class="change press" onclick={() => ui.openSound("gear")}>Change limit</button></div>{/if}
     <div class="minibar" bind:this={mini} use:swipeY={swipe}><MiniPlayer label="Open Now Playing" onopen={() => (ui.now = true)} /></div>
+    <BottomBar />
   </div>
   {#if player.current}<NowPlaying bind:this={now} mini={() => mini} />{/if}
 </div>
@@ -97,7 +99,7 @@
 <style>
   .change { font-weight: 600; color: var(--link); }
   /* the system bars are outside the page already (Capacitor pads the WebView), so the safe-area variables are only for one that does not */
-  .shell { position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .shell { --bar: 64px; position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .main { height: 100%; display: flex; flex-direction: column; }
   .stack { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .base, .page { position: absolute; inset: 0; background: var(--bg1); }
@@ -107,5 +109,5 @@
   .minibar { flex: none; border-top: 1px solid var(--border); }
   .minibar:empty { display: none; }
   .cut { flex: none; padding: 6px 12px; font-size: 13px; line-height: 18px; color: var(--error); }
-  :global(.toasts) { bottom: 76px !important; }
+  :global(.toasts) { bottom: 140px !important; }
 </style>

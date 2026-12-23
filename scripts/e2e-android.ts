@@ -324,10 +324,20 @@ try {
   check(await visible(`.now ${button("Play")}`), "pause");
   await tap(`.now ${button("Play")}`);
   await tap(`.now ${button("Previous track")}`);
+  // the seek bars: the song's levels, a drag moves through it (to the right is back) and seeks on release
   const bar = await centre(".now .seek [role=slider]");
-  await swipe(bar.x - bar.width / 4, bar.y, bar.x + bar.width / 4, bar.y);
+  await page.waitForFunction(() => !document.querySelector(".now .area.plain"), null, { timeout: 15000 }).catch(() => {});
+  check((await page.locator(".now .area.plain").count()) === 0, "the seek bars have the song's levels");
+  const clock = () => page.locator(".now .time.start").innerText().then((t) => t.split(":").reduce((s, x) => s * 60 + Number(x), 0));
+  const t0 = await clock();
+  await swipe(bar.x + bar.width / 3, bar.y, bar.x - bar.width / 3, bar.y, { hold: true });
+  await sleep(200);
+  check(await visible(".now .seeking"), "the time shows while dragging");
+  await shot("ui-seeking");
+  await lift();
   await sleep(500);
-  check(await now(), "a swipe on the seek bar does not move the sheet");
+  check((await clock()) > t0 + 20, "letting go seeks", `${t0} -> ${await clock()} s`);
+  check((await now()) && (await visible(`.now ${button("Pause")}`)), "a drag on the seek bars does not move the sheet or press a button");
   await tap(`.now ${button("Like")}`);
   await tap(".now .gain");
   await still();
@@ -377,6 +387,60 @@ try {
   await still();
   check(await visible(".queue .clear"), "a swipe up on Now Playing pulls the queue too");
   await tap(".queue .pull");
+  await still();
+
+  // Up next, and the big buttons at the foot
+  const next = async () => (await page.locator(".queue .next").innerText()).replace("Up next: ", "").trim();
+  const announced = await next();
+  await tap(".queue .next");
+  await still();
+  check(await visible(".queue .clear"), "Up next opens the queue", announced);
+  await shot("ui-queue");
+  await tap(button("Queue"));
+  await still();
+  check(!(await visible(".queue .clear")) && (await now()), "the Queue button shuts it again");
+  await tap(`.now ${button("Next track")}`);
+  await sleep(800);
+  check((await page.locator(".now h2").innerText()) === announced, "and Up next was right");
+  await tap(button("Library"));
+  await still();
+  check(!(await now()), "Library closes Now Playing");
+  await shot("ui-library");
+  await tap(button("Queue"));
+  await still();
+  check(await visible(".queue .clear"), "Queue opens from the library in one tap");
+  check((await page.evaluate(() => (window as any).dreepyBack())) && (await sleep(700), !(await now())), "and Back returns to the library");
+  await tap(button("Search"));
+  await still();
+  check(await visible(".search"), "Search from the bar");
+  await tap(button("Library"));
+  await still();
+  check(!(await visible(".search")), "Library shuts the search");
+  await tap(".minibar .what");
+  await still();
+  await tap(button("Search"));
+  await still();
+  check(!(await now()) && (await visible(".search")), "Search from Now Playing");
+  check((await page.evaluate(() => (window as any).dreepyBack())) && (await sleep(700), await now()), "Back from it returns to Now Playing");
+
+  // the cover's colours behind Now Playing: a setting, remembered
+  check((await page.locator(".now .backdrop img").count()) > 0, "the album art is in the background");
+  await tap(button("Library"));
+  await still();
+  await tap(button("More"));
+  await still();
+  await page.getByRole("menuitem", { name: "Settings" }).tap();
+  await still();
+  const look = page.getByRole("switch", { name: "Album art in the background" });
+  await shot("ui-settings");
+  await look.tap();
+  await still();
+  check((await page.locator(".now .backdrop").count()) === 0 && (await page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).backdrop)) === false, "switched off, and remembered");
+  await look.tap();
+  await still();
+  await tap(button("Library"));
+  await still();
+  await tap(".minibar .what");
   await still();
 
   // links out of Now Playing

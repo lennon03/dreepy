@@ -14,7 +14,7 @@
   import Row from "./Row.svelte";
   import { ui } from "./state.svelte";
 
-  const ROW = 64, HEAD = 64, PEEK = 56;
+  const ROW = 64, HEAD = 64, PEEK = 48;
   let { body }: { body: () => HTMLElement | undefined } = $props();
   let height = $state(0);
   let head: HTMLDivElement, panel: HTMLDivElement;
@@ -63,14 +63,21 @@
     view: panel.querySelector<HTMLElement>(".view")!, row: ROW, count: player.queue.length, set: (d) => (drag = d), move: (from, to) => player.move(from, to),
   });
 
+  // what plays when this song ends, as far as it is decided: shuffle picks only then
+  const upNext = $derived.by(() => {
+    if (player.repeat === "one") return player.current?.title ?? "";
+    if (player.shuffle && player.queue.length > 1) return "a random song";
+    return (player.queue[player.index + 1] ?? (player.repeat === "all" ? player.queue[0] : null))?.title ?? "nothing, the queue ends";
+  });
+
   const spatial = $derived(!!player.current?.spatial);
   const tab = $derived(spatial ? nav.queueTab : "queue");
 </script>
 <div class="queue" class:open={ui.queue} bind:clientHeight={height}>
-  <div class="head noswipe" bind:this={head} use:swipeY={swipe}><MiniPlayer label="Back to Now Playing" onopen={() => (ui.queue = false)} /></div>
+  <div class="head noswipe" bind:this={head} use:swipeY={swipe}><MiniPlayer label="Back to Now Playing" onopen={() => ui.closeQueue()} /></div>
   <div class="panel noswipe" bind:this={panel}>
     <div class="bar" use:swipeY={swipe}>
-      <button class="pull" aria-expanded={ui.queue} onclick={() => (ui.queue = !ui.queue)}><span class="grip"></span>{#if !(ui.queue && spatial)}<span>Queue</span>{/if}</button>
+      <button class="pull" aria-expanded={ui.queue} onclick={() => (ui.queue ? ui.closeQueue() : (ui.queue = true))}><span class="grip"></span>{#if !ui.queue}<span class="next ellipsis"><span>Up next:</span> {upNext}</span>{:else if !spatial}<span>Queue</span>{/if}</button>
       {#if ui.queue}
         {#if spatial}
           <div class="tabs" role="tablist" aria-label="Panel">
@@ -110,8 +117,11 @@
   .head, .panel { pointer-events: auto; }
   .head { position: absolute; left: 0; right: 0; top: 0; height: 64px; }
   .panel { position: absolute; left: 0; right: 0; top: 64px; bottom: 0; display: flex; flex-direction: column; background: var(--bg2); border-radius: 16px 16px 0 0; }
-  .bar { flex: none; position: relative; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px; touch-action: none; }
-  .pull { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .queue:not(.open) .panel { background: #242425cc; }
+  .bar { flex: none; position: relative; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px; touch-action: none; }
+  .next { max-width: 100%; padding: 0 16px; font-size: 14px; }
+  .next span { color: var(--text2); }
+  .pull { position: absolute; inset: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 600; }
   .grip { width: 36px; height: 4px; border-radius: 2px; background: var(--control-border-hover); }
   .tabs { position: relative; display: flex; gap: 4px; }
   .tabs button { min-height: 36px; padding: 0 8px; font-size: 13px; font-weight: 600; color: var(--text2); border-radius: 6px; }

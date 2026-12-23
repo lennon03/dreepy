@@ -53,7 +53,7 @@ export function barsOf(wave: Uint8Array, count: number): number[] {
     for (let j = a; j < z; j++) e += 10 ** (dbOf(wave[j] ?? 0) / 10);
     db.push(10 * Math.log10(e / (z - a)));
   }
-  const top = Math.max(...db);
+  const top = Math.max(-36, ...db); // not normalised up from silence
   return db.map((v) => Math.max(0.06, Math.max(0, Math.min(1, (v - top + 24) / 24)) ** 1.4));
 }
 

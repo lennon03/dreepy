@@ -23,6 +23,7 @@
   import LibraryPage from "../../player/LibraryPage.svelte";
   import Icon from "../../player/ui/Icon.svelte";
   import { nav, type SettingsTab } from "../../player/nav.svelte";
+  import Switch from "../../player/ui/Switch.svelte";
   import PageBar from "./PageBar.svelte";
   import { ui } from "./state.svelte";
 
@@ -41,6 +42,8 @@
       {#if e.group && e.group !== top[i - 1]?.group}<div class="group">{e.group}</div>{/if}
       {@render row(e)}
     {/each}
+    <div class="group">Now Playing</div>
+    <div class="item look"><span class="ellipsis">Album art in the background</span><Switch label="Album art in the background" checked={ui.backdrop} onchange={(on) => (ui.backdrop = on)} /></div>
     <div class="sep"></div>
     {#each bottom as e (e.id)}{@render row(e)}{/each}
   </div>
@@ -56,6 +59,8 @@
   .item > span { flex: 1; }
   .item > :global(.icon) { color: var(--text2); }
   .item:active { background: var(--row-hover); }
+  .look:active { background: none; }
+  .look > span { padding-left: 34px; }
   .group { padding: 16px 14px 4px; font-size: 12px; font-weight: 600; color: var(--text2); }
   .sep { height: 1px; margin: 8px 14px; background: var(--line); }
   /* the shared page's own header, with the back button in front of its title */

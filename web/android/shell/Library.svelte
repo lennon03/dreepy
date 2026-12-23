@@ -87,7 +87,6 @@
       <h1>Dreepy</h1>
       {#if app.scan.running}<span>Scanning {app.scan.done} / {app.scan.total || "?"}</span>{/if}
     </div>
-    <button class="nav-btn press" aria-label="Search" onclick={() => ui.openSearch()}><Icon name="search" size={20} /></button>
     <button class="nav-btn press" aria-label="Sort" disabled={ui.tab === "playlists"} onclick={sortMenu}><Icon name="selector" size={20} /></button>
     <button class="nav-btn press" aria-label="More" onclick={overflow}><Icon name="dots-vertical" size={20} /></button>
   </header>

@@ -17,7 +17,9 @@
   import Slider from "../../player/ui/Slider.svelte";
   import SpatialBadge from "../../player/ui/SpatialBadge.svelte";
   import { fade, rise, sheet, swipeY } from "../../motion";
+  import Backdrop from "./Backdrop.svelte";
   import Queue from "./Queue.svelte";
+  import SeekBar from "./SeekBar.svelte";
   import { ui } from "./state.svelte";
 
   /** The mini player, where the cover grows from. */
@@ -25,10 +27,6 @@
 
   const t = $derived(player.current!);
   const liked = $derived(lib.liked.has(t.id));
-  const dur = $derived(player.durationSec || t.durationSec || 0);
-  let scrub = $state<number | null>(null);
-  const pos = $derived(Math.min(scrub ?? player.timeSec, dur || Infinity));
-  function seeked() { if (scrub !== null) { player.seek(scrub); scrub = null; } }
   const db = $derived(app.settings.playerVolumeDb);
   const gain = $derived(gainLabel());
   const open = (e: MouseEvent, items: ReturnType<typeof gainMenu>) => nav.openMenu(e, items);
@@ -98,12 +96,12 @@
 </script>
 <svelte:window onresize={() => { if (ui.now) { measure(); s.refresh(); } }} />
 <div class="now" bind:this={root} inert={!ui.now} use:swipeY={swipe} role="dialog" aria-label="Now Playing">
-  <div class="bg" bind:this={bg}></div>
+  <div class="bg" bind:this={bg}>{#if ui.backdrop}<Backdrop id={t.hasArt ? t.id : null} />{/if}</div>
   <div class="body" bind:this={body}>
     <header class="fade">
       <button class="nav-btn press" aria-label="Collapse" onclick={() => ui.closeNow()}><Icon name="chevron-down" size={22} /></button>
       <div class="what"><b>Now playing</b><span class="ellipsis">{t.album}</span></div>
-      <button class="nav-btn press" aria-label="Sound settings" onclick={() => ui.openSound()}><Icon name="adjustments" size={22} /></button>
+      <button class="nav-btn press" aria-label="More" onclick={(e) => open(e, trackMenu(t))}><Icon name="dots-vertical" size={22} /></button>
     </header>
     {#if app.overWarning !== null}<div class="cut fade" role="alert"><Icon name="alert-triangle" size={16} /><span>Silent: the phone volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</span><button class="press change" onclick={() => ui.openSound("gear")}>Change limit</button></div>{/if}
     <div class="stage">
@@ -121,29 +119,27 @@
         {:else if player.measured[t.id] !== undefined}<span class="note">Measuring the loudness of this song {Math.round(player.measured[t.id]! * 100)}%</span>{/if}
         {#if heard()}<button class="alone press" aria-label="Isolated: {heard()}. Hear all" onclick={hearAll}><span class="ellipsis">{heard()}</span><Icon name="x" size={12} /></button>{/if}
       </div>
-      <button class="nav-btn press like" class:liked aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} onclick={() => toggleLike([t.id])}><Icon name={liked ? "star-filled" : "star"} size={22} /></button>
-      <button class="nav-btn press" aria-label="More" onclick={(e) => open(e, trackMenu(t))}><Icon name="dots-vertical" size={22} /></button>
+      <button class="nav-btn press like" class:liked aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} onclick={() => toggleLike([t.id])}><Icon name={liked ? "star-filled" : "star"} size={28} /></button>
+    </div>
+    <div class="modes fade">
+      <button class="press mode" class:on={ui.lyrics} aria-pressed={ui.lyrics} aria-label="Lyrics" onclick={() => (ui.lyrics = !ui.lyrics)}><Icon name="microphone-2" size={22} /></button>
+      <button class="press mode" aria-label="Visualiser" onclick={() => nav.toggleSpatial()}><Icon name="cube" size={22} /></button>
+      <span class="gap"></span>
+      <button class="press mode big" class:on={player.repeat === "all"} class:one={player.repeat === "one"} aria-label={repeatName()} onclick={cycleRepeat}
+        oncontextmenu={(e) => open(e, repeatMenu())}><Icon name={player.repeat === "one" ? "repeat-once" : "repeat"} size={28} /></button>
+      <button class="press mode big" class:on={player.shuffle} aria-pressed={player.shuffle} aria-label="Shuffle" onclick={() => (player.shuffle = !player.shuffle)}><Icon name="arrows-shuffle" size={28} /></button>
     </div>
     <div class="seek fade">
-      <Slider label="Position" text={fmtTime(pos)} value={pos} max={dur || 1} step={0.1} oninput={(v) => (scrub = v)} onrelease={seeked} />
-      <div class="times"><span>{fmtTime(pos, true)}</span><span>{fmtTime(dur, true)}</span></div>
-    </div>
-    <div class="transport fade">
-      <button class="press round" class:on={player.repeat === "all"} class:one={player.repeat === "one"} aria-label={repeatName()} onclick={cycleRepeat}
-        oncontextmenu={(e) => open(e, repeatMenu())}><Icon name={player.repeat === "one" ? "repeat-once" : "repeat"} size={20} /></button>
-      <button class="press skip" aria-label="Previous track" onclick={() => player.prev()}><Icon name="player-track-prev" size={24} /></button>
-      <button class="press play" aria-label={player.playing ? "Pause" : "Play"} onclick={() => player.toggle()}><Icon name={player.playing ? "player-pause" : "player-play"} size={30} /></button>
-      <button class="press skip" aria-label="Next track" onclick={() => player.next()}><Icon name="player-track-next" size={24} /></button>
-      <button class="press round" class:on={player.shuffle} aria-pressed={player.shuffle} aria-label="Shuffle" onclick={() => (player.shuffle = !player.shuffle)}><Icon name="arrows-shuffle" size={20} /></button>
+      <SeekBar shown={ui.now && !ui.queue && !ui.spatial}>
+        <button class="press skip" aria-label="Previous track" onclick={() => player.prev()}><Icon name="player-track-prev" size={30} /></button>
+        <button class="press play" aria-label={player.playing ? "Pause" : "Play"} onclick={() => player.toggle()}><Icon name={player.playing ? "player-pause" : "player-play"} size={40} /></button>
+        <button class="press skip" aria-label="Next track" onclick={() => player.next()}><Icon name="player-track-next" size={30} /></button>
+      </SeekBar>
     </div>
     <div class="volume fade">
       <button class="nav-btn press" aria-label={muted() ? "Unmute" : "Mute"} onclick={toggleMute}><Icon name={muted() ? "volume-off" : "volume"} size={20} /></button>
       <div class="vol"><Slider label="Player volume" text={volumeText()} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setPlayerDb(posToDb(p, PLAYER_MIN_DB, 0))} /></div>
       <button class="press gain" aria-label="Gain: {gain}" onclick={(e) => open(e, gainMenu())}>{gain}</button>
-    </div>
-    <div class="tools fade">
-      <button class="press" class:on={ui.lyrics} aria-pressed={ui.lyrics} onclick={() => (ui.lyrics = !ui.lyrics)}><Icon name="microphone-2" size={18} />Lyrics</button>
-      <button class="press" onclick={() => nav.toggleSpatial()}><Icon name="cube" size={18} />Visualiser</button>
     </div>
     <div class="peek"></div>
   </div>
@@ -151,12 +147,13 @@
   {#if ui.spatial && ui.now}<div class="spatial noswipe" transition:rise><SpatialView /></div>{/if}
 </div>
 <style>
-  .now { position: absolute; inset: 0; z-index: 20; visibility: hidden; touch-action: none; }
+  .now { position: absolute; top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: env(safe-area-inset-right); bottom: calc(var(--bar) + env(safe-area-inset-bottom)); z-index: 20; visibility: hidden; touch-action: none; }
   /* under the body, which stays unpositioned so that the cover's offsets are the sheet's */
   .bg { position: absolute; inset: 0; z-index: -1; background: var(--bg1); }
   .body { display: flex; flex-direction: column; height: 100%; }
-  header { flex: none; display: flex; align-items: center; height: 56px; padding: 0 8px; }
-  header button, .meta > button, .volume .nav-btn { width: 44px; height: 44px; }
+  header { flex: none; display: flex; align-items: center; height: 52px; padding: 0 8px; }
+  header button, .volume .nav-btn { width: 44px; height: 44px; }
+  .meta > button { width: 52px; height: 52px; }
   .what { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; line-height: 18px; }
   .what b { font-size: 14px; font-weight: 600; }
   .what span { max-width: 100%; font-size: 12px; color: var(--text2); }
@@ -176,29 +173,46 @@
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
   .tx > * { max-width: 100%; }
   .title { display: flex; align-items: center; min-width: 0; }
-  h2 { font-size: 20px; font-weight: 700; line-height: 26px; }
-  .artist, .album { font-size: 14px; line-height: 20px; color: var(--text2); }
+  h2 { font-size: 27px; font-weight: 800; line-height: 34px; }
+  .artist { font-size: 18px; font-weight: 600; line-height: 26px; }
+  .album { font-size: 14px; line-height: 20px; color: var(--text2); }
+  /* over the backdrop the grey text is lighter */
+  .now { --text2: #c9cbd1; }
   .note { font-size: 12px; color: var(--text2); }
   .alone { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 6px; border-radius: 4px; background: #3766ad40; font-size: 12px; line-height: 18px; }
   .like.liked { color: var(--primary); }
-  .seek { flex: none; padding: 8px 24px 0; }
-  .seek :global(.slider), .volume :global(.slider) { padding: 14px 0; margin: 0; }
-  .times { display: flex; justify-content: space-between; margin-top: -6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text2); }
-  .transport { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 24px; }
-  .transport button { display: flex; align-items: center; justify-content: center; }
-  .round { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--control-border); color: var(--text2); }
-  .skip { width: 60px; height: 60px; border-radius: 12px; background: var(--bg2); }
-  .play { width: 72px; height: 72px; border-radius: 16px; background: var(--primary); color: var(--primary-text); }
-  .round.on { border-color: var(--toggled); color: var(--toggled); }
-  .round.one { border-color: var(--repeat-one); color: var(--repeat-one); }
+  .modes { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px; }
+  .gap { flex: 1; }
+  .mode { display: flex; align-items: center; justify-content: center; width: 48px; height: 44px; border-radius: 14px; background: #30303299; color: var(--text2); }
+  .mode.big { width: 68px; height: 52px; border-radius: 26px; }
+  .mode.on { background: var(--primary); color: var(--primary-text); }
+  .mode.one { background: var(--repeat-one); color: var(--frame); }
+  .seek { flex: none; }
+  .seek :global(.area) { height: 148px; }
+  .seek button { display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+  .skip { width: 68px; height: 68px; background: #0a0a0bb3; }
+  .play { width: 92px; height: 92px; background: color-mix(in srgb, var(--primary) 85%, transparent); color: var(--primary-text); }
+  .volume :global(.slider) { padding: 14px 0; margin: 0; }
   .volume { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 16px; }
   .vol { flex: 1; min-width: 0; }
   .gain { flex: none; min-width: 52px; height: 32px; padding: 0 8px; border-radius: 6px; background: var(--bg2); font-size: 12px; font-weight: 600; text-align: center; color: var(--text2); }
-  .tools { flex: none; display: flex; justify-content: center; gap: 12px; padding: 4px 0 8px; }
-  .tools button { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--text2); }
-  .tools button.on { background: var(--bg3); color: var(--text); }
-  .peek { flex: none; height: 56px; }
+  .peek { flex: none; height: 48px; }
   .queued { position: absolute; inset: 0; pointer-events: none; }
   .spatial { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg1); touch-action: auto; }
   .spatial > :global(*) { flex: 1; min-height: 0; }
+  /* a small phone: the cover keeps most of what is left */
+  @media (max-height: 700px) {
+    header { height: 44px; }
+    .stage { margin: 4px 24px; }
+    h2 { font-size: 22px; line-height: 28px; }
+    .artist { font-size: 15px; line-height: 20px; }
+    .album { display: none; }
+    .modes { padding: 2px 16px; }
+    .mode { height: 38px; }
+    .mode.big { height: 44px; }
+    .seek :global(.area) { height: 112px; }
+    .skip { width: 56px; height: 56px; }
+    .play { width: 76px; height: 76px; }
+    .volume :global(.slider) { padding: 9px 0; }
+  }
 </style>

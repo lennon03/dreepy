@@ -27,8 +27,13 @@ class Shell {
   filter = $state<"tracks" | "albums" | "artists" | "playlists" | null>(null);
   /** The history's depth at a page opened from the search: Back from it returns to the search. */
   private found = 0;
-  /** The settings were opened from Now Playing: Back returns there. */
+  /** The settings or the search were opened from Now Playing: Back returns there. */
   private fromNow = false;
+  private searchFromNow = false;
+  /** The queue was opened from elsewhere than Now Playing: Back closes both. */
+  private queueOnly = false;
+  /** The cover's colours behind Now Playing. */
+  backdrop = $state(true);
 
   /** The view under Now Playing: the Spatial audio view lies over that, not under it. */
   get base(): View { return nav.view.kind === "spatial" ? (nav.stack.at(-1) ?? { kind: "albums" }) : nav.view; }
@@ -41,7 +46,10 @@ class Shell {
     // a detail page left from before a restart has no way back: start at the library
     if (this.detail && !nav.stack.length) nav.view = { kind: "albums" };
     if (nav.view.kind === "spatial" && !player.current) nav.closeSpatial();
-    persist("dreepy.shell", () => ({ tab: this.tab }), (v) => { if (TABS.some((t) => t.id === v.tab)) this.tab = v.tab; });
+    persist("dreepy.shell", () => ({ tab: this.tab, backdrop: this.backdrop }), (v) => {
+      if (TABS.some((t) => t.id === v.tab)) this.tab = v.tab;
+      if (typeof v.backdrop === "boolean") this.backdrop = v.backdrop;
+    });
     let seen = nav.went;
     $effect(() => {
       if (nav.went === seen) return;
@@ -67,6 +75,8 @@ class Shell {
   }
 
   openSearch() {
+    if (this.now) { this.searchFromNow = true; this.closeNow(); }
+    if (nav.searchOpen) return;
     this.query = "";
     this.filter = null;
     this.found = 0;
@@ -78,6 +88,7 @@ class Shell {
     this.sync = false;
     this.queue = false;
     this.editing = false;
+    this.searchFromNow = false;
     if (nav.searchOpen) { // a result, or a menu item over the search, goes somewhere
       nav.searchOpen = false;
       this.found = this.detail ? nav.stack.length : 0;
@@ -101,8 +112,35 @@ class Shell {
     nav.openTab("main");
   }
 
-  closeNow() {
+  /** The bottom bar's Library: whatever lies over it is shut. */
+  openLibrary() {
+    nav.menu = nav.popover = nav.confirm = null;
+    nav.addTo = null;
+    nav.stop?.();
+    nav.settings = null;
+    this.settings = this.sync = this.editing = this.fromNow = this.searchFromNow = false;
+    this.guide = null;
+    nav.searchOpen = false;
+    this.closeNow();
+    if (this.detail) { nav.view = { kind: "albums" }; nav.stack = []; nav.ahead = []; }
+  }
+
+  /** The bottom bar's Queue: opens it from anywhere, and shuts it when it shows. */
+  openQueue() {
+    if (this.queue) { this.closeQueue(); return; }
+    if (!player.current) return;
+    this.queueOnly = !this.now;
+    if (nav.view.kind === "spatial") nav.closeSpatial();
+    this.now = this.queue = true;
+  }
+  closeQueue() {
     this.queue = false;
+    if (this.queueOnly) this.now = false;
+    this.queueOnly = false;
+  }
+
+  closeNow() {
+    this.queue = this.queueOnly = false;
     this.now = false;
     if (nav.view.kind === "spatial") nav.closeSpatial();
   }
@@ -111,10 +149,13 @@ class Shell {
   back(): boolean {
     if (nav.menu || nav.popover || nav.confirm) nav.menu = nav.popover = nav.confirm = null;
     else if (nav.addTo) nav.addTo = null;
-    else if (this.queue) this.queue = false;
+    else if (this.queue) this.closeQueue();
     else if (this.now && nav.view.kind === "spatial") nav.closeSpatial();
     else if (this.now) this.now = false;
-    else if (nav.searchOpen) nav.searchOpen = false;
+    else if (nav.searchOpen) {
+      nav.searchOpen = false;
+      if (this.searchFromNow) { this.searchFromNow = false; this.now = true; }
+    }
     else if (this.guide !== null) this.guide = null;
     else if (this.sync) this.sync = false;
     else if (nav.settings) {
