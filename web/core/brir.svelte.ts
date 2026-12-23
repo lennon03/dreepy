@@ -9,7 +9,10 @@ export const brirFile = (): ArrayBuffer | null => raw;
 
 /** What is applied, here and on the whole computer: the stored choice, but nothing while all effects are off. */
 export const brirOn = (): boolean => brir.enabled && app.settings.eqEnabled;
-const push = () => engine.setBrir(raw, brirOn(), 0); // no trim: the level is set with the EQ preamp
+const push = () => {
+  app.convolving = brirOn() && raw !== null;
+  return engine.setBrir(raw, brirOn(), 0); // no trim: the level is set with the EQ preamp
+};
 const take = (s: { name: string | null; enabled: boolean; gainDb: number }) => { brir.name = s.name; brir.enabled = s.enabled; brir.gainDb = s.gainDb; };
 const clampDb = (x: number) => Math.min(24, Math.max(-24, x));
 

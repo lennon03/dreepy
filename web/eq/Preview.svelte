@@ -16,13 +16,18 @@
   import { preview } from "./previewState.svelte";
   import { fmtLevel, levelRange, marksOf, previewEar, previewLevel, previewRange, setListeningLevel } from "./util";
 
-  let { onsetup }: { onsetup: () => void } = $props();
+  // `height`: of the plot. `bare`: inside a card of the caller's.
+  let { onsetup, height = 280, bare = false }: { onsetup: () => void; height?: number; bare?: boolean } = $props();
 
   const marks = $derived(marksOf(app.settings.markers));
   const range = $derived(previewRange());
   let axis = $state<[number, number]>(); // the levels the "by volume" plot runs over
   const along = $derived<[number, number]>(preview.view === "volume" && axis ? [Math.min(axis[0], range[0]), axis[1]] : range);
-  preview.slider ??= untrack(() => app.live.levelDb); // kept while switching views and tabs
+  // The graph follows what plays until its slider is moved; when the volume moves again it follows again.
+  $effect(() => {
+    const now = Math.round(app.live.levelDb * 10) / 10;
+    untrack(() => { if (preview.at !== null && preview.at !== now) preview.slider = null; preview.at = now; });
+  });
   const level = $derived(previewLevel());
   // One step is half a percent of the range; small steps keep the thumb under the mouse.
   const step = $derived((levelRange(app.settings).maxDb - levelRange(app.settings).minDb) / 200);
@@ -33,19 +38,19 @@
   const ovr = $derived(preview.follow ? undefined : null);
 </script>
 
-<div class="set-card pad">
+<div class={bare ? "bare" : "set-card pad"}>
 <div class="hd">
   <div class="views"><Seg label="Preview" value={preview.view} options={[{ id: "volume", label: "By volume" }, { id: "response", label: "Frequencies" }]} onpick={(v) => (preview.view = v as typeof preview.view)} /></div>
   <NumberRow {level} override={preview.view === "response" ? ovr : null} />
 </div>
 <div class="graph">
-  {#if preview.view === "response"}<ResponseGraph {level} override={ovr} />{:else}<BoostChart target={shownEar} head={false} bind:axis />{/if}
+  {#if preview.view === "response"}<ResponseGraph {level} override={ovr} {height} />{:else}<BoostChart target={shownEar} head={false} {height} bind:axis />{/if}
 </div>
 <!-- by volume the slider is the plot's volume axis; under the frequencies it is a control of its own -->
 {#if preview.view === "response"}<div class="volhd">Volume</div>{/if}
 <LevelScale label="Preview level" value={level} min={along[0]} max={along[1]} limit={range[1]} left={preview.view === "volume" ? PL : 9} right={preview.view === "volume" ? PR : 9} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { if (preview.follow) setListeningLevel(v); else preview.slider = v; }} />
 <div class="ctl">
-  {#if inexact}<span class="est" use:tip={features.systemVolume ? "The exact sensitivity and amp output are not set (Headphones & volume). The boost works all the same." : "The system volume is not read, so Dreepy estimates how loud it is. The boost works all the same."}>Estimated level</span>{/if}
+  {#if inexact}<span class="est" use:tip={features.systemVolume ? "The exact sensitivity and amp output are not set (Volume, under Advanced). The boost works all the same." : "The system volume is not read, so Dreepy estimates how loud it is. The boost works all the same."}>Estimated level</span>{/if}
   {#if !marks.length}
     <button class="btn" onclick={onsetup}>Set markers</button>
   {/if}
@@ -70,6 +75,7 @@
 </div>
 
 <style>
+  .bare { padding: 14px 16px 12px; font-size: 14px; line-height: 20px; }
   .est { font-size: 12px; color: var(--text2); }
   .hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 12px; }
   .views { width: 280px; max-width: 100%; }

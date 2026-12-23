@@ -10,6 +10,7 @@ import { icons } from "../ui/icons";
 import { BAND_COLORS, KIND_SIGNS } from "./colors";
 import { type Display, SIGNS, TRAIL } from "./display";
 import { barsOf, DISTANCE, EAR, Eye, LABEL, LOGO, METER, NAMES, plateOf, ROW, type Shape, TOP } from "./layout";
+import { FRESH, paced, resized, STEPS } from "./sharpness";
 import { SLOTS } from "./timeline";
 
 ColorManagement.enabled = false; // colours are the page's, mixed as the page mixes them
@@ -118,9 +119,6 @@ const logoTexture = (dpr: number, outline: boolean) => sheet(SIGN.cell * SIGN.n,
 
 /** The lines down to the floor: of the objects, and of the four ceiling speakers. */
 const LINES = SLOTS + NCH - TOP;
-/** The picture's sharpness, lowered in steps on a machine that can not keep up. */
-const STEPS = [1, 0.75, 0.5], SLOW_MS = 24, WATCH = 45;
-
 export class Room {
   private renderer: WebGLRenderer;
   private scene = new Scene();
@@ -144,7 +142,7 @@ export class Room {
   private shaped = "";
   private bars: Float32Array; private names: Float32Array; private spots: Float32Array; private glows: Float32Array; private logos: Float32Array; private signs: Float32Array; private marks: Float32Array; private markPlace: Float32Array;
   private rings: Float32Array; private wides: Float32Array; private poles: Float32Array; private poleTints: Float32Array; private trails: Float32Array; private trailNext: Float32Array; private trailMesh: Mesh;
-  private quality = 0; private dpr = 1; private last = 0; private pace = 0; private seen = 0; private before = 0;
+  private sharp = FRESH; private dpr = 1; private last = 0;
 
   constructor(canvas: HTMLCanvasElement, dpr: number, private look: Look = STUDIO) {
     const { dim: DIM, object: OBJECT, ink } = look, { px, spk, rows: row } = this, light = { lamp: this.lamp, hue: this.hue };
@@ -364,7 +362,7 @@ export class Room {
     o.frustumCulled = false;
     this.scene.add(o);
   }
-  private setSharpness(dpr: number): void { this.dpr = dpr; this.renderer.setPixelRatio(Math.min(2, dpr) * STEPS[this.quality]!); }
+  private setSharpness(dpr: number): void { this.dpr = dpr; this.renderer.setPixelRatio(Math.min(2, dpr) * STEPS[this.sharp.step]!); }
 
   /** Shows or hides parts of the furnished room, from the next picture on. */
   show(parts: Parts): void { this.parts = parts; if (this.decor?.things) { this.decor.things.show(parts); this.restage(); } }
@@ -372,6 +370,7 @@ export class Room {
 
   /** Fits a picture of this size (css pixels). Returns what a logo takes there, in room units. */
   resize(eye: Eye, w: number, h: number, dpr: number): number {
+    this.sharp = resized(this.sharp, w * h * Math.min(2, dpr) ** 2);
     this.setSharpness(dpr);
     this.renderer.setSize(w, h, false);
     eye.resize(w, h);
@@ -528,21 +527,13 @@ export class Room {
     renderer.setClearColor(this.look.bg, 1);
   }
 
-  /** Counts the time between pictures while they follow each other, and lowers the sharpness when they are slow and that helps. */
+  /** Counts the time between pictures, and lowers the sharpness when they are slow and that helps. */
   private watch(): void {
-    const now = performance.now(), gap = now - this.last;
+    const now = performance.now(), { step } = this.sharp;
+    this.sharp = paced(this.sharp, now - this.last);
     this.last = now;
-    if (gap > 250 || gap < 1) { this.seen = 0; return; }
-    this.pace = this.seen ? this.pace + (gap - this.pace) * 0.08 : gap;
-    if (++this.seen < WATCH) return;
-    this.seen = 0;
-    if (this.before > 0 && this.pace > this.before * 0.9) { this.quality--; this.before = -1; this.sharpen(); return; } // it was not the drawing
-    if (this.pace < SLOW_MS || this.before < 0 || this.quality + 1 >= STEPS.length) { this.before = this.before < 0 ? -1 : 0; return; }
-    this.before = this.pace;
-    this.quality++;
-    this.sharpen();
+    if (this.sharp.step !== step) this.setSharpness(this.dpr);
   }
-  private sharpen(): void { this.setSharpness(this.dpr); }
 
   private drawTrails(d: Display): void {
     const t = this.trails, next = this.trailNext;

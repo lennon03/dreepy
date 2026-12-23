@@ -263,11 +263,10 @@ The font files are unmodified.
 
 ## Loudness measuring and audio decoding (npm packages, built into the web version)
 
-The web version measures a song's loudness itself: it decodes the file and measures it with the ITU-R BS.1770 / ReplayGain 2.0 method. Nothing is written to the music files. These packages are bundled into the web version's files (not into the helper). Each one's own LICENSE file is in its package; the licences are those the packages declare.
+The web version measures a song's loudness itself: it decodes the file and measures it with the ITU-R BS.1770 / ReplayGain 2.0 method. Nothing is written to the music files. The measuring itself is our own code (`shared/loudness`). These packages are bundled into the web version's files (not into the helper). Each one's own LICENSE file is in its package; the licences are those the packages declare.
 
 | Package | Licence | Used for |
 |---|---|---|
-| @audio/loudness-replaygain, @audio/loudness-lufs, @audio/weighting-k, @audio/biquad | MIT | loudness and track gain |
 | @audio/decode-mp3 (with mpg123-decoder) | MIT | MP3 |
 | @audio/decode-flac (with @wasm-audio-decoders/flac) | MIT | FLAC |
 | @audio/decode-opus (bundled libopus: BSD 3-Clause) | MIT | Opus |
@@ -285,7 +284,7 @@ Until this change the builds carried rsgain 3.8 (https://github.com/complexlogic
 
 ## OpenJOC (https://github.com/chyinan/OpenJOC, commit f83b8fac2d3953966fb987df13850bf15408d7b7)
 
-The decoder for E-AC-3 and E-AC-3 JOC (Dolby Atmos music): Rust compiled to WebAssembly, in `vendor/openjoc/openjoc.wasm` (built by `scripts/build-openjoc-wasm.ts`, recorded in `vendor/openjoc/BUILD.json`), with one change of ours, `vendor/openjoc/object-levels.patch`: it also reports the level, size and own samples of each audio object; the sound is unchanged. Licensed under Apache 2.0 (the licence text is in the Hummingbird section above; the project's own is https://github.com/chyinan/OpenJOC/blob/f83b8fac2d3953966fb987df13850bf15408d7b7/LICENSE). It is shipped in the web version (PWA) only, not in the helper. Only the build without a head model inside is shipped; `shared/openjoc.ts` wraps it. It measures and plays Atmos songs (stereo downmix or binaural render). Its own notices for what it contains are in OpenJOC's THIRD_PARTY_NOTICES.md.
+The decoder for E-AC-3 and E-AC-3 JOC (Dolby Atmos music): Rust compiled to WebAssembly, in `vendor/openjoc/openjoc.wasm` (built by `scripts/build-openjoc-wasm.ts`, recorded in `vendor/openjoc/BUILD.json`), with two changes of ours: `vendor/openjoc/object-levels.patch` also reports the level, size and own samples of each audio object, and `vendor/openjoc/fast-transforms.patch` does the inverse transform, the QMF bank and the head model's convolution by FFT, which is several times faster and differs in the sound by rounding only. Licensed under Apache 2.0 (the licence text is in the Hummingbird section above; the project's own is https://github.com/chyinan/OpenJOC/blob/f83b8fac2d3953966fb987df13850bf15408d7b7/LICENSE). It is shipped in the web version (PWA) only, not in the helper. Only the build without a head model inside is shipped; `shared/openjoc.ts` wraps it. It measures and plays Atmos songs (stereo downmix or binaural render). Its own notices for what it contains are in OpenJOC's THIRD_PARTY_NOTICES.md.
 
 ## SADIE II head models (University of York, https://www.york.ac.uk/sadie-project/database.html)
 

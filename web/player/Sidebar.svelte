@@ -7,7 +7,7 @@
   import { nav, plural, type View } from "./nav.svelte";
   import SidebarItem from "./SidebarItem.svelte";
   import Visualizer from "./Visualizer.svelte";
-  import GainBars from "./GainBars.svelte";
+  import LoudPicture from "../eq/LoudPicture.svelte";
   import PlaceMenu from "./PlaceMenu.svelte";
   import Icon from "./ui/Icon.svelte";
   import Scroll from "./ui/Scroll.svelte";
@@ -26,7 +26,7 @@
     nav.popover = { x: r.right + 12, y: r.top, id: null, value: "", add: [] };
   }
 </script>
-<nav class="panel" data-tour="sidebar" class:collapsed style:width="{collapsed ? 52 : nav.ui.size.sidebar}px" aria-label="Library">
+<nav class="panel" class:collapsed style:width="{collapsed ? 52 : nav.ui.size.sidebar}px" aria-label="Library">
   <div class="search"><SidebarItem icon="search" label="Search" {collapsed} onclick={() => { nav.drawer = false; nav.searchOpen = true; }} /></div>
   <SidebarItem icon="disc" label="Albums" {collapsed} active={v.kind === "albums" || v.kind === "album"} onclick={go({ kind: "albums" })} />
   <SidebarItem icon="users" label="Artists" {collapsed} active={v.kind === "artists" || v.kind === "artist"} onclick={go({ kind: "artists" })} />
@@ -43,7 +43,7 @@
       <SidebarItem icon="plus" label="New Playlist" {collapsed} onclick={add} />
     </div>
   </Scroll>
-  {#if !collapsed}{#if nav.bigGainBars}<GainBars />{:else if nav.ui.sidebarVis !== "gain"}<Visualizer mode={nav.ui.sidebarVis} />{/if}{/if}
+  {#if !collapsed}{#if nav.bigGainBars}<div class="gb"><LoudPicture height={118} /></div>{:else if nav.ui.sidebarVis !== "gain"}<Visualizer mode={nav.ui.sidebarVis} />{/if}{/if}
   <SidebarItem icon="book" label="Guide" {collapsed} onclick={() => location.assign("/docs")} />
   {#if install.show}<SidebarItem icon="layout-grid" label="Home" {collapsed} onclick={() => location.assign("/")} />{/if}
   {#if install.show}<SidebarItem icon="download" label="Install app" {collapsed} onclick={installApp} />{/if}
@@ -63,6 +63,7 @@
   .sep { flex: none; width: 100%; margin: 4px 0; border-bottom: 1px solid var(--border); }
   .lists { display: flex; flex-direction: column; gap: 2px; }
   .collapsed :global(.wrap) { width: 36px; }
+  .gb { flex: none; margin: 8px 6px 10px; }
   .foot { flex: none; display: flex; align-items: flex-end; }
   .foot span { margin: 0 6px 6px auto; font-size: 12px; color: var(--text2); }
 </style>

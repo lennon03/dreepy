@@ -7,7 +7,7 @@ The helper is a small program that runs on your computer: on Windows a tray prog
 1. Download `DreepyHelper.exe` from the [latest release](https://github.com/lennon03/dreepy/releases/latest).
 2. Open it. The program is not signed, so SmartScreen may warn you: choose **More info**, then **Run anyway**.
 3. It asks "Install Dreepy Helper for this user?" Yes installs it and starts it with Windows, No installs only, Cancel does nothing. It installs to `%LOCALAPPDATA%\Dreepy`.
-4. Open the web version. Under Settings, **Where it works**, the Dreepy helper should say "Connected". If not, press **Connect**. Your browser may ask to allow local network access: allow it.
+4. Open the web version. Under Settings, **Advanced**, **Where it works**, the Dreepy helper should say "Connected". If not, press **Connect**. Your browser may ask to allow local network access: allow it.
 
 The tray menu has **Start with Windows**, **All system sound**, **Uninstall** and **Quit**. The helper only listens on your own computer (`127.0.0.1`, port 4478), and only Dreepy's pages and extension may talk to it.
 
@@ -15,11 +15,11 @@ The tray menu has **Start with Windows**, **All system sound**, **Uninstall** an
 
 ## Whole computer with Equalizer APO
 
-Whole computer puts your gain, EQ and volume boost on everything the computer plays.
+Whole computer puts your loud, EQ and volume boost on everything the computer plays.
 
 1. Install [Equalizer APO](https://sourceforge.net/projects/equalizerapo/).
 2. In its Configurator, enable it for your output device (the Device Selector). If it is not on your device, Dreepy says so: open its Device Selector and tick the device.
-3. In Dreepy, choose **Whole computer** in the setup or under Where it works, and turn it on.
+3. In Dreepy, choose **Whole computer** at the top of Settings, and turn it on.
 
 Dreepy writes only these things, and only after you turn Whole computer on:
 
@@ -27,7 +27,7 @@ Dreepy writes only these things, and only after you turn Whole computer on:
 - One line, `Include: dreepy.txt`, added at the top of `config.txt` there.
 - A backup of `config.txt` before the first change, `config-before-dreepy.txt`. It is made once and never overwritten.
 
-To see exactly what is sent, open **Settings → Advanced → Equalizer APO** (or **EasyEffects**): the pregain and what it is made of, every filter, and the files or commands themselves.
+To see exactly what is sent, open **Settings → Advanced → Visualiser, export and lab → Equalizer APO** (or **EasyEffects**): the pregain and what it is made of, every filter, and the files or commands themselves.
 
 The EQ goes flat (nothing applied) when the helper starts or quits, when you turn Whole computer off, and when Windows ends your session. The line and the file are removed when you choose **Uninstall** in the tray menu. If another program keeps removing the line, the helper says so.
 

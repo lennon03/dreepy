@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The settings pages except the library, inside one frame: the header (page name, level, the switch for all effects) and the page the nav picked.
-  // "main": Sound, Where it works, Headphones & volume, Spatial & convolution, Advanced, About. "tweak": Volume boost, Equalizer, Set by ear.
-  import { tick } from "svelte";
+  // The settings pages except the library. The Sound page is a page of its own; the others are reached from it, in one frame: the header
+  // (way back, level, the switch for all effects) and the page.
+  // "main": Sound, Where it works, Volume, Spatial & convolution, Advanced, About. "tweak": Volume boost, Equalizer, Set by ear.
   import { MAX_BOOST_AMOUNT, boostAmountOf } from "../../shared/math";
   import { hasPlayer } from "../../shared/mode";
   import { app } from "../core";
@@ -14,18 +14,14 @@
   import Seg from "../player/ui/Seg.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
-  import { tour } from "../tour/tour.svelte";
   import Range from "../ui/Range.svelte";
   import AbStrip from "./AbStrip.svelte";
   import EarHistory from "./EarHistory.svelte";
   import ExportReset from "./ExportReset.svelte";
-  import GainCard from "./GainCard.svelte";
-  import Gear from "./Gear.svelte";
   import Groups from "./Groups.svelte";
   import LiveMath from "./LiveMath.svelte";
   import LoudnessLab from "./LoudnessLab.svelte";
   import MagicFinder from "./MagicFinder.svelte";
-  import Markers from "./Markers.svelte";
   import NeedsPlayer from "./NeedsPlayer.svelte";
   import { eqName, mac } from "./globalText";
   import Output from "./Output.svelte";
@@ -37,33 +33,29 @@
   import SetByEar from "./SetByEar.svelte";
   import Sound from "./Sound.svelte";
   import Spatial from "./Spatial.svelte";
-  import { amountWord, fmtLevel, toPercent } from "./util";
+  import { loud } from "./loud.svelte";
+  import { amountWord } from "./util";
+  import Volume from "./Volume.svelte";
 
   let { page }: { page: "main" | "tweak" } = $props();
   const part = $derived(page === "tweak" ? null : nav.main.page);
   const tab = $derived(page === "tweak" ? nav.eq.tab : null);
   const s = $derived(app.settings);
   const there = $derived(hasPlayer(currentPlace()));
-  let rangeEl = $state<HTMLElement>();
-  // "Set markers" in the preview opens Headphones & volume and leaves a flag: this page takes it once it shows
-  $effect(() => {
-    if (page !== "main" || !nav.toRange) return;
-    nav.toRange = false;
-    nav.main.page = "gear";
-    void tick().then(() => rangeEl?.scrollIntoView({ block: "start" }));
-  });
-  function toRange() { nav.toRange = true; nav.openTab("main"); }
+  // "Set markers" in the preview opens the Volume page at its markers (Volume.svelte takes the flag)
+  function toRange() { nav.toRange = true; nav.main.page = "gear"; nav.openTab("main"); }
 
   const volPct = $derived(app.overWarning);
   const warnText = $derived(`System volume is over your limit: ${volPct}% (limit ${s.volumeWarnPercent}%). The sound is cut.`);
-  const effectPage = $derived(page === "tweak" || part === "sound" || part === "spatial" || part === "gear");
+  const effectPage = $derived(page === "tweak" || part === "spatial");
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
+{#if part === "sound"}<Sound />{:else}
 <header class="panel hd"><div class="set-hd" class:wide={page === "tweak"}>
   <PageTitle />
   {#if effectPage}<div class="r">
     {#if volPct !== null}<span class="warn" role="alert" aria-label={warnText} use:tip={warnText}><Icon name="alert-triangle" size={18} /></span>{/if}
-    <span class="now" use:tip={"How loud it is now, from your quietest marker (0%) to full (100%)" + (Math.round(toPercent(app.live.levelDb)) > 100 ? ". Above 100% nothing is boosted." : "")}>Level {fmtLevel(app.live.levelDb)}</span>
+    {#if loud.volume !== null}<span class="now" use:tip={"How loud it is now, against your loud (100%)"}>{loud.spoken}</span>{/if}
     <span class="eqon">All effects<Switch label="All effects" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></span>
   </div>{/if}
 </div></header>
@@ -73,13 +65,9 @@
 {:else}
   <section class="panel body">
     <Scroll memo={"eq:" + (tab ?? page + ":" + part)}><div class="set-col" class:wide={page === "tweak"}>
-      {#if part === "sound"}<Sound />
-      {:else if part === "where"}<Places />
+      {#if part === "where"}<Places />
       {:else if part === "spatial"}<Spatial />
-      {:else if part === "gear"}
-        <section use:reveal class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Volume</h3></div><GainCard /></section>
-        <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Headphones</h3></div><Gear /></section>
-        <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">Volume markers</h3></div><p class="sec-sub">Quiet, normal and loud, as you hear them.</p><Markers /></section>
+      {:else if part === "gear"}<Volume />
       {:else if part === "advanced"}
         {#if !mac}<div class="which"><Seg label="Advanced" value={nav.main.advanced} options={[{ id: "general", label: "General" }, { id: "output", label: eqName() }]} onpick={(v) => (nav.main.advanced = v)} /></div>{/if}
         {#if nav.main.advanced === "output" && !mac}<Output />{:else}
@@ -91,8 +79,6 @@
         {/if}
       {:else if part === "about"}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Dreepy</h3></div><div class="set-card">
-          <div class="lab set-row"><div class="t">Setup</div><a class="btn" href="/start">Open setup</a></div>
-          {#if !nav.standalone}<div class="lab set-row"><div class="t">Player tour</div><button class="btn" onclick={() => tour.start()}>Start</button></div>{/if}
           {#if install.show}<div class="lab set-row"><div class="t">Install Dreepy</div><button class="btn primary" onclick={installApp}>Install</button></div>{/if}
           <div class="lab set-row"><div class="t">Guide</div><a class="btn" href="/docs">Open guide</a></div>
         </div></section>
@@ -112,6 +98,7 @@
       {/if}
     </div></Scroll>
   </section>
+{/if}
 {/if}
 <style>
   a.btn { text-decoration: none; }

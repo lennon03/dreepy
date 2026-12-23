@@ -19,8 +19,8 @@ export const placeInfo = (p: Place) => PLACES.find((x) => x.id === p)!;
 export const isPlace = (x: unknown): x is Place => x === "player" || x === "browser" || x === "computer";
 /** The music player (library, queue, lyrics, visualiser, play bar) is there only in the player's own place. Elsewhere only the settings show. */
 export const hasPlayer = (p: Place): boolean => p === "player";
-/** The settings entries left out. `alone`: the settings as a page without the player. Outside the player's place Set by ear stays, to say what it needs. */
-export const hiddenEntries = (alone: boolean, p: Place): readonly string[] => (!alone ? [] : hasPlayer(p) ? ["library", "ear"] : ["library"]);
+/** The settings pages left out. `alone`: the settings as a page without the player. Set by ear stays, to say what it needs. */
+export const hiddenEntries = (alone: boolean): readonly string[] => (!alone ? [] : ["library"]);
 
 /** music: tabs are left alone. tabs: tabs follow the system volume. web: tabs have a volume of their own. computer: everything, through the helper. */
 export type Mode = "music" | "tabs" | "web" | "computer";

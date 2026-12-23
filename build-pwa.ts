@@ -68,6 +68,10 @@ write("/sw-spatial.js", new Uint8Array(await spatial.outputs[0]!.arrayBuffer()))
 const worker = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-worker.ts")], target: "browser", format: "esm", minify: true });
 if (!worker.success) throw new Error("measuring worker build failed:\n" + worker.logs.map((l) => String(l.message ?? l)).join("\n"));
 write("/spatial-worker.js", new Uint8Array(await worker.outputs[0]!.arrayBuffer()));
+// the worker that works out the loudness of the songs the browser decodes (web/core/web/measure-worker.ts), a module worker
+const meter = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "measure-worker.ts")], target: "browser", format: "esm", minify: true });
+if (!meter.success) throw new Error("loudness worker build failed:\n" + meter.logs.map((l) => String(l.message ?? l)).join("\n"));
+write("/measure-worker.js", new Uint8Array(await meter.outputs[0]!.arrayBuffer()));
 // the worker that decodes the speakers' levels for the Spatial audio view (web/core/web/spatial-levels.ts), a module worker
 const levels = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-levels.ts")], target: "browser", format: "esm", minify: true });
 if (!levels.success) throw new Error("levels worker build failed:\n" + levels.logs.map((l) => String(l.message ?? l)).join("\n"));
@@ -94,7 +98,7 @@ write("/spatial-levels.js", new Uint8Array(await levels.outputs[0]!.arrayBuffer(
 // the built-in curves, read by the web backend
 for (const c of BUILTIN_CURVES) write(`/data/${c.rel}`, readFileSync(join(root, "data", c.rel)));
 
-// the extension, for the setup to download: always the version that fits this page (a folder inside a zip, with the manifest's key: see extension/zip.ts)
+// the extension, for the app to download: always the version that fits this page (a folder inside a zip, with the manifest's key: see extension/zip.ts)
 {
   const r = Bun.spawnSync(["bun", join(root, "extension", "build.ts")], { stdout: "ignore", stderr: "inherit" });
   if (r.exitCode !== 0) throw new Error("extension build failed");

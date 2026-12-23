@@ -6,13 +6,13 @@
       "name": "dreepy",
       "dependencies": {
         "@audio/decode-mp4": "^1.3.1",
-        "@audio/loudness-replaygain": "^1.2.1",
         "motion": "^15.0.2",
         "music-metadata": "^13.4.0",
         "svelte": "5",
         "three": "0.188.0",
       },
       "devDependencies": {
+        "@audio/loudness-replaygain": "^1.2.1",
         "@types/bun": "^1.4.5",
         "@types/chrome": "^0.3.10",
         "@types/three": "0.188.0",

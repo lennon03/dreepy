@@ -231,6 +231,15 @@ function peakBoostOf(filters: Filter[], sampleRate: number): number {
   return peak;
 }
 
+/**
+ * The peak the clip cut keeps headroom for, as computeLevel takes it: the song's true peak, or 0 dBFS where it is not known or does
+ * not say what comes out: the loudness lab adds gain of its own (within the headroom under full scale), a convolution reshapes the
+ * peaks, and objects or speakers heard alone are not the render that was measured.
+ */
+export function headroomPeakDb(peakDb: number | null | undefined, chain: { labGain?: boolean; convolution?: boolean; solo?: boolean } = {}): number {
+  return chain.labGain || chain.convolution || chain.solo ? 0 : num(peakDb);
+}
+
 export function computeLevel(input: LevelInput, boostOverride?: Record<string, number> | null): MathResult {
   const s = input.settings;
   const sampleRate = num(input.sampleRate, 48000) > 0 ? input.sampleRate : 48000;
@@ -315,7 +324,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
   // Clip cut, one pass: only what the volume cap has not already cut, so only the larger of the two needs is met
   const all = [...fixed, ...groups.flatMap((g) => g.filters)];
   const peakBoostDb = peakBoostOf(all, sampleRate);
-  const clipCutDb = Math.min(0, -(peakBoostDb + replayGain + playerVolumeDb + capCutDb)) + 0;
+  const clipCutDb = Math.min(0, -(num(input.peakDb) + peakBoostDb + replayGain + playerVolumeDb + capCutDb)) + 0;
 
   return {
     rows,

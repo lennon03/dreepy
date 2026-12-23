@@ -203,6 +203,15 @@ export function globalReply(http: number, body: unknown): GlobalReply {
 export const globalActive = (s: GlobalStatus | null | undefined): boolean => !!s && s.active;
 
 /**
+ * The same result without the boost and the equalizer ("Hold for original"): every filter at 0 dB, everything else as it was, so
+ * it is never louder than what played and no level moves. The filters stay in place, so the chain only ramps their gains.
+ */
+export function originalLevel(r: MathResult): MathResult {
+  const flat = <T extends { gainDb: number }>(f: T): T => ({ ...f, gainDb: 0 });
+  return { ...r, fixed: r.fixed.map(flat), groups: r.groups.map((g) => ({ ...g, boostDb: 0, filters: g.filters.map(flat) })), peakBoostDb: 0 };
+}
+
+/**
  * The same result with the chain made neutral: no EQ (fixed filters and groups), no preamp or song gain, no cap or clip cut. The player
  * volume (and the silence over the volume warning) stay. `songGainDb`: the song's ReplayGain, kept in "Already evened out", where the
  * helper does not touch the loudness and counts every song as evened out. The user's settings are not touched; this is only what the audio chain is given.

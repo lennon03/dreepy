@@ -6,12 +6,13 @@ import type { SpatialRender } from "../../../shared/openjoc";
 import type { LoudnessProfile } from "../../../shared/types";
 import { spatialWav, type DecoderPool } from "../../../shared/spatial/stream";
 import type { Reader, Units } from "../../../shared/spatial/units";
+import { peakDbOf } from "./measuring";
 
 /** One part: samples `first` (on a hop) up to `end` (not included). */
 export interface Part { first: number; end: number }
 export type PartRequest = { file: File; units: Units; render: SpatialRender; part: Part };
 export type PartReply = { ok: true; hops: Hop[] } | { ok: false; error: string };
-export interface SpatialMeasure { gain: number; lufs: number; render: SpatialRender; profile: LoudnessProfile }
+export interface SpatialMeasure { gain: number; lufs: number; peakDb: number | null; render: SpatialRender; profile: LoudnessProfile }
 
 const PART_SEC = 20;
 const RUN_IN = 5; // hops analysed before a part and dropped, so its filters have settled
@@ -38,5 +39,5 @@ export function joinParts(parts: Hop[][], sampleRate: number, render: SpatialRen
   for (const p of parts) an.addHops(p);
   const lufs = an.integrated();
   if (lufs <= NO_READING) throw new Error("The song is silent, so it has no gain");
-  return { gain: REFERENCE - lufs, lufs, render, profile: an.finish() };
+  return { gain: REFERENCE - lufs, lufs, peakDb: peakDbOf(parts.reduce((m, p) => p.reduce((a, h) => Math.max(a, h.peak), m), 0)), render, profile: an.finish() };
 }

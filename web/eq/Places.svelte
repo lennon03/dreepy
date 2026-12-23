@@ -8,12 +8,13 @@
   import { helper, helperAutostart, helperInfo } from "../core/helper.svelte";
   import { currentMode, currentPlace, modeState } from "../core/mode.svelte";
   import { mobile } from "../core/mobile";
-  import { PLACE_ICON, lacks, places, setFollow, setPlace } from "../core/places.svelte";
+  import { PLACE_ICON, lacks, pickPlace, places, setFollow, wanted } from "../core/places.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import EffectsTable from "../ui/EffectsTable.svelte";
   import GlobalRows from "./GlobalRows.svelte";
   import Need from "./Need.svelte";
+  import PlaceNeeds from "./PlaceNeeds.svelte";
   import WebVolume from "./WebVolume.svelte";
 
   const place = $derived(currentPlace());
@@ -34,7 +35,7 @@
     return () => { stop(); clearInterval(t); };
   });
   const autostart = async (on: boolean) => { await helperAutostart(on); info = await helperInfo(); };
-  async function pick(p: Place) { if (p === place || busy) return; busy = true; try { await setPlace(p); } finally { busy = false; } }
+  async function pick(p: Place) { if (busy) return; busy = true; try { await pickPlace(p); } finally { busy = false; } }
 </script>
 
 <section class="set-sec">
@@ -49,6 +50,7 @@
 </section>
 
 {#if !mobile}
+{#if wanted.place && wanted.place !== place}<PlaceNeeds place={wanted.place} />{/if}
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">{missing ? "Finish the setup" : "Connected parts"}</h3></div>
   <div class="set-card needs">

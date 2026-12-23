@@ -15,13 +15,13 @@ export type ParamKey = Exclude<keyof CurveParams, "lut">;
 export interface ParamSpec { key: ParamKey; label: string; min: number; max: number; step: number; def: number; title: string }
 export const PARAMS: Record<ParamKey, ParamSpec> = {
   exponent: { key: "exponent", label: "Power", min: 0.2, max: 4, step: 0.01, def: 1, title: "Exponent: above 1 starts slowly, below 1 starts fast" },
-  offset: { key: "offset", label: "Offset", min: 0, max: 0.9, step: 0.01, def: 0, title: "Share of the way to Full at (0..0.9) before any boost" },
+  offset: { key: "offset", label: "Offset", min: 0, max: 0.9, step: 0.01, def: 0, title: "Share of the way to the full boost (0..0.9) before any boost" },
   outOffset: { key: "outOffset", label: "Start", min: 0, max: 0.9, step: 0.01, def: 0, title: "Share of the max gain the curve starts from, at flat and above (0..0.9)" },
   decay: { key: "decay", label: "Decay", min: 0.1, max: 20, step: 0.1, def: 3, title: "How fast it nears the max gain" },
-  center: { key: "center", label: "Center", min: 0.05, max: 0.95, step: 0.01, def: 0.5, title: "Share of the way to Full at where the change is fastest" },
+  center: { key: "center", label: "Center", min: 0.05, max: 0.95, step: 0.01, def: 0.5, title: "Share of the way to the full boost where the change is fastest" },
   gamma: { key: "gamma", label: "Gamma", min: 0.5, max: 30, step: 0.1, def: 6, title: "How fast the change happens around the center" },
   smooth: { key: "smooth", label: "Smooth", min: 0, max: 1, step: 0.01, def: 0.5, title: "0 = sharp corners, 0.5 = tanh-like, 1 = softer" },
-  threshold: { key: "threshold", label: "At", min: 0.05, max: 0.95, step: 0.01, def: 0.5, title: "Share of the way to Full at where it jumps" },
+  threshold: { key: "threshold", label: "At", min: 0.05, max: 0.95, step: 0.01, def: 0.5, title: "Share of the way to the full boost where it jumps" },
 };
 const P = PARAMS;
 

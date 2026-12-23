@@ -25,8 +25,8 @@ export interface Confirm { title: string; message: string; label: string; run: (
 export interface Sort { col: string; desc: boolean }
 
 export const SIZES = { sidebar: [225, 175, 350], queue: [275, 225, 800], left: [275, 150, 500], right: [250, 210, 500] } as const;
-/** What shows at the bottom of the sidebar: the gain bars, or one of the visualiser's looks. */
-export const SIDEBAR_VIS = [["gain", "Gain bars"], ["bars", "Bars"], ["wave", "Wave"], ["rings", "Rings"], ["orbit", "Orbit"], ["mirror", "Mirror"]] as const;
+/** What shows at the bottom of the sidebar: the volume picture ("gain", as saved by older versions), or one of the visualiser's looks. */
+export const SIDEBAR_VIS = [["gain", "Volume"], ["bars", "Bars"], ["wave", "Wave"], ["rings", "Rings"], ["orbit", "Orbit"], ["mirror", "Mirror"]] as const;
 export type SidebarVis = (typeof SIDEBAR_VIS)[number][0];
 type Panel = keyof typeof SIZES;
 interface Saved {
@@ -52,8 +52,8 @@ class Nav {
   eq = $state<{ tab: EqTab }>({ tab: "preview" });
   /** Which of the main pages shows. */
   main = $state<{ page: MainPage; advanced: "general" | "output" }>({ page: "sound", advanced: "general" });
-  /** Headphones & volume should scroll to the volume markers when it shows; that page takes the flag. */
-  toRange = $state(false);
+  /** The Volume page should open Advanced at the markers (true) or the limit when it shows; that page takes the flag. */
+  toRange = $state<boolean | "limit">(false);
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
   addTo = $state<number[] | null>(null);
@@ -63,8 +63,6 @@ class Nav {
   /** Stops the flow that is running on a settings page (a measurement, Set by ear). Escape calls it before it leaves the page. */
   stop = $state<(() => void) | null>(null);
   ui = $state<Saved>(load());
-  /** The page was opened to show one settings page (a "Needs the music player" button): the first-launch tour waits, as it would close it. */
-  sent = false;
   /** The settings shown as a page of their own (/settings): no player, no library, no Set by ear. */
   standalone = $state(false);
   /** A phone's width: the sidebar is a drawer, and the queue or the lyrics take the main area while open. */
@@ -83,7 +81,7 @@ class Nav {
     if (this.panel !== "queue") this.togglePanel("queue");
   }
   private kept: SettingsTab | null = null;
-  /** The big gain bars are on screen (bottom of the sidebar, which settings pages replace with their own nav): the small ones in the player bar then stay hidden. */
+  /** The volume picture is on screen (bottom of the sidebar, which settings pages replace with their own nav): the gauges in the player bar then stay hidden. */
   get bigGainBars() { return !this.settings && !this.phone && !this.ui.collapsed && this.ui.sidebarVis === "gain"; }
 
   constructor() {
@@ -111,9 +109,9 @@ class Nav {
     }
     // back from "Needs the music player" (core/places.svelte.ts openPlayer)
     const to = location.hash.slice(1);
-    if (to === "ear" || to === "spatial" || to === "advanced") {
-      this.sent = true;
+    if (to === "ear" || to === "spatial" || to === "advanced" || to === "library") {
       if (to === "ear") { this.eq.tab = "ear"; this.settings = "equalizer"; }
+      else if (to === "library") this.settings = "library";
       else { this.main.page = to; this.settings = "main"; }
       history.replaceState(null, "", location.pathname);
     }

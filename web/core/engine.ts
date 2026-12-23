@@ -158,8 +158,8 @@ export class Engine {
     return { left: left!, right: right!, stop() { src.disconnect(wide); wide.disconnect(); split.disconnect(); } };
   }
 
-  /** Loop `samples` through the same chain as songs. Call after start(). */
-  playTest(samples: Float32Array<ArrayBuffer>): void {
+  /** Loop `samples` through the same chain as songs, fading in over `fadeSec`. Call after start(). */
+  playTest(samples: Float32Array<ArrayBuffer>, fadeSec = 0): void {
     if (!this.ctx) return;
     this.stopTest();
     const buf = this.ctx.createBuffer(1, samples.length, this.ctx.sampleRate);
@@ -167,7 +167,12 @@ export class Engine {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
-    src.connect(this.rg);
+    if (fadeSec > 0) {
+      const fade = this.ctx.createGain();
+      fade.gain.setValueAtTime(0, this.ctx.currentTime);
+      fade.gain.linearRampToValueAtTime(1, this.ctx.currentTime + fadeSec);
+      src.connect(fade).connect(this.rg);
+    } else src.connect(this.rg);
     src.start();
     this.test = src;
   }
@@ -439,13 +444,31 @@ export class Engine {
   }
   private brirElsewhere = false;
 
+  /** "Hold for original": fades to the sound without the convolution and back. The convolvers keep running, so nothing clicks. */
+  setBrirHeld(held: boolean): void {
+    if (held === this.brirHeld) return;
+    this.brirHeld = held;
+    if (this.ctx) this.blendBrir(true);
+  }
+  private brirHeld = false;
+  private brirDry: GainNode | null = null; // beside the convolvers; 0 unless held
+
+  private blendBrir(ramp: boolean): void {
+    if (!this.brirWet || !this.brirOn || this.brirBypass || this.brirElsewhere) return;
+    const set = (p: AudioParam, v: number) => (ramp ? this.rampTo(p, v, 0) : this.setNow(p, v));
+    if (!this.brirDry) { this.brirDry = this.ctx!.createGain(); this.brirDry.gain.value = 0; }
+    this.brirIn.connect(this.brirDry).connect(this.brirOut); // connecting twice is one connection
+    set(this.brirDry.gain, this.brirHeld ? 1 : 0);
+    set(this.brirWet.gain, this.brirHeld ? 0 : lin(this.brirDb));
+  }
+
   private routeBrir(): void {
     if (this.brirWet) {
-      this.brirWet.gain.value = lin(this.brirDb);
       // off: nothing feeds the convolvers, so they cost nothing and the signal goes the plain way
       try { this.brirIn.disconnect(this.brirSplit!); } catch {}
       try { this.brirIn.disconnect(this.brirOut); } catch {}
-      if (this.brirOn && !this.brirBypass && !this.brirElsewhere) this.brirIn.connect(this.brirSplit!);
+      try { this.brirIn.disconnect(this.brirDry!); } catch {}
+      if (this.brirOn && !this.brirBypass && !this.brirElsewhere) { this.brirIn.connect(this.brirSplit!); this.blendBrir(false); }
       else this.brirIn.connect(this.brirOut);
     } else {
       try { this.brirIn.disconnect(this.brirOut); } catch {}

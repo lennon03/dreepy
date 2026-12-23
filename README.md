@@ -31,7 +31,7 @@ Quiet music sounds thin, because ears hear less bass and treble at low volume. D
 
 ## Where it works
 
-The setup asks for it, and Settings, Where it works changes it. [All the details](docs/guide/modes.md)
+Settings changes it. [All the details](docs/guide/modes.md)
 
 | Place | What it changes | What it needs |
 |---|---|---|
@@ -44,7 +44,7 @@ With the helper connected, the boost follows your system volume. Without it, it 
 ## Start in 3 steps
 
 1. Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. Press **Set up Dreepy**, or **Open the player** to just play music. The guide is also in the app, at [/docs](https://dreepy-inky.vercel.app/docs).
-2. Add music: Settings, Library, Add Folders.
+2. Add music: the books button in the player bar, Add Folders.
 3. Play a song and use the player volume. Details: [Getting started](docs/guide/getting-started.md).
 
 ## Extension and helper
@@ -52,7 +52,7 @@ With the helper connected, the boost follows your system volume. Without it, it 
 | Addition | What it does | Get it |
 |---|---|---|
 | [Browser extension](docs/guide/extension.md) | Puts your profile and EQ on other tabs, such as YouTube | `dreepy-extension-<version>.zip` from the [latest release](https://github.com/lennon03/dreepy/releases/latest): unpack, then Load unpacked on `chrome://extensions` |
-| [Helper](docs/guide/helper.md) | Reads your system volume, so the boost follows it. With [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) or EasyEffects (Linux) it puts your gain and EQ on everything the computer plays | From the same place: `DreepyHelper.exe` (Windows, open it once), `DreepyHelper-linux-x64` / `-arm64`, or `DreepyHelper-macos-arm64` / `-x64` (`chmod +x`, then run it) |
+| [Helper](docs/guide/helper.md) | Reads your system volume, so the boost follows it. With [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) or EasyEffects (Linux) it puts your loud and EQ on everything the computer plays | From the same place: `DreepyHelper.exe` (Windows, open it once), `DreepyHelper-linux-x64` / `-arm64`, or `DreepyHelper-macos-arm64` / `-x64` (`chmod +x`, then run it) |
 
 With the helper and Equalizer APO, Whole computer has two choices: "Measure and even out", or "Already evened out" for music with ReplayGain. While it is on, the extension does not apply its own EQ again.
 
