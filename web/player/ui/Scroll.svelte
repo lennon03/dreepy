@@ -29,7 +29,7 @@
   });
   $effect(() => {
     const y = memo ? (scrollMemo.get(memo) ?? 0) : 0;
-    untrack(() => { el.scrollTop = y; });
+    untrack(() => { if (el) el.scrollTop = y; }); // gone when the page closes in the same step
   });
   function down(e: PointerEvent) {
     e.preventDefault();
