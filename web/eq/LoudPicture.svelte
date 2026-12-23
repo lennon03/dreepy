@@ -14,7 +14,7 @@
   const TOP = 16; // px kept over the loud line
   const N = 90, HZ = Array.from({ length: N + 1 }, (_, i) => 20 * 1000 ** (i / N)), MID = Math.round((N * 112) / 180); // about 1.5 kHz
 
-  const flat = $derived(loud.muted || loud.r.silent);
+  const flat = $derived(loud.direct || loud.muted || loud.r.silent);
   const top = $derived((TOP / height) * 100);
   const y = (db: number) => 100 - dbToPos(db, PLAYER_MIN_DB, 0) * (100 - top);
   const base = $derived(flat ? 100 : y(loud.heard));

@@ -25,11 +25,11 @@
     <button class="pp" aria-label={player.testing ? "Stop" : "Play a test song"} onclick={() => void (player.testing ? player.stopTest() : player.startTest())}>
       <Icon name={player.testing ? "player-pause" : "player-play"} size={16} /></button>
     <Icon name="volume" size={20} />
-    <div class="grow"><Range label="Volume" value={pos} step={0.005} text={fmtPlayerVolume(db)} oninput={(p) => (app.settings.playerVolumeDb = posToDb(p, PLAYER_MIN_DB, 0))} /></div>
-    <output>{Math.round(pos * 100)}%</output>
+    <div class="grow"><Range label="Volume" disabled={loud.direct} value={pos} step={0.005} text={loud.direct ? loud.spoken : fmtPlayerVolume(db)} oninput={(p) => (app.settings.playerVolumeDb = posToDb(p, PLAYER_MIN_DB, 0))} /></div>
+    <output>{loud.direct ? "Direct" : `${Math.round(pos * 100)}%`}</output>
   {:else if loud.systemDb !== null}
     <Icon name="volume" size={20} />
-    <div class="grow"><Range label="System volume" value={scalar} step={0.01} text="{Math.round(scalar * 100)}%" oninput={setSystemScalar} /></div>
+    <div class="grow"><Range label="System volume" disabled={loud.direct} value={scalar} step={0.01} text="{Math.round(scalar * 100)}%" oninput={setSystemScalar} /></div>
     <output>{Math.round(scalar * 100)}%</output>
   {:else if currentPlace() === "browser"}
     <div class="grow"><WebVolume /></div>

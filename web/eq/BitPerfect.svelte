@@ -48,7 +48,7 @@
     </div>
     {#if confirming}
       <div class="set-row warn" role="alert">
-        <p><b>Turn your DAC or amplifier down first.</b> Songs play at full level: much louder than you may be used to. Your computer's volume may not apply, and Dreepy's volume, volume limit, boost and equalizer do not. Equalizer APO is skipped, and other apps cannot use the device while Dreepy has it.</p>
+        <p><b>Turn your DAC or amplifier down first.</b> Songs play at full level: much louder than you may be used to. Your computer's volume may not apply, and Dreepy's volume, volume limit, boost, equalizer and room file do not. Equalizer APO is skipped, and other apps cannot use the device while Dreepy has it.</p>
         <div class="btns"><button class="btn primary" onclick={turnOn}>Turn on</button><button class="btn" onclick={() => (confirming = false)}>Cancel</button></div>
       </div>
     {/if}

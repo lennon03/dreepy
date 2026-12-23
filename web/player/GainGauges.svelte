@@ -2,6 +2,7 @@
   // One small vertical gauge per volume group: how much gain the group applies right now (gauges.svelte.ts).
   import { app } from "../core";
   import { nav } from "./nav.svelte";
+  import { bit } from "../core/output.svelte";
   import { groupColor } from "../eq/util";
   import { fillTo } from "../motion";
   import { gauge, hasCut } from "./gauges.svelte";
@@ -9,7 +10,7 @@
 
   const groups = $derived(app.settings.groups);
   const mid = $derived(hasCut());
-  const show = $derived(app.settings.eqEnabled && app.settings.volumeEqEnabled && groups.length > 0 && !nav.bigGainBars);
+  const show = $derived(app.settings.eqEnabled && app.settings.volumeEqEnabled && groups.length > 0 && !nav.bigGainBars && !bit.using);
 
   const gauges = $derived(groups.map((g, i) => ({ id: g.id, color: groupColor(i), ...gauge(g, mid) })));
 </script>

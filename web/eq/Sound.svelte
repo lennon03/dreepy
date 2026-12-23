@@ -9,6 +9,7 @@
   import { install, installApp } from "../core/install.svelte";
   import { mobile } from "../core/mobile";
   import { currentPlace } from "../core/mode.svelte";
+  import { bit } from "../core/output.svelte";
   import { PLACE_ICON, needsSetup, openPlayer, pickPlace, places, wanted } from "../core/places.svelte";
   import { enter } from "../motion";
   import { nav } from "../player/nav.svelte";
@@ -35,7 +36,7 @@
   // the place that was picked but lacks something, else the present one when it has lost something
   const short = $derived(wanted.place && wanted.place !== place ? wanted.place : needsSetup() ? place : null);
   // The hold is the player's own chain: not where the extension or the helper does the sound.
-  const canHold = $derived(hasPlayer(place) && !app.globalNeutral);
+  const canHold = $derived(hasPlayer(place) && !app.globalNeutral && !bit.using);
   let open = $state<"eq" | "spatial" | "more" | null>(null);
   const toggle = (id: typeof open) => (open = open === id ? null : id);
   const toRange = () => { nav.toRange = true; openEntry("gear"); };
@@ -47,7 +48,7 @@
     void openPlayer();
   }
   const library = () => (nav.standalone ? void openPlayer("library") : nav.openTab("library"));
-  const warn = $derived(app.overWarning === null ? "" : `System volume is over your limit: ${app.overWarning}% (limit ${s.volumeWarnPercent}%). The sound is cut.`);
+  const warn = $derived(app.overWarning === null || bit.using ? "" : `System volume is over your limit: ${app.overWarning}% (limit ${s.volumeWarnPercent}%). The sound is cut.`);
   onDestroy(() => (wanted.place = null));
 </script>
 
@@ -93,6 +94,7 @@
           {/if}
           {#if place === "browser" && !short}<p class="tabs">Click the Dreepy icon in each tab that plays sound.</p>{/if}
           {#if short}{#key short}<PlaceNeeds place={short} />{/key}{/if}
+          {#if bit.using}<div class="set-card offnote" role="status"><span>Bit-perfect: songs play as they are, without effects</span><button class="btn" onclick={() => openEntry("where")}>Change</button></div>{/if}
           {#if !s.eqEnabled}<div class="set-card offnote" role="status"><span>All effects are off</span><button class="btn" onclick={() => (s.eqEnabled = true)}>Switch on</button></div>{/if}
           <div class="set-card list">
             <ListeningOn />

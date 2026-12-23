@@ -17,14 +17,14 @@ It works on **Windows and Linux**, in Dreepy's player. It is new: it has been te
 
 | | |
 |---|---|
-| Volume | Set it on your DAC or amplifier. Dreepy's slider does nothing, and the computer's volume may not apply |
-| Volume boost, equalizer, ReplayGain, even loudness | Off. Dreepy's volume limit does not apply either |
+| Volume | Set it on your DAC or amplifier. Dreepy's volume controls, "your loud", the preamp and the system volume slider are off, and the computer's volume may not apply |
+| Volume boost, equalizer, convolution, spatial audio, ReplayGain, even loudness | Not applied. Hold for original is not offered, and Dreepy's volume limit does not apply either |
 | Equalizer APO, EasyEffects | Skipped |
 | Other apps | Cannot use the same device while Dreepy has it (it keeps it while paused, until you close the tab, switch this off or leave the player) |
 | Visualiser | Shows nothing: the browser does not get the sound |
 | Media keys | May not reach Dreepy, because the browser itself is silent |
 | Between songs | A short gap |
-| The volume tools (Set by ear, Compare, markers) | Play through the browser while they run |
+| The volume tools (Set by ear, Compare, markers), the test song | Play through the browser while they run |
 
 ## What the player bar says
 

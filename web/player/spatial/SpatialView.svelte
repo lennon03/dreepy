@@ -4,6 +4,7 @@
   // scene.ts, where things are from layout.ts. A click isolates, as in the queue panel's Isolation tab.
   import { untrack } from "svelte";
   import { player } from "../../core";
+  import { bit } from "../../core/output.svelte";
   import { nav } from "../nav.svelte";
   import Icon from "../ui/Icon.svelte";
   import Seg from "../ui/Seg.svelte";
@@ -233,7 +234,7 @@
     <div class="key" role="img" aria-label="The bars go from low sounds on the left to high ones on the right">Low{#each colors as c (c)}<i style:background={c}></i>{/each}High</div>
     {/if}
     <div class="spots"><Seg label="Seen from" value={spot} options={[{ id: "room", label: "Room" }, { id: "listener", label: "Listener" }, { id: "above", label: "Above" }]} onpick={see} /></div>
-    {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{/if}
+    {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{:else if bit.using}<p>Bit-perfect is on: the browser does not get the sound, so there is nothing to show.</p>{/if}
   </div>
 </div>
 <style>

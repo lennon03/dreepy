@@ -24,7 +24,7 @@
   const s = $derived(app.settings);
   const set = $derived(!!s.gear.loud);
   const borrowed = $derived(!!s.gear.loud?.borrowed); // Browser and Whole computer: kept from the profile before
-  const reason = $derived(loud.volume === null || loud.muted ? "" : loudReason(s, loud.r, loud.systemDb));
+  const reason = $derived(loud.direct ? "Bit-perfect is on: set the volume on your DAC or amplifier" : loud.volume === null || loud.muted ? "" : loudReason(s, loud.r, loud.systemDb));
 
   // ----- saying what loud is -----
   let undo = $state.raw<(() => void) | null>(null);
@@ -64,6 +64,7 @@
     if (db > was && held < -0.05) setLoudGain(s, Math.max(was, db + held), loud.systemDb);
   }
   onDestroy(cancel);
+  $effect(() => { if (loud.direct) cancel(); }); // the helper took the song over while loud was being set
   $effect(() => nav.stopWith(setting, cancel)); // Escape cancels first
 
   // ----- following the system volume -----
@@ -108,7 +109,7 @@
       <div class="row">
         <span class="t">Loud</span>
         <span class="grow muted">{borrowed ? "Same as the last profile" : set ? "Set by you" : "Not set"}</span>
-        {#if canUndo}<button class="link" onclick={back}>Undo</button>{:else if set && !borrowed}<button class="link" onclick={reset}>Reset</button>{/if}
+        {#if loud.direct}{:else if canUndo}<button class="link" onclick={back}>Undo</button>{:else if set && !borrowed}<button class="link" onclick={reset}>Reset</button>{/if}
         <button class="btn" disabled={loud.volume === null || loud.muted || loud.r.silent} onclick={start}>Set</button>
       </div>
     {/if}
@@ -122,7 +123,7 @@
     {#if usesSystemVolume() && app.windowsVolume.available}
       <div class="row">
         <span class="t fixed">System volume</span>
-        <div class="grow"><Range label="System volume" value={scalar} step={0.01} text="{Math.round(scalar * 100)}%" oninput={setSystemScalar} /></div>
+        <div class="grow"><Range label="System volume" disabled={loud.direct} value={scalar} step={0.01} text="{Math.round(scalar * 100)}%" oninput={setSystemScalar} /></div>
         <span class="v">{Math.round(scalar * 100)}%</span>
       </div>
     {/if}
@@ -142,7 +143,7 @@
         <div class="lab set-row"><div class="t">Volume limit<small>Louder than this, the sound is cut</small></div>
           <div class="num"><NumInput value={s.volumeWarnPercent} min={1} max={100} step={1} decimals={0} onchange={(v) => (s.volumeWarnPercent = v)} title="Volume limit, %" /><span class="muted">%</span></div></div>
         <div class="lab set-row"><div class="t">Preamp<small>What "your loud" is, in dB</small></div>
-          <div class="num"><NumInput value={s.preampDb} min={LOUD_GAIN_MIN_DB} max={LOUD_GAIN_MAX_DB} step={0.5} decimals={1} onchange={(v) => { foldCap(); s.preampDb = v; }} title="Preamp, dB" /><span class="muted">dB</span></div></div>
+          <div class="num"><NumInput disabled={loud.direct} value={s.preampDb} min={LOUD_GAIN_MIN_DB} max={LOUD_GAIN_MAX_DB} step={0.5} decimals={1} onchange={(v) => { foldCap(); s.preampDb = v; }} title="Preamp, dB" /><span class="muted">dB</span></div></div>
       </div></section>
       <section class="set-sec" bind:this={markersEl}><div class="set-sec-hd"><h3 class="sec-title">Volume markers</h3></div><p class="sec-sub">Quiet, normal and loud, as you hear them.</p><Markers /></section>
     {/if}
