@@ -1,6 +1,8 @@
 # Bit-perfect playback through the helper
 
-Status: studied, not built. Building waits for the UI/UX audit work (`claude/intelligent-bardeen-ity2t9`), which changes the player engine, store and helper code this plan touches. Re-check the plan against it first.
+Status: built (see ARCHITECTURE.md and docs/guide/bit-perfect.md). Tested with the silent device only; **nothing has played on a real DAC**, and the Windows helper has not run on Windows. The UI/UX audit branch (`claude/intelligent-bardeen-ity2t9`) was not merged when this was built: it changes the player engine and store too, so expect conflicts there.
+
+Open: a run on real hardware (Windows and Linux), gapless playback (the next song is only sent when one ends), media keys and the visualiser while the browser is silent, resampling (Hummingbird has a resampler we do not use), and Android, which needs an output path of its own (the copied code covers Windows and Linux).
 
 ## Why the helper, not the web page
 
@@ -22,19 +24,3 @@ The user chose the helper. We write the bridge. The code that feeds the DAC stay
 Tried in a throwaway crate: the copied files compile unchanged for `x86_64-unknown-linux-gnu` and pass a check for `x86_64-pc-windows-gnu` (not linked or run). Upstream's tests: 72 passed, 6 hardware tests ignored. Nothing has played on a real DAC. Linux needs `libasound2-dev`, `libpipewire-0.3-dev`, `libdbus-1-dev`, `clang`.
 
 The bit-perfect status logic lives in upstream's `src/playback/thread/audio_engine.rs` (`bit_perfect_status`), tied to their app. The bridge re-implements the same checks; the sync script should flag changes there too.
-
-## Bridge (ours)
-
-- A small Rust program started by the helper (C# on Windows, Bun on Linux). The helper keeps the port and its Host and Origin checks.
-- The page has no file paths, so it sends the file's bytes to the helper. Rust decodes with Symphonia (same version as upstream) and feeds `OutputStream::consume_from`.
-- Play, pause, seek and next go to the helper; position, format and status come back over the existing WebSocket.
-- Shipping: one download per system as today, the Rust program inside or beside it; CI builds it.
-
-## What the player must say and do
-
-- Windows and Linux only. Upstream has no macOS exclusive mode.
-- While on: no boost, EQ, even loudness, BRIR or player volume, and Equalizer APO is bypassed. Other apps cannot use the device (Windows).
-- Loudness is set on the DAC or amp. The system volume may not apply, so output can be much louder than before: ask before switching on, and say so.
-- Atmos songs stay on the web path.
-- Show "Bit-perfect" only when the status checks pass, otherwise the reason.
-- To check while building: what the visualiser can follow without the page playing sound.

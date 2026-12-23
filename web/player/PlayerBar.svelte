@@ -3,6 +3,7 @@
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { dbToPos, posToDb } from "../../shared/taper";
   import { app, player } from "../core";
+  import { bit, bitLabel } from "../core/output.svelte";
   import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
   import { features } from "../core/platform";
   import { usesSystemVolume } from "../core/mode.svelte";
@@ -31,17 +32,22 @@
   const db = $derived(app.settings.playerVolumeDb);
   const muted = $derived(db <= PLAYER_MIN_DB);
   let before = -40;
+  // bit-perfect: the helper plays at full level, so Dreepy's volume does nothing
+  const direct = $derived(bit.using);
+  const format = $derived(bitLabel());
+  const toBit = () => { nav.main.page = "where"; nav.openTab("main"); };
   function setDb(v: number) {
-    if (!Number.isFinite(v)) return;
+    if (direct || !Number.isFinite(v)) return;
     v = Math.min(0, Math.max(PLAYER_MIN_DB, v));
     if (v > PLAYER_MIN_DB) before = v;
     app.settings.playerVolumeDb = v;
   }
   function mute() {
+    if (direct) return;
     if (muted) setDb(before);
     else { before = db; app.settings.playerVolumeDb = PLAYER_MIN_DB; }
   }
-  const dbText = $derived(muted ? "Muted" : fmtPlayerVolume(db));
+  const dbText = $derived(direct ? "Set the volume on your DAC or amplifier" : muted ? "Muted" : fmtPlayerVolume(db));
   const win = $derived(app.windowsVolume);
   let volHover = $state(false);
   let volEl = $state<HTMLDivElement>();
@@ -74,7 +80,7 @@
   const changeLimit = () => { nav.main.page = "gear"; nav.openTab("main"); };
 </script>
 <!-- over the volume limit the sound is cut: say why, where the person is -->
-{#if app.overWarning !== null}
+{#if app.overWarning !== null && !direct}
   <div class="panel cut" role="alert"><Icon name="alert-triangle" size={16} /><span>Silent: the system volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</span><button class="btn" onclick={changeLimit}>Change limit</button></div>
 {/if}
 <footer>
@@ -104,10 +110,11 @@
   <Handle panel="right" side="right" />
   <div class="panel right" style:width="{nav.ui.size.right + 140}px">
     <div class="in">
-      <button class="gain" data-tour="gain" onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>
-      <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
-      <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
-        <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
+      {#if format}<button class="gain" class:good={format.good} onclick={toBit} use:tip={format.long}>{format.short}</button>{/if}
+      {#if !direct}<button class="gain" data-tour="gain" onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>{/if}
+      <button class="sq" onclick={mute} disabled={direct} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
+      <div class="vol" class:off={direct} data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
+        <Slider label="Player volume" text={dbText} value={direct ? 1 : dbToPos(db, PLAYER_MIN_DB, 0)} disabled={direct} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
       </div>
       <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library"}><Icon name="books" size={16} /></button>
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
@@ -121,7 +128,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}{#if !direct}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>
@@ -169,6 +176,8 @@
   .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; }
   .gain { flex: none; height: 28px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
   .gain:hover { background: var(--nav-hover); color: var(--text); }
+  .vol.off { opacity: .4; }
+  .gain.good { color: var(--good); }
   .vol { flex: 1; min-width: 60px; }
   .div { flex: none; width: 1px; height: 24px; background: var(--border); }
   .vt { position: fixed; bottom: 48px; z-index: 80; transform: translateX(-50%); max-width: none; text-align: center; line-height: 20px; white-space: nowrap; }

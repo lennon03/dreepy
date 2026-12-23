@@ -527,6 +527,10 @@ export class Engine {
     return new Promise((r) => setTimeout(r, RAMP * 1000 + 15));
   }
 
+  /** Lets go of the sound output while something else plays (bit-perfect: the helper has the device). */
+  sleep(): void { void this.ctx?.suspend().catch(() => {}); } // whatever its state says: a resume() may be under way
+  wake(): void { void this.ctx?.resume().catch(() => {}); }
+
   /** Fade the output back to the player volume. */
   release(live: MathResult): void {
     this.held = false;

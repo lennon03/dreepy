@@ -5,6 +5,7 @@
   import { DEFAULT_MARKERS, PLAYER_MIN_DB, ZERO_MARKER } from "../../shared/defaults";
   import { sortedMarkers } from "../../shared/math";
   import { app, player } from "../core";
+  import { borrowSound } from "../core/output.svelte";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import { tip } from "../player/ui/tip.svelte";
@@ -27,6 +28,8 @@
   const limits = $derived(measuring ? bounds(measuring) : [0, 0]);
   const vol = $derived(s.playerVolumeDb);
   const sounding = $derived(player.playing || player.testing); // nothing to mark in silence
+  const marking = $derived(!!measuring);
+  $effect(() => { if (marking) return borrowSound(); }); // the slider sets the loudness: not while the helper plays bit-perfect
   const isTop = $derived(!!mark && list.at(-1)?.id === mark.id); // the loudest marker
 
   function start(id: string) {

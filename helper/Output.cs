@@ -64,9 +64,9 @@ namespace Dreepy
                     Tell("{\"cmd\":\"devices\"}");
                 }
             }
-            var answered = asked && Listed.WaitOne(5000);
+            if (asked) Listed.WaitOne(5000); // another request may have taken the answer: the last list serves then
             var chosen = device == null ? "null" : Json.Q(device);
-            if (!answered || child == null)
+            if (!asked || child == null)
                 return "{\"supported\":false,\"problem\":" + Json.Q(problem ?? "The output program could not start.") + ",\"devices\":[],\"device\":" + chosen + ",\"status\":null}";
             return "{\"supported\":true,\"problem\":null,\"devices\":" + devices + ",\"device\":" + chosen + ",\"status\":" + status + "}";
         }

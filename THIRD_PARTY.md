@@ -206,6 +206,12 @@ The player UI and the equalizer (web/theme.css, web/player, web/eq) are ported f
    See the License for the specific language governing permissions and
    limitations under the License.
 
+## Hummingbird audio output code (commit 9affb90)
+
+`helper/bitperfect/hummingbird/` holds Hummingbird's audio output code (`src/devices.rs`, `src/devices/`, `src/media/pipeline.rs`, `src/media/playback.rs`), copied unchanged; `UPSTREAM.json` there records the exact commit. It is compiled into the program the helpers run for bit-perfect playback. The conversion of decoded samples and the bit-perfect checks in `helper/bitperfect/src/` follow Hummingbird's code too. Apache 2.0: `helper/bitperfect/hummingbird/LICENSE`, the same licence text as in the section above.
+
+That program is also built with [Symphonia](https://github.com/pdeljanov/Symphonia) 0.6 (audio decoding, MPL-2.0, unchanged; its source is at that address) and other Rust crates under MIT, Apache 2.0 and similar licences, listed with their exact versions in `helper/bitperfect/Cargo.lock`.
+
 ## Icons (web/assets/icons)
 
 Icons taken from Tabler Icons (guitar, bass-clef and wave-low are Dreepy's own, drawn in their style), license as follows:

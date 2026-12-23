@@ -9,6 +9,8 @@
   import { currentMode, currentPlace, modeState } from "../core/mode.svelte";
   import { mobile } from "../core/mobile";
   import { PLACE_ICON, lacks, places, setFollow, setPlace } from "../core/places.svelte";
+  import { hasPlayer } from "../../shared/mode";
+  import BitPerfect from "./BitPerfect.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import EffectsTable from "../ui/EffectsTable.svelte";
@@ -81,6 +83,8 @@
   </div>
 </section>
 {/if}
+
+{#if !mobile && hasPlayer(place)}<BitPerfect />{/if}
 
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">What works where</h3></div>

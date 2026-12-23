@@ -25,13 +25,13 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Dreepy Helper")]
 [assembly: AssemblyProduct("Dreepy Helper")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace Dreepy
 {
     static class Program
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.2.0";
         const string Pwa = "https://dreepy-inky.vercel.app";                 // shared/helper.ts HELPER_PWA_ORIGINS
         const string Extension = "chrome-extension://depnoddbcanhpfncccgaineijccpedlg"; // shared/extension.ts EXTENSION_ID
         const string Protocol = "dreepy-helper";
