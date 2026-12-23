@@ -305,6 +305,41 @@ impl Live {
     }
 }
 
+/// How long the gain takes from silence to full, seconds.
+const GAIN_RAMP: f64 = 0.02;
+
+/// The system volume, where the device does not apply it itself: a factor on the live sound, never above 1. It is in force from the
+/// first sample and then moves without steps.
+pub struct Gain {
+    now: f64,
+    to: f64,
+    step: f64,
+}
+
+impl Gain {
+    fn factor(db: f64, mute: bool) -> f64 {
+        if mute || db.is_nan() { 0.0 } else { 10f64.powf(db.min(0.0) / 20.0) }
+    }
+
+    pub fn new(db: f64, mute: bool, rate: u32) -> Self {
+        let to = Self::factor(db, mute);
+        Self { now: to, to, step: 1.0 / (GAIN_RAMP * f64::from(rate)) }
+    }
+
+    pub fn set(&mut self, db: f64, mute: bool) {
+        self.to = Self::factor(db, mute);
+    }
+
+    pub fn apply(&mut self, planes: &mut [Vec<f64>]) {
+        for i in 0..planes.first().map_or(0, Vec::len) {
+            self.now += (self.to - self.now).clamp(-self.step, self.step);
+            for plane in planes.iter_mut() {
+                plane[i] *= self.now;
+            }
+        }
+    }
+}
+
 /// Standard base64, as the helper sends the samples on. None when it is not that.
 pub fn decode_pcm(text: &str) -> Option<Vec<f32>> {
     let mut bytes = Vec::with_capacity(text.len() / 4 * 3);

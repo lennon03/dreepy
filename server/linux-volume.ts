@@ -32,7 +32,7 @@ export function parseWpctl(out: string): SystemVolume | null {
   return reading(v > 0 ? 60 * Math.log10(v) : MIN_DB, v, out.includes("[MUTED]"));
 }
 
-async function run(cmd: string[]): Promise<string | null> {
+export async function run(cmd: string[]): Promise<string | null> {
   try {
     // LC_ALL=C: keep the words and decimal points untranslated
     const p = Bun.spawn(cmd, { stdin: "ignore", stdout: "pipe", stderr: "ignore", env: { ...process.env, LC_ALL: "C" }, timeout: 2000 });
@@ -43,12 +43,15 @@ async function run(cmd: string[]): Promise<string | null> {
   }
 }
 
-async function readOnce(): Promise<SystemVolume | null> {
-  const volume = await run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"]);
-  if (volume !== null) {
-    const v = parsePactl(volume, (await run(["pactl", "get-sink-mute", "@DEFAULT_SINK@"])) ?? "");
-    if (v) return v;
-  }
+/** A PulseAudio sink by name; null: it cannot be read. */
+export async function readSink(name: string): Promise<SystemVolume | null> {
+  const volume = await run(["pactl", "get-sink-volume", name]);
+  return volume === null ? null : parsePactl(volume, (await run(["pactl", "get-sink-mute", name])) ?? "");
+}
+
+export async function readOnce(): Promise<SystemVolume | null> {
+  const v = await readSink("@DEFAULT_SINK@");
+  if (v) return v;
   const out = await run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]);
   return out === null ? null : parseWpctl(out);
 }

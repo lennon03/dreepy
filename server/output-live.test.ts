@@ -2,10 +2,11 @@
 // clocked device when that program is built (cargo build --release in helper/bitperfect), else with a stand-in that writes down
 // what it is told. Linux only, as bit-perfect playback is.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OutputStatus } from "../shared/output";
+import { sinkOfCard } from "./output-volume";
 
 const ROOT = join(import.meta.dir, "..");
 const BUILT = join(ROOT, "helper", "bitperfect", "target", "release", "dreepy-output");
@@ -35,6 +36,24 @@ function socket(base: string, client: string, origin = ORIGIN) {
   ws.onmessage = (e) => seen.push((JSON.parse(e.data as string) as { status: OutputStatus }).status);
   const opened = new Promise<boolean>((done) => { ws.onopen = () => done(true); ws.onerror = () => done(false); });
   return { ws, seen, opened };
+}
+
+/** A `pactl` whose one sink is at the dB in a file; with no file it cannot be read. Returns the PATH that finds it, and the setter. */
+function pactl(name: string, db: number | null) {
+  const bin = join(dir, name), file = join(bin, "db");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "pactl"), `#!/bin/sh
+case "$1" in
+info) echo "Default Sink: dac";;
+get-sink-volume) [ -f "${file}" ] && echo "Volume: front-left: 32768 /  50% / $(cat "${file}") dB";;
+get-sink-mute) echo "Mute: no";;
+*) exit 1;;
+esac
+`);
+  chmodSync(join(bin, "pactl"), 0o755);
+  const set = (v: number | null) => (v === null ? rmSync(file, { force: true }) : writeFileSync(file, v.toFixed(2)));
+  set(db);
+  return { PATH: `${bin}:${process.env.PATH}`, set };
 }
 
 /** 10 ms of a 1 kHz tone at half scale. */
@@ -86,9 +105,84 @@ describe.skipIf(process.platform !== "linux")("Direct to DAC through the helper"
     b.ws.close();
   });
 
+  // a stand-in program that writes down what it is told, and opens the device anew at every "liveopen" and "liveplay"
+  async function volumes(env: Record<string, string>, device: string | null) {
+    const log = join(dir, `gains-${Math.random()}.txt`), bin = join(dir, "opener");
+    writeFileSync(bin, `#!${process.execPath}
+import { appendFileSync } from "node:fs";
+let open = 0, load = null;
+for await (const line of console) {
+  try { appendFileSync(process.env.TOLD, line + "\\n"); } catch {} // the folder goes when the tests end
+  const m = JSON.parse(line);
+  if (m.cmd === "liveopen") load = m.load;
+  if (m.cmd === "liveopen" || m.cmd === "liveplay") console.log(JSON.stringify({ type: "status", load, state: "paused", live: true, endpoint: "x", open: ++open, gainWanted: true }));
+}
+`);
+    chmodSync(bin, 0o755);
+    const { base, headers } = await helper({ ...env, DREEPY_OUTPUT_BIN: bin, TOLD: log });
+    if (device) await fetch(`http://${base}/api/output`, { method: "PUT", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ cmd: "device", value: device }) });
+    const s = socket(base, "v");
+    expect(await s.opened).toBe(true);
+    const say = async (cmd: string) => { s.ws.send(JSON.stringify({ type: "live", cmd, id: "v-1", rate: 48000 })); await Bun.sleep(700); };
+    const gains = () => readFileSync(log, "utf8").split("\n").filter((l) => l.includes("livegain")).map((l) => JSON.parse(l) as { open: number; db: number; mute: boolean });
+    return { s, say, gains, seen: () => s.seen.at(-1)!.volume! };
+  }
+
+  test("the volume of the device's own sink is applied, followed, held when unreadable, and decided again at a new opening", async () => {
+    const sink = pactl("vol", -18);
+    const t = await volumes({ PATH: sink.PATH }, null);
+    await t.say("open");
+    expect(t.gains()).toEqual([{ cmd: "livegain", open: 1, db: -18, mute: false } as never]);
+    expect([t.seen().by, t.seen().quiet, t.seen().system?.db]).toEqual(["dreepy", false, -18]);
+    sink.set(-30);
+    await Bun.sleep(700);
+    expect(t.gains().at(-1)!.db).toBe(-30);
+    expect(t.seen().system?.db).toBe(-30);
+    sink.set(null);
+    await Bun.sleep(700);
+    expect(t.gains()).toHaveLength(2);
+    await t.say("play"); // opened again: from the last reading of its sink
+    expect(t.gains().at(-1)).toMatchObject({ open: 2, db: -30 });
+    t.s.ws.close();
+  });
+
+  test("a device with a volume control of its own gets no gain", async () => {
+    const t = await volumes({ PATH: pactl("own", -18).PATH, DREEPY_OUTPUT_DUMMY: "clock,hw" }, null);
+    await t.say("open");
+    expect(t.gains().at(-1)).toMatchObject({ db: 0, mute: false });
+    expect(t.seen().by).toBe("dac");
+    t.s.ws.close();
+  });
+
+  test("a chosen device is not given the default one's volume: without a sink of its own it plays quietly and says so", async () => {
+    const t = await volumes({ PATH: pactl("other", 0).PATH }, "hw:CARD=nothere,DEV=0");
+    await t.say("open");
+    expect(t.gains().at(-1)).toMatchObject({ db: -40, mute: false });
+    expect([t.seen().quiet, t.seen().system]).toEqual([true, null]);
+    t.s.ws.close();
+  });
+
+  test("the sink of a card among pactl's sinks", () => {
+    const listing = `Sink #52
+\tName: alsa_output.pci.analog
+\tProperties:
+\t\talsa.card = "0"
+\t\talsa.device = "0"
+Sink #61
+\tName: alsa_output.usb.dac
+\tProperties:
+\t\talsa.card = "2"
+\t\talsa.device = "0"
+`;
+    expect(sinkOfCard(listing, "2", "0")).toBe("alsa_output.usb.dac");
+    expect(sinkOfCard(listing, "0", "0")).toBe("alsa_output.pci.analog");
+    expect(sinkOfCard(listing, "2", "1")).toBeNull();
+    expect(sinkOfCard(listing, "1", "0")).toBeNull();
+  });
+
   test.skipIf(!existsSync(BUILT))("a tone arrives at the fake device whole, without clicks, and stops when the page goes", async () => {
     const capture = join(dir, "capture.f32");
-    const { base } = await helper({ DREEPY_OUTPUT_DUMMY: `clock,ppm=250,bits=32,capture=${capture}` });
+    const { base } = await helper({ PATH: pactl("full", 0).PATH, DREEPY_OUTPUT_DUMMY: `clock,ppm=250,bits=32,capture=${capture}` });
     const s = socket(base, "p");
     expect(await s.opened).toBe(true);
     s.ws.send(JSON.stringify({ type: "live", cmd: "open", id: "p-1", rate: 48000 }));

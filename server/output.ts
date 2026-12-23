@@ -2,8 +2,11 @@
 // page's commands and song files to it. The protocol to the page is in shared/output.ts; helper/Output.cs is the Windows twin.
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { liveVolume, nextGain, openGain, type GainState, type LiveGain } from "../shared/direct";
+import type { WindowsVolume } from "../shared/types";
 import { LIVE_MAX_BYTES, type LiveCommand, type OutputCommand, type OutputDevice, type OutputInfo, type OutputStatus } from "../shared/output";
 import { OUTPUT_BIN } from "./output-bin";
+import { deviceVolume, type ReadVolume } from "./output-volume";
 
 /** A song file sent to be played, at most. */
 export const SONG_MAX = 1024 * 1024 * 1024;
@@ -20,6 +23,8 @@ export interface Output {
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** How often the device's volume is read while live sound has it, ms. */
+const VOLUME_MS = 150;
 
 /** The program: given by DREEPY_OUTPUT_BIN, built into the helper (copied out to the data folder), or the one built in the repo. */
 async function binary(dir: string, env: NodeJS.ProcessEnv): Promise<string | null> {
@@ -52,6 +57,11 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
   let waiting: ((devices: OutputDevice[]) => void)[] = [];
   let livePage: string | null = null; // the page whose live sound is taken
   let chain: Promise<unknown> = Promise.resolve(); // live messages keep their order, also while the program starts
+  // The system volume of the live sound: how to read it, the last reading, and what was decided for the opening `open`.
+  let sound: { id: string; read: ReadVolume; last: WindowsVolume | null; open: number; gain: GainState | null } | null = null;
+  // Exclusive ALSA goes past the system's volume, and whether the card's own mixer follows it cannot be told: applied here.
+  // (A test can say the silent device has a volume control of its own.)
+  const ownVolume = /(^|,)hw(,|$)/.test(o.env.DREEPY_OUTPUT_DUMMY ?? "");
 
   const unsupported = () => (o.platform === "linux" ? null : "Bit-perfect playback is not available on this system.");
   const say = () => o.publish(JSON.stringify({ type: "output", status }));
@@ -60,10 +70,41 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
     return Bun.spawn([path], { stdin: "pipe", stdout: "pipe", stderr: "inherit", env: o.env });
   }
 
+  const sendGain = (proc: ReturnType<typeof spawn>, open: number, g: LiveGain) => tell(proc, { cmd: "livegain", open, db: g.db, mute: g.mute });
+
+  async function follow(mine: NonNullable<typeof sound>) {
+    while (sound === mine) {
+      await Bun.sleep(VOLUME_MS);
+      const now = await mine.read();
+      if (sound !== mine || !now) continue; // unreadable: the last gain holds
+      mine.last = now;
+      const was = mine.gain;
+      if (!was || !child) continue;
+      const next = (mine.gain = nextGain(was, now));
+      if (next.gain.db !== was.gain.db || next.gain.mute !== was.gain.mute) sendGain(child, mine.open, next.gain);
+      if (status?.live && JSON.stringify(liveVolume(next)) !== JSON.stringify(status.volume)) { status = { ...status, volume: liveVolume(next) }; say(); }
+    }
+  }
+
+  /** A status of the program: the gain is decided for each opening it waits at, and the page is told who applies the volume. */
+  function told(s: OutputStatus) {
+    // (only statuses of this live sound count: one still on its way from before must not undo it)
+    const mine = sound && s.load === sound.id ? sound : null;
+    if (mine && s.state === "failed") sound = null;
+    else if (mine && s.gainWanted && child) {
+      const own = ownVolume || !!s.shared;
+      mine.open = s.open!;
+      mine.gain = openGain({ volume: own, mute: own }, mine.last);
+      sendGain(child, mine.open, mine.gain.gain);
+    }
+    status = mine?.gain && s.live ? { ...s, volume: liveVolume(mine.gain) } : s;
+    say();
+  }
+
   function heard(line: string) {
     let m: { type?: string; devices?: OutputDevice[]; message?: string };
     try { m = JSON.parse(line) as typeof m; } catch { return; }
-    if (m.type === "status") { status = m as OutputStatus; say(); }
+    if (m.type === "status") told(m as OutputStatus);
     else if (m.type === "devices") { for (const done of waiting.splice(0)) done(m.devices ?? []); }
     else if (m.type === "unsupported") problem = m.message ?? "The output program could not start.";
   }
@@ -79,6 +120,7 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
     await proc.exited;
     if (child !== proc) return;
     child = null;
+    sound = null;
     for (const done of waiting.splice(0)) done([]);
     if (status && status.state !== "idle") {
       status = { ...status, state: "failed", bitPerfect: null, reason: null, error: { code: "device-lost", message: "The output program stopped." } };
@@ -120,7 +162,7 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
       });
       // a program that ends at once is missing a library it needs
       if (child !== proc) return none(problem ?? "The output program could not start. It needs the ALSA and PipeWire libraries.");
-      return { supported: true, live: true, problem: null, devices, device, status };
+      return { supported: true, live: true, liveVolume: true, problem: null, devices, device, status };
     },
 
     async command(c) {
@@ -129,6 +171,7 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
         device = c.value;
         writeFileSync(settings, JSON.stringify({ device }));
         livePage = null;
+        sound = null;
         if (child) tell(child, { cmd: "stop" }); // the next song opens the new one
         return null;
       }
@@ -152,6 +195,7 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
       await Bun.write(path, req);
       owner = client;
       livePage = null;
+      sound = null;
       tell(proc, { cmd: "load", load, path, start: Math.max(0, start), play: query.get("play") === "1", device });
       for (const f of old) rmSync(join(dir, f), { force: true }); // an open file stays readable
       return null;
@@ -173,6 +217,10 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
           const proc = await running();
           if (!proc) return;
           owner = livePage = client;
+          // the sink is found and read while the device is still free: the program takes it next
+          const read = await deviceVolume(device), last = await read();
+          sound = { id: m.id, read, last, open: 0, gain: null };
+          void follow(sound);
           tell(proc, { cmd: "liveopen", load: m.id, rate: m.rate, device });
           return;
         }
@@ -180,12 +228,12 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
         if (m.cmd === "play") tell(child, { cmd: "liveplay" });
         else if (m.cmd === "idle") tell(child, { cmd: "liveidle", drain: m.drain === true });
         else if (m.cmd === "flush") tell(child, { cmd: "liveflush" });
-        else if (m.cmd === "close") { livePage = null; tell(child, { cmd: "stop" }); }
+        else if (m.cmd === "close") { livePage = null; sound = null; tell(child, { cmd: "stop" }); }
       }).catch((e: Error) => console.error("live sound:", e.message));
     },
 
     left(client) {
-      if (client === livePage) livePage = null;
+      if (client === livePage) { livePage = null; sound = null; }
       if (client === owner && child) tell(child, { cmd: "stop" });
     },
   };

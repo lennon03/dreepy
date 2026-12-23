@@ -31,7 +31,7 @@
   const problem = $derived(refused ?? (mode !== "off" && info ? problemOf(mode, info) : null));
   const label = $derived(bitLabel());
   const s = $derived(mode === "direct" ? direct.status : null);
-  const now = $derived(s?.output ? `${s.output.rate / 1000} kHz, ${s.output.bits}-bit${s.output.float ? " float" : ""}${s.device ? `, ${s.device}` : ""}${direct.delaySec ? `. Delay ${Math.round(direct.delaySec * 1000)} ms` : ""}` : null);
+  const now = $derived(s?.output ? `${s.output.rate / 1000} kHz, ${s.output.bits}-bit${s.output.float ? " float" : ""}${s.device ? `, ${s.device}` : ""}${direct.delaySec ? `. Delay ${Math.round(direct.delaySec * 1000)} ms` : ""}${direct.volume ? `. Volume by ${direct.volume.by === "dac" ? "the DAC" : "Dreepy"}` : ""}` : null);
 
   $effect(() => {
     if (mode === "off") return;
@@ -72,7 +72,7 @@
     {#if confirming}
       <div class="set-row warn" role="alert">
         {#if confirming === "direct"}
-          <p><b>Turn your DAC or amplifier down first.</b> Your computer's volume no longer applies, so Dreepy's volume is lowered to match it, and raised back when you turn this off. A lower level for the browser in the volume mixer is not counted. Other apps cannot use the device while Dreepy plays.</p>
+          <p><b>Turn your DAC or amplifier down first.</b> Your computer's volume keeps working: your DAC applies it if it has a volume control of its own, else Dreepy does. A lower level for the browser in the volume mixer is not counted. Other apps cannot use the device while Dreepy plays.</p>
         {:else}
           <p><b>Turn your DAC or amplifier down first.</b> Songs play at full level: much louder than you may be used to. Your computer's volume may not apply, and Dreepy's volume, volume limit, boost, equalizer and room file do not. Equalizer APO is skipped, and other apps cannot use the device while Dreepy has it.</p>
         {/if}
@@ -80,7 +80,7 @@
       </div>
     {/if}
     {#if problem}<div class="lab set-row"><div class="t bad" role="alert">{problem}</div>
-      {#if info === "none" || info === "old" || (info && info.supported && !info.live)}<a class="btn" href={helperUrl} rel="noopener">Download</a>{/if}</div>{/if}
+      {#if info === "none" || info === "old" || (info && info.supported && !(info.live && (info.liveVolume || mode !== "direct")))}<a class="btn" href={helperUrl} rel="noopener">Download</a>{/if}</div>{/if}
     {#if mode !== "off" && usable}
       <div class="lab set-row">
         <div class="t">Output device<small>A device that is gone is never replaced by another one</small></div>
@@ -93,6 +93,7 @@
     {/if}
     {#if label}<div class="lab set-row"><div class="t">{label.short}<small>{label.long}</small></div></div>{/if}
     {#if now}<div class="lab set-row"><div class="t">Direct<small>{now}</small></div></div>{/if}
+    {#if direct.volume?.quiet}<div class="set-row"><p class="bad" role="status">Playing quietly: this device's volume could not be checked.</p></div>{/if}
     {#if mode === "direct" && direct.error}<div class="set-row"><p class="bad" role="alert">{direct.error}</p></div>{/if}
     {#if failed}<div class="set-row"><p class="bad" role="alert">{failed}</p></div>{/if}
   </div>

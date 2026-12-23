@@ -22,7 +22,7 @@ import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 import { bit, helperAudio, outputMode, setOutputMode } from "./output.svelte";
 import { heardTime, quieterThanFull, type OutputMode } from "../../shared/direct";
-import { chooseDirect, direct, directDrop, directFlush, directHost, directIdle, directPlay, directVolume, engageDirect, forgetDirect, leaveDirect, restoreDirect } from "./direct.svelte";
+import { chooseDirect, direct, directDrop, directFlush, directHost, directIdle, directPlay, engageDirect, leaveDirect, oldTakeover } from "./direct.svelte";
 import { mobile } from "./mobile";
 import { renderOf } from "./web/spatial-sw";
 import { headPeakDb, headUi, useHead } from "./head-turn.svelte";
@@ -93,10 +93,12 @@ class App {
   /** The last volume message, as it came. It only counts while the system volume is followed (mode.svelte.ts). */
   private rawVolume = $state<WindowsVolume>(NO_VOLUME);
   /** The system volume the app uses: the real one (while it is followed), else "not available". Assignable (an optimistic value while dragging). */
-  get windowsVolume(): WindowsVolume { return usesSystemVolume() && !direct.shifted ? this.rawVolume : NO_VOLUME; }
-  /** The system volume as the helper reads it, whether it is followed or not. */
-  get systemReading(): WindowsVolume { return this.rawVolume; }
-  set windowsVolume(v: WindowsVolume) { this.rawVolume = v; }
+  get windowsVolume(): WindowsVolume { return usesSystemVolume() ? this.systemReading : NO_VOLUME; }
+  /** The system volume as the helper reads it, whether it is followed or not. While Direct to DAC has a device open: that device's. */
+  get systemReading(): WindowsVolume { return direct.volume ? (direct.volume.system ?? NO_VOLUME) : this.rawVolume; }
+  set windowsVolume(v: WindowsVolume) { if (direct.volume) direct.volume = { ...direct.volume, system: v }; else this.rawVolume = v; }
+  /** The default output's volume, as the helper pushes it. */
+  heardVolume(v: WindowsVolume) { this.rawVolume = v; }
   scan = $state<ScanStatus>({ running: false, done: 0, total: 0, error: null });
   folders = $state<Folder[]>([]);
   tracks = $state<Track[]>([]);
@@ -130,8 +132,7 @@ class App {
         settings: activeLab(this.settings)?.mode === "hybrid" && !!player.labProfile && player.labProfile.id === player.current?.id ? { ...this.settings, volumeEqEnabled: false } : this.settings,
         noCap: player.measuring,
         silent: this.overWarning !== null,
-        // Direct to DAC: the device is taken for itself, so no system volume is between Dreepy and the DAC
-        windowsVolumeDb: direct.shifted ? 0 : this.windowsVolume.available ? this.windowsVolume.db : unreadSystemDb(this.settings),
+        windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : unreadSystemDb(this.settings),
         track: player.testing ? TEST_TRACK : labTrack(spatialTrack(player.current)),
         sampleRate,
         peakDb: this.peakDb,
@@ -141,7 +142,7 @@ class App {
   );
 
   /** All system sound is really applying: the helper's own EQ and gain are on everything this app plays, so its own chain is neutral (the settings stay). */
-  globalNeutral: boolean = $derived(globalTakesOver() && !direct.shifted); // (an exclusive device goes past Equalizer APO)
+  globalNeutral: boolean = $derived(globalTakesOver() && direct.phase === "off"); // (an exclusive device goes past Equalizer APO)
 
   /** What the audio chain is given: `live`, or the neutral chain while all system sound is active (player volume stays). In "Already
    * evened out" the helper leaves the loudness alone, so the song's ReplayGain stays here, up to what cannot clip. */
@@ -275,7 +276,7 @@ export async function changeProfile(change: (s: Settings) => void): Promise<void
     s.playerVolumeDb = cents(s.playerVolumeDb - takenBack.by);
     takenBack = null;
   } else if (hasPlayer(currentPlace()) && canon(contentOf(from)) !== canon(contentOf($state.snapshot(s) as Settings))) {
-    const volume = cents(Math.max(PLAYER_MIN_DB, s.playerVolumeDb + switchCutDb(from, s, cap, direct.shifted)));
+    const volume = cents(Math.max(PLAYER_MIN_DB, s.playerVolumeDb + switchCutDb(from, s, cap)));
     if (volume < s.playerVolumeDb) {
       takenBack = { id: takenBack?.id ?? from.profileId, by: (takenBack?.by ?? 0) + volume - s.playerVolumeDb, volume };
       s.playerVolumeDb = volume;
@@ -288,7 +289,7 @@ export async function changeProfile(change: (s: Settings) => void): Promise<void
 
 // ---------- Pushed messages (from the web backend) ----------
 function onMessage(m: ServerMessage) {
-  if (m.type === "windowsVolume") app.windowsVolume = m.volume;
+  if (m.type === "windowsVolume") app.heardVolume(m.volume);
   else if (m.type === "global") onGlobalStatus(m.status);
   else if (m.type === "scan") {
     const was = app.scan.running;
@@ -595,7 +596,7 @@ class Player {
     if (this.deck === helperAudio) return;
     const v = app.systemReading, l = app.audio;
     // a system volume that cannot be read may be low: counted as quieter
-    const systemDb = direct.shifted ? 0 : v.available ? (v.muted ? -100 : v.db - v.maxDb) : -1;
+    const systemDb = v.available ? (v.muted ? -100 : v.db - v.maxDb) : -1;
     if (quieterThanFull({ playerDb: l.playerVolumeDb, replayGainDb: l.replayGainDb, cutDb: Math.min(0, l.capCutDb) + Math.min(0, l.clipCutDb), systemDb, silent: l.silent })) setQuieter(true);
   }
 
@@ -904,9 +905,8 @@ class Player {
 
   /** The player came or went with the place (shared/mode.ts): without it nothing of the queue plays, and the media keys are not ours. */
   placeChanged(there: boolean) {
-    // Direct to DAC is the player's: elsewhere the browser plays as before, with the volume given back
+    // Direct to DAC is the player's: elsewhere the browser plays as before
     if (!there) void leaveDirect();
-    else if (directWanted() && settingsLoaded) restoreDirect();
     if (!there && this.deck === helperAudio) { this.playing = this.wantsPlay = false; void this.leaveHelper(); this.syncMediaSession(); }
     else if (!there && this.playing) void this.pause();
     else this.syncMediaSession();
@@ -1077,16 +1077,6 @@ export async function init(): Promise<void> {
     engine,
     pause: () => player.quiet(),
     say: (message) => { app.error = message; },
-    async systemVolume() {
-      // the helper says it on connect: a moment may pass
-      for (let i = 0; i < 20 && !app.systemReading.available && direct.phase !== "lost"; i++) /* (lost: likely the helper itself) */ await new Promise((r) => setTimeout(r, 100));
-      return app.systemReading.available ? app.systemReading : null;
-    },
-    volume: () => app.settings.playerVolumeDb,
-    setVolume(db) {
-      app.settings.playerVolumeDb = db;
-      engine.applyDirect(app.audio); // silent here
-    },
   });
   engine.onRelease = () => { player.noteLevel(); directPlay(); };
   backend.onMeasuring((id, part) => { if (part === null) delete player.measured[id]; else player.measured[id] = part; });
@@ -1113,10 +1103,6 @@ export async function init(): Promise<void> {
       const live = app.audio;
       untrackedUpdate(live);
       untrack(() => { if (player.playing) player.noteLevel(); });
-    });
-    $effect(() => {
-      const db = app.settings.playerVolumeDb;
-      if (direct.shifted) untrack(() => directVolume(db));
     });
     // Direct to DAC: however the music stopped (an error, say), the device is not kept on silence
     $effect(() => {
@@ -1190,8 +1176,12 @@ export async function init(): Promise<void> {
   backend.listen(onMessage, onReconnect);
 
   while (!(await loadSettings())) await new Promise((r) => setTimeout(r, 2000));
-  if (directWanted()) restoreDirect();
-  else if (!bit.direct) forgetDirect();
+  const back = await oldTakeover(async () => {
+    // the helper says it on connect: a moment may pass
+    for (let i = 0; i < 20 && !app.systemReading.available; i++) await new Promise((r) => setTimeout(r, 100));
+    return app.systemReading.available ? app.systemReading : null;
+  });
+  if (back !== null) app.settings.playerVolumeDb = back;
   await Promise.allSettled([refreshLibrary(), refreshCurves()]);
   void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}).then(() => import("./convolution.svelte")).then((c) => c.startConvolution()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
   restorePlayback();

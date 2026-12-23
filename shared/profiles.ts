@@ -140,7 +140,6 @@ export function forkBuiltin(s: Settings, id: string): boolean {
 /**
  * What the player volume has to give up, dB (0 or less), so that going from `from` to `to` is never a blast: what the volume limit cuts
  * now (it may let go), and the gain that "your loud" had taken over from the volume when the new profile has no loud of its own.
- * `anyRaise` (Direct to DAC: no system volume is in between): every rise of the preamp.
  */
-export const switchCutDb = (from: Settings, to: Settings, capCutDb: number, anyRaise = false): number =>
-  Math.min(0, capCutDb) - (anyRaise || (from.gear.loud && !to.gear.loud) ? Math.max(0, to.preampDb - from.preampDb) : 0);
+export const switchCutDb = (from: Settings, to: Settings, capCutDb: number): number =>
+  Math.min(0, capCutDb) - (from.gear.loud && !to.gear.loud ? Math.max(0, to.preampDb - from.preampDb) : 0);

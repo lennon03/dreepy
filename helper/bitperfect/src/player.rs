@@ -21,7 +21,7 @@ use serde::Serialize;
 use crate::{
     decode::Song,
     fake::Fake,
-    live::{Dither, Live},
+    live::{Dither, Gain, Live},
     status,
 };
 
@@ -88,6 +88,13 @@ pub struct Status {
     /// From the page to the device, about.
     pub delay_ms: Option<u32>,
     pub underruns: u64,
+    /// The opened device's id, and the count of openings: the helper decides about the system volume for each.
+    pub endpoint: Option<String>,
+    pub open: u32,
+    /// Live sound waits: nothing goes out before the helper has said the gain.
+    pub gain_wanted: bool,
+    /// The device is not held for itself (Linux, a default output that is not ALSA): the system applies its volume.
+    pub shared: bool,
 }
 
 #[derive(Serialize)]
@@ -100,6 +107,7 @@ struct Output {
     stream: Box<dyn OutputStream>,
     format: FormatInfo,
     name: String,
+    id: Option<String>,
     /// What it was opened for: the chosen device, rate, channels and source format. The same again keeps the stream.
     opened_for: (Option<String>, u32, usize, Option<SampleFormat>),
 }
@@ -125,6 +133,8 @@ struct Track {
 struct Session {
     live: Live,
     dither: Dither,
+    /// None until the helper has said it (LiveGain), for every opening of the device.
+    gain: Option<Gain>,
     /// The page's sample rate and the chosen device, to open it again.
     rate: u32,
     device: Option<String>,
@@ -142,6 +152,7 @@ pub struct Player {
     provider: Box<dyn DeviceProvider>,
     exclusive_provider: Option<&'static str>,
     output: Option<Output>,
+    opens: u32,
     track: Option<Track>,
     load: Option<String>,
     state: State,
@@ -194,7 +205,7 @@ impl Player {
     pub fn new() -> Result<Self, String> {
         let (mut provider, exclusive_provider) = provider();
         provider.initialize().map_err(|e| e.to_string())?;
-        Ok(Self { session: None, provider, exclusive_provider, output: None, track: None, load: None, state: State::Idle, error: None, idle_at: None })
+        Ok(Self { session: None, provider, exclusive_provider, output: None, opens: 0, track: None, load: None, state: State::Idle, error: None, idle_at: None })
     }
 
     pub fn devices(&mut self) -> Vec<DeviceName> {
@@ -290,7 +301,9 @@ impl Player {
         stream.set_replaygain(1.0).map_err(state_failure)?;
         stream.set_conversion_check(!any_rate);
         let name = device.get_name().unwrap_or_else(|_| "Output device".into());
-        self.output = Some(Output { stream, format, name, opened_for: key });
+        let id = device.get_uid().ok();
+        self.opens += 1;
+        self.output = Some(Output { stream, format, name, id, opened_for: key });
         Ok(channels)
     }
 
@@ -316,6 +329,7 @@ impl Player {
         self.session = Some(Session {
             live: Live::new(rate, out.format.sample_rate),
             dither: Dither::new(bits),
+            gain: None,
             rate,
             device,
             producers,
@@ -350,6 +364,9 @@ impl Player {
                 self.fail(e);
                 return;
             }
+            if let Some(s) = &mut self.session {
+                s.gain = None;
+            }
         }
         self.idle_at = None;
         if let Some(s) = &mut self.session {
@@ -362,6 +379,18 @@ impl Player {
                 Ok(()) => self.state = State::Playing,
                 Err(e) => self.fail(state_failure(e)),
             }
+        }
+    }
+
+    /// The gain for the opening `open` of the device; one decided for an earlier opening is dropped.
+    pub fn live_gain(&mut self, open: u32, db: f64, mute: bool) {
+        let (Some(s), Some(out)) = (&mut self.session, &self.output) else { return };
+        if open != self.opens {
+            return;
+        }
+        match &mut s.gain {
+            Some(gain) => gain.set(db, mute),
+            None => s.gain = Some(Gain::new(db, mute, out.format.sample_rate)),
         }
     }
 
@@ -402,6 +431,8 @@ impl Player {
             s.stopping = true;
             s.live.flush();
         }
+        // nothing is let out before the gain is known
+        let Some(gain) = &mut s.gain else { return };
         let rate = out.format.sample_rate;
         let queued = out.stream.queued_frames() + s.consumers.potentially_available();
         let want = ((f64::from(rate) * QUEUE) as usize).saturating_sub(queued).min(s.producers.available());
@@ -410,6 +441,7 @@ impl Player {
             left.clear();
             right.clear();
             s.live.render(want, &mut s.planes);
+            gain.apply(&mut s.planes);
             for i in 0..want {
                 for plane in &mut s.planes {
                     plane[i] = s.dither.apply(plane[i]);
@@ -606,6 +638,10 @@ impl Player {
                 ((s.live.delay() + queued as f64 / f64::from(o.format.sample_rate) + 0.01) * 1000.0).round() as u32
             }),
             underruns: self.session.as_ref().map_or(0, |s| s.live.underruns),
+            endpoint: out.and_then(|o| o.id.clone()),
+            open: self.opens,
+            gain_wanted: out.is_some() && self.session.as_ref().is_some_and(|s| s.gain.is_none()),
+            shared: out.is_some_and(|o| self.exclusive_provider.is_some_and(|p| p != o.format.originating_provider)),
             source: self.session.as_ref().map(|s| SourceInfo { rate: s.rate, bits: None, channels: 2, codec: "PCM" }).or_else(|| track.map(|t| SourceInfo {
                 rate: t.song.info.rate,
                 bits: t.song.info.format.map(SampleFormat::bits),
