@@ -376,7 +376,7 @@ public final class SyncServer {
                 if (!n.dir() && n.name().startsWith(".dreepy-") && n.name().endsWith(".part")) tree.delete(n);
             }
             Tree.Node old = child(dir, name);
-            if (old != null && (old.dir() || (old.size() > 0 && !replace))) throw new Failure(409, "a file with this name is there already");
+            if (old != null && (old.dir() || !replace)) throw new Failure(409, "a file with this name is there already");
 
             Tree.Node temp = tree.create(dir, ".dreepy-" + Long.toHexString(random.nextLong()) + ".part");
             boolean done = false;
