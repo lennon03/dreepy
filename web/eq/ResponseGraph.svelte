@@ -26,7 +26,7 @@
   });
 
   const range = $derived(previewRange());
-  // The drawing is what is heard: it follows every switch, the one for all effects too.
+  // The drawing is what is heard: it follows every switch.
   const fixedSettings = $derived({ ...app.settings, volumeEqEnabled: false });
   const heard = (r: ReturnType<typeof atLevel>) => (original.held ? originalLevel(r) : r);
   const res = $derived(heard(atLevel(level, { override })));
@@ -61,7 +61,7 @@
   // The axes come from both ends of the level slider with all EQ on, so the graph stays put while the level or a toggle changes.
   const ends = $derived.by(() => {
     if (!iemY) return [];
-    const settings = { ...app.settings, eqEnabled: true, fixedEnabled: true, volumeEqEnabled: true };
+    const settings = { ...app.settings, fixedEnabled: true, volumeEqEnabled: true };
     return range.map((db) => {
       const r = atLevel(db, { settings, override: null });
       const e = combinedResponseDb([...r.fixed, ...r.groups.flatMap((g) => g.filters)], freqs, SR);

@@ -7,7 +7,7 @@
   import { change, filtersOf, formatDb, formatHz, KIND_ICON, KINDS } from "./util";
 
   const bands = $derived(filtersOf("fixed"));
-  const off = $derived(!app.settings.eqEnabled || !app.settings.fixedEnabled);
+  const off = $derived(!app.settings.fixedEnabled);
   const toggle = (i: number) => change("fixed", (l) => { const f = l[i]; if (!f) return; if (f.enabled === false) delete f.enabled; else f.enabled = false; });
   const kind = (t?: string) => KINDS.find(([k]) => k === (t ?? "pk")) ?? KINDS[0];
 </script>

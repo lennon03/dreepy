@@ -12,7 +12,7 @@
     override?: Record<string, number> | null; secret?: boolean;
   } = $props();
   const off = $derived(offText());
-  const rows = $derived(groups ?? atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: g.boostDb })));
+  const rows = $derived(groups ?? atLevel(level, { settings: { ...app.settings, volumeEqEnabled: true }, override }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: g.boostDb })));
 </script>
 
 <div class="numbers">

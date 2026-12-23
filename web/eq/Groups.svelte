@@ -3,14 +3,16 @@
   import { flatAt } from "../../shared/math";
   import type { CurveKind, Filter, FilterType as FType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
+  import GroupSlider from "./GroupSlider.svelte";
   import NumInput from "./NumInput.svelte";
+  import { loud } from "./loud.svelte";
   import { fullLevelOf, fullMarkOf, setFullLevel, setFullMark, snapMark } from "./fullAt";
   import Icon from "../player/ui/Icon.svelte";
   import FilterType from "./FilterType.svelte";
   import Slider from "../player/ui/Slider.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { remove, removeFilter } from "./remove";
-  import { fromPercent, fmtLevel, groupColor, marksOf, sgn, toPercent, MAX_FILTERS, MAX_GAIN } from "./util";
+  import { fromPercent, fmtLevel, groupColor, marksOf, toPercent, MAX_FILTERS, MAX_GAIN } from "./util";
 
   // byEar: inside Set by ear, which has the gains itself: the max gains and the curves are left out
   let { byEar = false }: { byEar?: boolean } = $props();
@@ -32,21 +34,7 @@
     const id = snapMark(from, to, below, byKey);
     edit(() => { if (id) setFullMark(g, id, s); else if (Math.abs(to - from) > 1e-6) setFullLevel(g, fromPercent(to)); });
   }
-  // The one slider of a closed card: the gain of the group's strongest filter; the others keep their share of it.
   let open = $state<Record<string, boolean>>({}); // the cards that show everything
-  const strongest = (g: VolumeGroup) => g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
-  const shares = new Map<string, { wrote: string; of: number[]; sign: number }>(); // kept while the slider moves, so 0 and rounding lose nothing
-  const gains = (g: VolumeGroup) => JSON.stringify(g.filters.map((f) => f.gainDb));
-  function shareOf(g: VolumeGroup) {
-    const had = shares.get(g.id), big = strongest(g);
-    if (had?.wrote === gains(g)) return had;
-    return { wrote: "", of: g.filters.map((f) => (big ? f.gainDb / big : 1)), sign: big < 0 ? -1 : 1 };
-  }
-  function setBoost(g: VolumeGroup, v: number) {
-    const k = shareOf(g);
-    edit(() => g.filters.forEach((f, i) => (f.gainDb = Math.min(MAX_GAIN, Math.max(-MAX_GAIN, Math.round(v * k.of[i]! * 10) / 10)) + 0)));
-    shares.set(g.id, { ...k, wrote: gains(g) });
-  }
   const MAX_GROUPS = 20;
   // the curve's values other than the exponent (the Power box above)
   const extra = (g: VolumeGroup): ParamSpec[] => curveInfo(g.curve).params.filter((p) => p.key !== "exponent");
@@ -97,10 +85,7 @@
       {#if !byEar}<button class="btn minimal" aria-expanded={all} aria-label={`${all ? "Close" : "Edit"} ${g.name}`} onclick={() => (open[g.id] = !all)}>{all ? "Done" : "Edit"}</button>{/if}
       <Switch label={`${g.name} on`} checked={on} onchange={() => toggleGroup(g)} />
     </div>
-    {#if !byEar}
-    {@const cut = shareOf(g).sign < 0}
-    <div class="amt"><Slider label={`${g.name} boost`} min={cut ? -MAX_GAIN : 0} max={cut ? 0 : MAX_GAIN} step={0.1} value={strongest(g)} text={`${sgn(strongest(g))} dB`} disabled={!on || !g.filters.length} oninput={(v) => setBoost(g, v)} /><output>{sgn(strongest(g))} dB</output></div>
-    {/if}
+    {#if !byEar}<div class="gain"><GroupSlider {g} disabled={!on || !s.volumeEqEnabled || loud.direct} /></div>{/if}
     {#if !byEar && all}
     {@const full = fullAt(g)}
     <div class="amt full" role="presentation" onkeydowncapture={() => (byKey = true)}
@@ -143,7 +128,7 @@
   .title .name:is(:hover, :focus) { border-color: var(--control-border); }
   .amt { display: flex; align-items: center; gap: 12px; }
   .amt output { flex: none; width: 60px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .grp.all .amt output { width: 108px; } /* both sliders equally long */
+  .grp.all .amt output, .grp.all .gain :global(output) { width: 108px; } /* both sliders equally long */
   .amt.full { min-height: 32px; }
   .full output { line-height: 16px; }
   .full small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text2); }

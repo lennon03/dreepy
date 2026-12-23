@@ -2,7 +2,7 @@
   // In the place of something that cannot work without the music player, where the player is not there (shared/mode.ts hasPlayer).
   import { openPlayer } from "../core/places.svelte";
 
-  let { at }: { at: "ear" | "spatial" | "advanced" } = $props();
+  let { at }: { at: "ear" | "spatial" | "advanced" | "lab" | "visualiser" } = $props();
 </script>
 
 <div class="set-card">

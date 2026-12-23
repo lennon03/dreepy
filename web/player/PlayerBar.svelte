@@ -27,7 +27,7 @@
   // bit-perfect: the helper plays at full level, so Dreepy's volume does nothing
   const direct = $derived(bit.using);
   const format = $derived(bitLabel());
-  const toBit = () => { nav.main.page = "where"; nav.openTab("main"); };
+  const toBit = () => { nav.main.page = "advanced"; nav.openTab("main"); };
   const muted = $derived(volume.muted);
   const dbText = $derived(volume.text);
   const win = $derived(app.windowsVolume);
@@ -40,7 +40,7 @@
   const repeats = $derived(repeatMenu());
 
   const openVolume = () => { nav.main.page = "gear"; nav.openTab("main"); };
-  // The limit is under Advanced there.
+  // the limit is on the Loudness page
   const changeLimit = () => { nav.toRange = "limit"; openVolume(); };
 </script>
 <!-- over the volume limit the sound is cut: say why, where the person is -->
@@ -76,7 +76,7 @@
   <div class="panel right" style:width="{nav.ui.size.right + 140}px">
     <div class="in">
       {#if format}<button class="gain" class:good={format.good} onclick={toBit} use:tip={format.long}>{format.short}</button>{/if}
-      {#if !format}<button class="gain" onclick={openVolume} aria-label="Volume: {loud.spoken}" use:tip={loud.spoken}>{loud.text}</button>{/if}
+      {#if !format}<button class="gain" onclick={openVolume} aria-label={loud.spoken} use:tip={loud.spoken}>{loud.text}</button>{/if}
       {#if direct}<div class="gap"></div>{:else}
       <button class="sq" onclick={() => volume.mute()} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
       <div class="vol" bind:this={volEl} use:volumeWheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
@@ -86,7 +86,7 @@
       <!-- a phone has no room here: the button is beside the song's title -->
       {#if !nav.phone || !t}<button class="sq" data-theatre aria-keyshortcuts="Alt+T" onclick={() => theatre.show()} use:tip={"Theatre mode"}><Icon name="maximize" size={16} /></button>{/if}
       <button class="sq" onclick={() => nav.toggleTab("library")} use:tip={"Library"}><Icon name="books" size={16} /></button>
-      <button class="sq" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
+      <button class="sq" class:on={app.settings.fixedEnabled || app.settings.volumeEqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
       <button class="sq" data-nav="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
       {#if t}<button class="sq" class:cube={t.spatial} class:on={nav.view.kind === "spatial" && !nav.settings} aria-pressed={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} use:tip={"Visualiser"}><Icon name="cube" size={16} /></button>{/if}

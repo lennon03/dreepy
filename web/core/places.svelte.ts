@@ -34,8 +34,6 @@ setTimeout(() => (grace.on = false), 3000);
 /** The current place lacks something now (its helper or extension went away). */
 export const needsSetup = (): boolean => !grace.on && lacks(currentPlace()) !== null;
 
-/** Opens Where it works. */
-export function openPlaces(): void { nav.main.page = "where"; nav.openTab("main"); }
 
 /** A place picked that lacks something: the present one stays in use and the page shows what is needed (eq/PlaceNeeds.svelte). */
 export const wanted = $state({ place: null as Place | null });
@@ -71,13 +69,13 @@ export async function setPlace(p: Place): Promise<void> {
 }
 
 /** "Music player": switches to the player's place and opens it. `at`: the settings page to open there (nav.svelte.ts reads it). */
-export async function openPlayer(at: "" | "ear" | "spatial" | "advanced" | "library" = ""): Promise<void> {
+export async function openPlayer(at: "" | "ear" | "spatial" | "advanced" | "lab" | "visualiser" | "library" = ""): Promise<void> {
   if (!hasPlayer(currentPlace())) {
     // a page that has just started may not have the helper yet, and it has to be told to stop
     if (currentPlace() === "computer" && helperSeen()) for (let i = 0; i < 15 && !helper.connected; i++) await new Promise((r) => setTimeout(r, 100));
     await setPlace("player");
   }
-  // it could not be switched: Where it works shows the place and tries again
-  if (!hasPlayer(currentPlace())) { if (!location.pathname.startsWith("/settings")) location.assign("/settings/where"); return; }
+  // it could not be switched: the Sound page shows the place and tries again
+  if (!hasPlayer(currentPlace())) { if (!location.pathname.startsWith("/settings")) location.assign("/settings"); return; }
   location.assign(at ? `/player#${at}` : "/player");
 }

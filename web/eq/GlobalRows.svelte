@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The rows of All system sound (docs/next/GLOBAL.md): the loudness choice and what is applied. In Where it works the place is the switch:
+  // The rows of All system sound (docs/next/GLOBAL.md): the loudness choice and what is applied. On the Sound page the place is the switch:
   // a "Turn on" button shows while Whole computer is picked but off.
   import { globalMode, setGlobal } from "../core/global.svelte";
   import Seg from "../player/ui/Seg.svelte";

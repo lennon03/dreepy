@@ -290,7 +290,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
 
   // Groups
   const volumeOn = s.eqEnabled && s.volumeEqEnabled;
-  const amount = boostAmountOf(s); // an override (Set by ear) is what the user hears, so it is not scaled
+  const amount = boostAmountOf(s) * clamp(num(s.boostEase, 1), 0, 1); // an override (Set by ear) is what the user hears, so it is not scaled
   const groups: GroupResult[] = s.groups.map((g) => {
     const fullAt = fullAtDbOf(g, s);
     const u = belowFlatDb <= 0 ? 0 : fullAt > 0 ? clamp(belowFlatDb / fullAt, 0, 1) : 1;

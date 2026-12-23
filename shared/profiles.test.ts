@@ -74,7 +74,7 @@ function two(): Settings {
   s.profiles[1]!.name = "HD 600";
   s.fixedFilters = [{ freq: 100, q: 1, gainDb: 3 }]; s.groups[0]!.power = 2; s.groups[1]!.fullAtLevelDb = 60;
   s.gear.kind = "headphones"; s.gear.startingGainDb = 90; s.gear.iemCurveId = "x"; s.markers = [{ id: "a", name: "A", db: 50 }, { id: "max", name: "M", db: 85 }]; s.volumeWarnPercent = 30;
-  s.preampDb = -3; s.boostAmount = 0.5; s.volumeEqEnabled = false; s.fixedEnabled = true;
+  s.preampDb = -3; s.volumeEqEnabled = false; s.fixedEnabled = true;
   switchProfile(s, BUILTIN_ID);
   return s;
 }
@@ -83,7 +83,7 @@ const level = (s: Settings) => computeLevel({ settings: s, windowsVolumeDb: -10,
 test("a profile switches all it holds, there and back changes nothing", () => {
   const s = two(), was = structuredClone(s), heard = level(s);
   switchProfile(s, "b");
-  expect([s.gear.kind, s.volumeWarnPercent, s.preampDb, s.boostAmount, s.volumeEqEnabled, s.fixedEnabled, s.markers.length]).toEqual(["headphones", 30, -3, 0.5, false, true, 2]);
+  expect([s.gear.kind, s.volumeWarnPercent, s.preampDb, s.boostAmount, s.volumeEqEnabled, s.fixedEnabled, s.markers.length]).toEqual(["headphones", 30, -3, 1, false, true, 2]);
   expect(level(s)).not.toEqual(heard);
   switchProfile(s, BUILTIN_ID);
   expect(s).toEqual(was);

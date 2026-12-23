@@ -33,7 +33,7 @@
   const d = $derived(ear.draft!); // only used while there is a draft
   const cur = $derived(player.current);
   const lvl = $derived(app.live.levelDb);
-  const on = $derived(s.eqEnabled && s.volumeEqEnabled);
+  const on = $derived(s.volumeEqEnabled);
   const untagged = $derived(cur !== null && cur.trackGainDb === null);
   const groups = $derived(earGroups());
   const list = $derived(marksOf(s.markers)); // quietest first, with colours
@@ -48,7 +48,7 @@
     const known = new Map<number, Record<string, number>>();
     return (level: number) => untrack(() => {
       let v = known.get(level);
-      if (!v) known.set(level, v = Object.fromEntries(atLevel(level, { settings: { ...s, eqEnabled: true, volumeEqEnabled: true } }).groups.map((g) => [g.id, g.boostDb])));
+      if (!v) known.set(level, v = Object.fromEntries(atLevel(level, { settings: { ...s, volumeEqEnabled: true } }).groups.map((g) => [g.id, g.boostDb])));
       return v;
     });
   });
@@ -376,8 +376,7 @@
 {/snippet}
 
 {#snippet offNote()}
-  {#if !s.eqEnabled}<p class="warn">All effects are off. <button class="btn sm" onclick={() => (s.eqEnabled = true)}>Switch on</button></p>
-  {:else if !s.volumeEqEnabled}<p class="warn">Volume boost is off. <button class="btn sm" onclick={() => (s.volumeEqEnabled = true)}>Switch on</button></p>{/if}
+  {#if !s.volumeEqEnabled}<p class="warn">Volume boost is off. <button class="btn sm" onclick={() => (s.volumeEqEnabled = true)}>Switch on</button></p>{/if}
 {/snippet}
 
 {#snippet playRow()}

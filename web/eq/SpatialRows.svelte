@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Spatial audio open in place on the Sound page: how Atmos songs play, and the room file (convolution). SOFA files, virtual
-  // speakers and the rest are on the Spatial & convolution page. Atmos is the player's only; the room file also works on the whole computer.
+  // Spatial audio open in place on the Sound page: how Atmos songs play, and the room file for stereo songs. SOFA files, virtual
+  // speakers and the rest are on the Spatial audio page. Atmos is the player's only; the room file also works on the whole computer.
   import { hasPlayer } from "../../shared/mode";
   import type { SpatialRender } from "../../shared/openjoc";
   import { SPATIAL_MODES, cleanSpatialMode, isWide, renderName, withWide } from "../../shared/spatial/config";
@@ -27,8 +27,9 @@
 </script>
 
 <div class="sub">
+  <h4>Atmos songs</h4>
   {#if hasPlayer(place)}
-    <div role="radiogroup" aria-label="Spatial audio">
+    <div role="radiogroup" aria-label="Atmos songs">
       {#each heads as h (h.m)}
         <button class="line" role="radio" aria-checked={h.m === mode} onclick={() => void chooseSpatial(app.settings, withWide(h.m, isWide(picked)))}>
           <span class="dot"></span><span class="ellipsis">{h.name}</span>{#if h.m === mode && spatialUi.busy}<small>Downloading {spatialUi.pct}%</small>{/if}</button>
@@ -39,11 +40,12 @@
     <NeedsPlayer at="spatial" />
   {/if}
   {#if place !== "browser"}
+    <h4>Stereo songs</h4>
     <div class="line">
-      <span class="t">Room file{#if brir.name}<small class="ellipsis">{brir.name}</small>{/if}</span>
+      <span class="t">Room file<small class="ellipsis">{brir.name ?? "A WAV impulse response (BRIR)"}</small></span>
       {#if brir.name}<button class="btn" onclick={() => run(removeBrir().then(removeFromComputer))}>Remove</button>
-        <Switch label="Convolution" checked={brir.enabled} disabled={!app.settings.eqEnabled} onchange={(v) => run(setBrir({ enabled: v }))} />
-      {:else}<button class="btn" onclick={() => input?.click()}>Choose</button>{/if}
+        <Switch label="Room file" checked={brir.enabled} onchange={(v) => run(setBrir({ enabled: v }))} />
+      {:else}<button class="btn" onclick={() => input?.click()}>Load file</button>{/if}
       <input bind:this={input} type="file" accept=".wav,audio/wav,audio/x-wav" hidden onchange={file} />
     </div>
   {/if}
@@ -52,6 +54,7 @@
 
 <style>
   .sub { display: flex; flex-direction: column; gap: 4px; padding: 0 16px 12px; }
+  h4 { margin: 6px 0 0; font-size: var(--fs-hint); font-weight: 500; color: var(--text2); }
   .line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; text-align: left; }
   .dot { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--control-border-hover); border-radius: 50%; }
   [aria-checked="true"] .dot { border: 5px solid var(--primary-hover); background: var(--text); }

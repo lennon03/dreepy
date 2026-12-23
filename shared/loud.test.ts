@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_SETTINGS } from "./defaults";
-import { buildGlobalTable } from "./global";
-import { borrowLoud, heardDb, loudPath, loudReason, percentOfLoud, resetLoud, setLoudGain, thisIsLoud } from "./loud";
-import { computeLevel, flatAt, unreadSystemDb } from "./math";
+import { borrowLoud, heardDb, loudPath, percentOfLoud } from "./loud";
+import { computeLevel, unreadSystemDb } from "./math";
 import { addProfile, duplicateProfile, forkBuiltin, removeProfile, stored, switchProfile } from "./profiles";
 import { cleanSettings } from "./settings";
 import { KNOWN_GEAR } from "./test-settings";
@@ -13,7 +12,6 @@ const level = (s: Settings, track: LevelInput["track"] = SONGS[0]!, windows = un
   computeLevel({ settings: s, windowsVolumeDb: windows, track, sampleRate: 48000, peakDb });
 /** Everything the audio chain multiplies the song by, besides the boost. */
 const loudness = (r: ReturnType<typeof level>) => r.replayGainDb + r.playerVolumeDb + r.capCutDb + r.clipCutDb;
-const boost = (r: ReturnType<typeof level>) => Math.max(0, ...r.groups.map((g) => Math.abs(g.boostDb)));
 
 const setups = (): [string, Settings][] => {
   const out: [string, Settings][] = [];
@@ -30,85 +28,12 @@ test("percent of loud: the volume slider's scale, about half as loud is 50 %", (
   expect(percentOfLoud(-200)).toBe(1);
 });
 
-describe("This is loud", () => {
-  test("what plays becomes 100 % at the same loudness, boost 0, player at full, and undo puts it all back", () => {
-    for (const [name, s] of setups()) for (const track of SONGS) for (const windows of [unreadSystemDb(s), -3, -20]) {
-      const before = level(s, track, windows), was = JSON.stringify(s);
-      const undo = thisIsLoud(s, before, { ownVolume: true, systemDb: windows });
-      const after = level(s, track, windows);
-      const tag = `${name}, ${JSON.stringify(track)}, system ${windows.toFixed(1)}`;
-      expect([tag, Math.abs(loudness(after) - loudness(before)) < 0.02]).toEqual([tag, true]);
-      expect([tag, boost(after) < 0.02]).toEqual([tag, true]);
-      expect([tag, percentOfLoud(heardDb(s, after))]).toEqual([tag, 100]);
-      if (JSON.parse(was).preampDb + before.playerVolumeDb + before.capCutDb + before.clipCutDb >= -30) expect([tag, s.playerVolumeDb]).toEqual([tag, 0]);
-      undo();
-      expect([tag, JSON.stringify(s)]).toEqual([tag, was]);
-    }
-  }, 30_000);
-
-  test("undo after the volume was turned down does not turn it back up", () => {
-    const s = { ...structuredClone(DEFAULT_SETTINGS), playerVolumeDb: -15 };
-    const undo = thisIsLoud(s, level(s), { ownVolume: true });
-    s.playerVolumeDb = -30;
-    const heard = loudness(level(s));
-    undo();
-    expect([s.preampDb, s.playerVolumeDb]).toEqual([0, -45]);
-    expect(loudness(level(s))).toBeCloseTo(heard, 6);
-  });
-
-  test("on the default gear it really moves loud: a quieter volume called loud loses its boost", () => {
-    const s = structuredClone(DEFAULT_SETTINGS);
-    s.playerVolumeDb = -10;
-    expect(boost(level(s))).toBeGreaterThan(3);
-    thisIsLoud(s, level(s), { ownVolume: true });
-    expect([s.preampDb, s.playerVolumeDb, flatAt(s)]).toEqual([-10, 0, 80]);
-    expect(boost(level(s))).toBe(0);
-    s.playerVolumeDb = -10; // turning down from there boosts as turning down from full did
-    expect(boost(level(s))).toBeGreaterThan(3);
-  });
-
-  test("the markers keep what they are to each other, and it is remembered through the settings cleaner", () => {
-    const s = structuredClone(KNOWN_GEAR);
-    s.playerVolumeDb = -15;
-    const gaps = (x: Settings) => x.markers.map((m) => Math.round((flatAt(x) - m.db) * 100) / 100);
-    const was = gaps(s);
-    thisIsLoud(s, level(s, SONGS[0]!, -6), { ownVolume: true, systemDb: -6 });
-    expect(gaps(s)).toEqual(was);
-    expect(cleanSettings(JSON.parse(JSON.stringify(s))).gear.loud).toEqual(s.gear.loud!);
-  });
-
-  test("outside the player the volume stays where it is, also with a system volume that is turned down", () => {
-    for (const systemDb of [unreadSystemDb(DEFAULT_SETTINGS), -16]) {
-      const s = { ...structuredClone(DEFAULT_SETTINGS), playerVolumeDb: -12 }, before = level(s, SONGS[0]!, systemDb);
-      thisIsLoud(s, before, { systemDb });
-      expect(s.playerVolumeDb).toBe(-12);
-      expect(loudness(level(s, SONGS[0]!, systemDb))).toBeCloseTo(loudness(before), 1);
-      expect(boost(level(s, SONGS[0]!, systemDb))).toBeLessThan(0.02);
-    }
-  });
-
-  test("another gain while setting it keeps the boost at 0, and Reset goes back at the same loudness", () => {
-    const s = structuredClone(DEFAULT_SETTINGS);
-    s.playerVolumeDb = -20;
-    const first = level(s), markers = JSON.stringify(s.markers);
-    thisIsLoud(s, first, { ownVolume: true });
-    setLoudGain(s, -8);
-    expect(boost(level(s))).toBeLessThan(0.02);
-    setLoudGain(s, -20);
-    resetLoud(s);
-    expect([s.preampDb, s.playerVolumeDb, JSON.stringify(s.markers), s.gear.loud]).toEqual([0, -20, markers, undefined]);
-    expect(loudness(level(s))).toBeCloseTo(loudness(first), 6);
-  });
-
-  test("the helper's table follows: at the volume called loud it boosts nothing", () => {
-    const s = structuredClone(DEFAULT_SETTINGS);
-    thisIsLoud(s, level(s, SONGS[0]!, -14), { systemDb: -14 });
-    const table = buildGlobalTable(s);
-    if (typeof table === "string") throw new Error(table);
-    const at = (x: number) => table.rows[Math.round((x - table.minDb) / table.stepDb)]!.slice(2);
-    expect(Math.max(...at(-14 + table.referenceLufs))).toBeLessThan(0.05);
-    expect(Math.max(...at(-24 + table.referenceLufs))).toBeGreaterThan(3);
-  });
+test("a loud that an older version saved is kept by the settings cleaner, with its preamp", () => {
+  const s = structuredClone(KNOWN_GEAR);
+  s.preampDb = -12;
+  s.gear.loud = { systemDb: -6, gainDb: 0, shiftDb: -12 };
+  const c = cleanSettings(JSON.parse(JSON.stringify(s)));
+  expect([c.preampDb, c.gear.loud]).toEqual([-12, s.gear.loud]);
 });
 
 describe("why this loud", () => {
@@ -138,30 +63,25 @@ describe("why this loud", () => {
 
   test("after loud is set, the system volume it was set at counts as 0", () => {
     const s = structuredClone(DEFAULT_SETTINGS);
-    s.playerVolumeDb = -10;
-    thisIsLoud(s, level(s, SONGS[0]!, -12), { ownVolume: true, systemDb: -12 });
-    const p = loudPath(s, level(s, SONGS[0]!, -12), -12);
-    expect(p.steps.map((x) => [x.id, x.db])).toContainEqual(["system", 0]);
-    expect(p.steps.find((x) => x.id === "song")!.db - 0).toBeCloseTo(-s.preampDb + 0, 0);
-    expect(p.heard).toBe(0);
+    s.preampDb = -10;
+    s.gear.loud = { systemDb: -12, gainDb: 0, shiftDb: -10 };
+    expect(loudPath(s, level(s, SONGS[0]!, -12), -12).steps.map((x) => [x.id, x.db])).toContainEqual(["system", 0]);
   });
 
   test("a song at its ceiling says so, with the true peak when it is known", () => {
     const s = structuredClone(DEFAULT_SETTINGS), quiet = SONGS[2]!;
     const r = level(s, quiet);
     expect(r.clipCutDb).toBeCloseTo(-7.8, 6);
-    expect(loudReason(s, r, null)).toBe("This song cannot go louder");
     expect(loudPath(s, r, null).steps.at(-1)).toMatchObject({ id: "ceiling", db: -7.8 });
     expect(level(s, quiet, 0, -3).clipCutDb).toBeGreaterThan(level(s, quiet, 0).clipCutDb + 2.9);
     expect(level(s, quiet, 0, -10).clipCutDb).toBe(0);
   });
 
-  test("the system volume turned down says so", () => {
+  test("the system volume turned down has a step", () => {
     const s = structuredClone(DEFAULT_SETTINGS);
     s.playerVolumeDb = -10;
-    expect(loudReason(s, level(s, SONGS[0]!, -16), -16)).toBe("System volume is turned down");
-    s.playerVolumeDb = 0;
-    expect(loudReason(s, level(s), null)).toBe("");
+    expect(loudPath(s, level(s, SONGS[0]!, -16), -16).steps.find((x) => x.id === "system")!.db).toBeLessThan(-1);
+    expect(loudPath(s, level(s), null).steps.map((x) => x.id)).not.toContain("system");
   });
 });
 
@@ -219,18 +139,6 @@ describe("switching where there is no player volume (Browser, Whole computer)", 
     expect(s.preampDb).toBe(-20);
     expect(s.profiles[0]!.preampDb).toBe(0);
     expect(s.profiles[0]!.gear.loud).toBeUndefined();
-  });
-
-  test("its own loud stays its own, and saying loud over a borrowed one keeps it", () => {
-    const s = two();
-    to(s, (s) => switchProfile(s, builtin(s)));
-    thisIsLoud(s, level(s));
-    expect(s.gear.loud!.borrowed).toBeUndefined();
-    const own = out(s);
-    to(s, (s) => switchProfile(s, "a"));
-    to(s, (s) => switchProfile(s, builtin(s)));
-    expect(out(s)).toBe(own);
-    expect(s.gear.loud!.borrowed).toBeUndefined();
   });
 
   test("a preamp changed on a borrowing profile is kept", () => {

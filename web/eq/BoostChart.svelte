@@ -34,11 +34,11 @@
   const PW = $derived(Math.max(100, W - PL - PR));
   const N = 61;
 
-  // Always shows the curves, greyed while the effects are off. Same computeLevel as the audio.
+  // Always shows the curves, greyed while the boost is off. Same computeLevel as the audio.
   const curves = $derived.by(() => {
     const [lo, hi] = range;
     const levels = Array.from({ length: N }, (_, i) => lo + ((hi - lo) * i) / (N - 1));
-    const s = { ...app.settings, eqEnabled: true, volumeEqEnabled: true };
+    const s = { ...app.settings, volumeEqEnabled: true };
     const results = levels.map((l) => atLevel(l, { settings: s }));
     if (ear) return { levels, groups: app.settings.groups.flatMap((g, ci) => (ear.groups.includes(g.id) ? [{ id: g.id, name: g.name, ci, ys: levels.map((l) => ear.curve(g.id, l)) }] : [])) };
     return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ci: gi, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
@@ -132,7 +132,7 @@
   const off = $derived(offText());
   // the level of the preview's slider (or the playing volume), with its boosts
   const level = $derived(levelProp ?? previewLevel());
-  const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: ear ? player.boostOverride : null }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: ear?.blind ? ear.curve(g.id, level) : g.boostDb })).filter((g) => !ear || ear.groups.includes(g.id)) });
+  const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, volumeEqEnabled: true }, override: ear ? player.boostOverride : null }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: ear?.blind ? ear.curve(g.id, level) : g.boostDb })).filter((g) => !ear || ear.groups.includes(g.id)) });
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
   // the marker names under the axis

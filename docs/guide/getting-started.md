@@ -6,7 +6,7 @@ Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge.
 
 ![An equalizer that follows your volume](../screenshots/hear.webp)
 
-After that the address shows the home page: press **Open** under **Music player** to play music. If you picked Browser or Whole computer before, this switches back to Dreepy player. Your music is read in the browser and stays on your device.
+It stays under Settings, **Advanced**, **Intro**. After the first time the address shows the home page: press **Open** under **Music player** to play music. If you picked Browser or Whole computer before, this switches back to Dreepy player. Your music is read in the browser and stays on your device.
 
 To install it as an app, press **Install** under **Install app** on the home page, or in the sidebar (or use the install button in the address bar). Other browsers show a note on how to install by hand.
 
@@ -26,7 +26,7 @@ A browser can forget picked files when the page reloads. If Dreepy says so, pick
 
 Click an album, then a song. Search, playlists, liked songs and the queue are in the sidebar and the right panel.
 
-At the bottom of the sidebar is a picture of what the volume boost adds or takes away at this volume, with one colour and value per group. To show something else there, click it: that opens the choices, under Settings, **Advanced**, **Sidebar visualiser**.
+At the bottom of the sidebar is a picture of what the volume boost adds or takes away at this volume, with one colour and value per group. To show something else there, click it: that opens the choices, under Settings, **Visualiser**.
 
 **Theatre mode** fills the screen with the cover, the song and the controls, with the lyrics and the queue beside them or on their own. Open it with the button to the right of the volume, with Alt+T, or with a right click on the song in the player bar. Escape or Back closes it.
 
@@ -34,21 +34,17 @@ At the bottom of the sidebar is a picture of what the volume boost adds or takes
 
 The slider in the player bar is the player volume, in %. Without the helper, set your system volume once, to the loudest you would ever want, and use this slider from then on. The more you turn it down, the more bass and treble Dreepy adds. At full volume it adds nothing.
 
-## 5. Say what is loud
+## 5. Loudness
 
-Click the **%** next to the volume slider (or open Settings, **Loudness**). It says how loud it is now against your loud, which is 100%. The picture shows what Dreepy adds: the line sinks as you turn down, and bass and treble are held up. Drag it up or down, or use the arrow keys.
+Click the **%** next to the volume slider (or open Settings, **Loudness**).
 
-![The Volume page](../screenshots/volume.webp)
+![The Loudness page](../screenshots/volume.webp)
 
-Press **Set**, turn the slider until the music is loud to you, and press **This is loud**. That is now 100%, with nothing added there; **Undo** puts it back. Keep the system volume where it was when you said it. If you used Dreepy before, your old gain is your loud and nothing sounds different.
-
-**Why this loud** lists each step from the song to your ear: the song, how it is evened out, your loud, the system volume, your volume, and what holds the sound back, if anything does.
-
-Below that, the same page has the headphones' numbers, the **Volume limit** (60% by default: above it the sound is cut), the preamp in dB and your volume markers.
+**Why this loud** lists each step from the song to your ear: the song, how it is evened out, the preamp, the system volume, your volume, and what holds the sound back, if anything does. The same page has the helper, the headphones' numbers, the **Volume limit** (60% by default: above it the sound is cut), the preamp in dB and your volume markers.
 
 ## Profiles
 
-A profile holds what belongs to one pair of headphones (or speakers): the equalizer, the volume boost with its amount and switches, the headphones with their curves, markers and volume limit, and your loud. Pick one at **Listening on**, on the Sound page and on the Volume, Volume boost and Equalizer pages. All of it changes together.
+A profile holds what belongs to one pair of headphones (or speakers): the equalizer, the volume boost with its switches, the headphones with their curves, markers and volume limit, and the preamp. Pick one at **Listening on**, on the Sound page and on the Magic finder, Volume boost and Equalizer pages. All of it changes together.
 
 The same list has:
 
@@ -56,7 +52,7 @@ The same list has:
 - **Duplicate**: a copy of the one in use.
 - **Rename…** and **Remove…**. The first profile, **Roughly AirPods Pro 3**, stays: its headphones and levels are yours to change, and a change to its equalizer or boost groups is saved in a copy.
 
-What you change goes into the profile in use, imported curves and EQ files too. **All effects**, **Spatial audio**, convolution and the player volume are the same for every profile. Switching may lower the player volume, so that the sound does not jump; switching back restores it.
+What you change goes into the profile in use, imported curves and EQ files too. **Spatial audio**, the room file and the player volume are the same for every profile. Switching may lower the player volume, so that the sound does not jump; switching back restores it.
 
 If you used Dreepy before, your EQ profile and gear profile in use are now one profile and sound as before. Each other EQ profile got the headphones you were using, and each other gear profile the sound you were using.
 
@@ -64,7 +60,7 @@ If you used Dreepy before, your EQ profile and gear profile in use are now one p
 
 By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Where it works](modes.md). Settings (the gear button in the player bar) opens one page, **Sound**:
 
-- On the left, the graph, **Boost** and its switch, and **Hold for original**: hold it (mouse, finger, Space or Enter) to hear the music without the boost, the equalizer and the convolution. It is there with the music player, not for Browser or Whole computer. Under it, the [Magic finder](volume-boost.md#magic-finder).
-- On the right, where Dreepy works, what you listen on, **Loudness**, **Set by ear**, **Equalizer** (each filter has a switch here; the rest is under **Full equalizer**), **Spatial audio**, **Library**, and **Advanced** with everything else.
+- On the left, the graph, one **Boost** slider per group, and **Hold for original**: hold it (mouse, finger, Space or Enter) to hear the music without the boost, the equalizer and the room file. It is there with the music player, not for Browser or Whole computer.
+- On the right, where Dreepy works, then **Listening on**, **Loudness**, **Set by ear**, [**Magic finder**](volume-boost.md#magic-finder), **Equalizer** (with the switches **EQ** and **By volume**; the bands are under it and under **Full equalizer**), **Spatial audio** and **Library**, and below them **Visualiser**, **Export and reset**, **Loudness lab** and **Advanced**.
 
 ![Settings, Sound](../screenshots/sound.webp)

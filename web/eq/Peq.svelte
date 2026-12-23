@@ -47,11 +47,11 @@
   const offset = $derived(normOffset(iem));
   const iemY = $derived(iem ? interpolateCurve(iem.points, freqs).map((v) => v + offset) : freqs.map(() => NORM_DB));
   const eqY = $derived(iemY.map((v, i) => v + eq[i]!));
-  const offY = $derived(s.eqEnabled && s.fixedEnabled || !bands.length ? null : combinedResponseDb(bands, freqs, SR).map((v, i) => iemY[i]! + v));
+  const offY = $derived(s.fixedEnabled || !bands.length ? null : combinedResponseDb(bands, freqs, SR).map((v, i) => iemY[i]! + v));
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const nm = $derived(gearName(app.settings.gear.kind));
   // what is on top of the gear's own curve now, by name; with nothing on there is only the gear
-  const added = $derived([s.eqEnabled && s.fixedEnabled && "EQ", !offText() && "boost"].filter(Boolean).join(" and "));
+  const added = $derived([s.fixedEnabled && "EQ", !offText() && "boost"].filter(Boolean).join(" and "));
   const lines = $derived([
     ...(added ? [{ key: "eq", name: `With ${added}`, ys: eqY, color: "var(--text)" }] : []),
     { key: "iem", name: nm, ys: iemY, color: "var(--text-off)", thin: true },
@@ -166,7 +166,7 @@
       <button class="btn" disabled={!bands.length} onclick={reset}>Reset</button>
     </div>
 
-    <div class="set-block editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
+    <div class="set-block editor" class:dim={!s.fixedEnabled}>
       <div class="labels"><span class="lo">On</span><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
       <div class="bands">
         {#each bands as f, i (i)}

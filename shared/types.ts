@@ -126,10 +126,13 @@ export type LevelUnit = "percent" | "db";
 
 export interface Settings {
   version: 1;
-  eqEnabled: boolean; // master switch
+  eqEnabled: boolean; // no switch any more: always true (cleanSettings). The extension's math still reads it
+  roomOff?: boolean; // the room file has yet to be switched off, once
   fixedEnabled: boolean;
   volumeEqEnabled: boolean;
-  /** One knob over all volume groups: their boost times this, 0..MAX_BOOST_AMOUNT. Absent = 1. */
+  /** The share of the groups' boost while the Magic finder's change comes in, 0..1. Never kept (cleanSettings). */
+  boostEase?: number;
+  /** An older version's one knob over all volume groups: their boost times this. 1 once folded into the gains (foldAmount). */
   boostAmount?: number;
   profiles: Profile[]; // the active one's saved entry may be behind; the values of ProfileContent below are what is used
   profileId: string;

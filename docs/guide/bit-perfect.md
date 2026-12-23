@@ -9,7 +9,7 @@ It works on **Windows and Linux**, in Dreepy's player. It is new: it has been te
 **Turn your DAC or amplifier down first.** Songs play at full level, which can be far louder than you are used to.
 
 1. Start the helper (a recent one).
-2. Open Settings, **Where it works**, and switch on **Bit-perfect playback**. Read the warning and press **Turn on**.
+2. Open Settings, **Advanced**, and switch on **Bit-perfect playback**. Read the warning and press **Turn on**.
 3. Pick the **Output device**, or leave the system's default.
 4. Press play.
 
@@ -17,8 +17,8 @@ It works on **Windows and Linux**, in Dreepy's player. It is new: it has been te
 
 | | |
 |---|---|
-| Volume | Set it on your DAC or amplifier. Dreepy's volume controls, "your loud", the preamp and the system volume slider are off, and the computer's volume may not apply |
-| Volume boost, equalizer, convolution, spatial audio, ReplayGain, even loudness | Not applied. The Boost slider, the Magic finder and Hold for original are off, and Dreepy's volume limit does not apply either |
+| Volume | Set it on your DAC or amplifier. Dreepy's volume controls, the preamp and the system volume slider are off, and the computer's volume may not apply |
+| Volume boost, equalizer, room file, spatial audio, ReplayGain, even loudness | Not applied. The Boost sliders, the Magic finder and Hold for original are off, and Dreepy's volume limit does not apply either |
 | Equalizer APO, EasyEffects | Skipped |
 | Other apps | Cannot use the same device while Dreepy has it (it keeps it while paused, until you close the tab, switch this off or leave the player) |
 | Visualiser, the boost in the sidebar | Nothing to show: the browser does not get the sound. The boost is a flat line |

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Spatial & convolution: how Atmos songs play (the head model, switched while the song plays), and the BRIR. Both are the player's only.
+  // Spatial audio: how Atmos songs play (the head model, switched while the song plays), and the room file for stereo songs. The
+  // head models are the player's only; the room file also works on the whole computer.
   import { hasPlayer } from "../../shared/mode";
   import type { SpatialRender } from "../../shared/openjoc";
   import { SPATIAL_MODES, cleanSpatialMode, hrtfOf, isWide, withWide } from "../../shared/spatial/config";
@@ -42,10 +43,10 @@
 
 {#if place === "browser"}<NeedsPlayer at="spatial" />{:else}
 <section class="set-sec">
-  <div class="set-sec-hd"><h3 class="sec-title">Spatial audio</h3></div>
+  <div class="set-sec-hd"><h3 class="sec-title">Atmos songs</h3></div>
   {#if !hasPlayer(place)}<NeedsPlayer at="spatial" />{:else}
-  <p class="sec-sub">Atmos files in 3D on headphones. Switch heads while a song plays and keep the one you like.</p>
-  <div class="heads" role="radiogroup" aria-label="Spatial audio">
+  <p class="sec-sub">In 3D on headphones. Switch heads while a song plays.</p>
+  <div class="heads" role="radiogroup" aria-label="Atmos songs">
     {#each SPATIAL_MODES as m (m)}
       <button role="radio" aria-checked={m === mode} class:on={m === mode} aria-label={TEXT[m]!.name} onclick={() => choose(m)}>
         <b>{TEXT[m]!.name}</b><span>{TEXT[m]!.line}</span><small class:now={m === plays}>{says(m)}</small></button>
@@ -75,7 +76,8 @@
   {/if}
 </section>
 <section class="set-sec">
-  <div class="set-sec-hd"><h3 class="sec-title">Convolution</h3></div>
+  <div class="set-sec-hd"><h3 class="sec-title">Stereo songs</h3></div>
+  <p class="sec-sub">Also Atmos songs played as Stereo.</p>
   <Brir />
 </section>
 {/if}

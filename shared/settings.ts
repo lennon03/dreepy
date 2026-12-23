@@ -3,8 +3,8 @@ import { CURVE_KINDS, PARAMS, type ParamKey } from "./boostcurves";
 import { BUILTIN_ID, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB } from "./defaults";
 import { cleanLab } from "./loudness/config";
 import { MAGIC_MAX_DB, MAGIC_MIN_DB } from "./magic";
-import { MAX_BOOST_AMOUNT } from "./math";
-import { canon, CONTENT, contentOf, freeName, sameContent } from "./profiles";
+import { boostAmountOf, MAX_BOOST_AMOUNT } from "./math";
+import { canon, CONTENT, contentOf, freeName, sameContent, foldAmount, forkBuiltin } from "./profiles";
 import { cleanSpatialMode } from "./spatial/config";
 import type { CurveData, CurveParams, EarPoint, EarResult, Filter, Gear, Marker, Profile, ProfileContent, Settings, VolumeGroup } from "./types";
 
@@ -202,15 +202,38 @@ export function cleanSettings(raw: unknown, exactIds: string[] = []): Settings {
   const { gearProfiles: _, gearProfileId: __, savedProfileId: ___, ...rest } = x;
   const s: Settings = {
     ...d, ...rest, version: 1,
-    eqEnabled: bool(x.eqEnabled, true), ...now,
+    eqEnabled: true, ...now,
     profiles: entries as Profile[], profileId: active.id, earResults: earResults(x.earResults),
     levelUnit: oneOf(x.levelUnit, ["percent", "db"], "db"), lowMarginDb: num(x.lowMarginDb, 0, 40, 0),
     abIds: [...new Set((Array.isArray(x.abIds) ? x.abIds : []).filter(fin))].slice(0, 12),
     playerVolumeDb: num(x.playerVolumeDb, PLAYER_MIN_DB, 0, d.playerVolumeDb), spatialMode: cleanSpatialMode(x.spatialMode), loudnessLab: cleanLab(x.loudnessLab), magicRefDb: num(x.magicRefDb, MAGIC_MIN_DB, MAGIC_MAX_DB, NaN),
   };
   if (!s.loudnessLab) delete s.loudnessLab;
+  if (x.eqEnabled === false) effectsOff(s);
+  if (s.roomOff !== true) delete s.roomOff;
+  delete s.boostEase;
   if (!fin(s.magicRefDb)) delete s.magicRefDb;
-  return JSON.parse(JSON.stringify(s)); // nothing shared between the active values and the lists
+  const out: Settings = JSON.parse(JSON.stringify(s)); // nothing shared between the active values and the lists
+  foldAmounts(out);
+  return out;
+}
+
+/** Each profile's "Amount" into its gains, once. The built-in profile's sound is not edited: in use, what it held moves to a profile of
+ *  its own; not in use, its amount stays until it is. */
+function foldAmounts(s: Settings) {
+  for (const p of s.profiles) if (p.id !== BUILTIN_ID || boostAmountOf(p) < 0.025) foldAmount(p);
+  if (s.profileId !== BUILTIN_ID) return void foldAmount(s);
+  if (boostAmountOf(s) === 1 || !foldAmount(s)) return; // untouched, or it cannot
+  let id = "p-amount";
+  while (s.profiles.some((p) => p.id === id)) id += "x";
+  forkBuiltin(s, id);
+}
+
+/** There is no switch for all effects any more: whoever had it off keeps the silence through each effect's own switch, in every profile. */
+function effectsOff(s: Settings) {
+  for (const c of [s, ...s.profiles]) c.fixedEnabled = c.volumeEqEnabled = false;
+  if (s.loudnessLab) s.loudnessLab.mode = "off";
+  s.roomOff = true; // the room file is stored elsewhere (web/core/brir.svelte.ts)
 }
 
 export interface Exported { settings: Settings; curves: CurveData[] }
