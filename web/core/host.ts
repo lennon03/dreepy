@@ -1,6 +1,7 @@
 // What a host other than the website can replace. The website runs on the defaults; web/android/main.ts changes them before it mounts.
 // Read these when something runs, not when a module loads: the host sets them after the imports are done.
 import type { Component } from "svelte";
+import type { DirHandle, FileHandle } from "./web/files";
 
 export const host = {
   /** The player's screen; null: web/App.svelte. */
@@ -11,4 +12,8 @@ export const host = {
   onboarding: true,
   /** Last.fm scrobbling. */
   lastfm: true,
+  /** A folder or song handle as read back from IndexedDB, with its methods again (a browser's own handles keep theirs). */
+  reviveHandle: <H extends DirHandle | FileHandle>(h: H): H => h,
+  /** A remembered folder was removed from the library. */
+  releaseFolder: (_: DirHandle): void => {},
 };

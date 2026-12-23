@@ -12,7 +12,12 @@ export interface DirHandle {
   getFileHandle(name: string): Promise<FileHandle>;
   isSameEntry(other: DirHandle): Promise<boolean>;
 }
-export interface FileHandle { kind: "file"; name: string; getFile(): Promise<File> }
+export interface FileHandle {
+  kind: "file"; name: string;
+  getFile(): Promise<File>;
+  /** A host's cheaper stand-in for scanning: size, date and the parts read for tags, without the whole file. */
+  peek?(): Promise<File>;
+}
 type DirPicker = (o?: { id?: string; mode?: "read" }) => Promise<DirHandle>;
 
 /** A file found in a picked folder: its path inside the folder, and a way to read it. */

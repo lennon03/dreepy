@@ -1,5 +1,6 @@
 // The Android app (build-android.ts): the same pages as the website, opening straight on the player.
 // No install offer, no update toast and no precache: the files come with the app.
+import "./shims/folders"; // first: files.ts looks for showDirectoryPicker when it loads
 import { mount } from "svelte";
 import Root from "../Root.svelte";
 import { host } from "../core/host";

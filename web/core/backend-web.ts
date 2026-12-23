@@ -13,6 +13,7 @@ import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGai
 import type { Backend, GainResult } from "./backend";
 import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
+import { host } from "./host";
 import { asHeard, failureMemory } from "./web/measuring";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
 import { parseLyrics } from "../../shared/lyrics";
@@ -51,8 +52,8 @@ const stem = (path: string) => path.replace(/\.[^.]+$/, "");
 let loading: Promise<void> | null = null;
 const load = () => (loading ??= (async () => {
   const [f, t, p, keys] = await Promise.all([idb.all<WebFolder>("folders"), idb.all<WebTrack>("tracks"), idb.all<Playlist>("playlists"), idb.keys("art")]);
-  for (const x of f) folders.set(x.id, x);
-  for (const x of t) tracks.set(x.id, x);
+  for (const x of f) { if (x.handle) x.handle = host.reviveHandle(x.handle); folders.set(x.id, x); }
+  for (const x of t) { if (x.handle) x.handle = host.reviveHandle(x.handle); tracks.set(x.id, x); }
   for (const x of p) playlists.set(x.id, x);
   await Promise.all(keys.map(async (k) => { const b = await idb.get<Blob>("art", k); if (b) art.set(String(k), b); }));
 })());
@@ -78,7 +79,7 @@ async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string,
   setScan({ total: scanStatus.total + found.length });
   for (const f of found) {
     try {
-      const file = await read(f);
+      const file = await (f.handle?.peek?.() ?? read(f));
       const was = old.get(f.path);
       let t: WebTrack;
       // a record from before E-AC-3 support (no `spatial`) of a song without a gain is read again once
@@ -198,10 +199,10 @@ async function fileOf(id: number, ask: boolean): Promise<File> {
   if (!t || !folder) throw new Error("song not found");
   if (t.handle && folder.handle) {
     // asking outside a click throws: that is no access too, not a broken song
-    if (!(await allowed(folder.handle, ask).catch(() => false))) throw noAccess(`Dreepy needs access to "${folder.path}" again. Press play once more and allow it.`);
+    if (!(await allowed(folder.handle, ask).catch(() => false))) throw noAccess(host.app ? `Dreepy cannot read "${folder.path}" any more. Add the folder again in Library settings.` : `Dreepy needs access to "${folder.path}" again. Press play once more and allow it.`);
     return t.handle.getFile();
   }
-  throw noAccess(`Pick "${folder.path}" again in Library settings: this browser forgets picked files when the page reloads.`);
+  throw noAccess(host.app ? "Add this song again in Library settings: single songs are forgotten when the app closes." : `Pick "${folder.path}" again in Library settings: this browser forgets picked files when the page reloads.`);
 }
 
 /** Songs OpenJOC decodes (E-AC-3) are measured in a worker, in the render that will play; the rest are decoded by the browser. `render` is set for the first only. */
@@ -376,8 +377,10 @@ export const webBackend: Backend = {
     await load();
     await scanning;
     for (const t of [...tracks.values()]) if (t.folderId === id) await dropTrack(t.id);
+    const handle = folders.get(id)?.handle;
     folders.delete(id);
     await idb.del("folders", id);
+    if (handle) host.releaseFolder(handle);
     for (const p of playlists.values()) {
       const ids = p.trackIds.filter((x) => tracks.has(x));
       if (ids.length !== p.trackIds.length) { p.trackIds = ids; await idb.put("playlists", p); }
@@ -395,7 +398,7 @@ export const webBackend: Backend = {
         await scanFolder(f, list.files, list.covers, true);
       }
       const forgotten = [...folders.values()].find((f) => !f.handle && [...tracks.values()].some((t) => t.folderId === f.id && !picked.has(t.id)));
-      if (forgotten && !scanStatus.error) setScan({ error: `Pick "${forgotten.path}" again to read it: this browser forgets picked files when the page reloads.` });
+      if (forgotten && !scanStatus.error) setScan({ error: host.app ? "Single songs are forgotten when the app closes. Add them again to play them." : `Pick "${forgotten.path}" again to read it: this browser forgets picked files when the page reloads.` });
     });
   },
 

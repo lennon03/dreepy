@@ -10,8 +10,10 @@ console.log("bundling web (Android)...");
 const { urls, write, version } = await buildSite({
   entry: "web/android/main.ts",
   out,
-  // no Last.fm in the app, so none in its guide
+  // no Last.fm in the app, so none in its guide; and no browser that forgets folders
   guide: (md) => md
+    .replace("A browser can forget picked files when the page reloads. If Dreepy says so, pick the folder again.", "Single songs added with **Add Songs** are forgotten when the app closes. Folders are kept.")
+    .replace("## The page forgot my music\n\nThe browser forgets picked files when the page reloads. Pick the folder again under Settings, Library.", "## The app forgot my songs\n\nSingle songs are forgotten when the app closes. Add their folder under Settings, Library.")
     .replace(/\n## Last\.fm[\s\S]*$/, "")
     .replace("# Lyrics and Last.fm", "# Lyrics")
     .replace("[Lyrics and Last.fm](lyrics-lastfm.md): lyrics beside the player, and scrobbling.", "[Lyrics](lyrics-lastfm.md): lyrics beside the player."),
