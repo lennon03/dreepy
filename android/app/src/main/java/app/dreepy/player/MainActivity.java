@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FoldersPlugin.class);
         registerPlugin(MediaControlsPlugin.class);
         registerPlugin(PhoneVolumePlugin.class);
+        registerPlugin(SongIndexPlugin.class);
         registerPlugin(SyncPlugin.class);
         registerPlugin(UsbOutputPlugin.class);
         super.onCreate(savedInstanceState);

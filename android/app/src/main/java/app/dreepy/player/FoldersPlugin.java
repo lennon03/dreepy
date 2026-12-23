@@ -16,6 +16,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Music folders over the Storage Access Framework (web/android/shims/saf.ts). */
 @CapacitorPlugin(name = "Folders")
@@ -24,6 +26,9 @@ public class FoldersPlugin extends Plugin {
     private static final String[] COLUMNS = {
         Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED,
     };
+
+    // Capacitor runs plugin calls one after another: listings go side by side here
+    private final ExecutorService lists = Executors.newFixedThreadPool(4);
 
     @PluginMethod
     public void pick(PluginCall call) {
@@ -59,6 +64,10 @@ public class FoldersPlugin extends Plugin {
     /** One query for all children: DocumentFile.listFiles asks again for every one of them. */
     @PluginMethod
     public void list(PluginCall call) {
+        lists.execute(() -> query(call));
+    }
+
+    private void query(PluginCall call) {
         try {
             Uri tree = Uri.parse(call.getString("tree"));
             Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, call.getString("id"));
