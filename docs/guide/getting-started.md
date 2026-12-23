@@ -38,6 +38,20 @@ Press **Set**, turn the slider until the music is loud to you, and press **This 
 
 **Advanced** on the same page has the headphones' numbers, the **Volume limit** (60% by default: above it the sound is cut), the preamp in dB and your volume markers.
 
+## Profiles
+
+A profile holds what belongs to one pair of headphones (or speakers): the equalizer, the volume boost with its amount and switches, the headphones with their curves, markers and volume limit, and your loud. Pick one at **Listening on**, on the Sound page and on the Volume, Volume boost and Equalizer pages. All of it changes together.
+
+The same list has:
+
+- **Add…**: a new profile with the built-in sound and unknown headphones.
+- **Duplicate**: a copy of the one in use.
+- **Rename…** and **Remove…**. The first profile, **Roughly AirPods Pro 3**, stays: its headphones and levels are yours to change, and a change to its equalizer or boost groups is saved in a copy.
+
+What you change goes into the profile in use, imported curves and EQ files too. **All effects**, **Spatial audio**, convolution and the player volume are the same for every profile. Switching may lower the player volume, so that the sound does not jump; switching back restores it.
+
+If you used Dreepy before, your EQ profile and gear profile in use are now one profile and sound as before. Each other EQ profile got the headphones you were using, and each other gear profile the sound you were using.
+
 ## Next
 
 By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Where it works](modes.md). Settings (the gear button in the player bar) opens one page, **Sound**:

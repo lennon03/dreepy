@@ -2,6 +2,7 @@
 // holds saved shapes, with a hash of what the version before made of each: what was active, and what switching to each other EQ profile
 // or gear profile gave (computeLevel, the audio chain's targets and the helper's table).
 import { expect, test } from "bun:test";
+import { cleanSettings as extensionSettings } from "../extension/settings";
 import { Engine } from "../web/core/engine";
 import before from "./fixtures/profiles-before.json";
 import { buildGlobalTable } from "./global";
@@ -83,3 +84,12 @@ test("an export of the version before imports with the same sound", () => {
     expect([shape, sound(x.settings)]).toEqual([shape, active]);
   }
 }, 60_000);
+
+test("what is saved is valid for the extension, installed older versions included, with the same sound", () => {
+  for (const [shape, { raw }] of shapes) {
+    const s = open(raw), got = extensionSettings(JSON.parse(JSON.stringify(stored(s))))!;
+    const level = (x: Settings) => computeLevel({ settings: { ...x, playerVolumeDb: 0 }, windowsVolumeDb: -10, track: { trackGainDb: -6, loudnessLufs: -12 }, sampleRate: 48000 }).finalLevelDb;
+    expect([shape, level(got)]).toEqual([shape, level(s)]);
+    expect(got.profiles.find((p) => p.id === got.profileId)?.name).toBe(s.profiles.find((p) => p.id === s.profileId)!.name);
+  }
+});
