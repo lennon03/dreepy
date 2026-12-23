@@ -9,9 +9,11 @@ import { PANS, SIGNS } from "./display";
 import { hearPart, LONG } from "./isolate.svelte";
 import { monitor } from "./monitor.svelte";
 import { ARC, BANDS, FALL, LIGHTS, placeOf, RING, Room, SPEAKERS, STEPS, TICK, TINT, TUBE } from "./ringScene";
+import { RING_FRESH, ringPaced } from "./sharpness";
 import { SLOTS } from "./timeline";
 
 const EAR = [[170, 120, 60, 0, 0], [130, 170, 150, 60, 0], [60, 150, 170, 130, 60], [60, 140, 170, 140, 100], [0, 20, 60, 120, 170], [140, 165, 160, 140, 140]]; // by kind
+let kept = RING_FRESH.sharp; // where it was last: it starts there when opened again
 export function mount(box, first) {
 const D = monitor.display, earBands = (s) => EAR[D.kind[s]];
 box.innerHTML = '<canvas tabindex="0" aria-label="The room. Drag or use the arrow keys to look around."></canvas><div class="names"></div><div class="card"></div>';
@@ -241,13 +243,13 @@ canvas.onpointerup = canvas.onpointercancel = (e) => {
 };
 canvas.onkeydown = (e) => { const k = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (k) { e.preventDefault(); turn(...k); } };
 
-let raf = 0, before = 0, frames = 0, sharp = 2, late = 0, seen = 0;
-const ratio = () => Math.min(sharp, devicePixelRatio || 1);
+let raf = 0, before = 0, frames = 0, paced = { ...RING_FRESH, sharp: kept };
+const ratio = () => Math.min(paced.sharp, devicePixelRatio || 1);
 /** A slow graphics card gets fewer pixels, not fewer pictures. */
-function pace(dt) {
-  late += dt; if (++seen < 45) return;
-  if (late / seen > 0.021 && sharp > 1) { sharp = Math.max(1, Math.min(sharp, devicePixelRatio || 1) - 0.25); room.resize(box.clientWidth, box.clientHeight, ratio()); }
-  late = seen = 0;
+function pace(gap) {
+  const was = paced.sharp;
+  paced = ringPaced(paced, gap, devicePixelRatio || 1);
+  if (paced.sharp !== was) { kept = paced.sharp; room.resize(box.clientWidth, box.clientHeight, ratio()); }
 }
 function wake() { raf ||= requestAnimationFrame(frame); }
 function tune() {
@@ -258,8 +260,8 @@ function tune() {
   rename();
 }
 function frame(now) {
-  raf = 0; const dt = before ? Math.min(0.1, (now - before) / 1000) : TICK; before = now;
-  tune(); heard = playing; hear(dt); write(dt); pace(dt);
+  raf = 0; const gap = before ? now - before : 0, dt = gap ? Math.min(0.1, gap / 1000) : TICK; before = now;
+  tune(); heard = playing; hear(dt); write(dt); pace(gap);
   const moving = look(dt), settling = lit.some((v, i) => v !== wants(i));
   room.draw(); place();
   if (moving || settling || held) wake(); else if (!playing) before = 0;

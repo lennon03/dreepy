@@ -31,3 +31,23 @@ export function paced(s: Sharpness, gap: number): Sharpness {
   if (pace < SLOW_MS || s.step + 1 >= STEPS.length) return next;
   return { ...next, step: s.step + 1, before: pace };
 }
+
+/**
+ * The Ring's sharpness, in pixels per css pixel. A slow picture is nearly all its pixels, so it goes at once as far down as its time asks,
+ * instead of in small steps that each take long to be measured.
+ */
+export interface Pace { sharp: number; gaps: number[]; span: number; skip: number }
+
+export const RING_FRESH: Pace = { sharp: 2, gaps: [], span: 0, skip: 1 };
+
+/** After another picture, `gap` ms after the one that asked for it (0: it was at rest). `dpr`: the screen's pixels per css pixel. */
+export function ringPaced(p: Pace, gap: number, dpr: number): Pace {
+  if (gap < 1 || gap > 2000) return { ...p, gaps: [], span: 0 }; // at rest, or the page was hidden
+  const gaps = [...p.gaps, gap], span = p.span + gap;
+  if (gaps.length < 4 || span < 500) return { ...p, gaps, span };
+  const pace = gaps.sort((a, b) => a - b)[gaps.length >> 1]!, next = { ...p, gaps: [], span: 0 };
+  if (p.skip > 0) return { ...next, skip: p.skip - 1 };
+  const now = Math.min(p.sharp, dpr);
+  if (pace <= 21 || now <= 1) return next;
+  return { ...next, sharp: Math.max(1, now * Math.max(0.5, Math.sqrt(16.7 / pace))) };
+}
