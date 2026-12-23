@@ -139,7 +139,7 @@ function bridge() {
     return { ...open, ok: true };
   };
   w.Capacitor = {
-    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status", "permit", "volume"]) }],
+    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork", "theatre"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status", "permit", "volume"]) }],
     convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
     async nativePromise(plugin: string, method: string, o: any) {
       if (plugin === "Folders") {
@@ -159,7 +159,8 @@ function bridge() {
 
 const exe = process.env.BROWSER ?? ["/usr/bin/google-chrome", "/opt/pw-browsers/chromium"].find((p) => existsSync(p));
 const browser = await chromium.launch({ executablePath: exe, args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--no-sandbox"] });
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, // the WebView's own, which the pages read (core/mobile.ts)
+  userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36" });
 const page = await ctx.newPage();
 const errors: string[] = [];
 page.on("pageerror", (e: Error) => errors.push("pageerror: " + e.message));
@@ -198,6 +199,26 @@ const check = (ok: boolean, what: string, extra: unknown = "") => { console.log(
 const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, name + ".png") }); };
 const visible = (sel: string) => page.locator(sel).first().isVisible();
 const now = () => page.evaluate(() => getComputedStyle(document.querySelector(".shell > .now")!).visibility === "visible" && !document.querySelector<HTMLElement>(".shell > .now")!.inert);
+const back = () => page.evaluate(() => (window as any).dreepyBack() as boolean);
+/** A row of the Sound page, then rows of the pages under it. */
+const openRow = async (...names: string[]) => {
+  for (const name of names) {
+    const row = page.locator(".page .list button.row, .page .set-row.link").filter({ hasText: name }).first();
+    await row.evaluate((e: Element) => e.scrollIntoView({ block: "nearest" }));
+    await row.tap();
+    await still(); await sleep(600);
+  }
+};
+/** From the library: the Sound page (the overflow menu's Settings), and on to a page. */
+const openSettings = async (...names: string[]) => {
+  await tap(button("More"));
+  await still();
+  await page.getByRole("menuitem", { name: "Settings" }).tap();
+  await still(); await sleep(500);
+  await openRow(...names);
+};
+/** Back, step by step, until no page lies over the library (or over Now Playing). */
+const leave = async () => { for (let i = 0; i < 5 && (await page.locator(".shell .stack > .page").count()); i++) { await back(); await still(); } };
 const nowY = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".shell > .now")!).transform).m42);
 
 try {
@@ -209,10 +230,9 @@ try {
   await page.waitForFunction(() => /241 tracks|241 songs/.test(document.body.innerText), null, { timeout: 120000 }).catch(() => {});
   await sleep(1500);
   await shot("01-settings-library");
-  await tap(button("Back"));
+  check(await page.evaluate(() => (window as any).dreepyBack()), "Back leaves the library settings");
   await still();
-  await tap(button("Back"));
-  await still();
+  check(!(await visible(".page")), "for the library");
   await page.locator("section[aria-label=Tracks] .row").first().waitFor();
   await sleep(2500); // covers
   await shot("02-library-tracks");
@@ -339,11 +359,14 @@ try {
   check((await clock()) > t0 + 20, "letting go seeks", `${t0} -> ${await clock()} s`);
   check((await now()) && (await visible(`.now ${button("Pause")}`)), "a drag on the seek bars does not move the sheet or press a button");
   await tap(`.now ${button("Like")}`);
+  // the loudness beside the volume opens its page
   await tap(".now .gain");
+  await still(); await sleep(600);
+  await shot("14-loudness");
+  check(!(await now()) && (await visible(".page .path")), "the loudness button opens the Loudness page");
+  await back();
   await still();
-  await shot("14-gain-menu");
-  await page.touchscreen.tap(195, 60);
-  await still();
+  check(await now(), "and Back returns to Now Playing");
   await tap(`.now ${button("More")}`);
   await still();
   await shot("15-now-menu");
@@ -431,7 +454,7 @@ try {
   await tap(button("More"));
   await still();
   await page.getByRole("menuitem", { name: "Settings" }).tap();
-  await still();
+  await still(); await sleep(500);
   const look = page.getByRole("switch", { name: "Album art in the background" });
   await shot("ui-settings");
   await look.tap();
@@ -463,7 +486,6 @@ try {
   await still();
 
   // ---------- the album page ----------
-  const back = () => page.evaluate(() => (window as any).dreepyBack() as boolean);
   const menuitem = (name: string) => page.getByRole("menuitem", { name, exact: true }).tap();
   const inPage = (sel: string) => page.locator(".page " + sel);
   const songTitles = () => inPage(".row .t").allTextContents();
@@ -596,38 +618,57 @@ try {
   await still();
 
   // settings: from the overflow menu, and from Now Playing
-  await tap(button("More"));
-  await still();
-  await page.getByRole("menuitem", { name: "Settings" }).tap();
-  await still();
+  await openSettings();
   await shot("23-settings");
-  check(!(await page.getByRole("button", { name: "Where it works" }).count()), "no Where it works in the app");
-  for (const [name, file] of [["Sound", "24-settings-sound"], ["Equalizer", "25-settings-eq"], ["Volume boost", "26-settings-boost"], ["Set by ear", "27-settings-ear"], ["Spatial & convolution", "28-settings-spatial"], ["Headphones & volume", "29-settings-gear"], ["Advanced", "30-settings-advanced"], ["About", "31-settings-about"]]) {
-    await page.locator(".page .item", { hasText: name! }).first().tap();
-    await still(); await sleep(600);
+  const sound = () => page.locator(".page").last().innerText();
+  check(!(await page.locator(".page [data-place]").count()) && !(await sound()).includes("Visualiser"), "no places and no sidebar visualiser in the app");
+  for (const [name, file] of [["Loudness", "29-settings-gear"], ["Set by ear", "27-settings-ear"], ["Magic finder", "29b-settings-magic"], ["Library", "29c-settings-library"], ["Export and reset", "29d-settings-export"], ["Loudness lab", "29e-settings-lab"], ["Advanced", "30-settings-advanced"]]) {
+    await openRow(name!);
+    await shot(file!);
+    check(await page.locator(".page .set-hd h2").innerText().then((t) => t.endsWith(name!)), `the ${name} page`);
+    if (name === "Magic finder") check(!(await sound()).includes("Needs a computer"), "the Magic finder works on the phone's volume");
+    await back();
+    await still();
+    check(await visible(".page .sound"), `Back from ${name} goes to the Sound page`);
+  }
+  for (const [name, file] of [["Equalizer", "25-settings-eq"], ["Spatial audio", "28-settings-spatial"]]) {
+    await openRow(name!); // opens in place
+    await shot(file!);
+  }
+  await openRow("Advanced");
+  const advanced = await sound();
+  check(advanced.includes("USB DAC output") && !/Bit-perfect playback|Equalizer APO|EasyEffects|Intro/.test(advanced), "Advanced: the USB DAC, nothing of the computer's");
+  for (const [name, file] of [["Volume boost", "26-settings-boost"], ["About", "31-settings-about"]]) {
+    await openRow(name!);
     await shot(file!);
     if (name === "About") {
+      check(!(await sound()).includes("What works where"), "About says nothing of places");
       await page.getByRole("link", { name: "Open guide" }).tap();
       await still(); await sleep(600);
       await shot("32-guide");
       check(new URL(page.url()).pathname === "/player" && (await visible(".page .doc article h1")) && (await visible(".minibar .mini")), "the guide opens inside the app");
-      await tap(".page " + button("Back"));
+      await back();
       await still();
     }
-    await tap(".page " + button("Back"));
+    await tap(".page " + button("Back to Advanced")); // the page's own arrow
     await still();
   }
+  await back();
+  await still();
+  await back();
+  await still();
+  check(!(await visible(".page")), "and out to the library");
 
   // the phone's volume (PhoneVolume): the level and with it the boost follow it, until the switch is off
-  await page.locator(".page .item", { hasText: "Headphones & volume" }).tap();
-  await still(); await sleep(600);
-  const level = async () => (await page.locator(".page .set-hd .now").innerText()).trim();
+  await openSettings("Loudness");
+  // "You hear" of "Why this loud", dB
+  const level = async () => Number((await page.locator(".page .path .end .n").innerText()).replace("−", "-").replace(" dB", ""));
   const phone = async (db: number, scalar: number) => {
     await page.evaluate((v) => { const w = window as any; Object.assign(w.__phone, v); w.__volume?.({ ...w.__phone }); }, { db, scalar });
     await sleep(400);
   };
   const followRow = page.locator(".page .set-row", { hasText: "Follow the phone volume" }).first();
-  const page$ = () => page.locator(".page").innerText();
+  const page$ = () => page.locator(".page").last().innerText();
   const at40 = await level();
   check((await followRow.innerText()).includes("Now 40%"), "the phone's volume is read");
   check(!(await page$()).includes("Reminder only"), "no note to write the volume down where it is read");
@@ -635,7 +676,7 @@ try {
   await shot("31b-phone-volume");
   await phone(-40, 0.2);
   const at20 = await level();
-  check(at20 !== at40 && (await followRow.innerText()).includes("Now 20%"), "a change of the phone's volume moves the level", `${at40} -> ${at20}`);
+  check(at20 < at40 && (await followRow.innerText()).includes("Now 20%"), "a change of the phone's volume moves the level", `${at40} -> ${at20}`);
   await followRow.getByRole("switch").tap();
   await still();
   const off = await level();
@@ -650,28 +691,24 @@ try {
   await limit.press("Enter");
   await still();
   await phone(-4, 0.8);
-  check((await page$()).includes("Level") && (await page.locator(".page .set-hd .warn").count()) === 1, "over the volume limit the page warns");
-  await tap(".page " + button("Back"));
-  await still();
-  await tap(".page " + button("Back"));
-  await still();
+  check((await page$()).includes("Silent: the phone volume is over your limit"), "over the volume limit the page says so");
+  await leave();
   check((await page.locator(".cut").first().innerText()).includes("the phone volume is 80%"), "the cut is said in the phone's words");
   await page.locator(".minibar").scrollIntoViewIfNeeded();
   await shot("31c-cut");
   await page.locator(".main .cut").getByRole("button", { name: "Change limit" }).tap();
-  await still();
-  check(await followRow.isVisible(), "Change limit opens the page with the limit");
+  await still(); await sleep(500);
+  check(await limit.isVisible(), "Change limit opens the page with the limit");
   await phone(-20, 0.4);
-  await tap(".page " + button("Back"));
+  await back();
   await still();
-  await tap(".page " + button("Back"));
-  await still();
+  check(!(await visible(".page")), "Back from there leaves the settings");
   await tap(".minibar .what");
   await still();
   await tap(button("Sound settings"));
   await still(); await sleep(600);
-  check(!(await now()) && (await visible(".page .set-hd")), "sound settings from Now Playing");
-  await tap(".page " + button("Back"));
+  check(!(await now()) && (await visible(".page .sound")), "sound settings from Now Playing");
+  await back();
   await still();
   check(await now(), "Back from them returns to Now Playing");
   await tap(button("Collapse"));
@@ -685,15 +722,10 @@ try {
   if (!(await playing())) await mini$("Play");
   const before$ = await dac();
   check(!before$.calls.some((c: string) => c !== "devices") && before$.frames === 0 && before$.contexts === 1 && before$.asked === null, "USB output off: nothing of it is used, one context at the browser's rate", JSON.stringify([before$.calls, before$.contexts, before$.asked]));
-  const settings = async () => {
-    await tap(button("More"));
-    await still();
-    await page.getByRole("menuitem", { name: "Settings" }).tap();
-    await still();
-    await page.locator(".page .item", { hasText: "Headphones & volume" }).tap();
-    await still(); await sleep(600);
-  };
-  const leave = async () => { await tap(".page " + button("Back")); await still(); await tap(".page " + button("Back")); await still(); };
+  const settings = () => openSettings("Advanced");
+  /** A look at the Loudness page (the phone volume's row and the level), from the library and back. */
+  const loudness = async <T>(look: () => Promise<T>): Promise<T> => { await openSettings("Loudness"); const got = await look(); await leave(); return got; };
+  const lvl = () => level();
   const card = page.locator(".page .usb");
   // not scrollIntoViewIfNeeded: centring would also scroll the shell's clipped frame, which no finger can
   const into = (l: any) => l.evaluate((e: Element) => e.scrollIntoView({ block: "nearest" }));
@@ -721,13 +753,13 @@ try {
   await into(card);
   check((await card.innerText()).includes("Direct to DAC") && (await card.innerText()).includes("Android confirmed"), "the status says what Android confirmed");
   await shot("bp-3-on");
-  check((await followRow.innerText()).includes("Not used while"), "the phone's volume is not followed for it");
   await press(named("Diagnostics"));
   await sleep(1300);
   await into(card.locator("pre"));
   check((await card.locator("pre").innerText()).includes("accepted by Android: bit-perfect, 8000 Hz"), "the diagnostics can be read out");
   await shot("bp-4-diagnostics");
   await leave();
+  check(await loudness(async () => (await followRow.innerText()).includes("Not used while")), "the phone's volume is not followed for it");
   await mini$("Play");
   const a = await dac();
   await sleep(3000);
@@ -799,26 +831,26 @@ try {
   check((await page.evaluate(() => (window as any).__usb.calls.filter((c: any) => c.method === "volume").at(-1)?.db)) === -30, "the slider moves the DAC's volume");
   // Follow DAC volume: the DAC's dB is the system volume of the boost's level, and never of the volume limit
   const follow = card.getByRole("switch", { name: "Follow DAC volume" });
-  // "Level 45%", of the range of levels; "Over 100%" is a level with nothing boosted
-  const lvl = async () => { const t = await level(); return t.includes("Over") ? 101 : t.includes("Below") ? -1 : Number(t.replace(/\D/g, "")); };
   const key = async (db: number) => { await page.evaluate((db) => (window as any).__usb.key(db), db); await sleep(500); };
-  const unfollowed = await lvl();
+  await leave();
+  const unfollowed = await loudness(lvl);
+  await settings();
   check((await follow.getAttribute("aria-checked")) === "false" && (await card.innerText()).includes("Experimental"), "Follow DAC volume is off by default, marked experimental", unfollowed);
   await press(follow);
   await sleep(500);
-  const followed = await lvl();
-  check(followed < unfollowed - 10 && followed >= 0, "on, the level estimate takes the DAC's dB", `${unfollowed} -> ${followed}`);
   await into(follow);
   await shot("dacvol-1");
+  await leave();
+  const followed = await loudness(async () => { await shot("dacvol-2"); return lvl(); });
+  check(followed < unfollowed - 10, "on, the level estimate takes the DAC's dB", `${unfollowed} -> ${followed}`);
   const dropped = (await dac()).commands.split("flush").length;
   await key(-28);
-  check((await lvl()) > followed && (await dac()).commands.split("flush").length === dropped, "a volume key moves it, a small step keeps what waits");
+  check((await loudness(lvl)) > followed && (await dac()).commands.split("flush").length === dropped, "a volume key moves it, a small step keeps what waits");
   await key(0);
   check((await dac()).commands.split("flush").length > dropped, "a large rise of the DAC drops what waits");
-  check((await lvl()) >= unfollowed && !(await page.locator(".cut").count()) && (await page.locator(".page .set-hd .warn").count()) === 0, "at full DAC volume: no volume limit cut or warning", await level());
+  check(await loudness(async () => (await lvl()) >= unfollowed && !(await page.locator(".cut").count()) && !(await page$()).includes("over your limit")), "at full DAC volume: no volume limit cut or warning");
   await key(-30);
   check((await page.evaluate(() => (window as any).__usb.calls.filter((c: any) => c.method === "volume").length)) === 1, "following never sets the DAC's volume");
-  await leave();
   await mini$("Play");
   const d1 = await dac();
   await sleep(2000);
@@ -832,11 +864,14 @@ try {
   check(!(await playing()) && (await dac()).asked === null, "a song the driver cannot take leaves it paused, not on the speaker");
   await tap(button("Collapse"));
   await still();
-  await settings();
+  await openSettings("Loudness");
   const rerouted = await lvl();
   await phone(-30, 0.3);
-  check((await lvl()) < rerouted && !(await card.innerText()).includes("Follow DAC volume"), "off our driver the DAC's level is not used: the phone's is", `${rerouted} -> ${await lvl()}`);
+  check((await lvl()) < rerouted, "off our driver the DAC's level is not used: the phone's is", `${rerouted} -> ${await lvl()}`);
   await phone(-20, 0.4);
+  await leave();
+  await settings();
+  check(!(await card.innerText()).includes("Follow DAC volume"), "and its switch is not offered");
   await leave();
   await page.evaluate(() => (window as any).__usb.on.lost({ reason: "The DAC was unplugged" }));
   await settings();

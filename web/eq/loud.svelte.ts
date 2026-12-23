@@ -6,6 +6,7 @@ import { computeLevel, unreadSystemDb } from "../../shared/math";
 import { hasPlayer } from "../../shared/mode";
 import type { MathResult } from "../../shared/types";
 import { api, app, player } from "../core";
+import { host } from "../core/host";
 import { ext } from "../core/ext.svelte";
 import { currentPlace, usesSystemVolume } from "../core/mode.svelte";
 import { bit } from "../core/output.svelte";
@@ -40,8 +41,8 @@ class Loud {
   inPlayer = $derived(hasPlayer(currentPlace()));
   /** The helper plays the song bit-perfect: no volume of ours sets how loud it is, and none can be changed. */
   direct: boolean = $derived(this.inPlayer && bit.using);
-  /** The system volume while it is followed, dB; else null. */
-  systemDb: number | null = $derived(usesSystemVolume() && app.windowsVolume.available ? app.windowsVolume.db : null);
+  /** The system volume while it is followed, dB; else null. (The app's DAC volume stands in for it where the boost follows that.) */
+  systemDb: number | null = $derived(host.dacDb?.() ?? (usesSystemVolume() && app.windowsVolume.available ? app.windowsVolume.db : null));
   /** The tabs' own volume, where it is what sets the level. */
   private tabDb: number | null = $derived(!this.inPlayer && currentPlace() === "browser" && !usesSystemVolume() ? (ext.status?.webVolumeDb ?? null) : null);
   /** A song of ours is what is being described. */

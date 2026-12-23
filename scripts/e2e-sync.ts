@@ -96,10 +96,11 @@ function bridge(port: number) {
   w.androidBridge = {};
   w.Capacitor = {
     PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) },
-      { name: "Sync", methods: methods(["start", "stop", "reply", "writable", "allowWrite"]) }],
+      { name: "Sync", methods: methods(["start", "stop", "reply", "writable", "allowWrite"]) }, { name: "UsbOutput", methods: methods(["devices", "close"]) }],
     convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
     async nativePromise(plugin: string, method: string, o: any) {
       if (plugin === "Folders") return method === "pick" ? { tree: "tree", id: "", name: "Music" } : method === "list" ? { entries: await w.__list(o.id) } : method === "check" ? { granted: true } : {};
+      if (plugin === "UsbOutput") return { sdk: 34, devices: [] };
       if (plugin === "PhoneVolume") return { available: true, db: -20, scalar: 0.4, muted: false, minDb: -58, maxDb: 0 };
       if (plugin === "Sync") {
         if (method === "start") { setTimeout(async () => w.__sync?.({ type: "code", code: await w.__code() })); return { address: "127.0.0.1", port, writable: w.__writable }; }
@@ -111,7 +112,7 @@ function bridge(port: number) {
     nativeCallback(p: string, _m: string, _o: any, cb: (e: unknown) => void) { if (p === "Sync") w.__sync = cb; return Promise.resolve("1"); },
   };
 }
-const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36" });
 phonePage = await phoneContext.newPage();
 watch(phonePage, "phone");
 await phonePage.exposeFunction("__list", listing);
@@ -185,12 +186,17 @@ async function connect(code = server.state.code, address = PHONE_AT) {
   await button("Connect").click();
   await page.waitForFunction(() => { const d = document.querySelector("dialog.sync")!; return d.querySelector(".problem") || d.querySelector(".counts"); }, null, { timeout: 60000 });
 }
+/** The website's library settings: a row of its Sound page. */
+const webLibrarySettings = async () => {
+  await page.locator("footer [data-nav=settings]").click();
+  await page.locator(".sound .list button.row", { hasText: "Library" }).click();
+};
 const openPhoneSync = async () => {
   while (await phonePage.evaluate(() => (window as any).dreepyBack())) await sleep(600); // the app comes back where it was
   await phonePage.locator("button[aria-label=More]").first().tap();
   await phonePage.getByRole("menuitem", { name: "Settings" }).tap();
   await sleep(700);
-  await phonePage.locator(".page .item", { hasText: "Library" }).tap();
+  await phonePage.locator(".page .list button.row", { hasText: "Library" }).tap();
   await sleep(700);
   await phonePage.locator(".page").getByRole("button", { name: "Open", exact: true }).tap();
   await phonePage.locator(".page dd.code").waitFor();
@@ -211,16 +217,14 @@ try {
   await page.goto(`${WEBSITE}/player`);
   await sleep(1500);
   for (const p of walk(WEB)) await putWeb(p);
-  await page.locator("footer [data-tour=settings]").click();
-  await page.getByRole("navigation", { name: "Settings" }).getByRole("button", { name: "Library", exact: true }).click();
+  await webLibrarySettings();
   await page.getByRole("button", { name: "Add Folders" }).click();
   await page.getByText("4 tracks in the library.").waitFor({ timeout: 60000 });
   await makeLists(page, { Drive: ["Moth", "Same"], "Liked Songs": ["Moth"] });
   await page.reload();
   await sleep(1500);
   if (!(await page.getByRole("button", { name: "Sync with phone", exact: true }).isVisible())) {
-    await page.locator("footer [data-tour=settings]").click();
-    await page.getByRole("navigation", { name: "Settings" }).getByRole("button", { name: "Library", exact: true }).click();
+    await webLibrarySettings();
   }
   await shot(page, "sync-web-settings");
 

@@ -91,7 +91,7 @@ const errors: string[] = [];
 const check = (ok: boolean, what: string, extra: unknown = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}${extra === "" ? "" : "  " + extra}`); if (!ok) failed++; };
 /** A new install: its own storage. */
 async function install() {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36" });
   const page = await ctx.newPage();
   page.on("pageerror", (e: Error) => errors.push(e.message));
   page.on("console", (m: any) => { if (m.type() === "error") errors.push(m.text()); });

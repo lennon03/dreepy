@@ -5,6 +5,7 @@
   import { gearName } from "../../shared/math";
   import { app, player } from "../core";
   import { currentPlace } from "../core/mode.svelte";
+  import { host } from "../core/host";
   import { features } from "../core/platform";
   import { loud } from "./loud.svelte";
 
@@ -12,7 +13,7 @@
   const path = $derived(loudPath(s, loud.r, loud.systemDb));
   // outside the player the followed volume is the system's alone: there is no second volume
   const steps = $derived(path.steps.filter((p) => p.id !== "volume" || loud.inPlayer || loud.systemDb === null));
-  const NAMES: Record<PathId, string> = { song: "The song", even: "Evened out", loud: "Preamp", system: features.volumeLabel, volume: "Volume", limit: "Volume limit", ceiling: "Song’s limit" };
+  const NAMES: Record<PathId, string> = { song: "The song", even: "Evened out", loud: "Preamp", system: host.dacDb?.() !== undefined ? "DAC volume" : features.volumeLabel, volume: "Volume", limit: "Volume limit", ceiling: "Song’s limit" };
   const name = (id: PathId) => (id === "song" && !loud.inPlayer ? "A typical song" : id === "volume" && !loud.inPlayer ? "Tab volume" : NAMES[id]);
   const fmt = (x: number) => (Math.abs(x) < 0.05 ? "0 dB" : `${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(1)} dB`);
   const LO = -30, HI = 20, X = (v: number) => ((Math.min(HI, Math.max(LO, v)) - LO) / (HI - LO)) * 100;
