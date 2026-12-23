@@ -158,6 +158,14 @@ export class Engine {
     return { left: left!, right: right!, stop() { src.disconnect(wide); wide.disconnect(); split.disconnect(); } };
   }
 
+  /** Puts `node` right after the song, for good (the web version's head turner, which passes stereo on unchanged). Call after start(). */
+  insertHead(node: AudioNode): void {
+    const { src } = this;
+    if (!src) return;
+    src.connect(node).connect(this.rg);
+    src.disconnect(this.rg);
+  }
+
   /** Loop `samples` through the same chain as songs, fading in over `fadeSec`. Call after start(). */
   playTest(samples: Float32Array<ArrayBuffer>, fadeSec = 0): void {
     if (!this.ctx) return;

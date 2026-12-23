@@ -8,7 +8,7 @@ import { DecoderPool, parseRange, spatialWav, wavSize } from "../../shared/spati
 import { auTable, type Units } from "../../shared/spatial/units";
 
 /** What the page hands over before it plays a song, and what it answers when the worker asks again. */
-export type SongOffer = { id: number; file: File; render: SpatialRender | null; /** Only some objects or speakers. */ solo?: Solo | null };
+export type SongOffer = { id: number; file: File; render: SpatialRender | null; /** Only some objects or speakers. */ solo?: Solo | null; /** A binaural render goes out as its virtual speakers: the page makes the ears, turning the head. */ turn?: boolean };
 
 export interface SpatialDeps {
   /** Asks the page that made the request for a song the worker does not know (it was restarted). null: no answer. */
@@ -22,8 +22,8 @@ export interface SpatialDeps {
   keep?: number;
 }
 
-type Song = { file: File; render: SpatialRender | null; solo: Solo | null; key: string };
-type Engine = { render: SpatialRender; pool: DecoderPool };
+type Song = { file: File; render: SpatialRender | null; solo: Solo | null; turn: boolean; key: string };
+type Engine = { render: SpatialRender; pool: DecoderPool; channels?: number };
 
 const PATH = /^\/spatial\/(\d+)\.wav$/;
 const text = (status: number, msg: string) => new Response(msg, { status, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
@@ -37,7 +37,7 @@ export function spatialHandler(deps: SpatialDeps) {
   function add(o: SongOffer): void {
     const key = `${o.id}:${o.file.size}:${o.file.lastModified}`;
     songs.delete(o.id);
-    songs.set(o.id, { file: o.file, render: o.render, solo: o.solo ?? null, key });
+    songs.set(o.id, { file: o.file, render: o.render, solo: o.solo ?? null, turn: !!o.turn, key });
     while (songs.size > (deps.keep ?? 4)) songs.delete(songs.keys().next().value!);
     const live = new Set([...songs.values()].map((s) => s.key));
     for (const k of tables.keys()) if (!live.has(k)) tables.delete(k);
@@ -84,7 +84,25 @@ export function spatialHandler(deps: SpatialDeps) {
     speakers.catch(() => { speakers = joc = null; });
     return speakers;
   }
-  async function engineFor(s: Song): Promise<Engine> {
+  // the virtual speakers of a head that turns: 7.1.4 or 9.1.6, whichever head it is
+  const virtual = new Map<boolean, Promise<Engine>>();
+  function virtualEngine(render: SpatialRender): Promise<Engine> {
+    const wide = isWide(render);
+    let e = virtual.get(wide);
+    if (!e) {
+      joc ??= deps.wasm().then(loadOpenJoc);
+      e = joc.then((m) => ({ render, pool: new DecoderPool(() => m.create({ renderer: "virtual", wide })), channels: wide ? 16 : 12 }));
+      e.catch(() => { virtual.delete(wide); joc = null; });
+      virtual.set(wide, e);
+    }
+    return e.then((x) => ({ ...x, render }));
+  }
+  async function engineFor(s: Song, u: Units): Promise<Engine> {
+    // a WAV's sizes are 32 bit: a song too long for its speakers there (more than 20 minutes) stays two ears
+    if (s.turn && s.render && s.render !== "stereo") {
+      const render = s.solo?.speakers ? withWide(s.render, false) : s.render;
+      if (wavSize(u, isWide(render) ? 16 : 12) < 2 ** 32) return virtualEngine(render);
+    }
     if (!s.solo?.speakers) return engine(s.render);
     if (s.render === "stereo") return speakerEngine();
     const e = await engine(s.render && withWide(s.render, false)); // the view's speakers are those of 7.1.4
@@ -109,20 +127,21 @@ export function spatialHandler(deps: SpatialDeps) {
     const s = song;
     let units: Units, eng: Engine;
     try {
-      [units, eng] = await Promise.all([table(s), engineFor(s)]);
+      units = await table(s);
+      eng = await engineFor(s, units);
     } catch (e) {
       return text(500, e instanceof Error ? e.message : "cannot play this song");
     }
-    const size = wavSize(units);
+    const size = wavSize(units, eng.channels);
     const range = parseRange(req.headers.get("range"), size);
     const extra = { "x-spatial-render": eng.render };
     if (range === "invalid") return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}`, "accept-ranges": "bytes", ...extra } });
     const r = spatialWav({
-      units, pool: eng.pool, solo: s.solo, head: req.method === "HEAD", ...(range ?? {}),
+      units, pool: eng.pool, channels: eng.channels, solo: s.solo, head: req.method === "HEAD", ...(range ?? {}),
       read: async (o, n) => new Uint8Array(await s.file.slice(o, o + n).arrayBuffer()),
     });
     return new Response(r.body, { status: r.status, headers: { ...r.headers, ...extra } });
   }
 
-  return { add, handle, has: (id: number) => songs.has(id), free: () => { for (const e of engines.values()) e.then((x) => x.pool.free(), () => {}); engines.clear(); } };
+  return { add, handle, has: (id: number) => songs.has(id), free: () => { for (const e of [...engines.values(), ...virtual.values()]) e.then((x) => x.pool.free(), () => {}); engines.clear(); virtual.clear(); } };
 }

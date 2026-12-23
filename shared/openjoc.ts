@@ -6,12 +6,13 @@ import type { BuiltinHead, HrtfId } from "./openjoc-hrtf";
 /** `ptsSamples`: only from decodePacket, the output position (in samples) of the first sample, as the stream's timestamps give it. */
 export type Pcm = { channelData: Float32Array[]; sampleRate: number; samplesDecoded: number; ptsSamples?: number };
 export type JocOptions = {
-  renderer: "stereo" | "binaural" | "speaker";
+  /** "virtual": the virtual speakers of the binaural render (7.1.4, or 9.1.6 with `wide`), for a HeadTurner to make two ears of. */
+  renderer: "stereo" | "binaural" | "speaker" | "virtual";
   /** Binaural only: which head model: SADIE II D1 KU100 or D2 KEMAR (built-in assets), or a SOFA file (Dreepy's own, or the user's). */
   hrtf?: HrtfId;
   /** Binaural only: the head model's bytes (shared/openjoc-hrtf.ts), for the module built without one inside. Required for a SOFA file. */
   hrtfAsset?: Uint8Array;
-  /** Binaural only: 9.1.6 virtual speakers instead of 7.1.4. */
+  /** Binaural and virtual only: 9.1.6 virtual speakers instead of 7.1.4. */
   wide?: boolean;
   /** Speaker only: a preset layout name, "7.1.4" by default. */
   layout?: string;
@@ -29,11 +30,17 @@ export const JOC_LAYOUTS = ["5.1", "7.1", "5.1.4", "7.1.4", "9.1.4", "22.2", "2.
 // misleading "access unit contains N frames" error), so the pushes are small.
 const MAX_PUSH = 8192;
 const NEED_MORE = 0, FRAME = 1, END = 3, ERROR = -1;
+/** Largest block of one HeadTurner.render(), and the step between its buffers' channels. */
+export const HEAD_BLOCK = 1024;
+
+// An AudioWorklet has neither TextDecoder nor performance, and the module's messages are plain ASCII.
+const text = (bytes: Uint8Array): string => (typeof TextDecoder === "function" ? new TextDecoder().decode(bytes) : String.fromCharCode(...bytes));
+const now = (): number => (typeof performance === "object" ? performance.now() : Date.now());
 
 type Exports = Record<string, (...a: number[]) => number | bigint> & { memory: WebAssembly.Memory };
 
 export async function loadOpenJoc(wasm: BufferSource | WebAssembly.Module): Promise<OpenJoc> {
-  const imports = { env: { openjoc_wasm_clock_now_ms: () => performance.now() } };
+  const imports = { env: { openjoc_wasm_clock_now_ms: now } };
   // (the cast keeps the two instantiate overloads apart for the type checker)
   const made = (await WebAssembly.instantiate(wasm as BufferSource, imports)) as unknown as WebAssembly.Instance | { instance: WebAssembly.Instance };
   const instance = "exports" in made ? made : made.instance;
@@ -52,6 +59,9 @@ export class OpenJoc {
       const code = JOC_LAYOUTS.indexOf(opts.layout ?? "7.1.4");
       if (code < 0) throw new Error(`unknown speaker layout ${opts.layout}`);
       handle = Number(a.openjoc_wasm_decoder_create_with_speaker_layout(0, code));
+    } else if (opts.renderer === "virtual") {
+      a.openjoc_wasm_set_binaural_layout!(opts.wide ? 1 : 0);
+      handle = Number(a.openjoc_wasm_decoder_create_virtual_speakers!());
     } else if (opts.renderer === "binaural") {
       const index = opts.hrtf === "kemar" ? 1 : 0;
       a.openjoc_wasm_set_binaural_layout!(opts.wide ? 1 : 0);
@@ -84,13 +94,58 @@ export class OpenJoc {
     } else {
       handle = Number(a.openjoc_wasm_decoder_create_with_renderer(0, 0));
     }
-    if (!handle) {
-      const len = Number(a.openjoc_wasm_create_error_len!()), ptr = Number(a.openjoc_wasm_create_error_ptr!());
-      const why = len ? new TextDecoder().decode(new Uint8Array(a.memory.buffer, ptr, len)) : "";
-      throw new Error(`OpenJOC could not create the decoder${why ? `: ${why}` : ""}`);
-    }
+    if (!handle) throw new Error(`OpenJOC could not create the decoder${this.why()}`);
     return new JocDecoder(a, handle);
   }
+  /** The module's reason for the create call that failed last, after a colon. */
+  private why(): string {
+    const a = this.api, len = Number(a.openjoc_wasm_create_error_len!()), ptr = Number(a.openjoc_wasm_create_error_ptr!());
+    return len ? `: ${text(new Uint8Array(a.memory.buffer, ptr, len))}` : "";
+  }
+  /** The ears of the binaural render, with a head that can be turned: it takes what a "virtual" decoder of the same `wide` puts out. */
+  createHead(opts: { hrtf: HrtfId; hrtfAsset: Uint8Array; wide?: boolean; sampleRate: number }): HeadTurner {
+    const a = this.api, len = opts.hrtfAsset.length;
+    const kind = opts.hrtf === "ku100" ? 0 : opts.hrtf === "kemar" ? 1 : 2;
+    a.openjoc_wasm_set_binaural_layout!(opts.wide ? 1 : 0);
+    const ptr = Number(kind === 2 ? a.openjoc_wasm_custom_sofa_alloc!(len) : a.openjoc_wasm_hrtf_asset_alloc!(len));
+    if (!ptr) throw new Error("OpenJOC: out of memory for the head model");
+    let handle = 0;
+    try {
+      new Uint8Array(a.memory.buffer, ptr, len).set(opts.hrtfAsset);
+      handle = Number(a.openjoc_wasm_head_create!(kind, opts.sampleRate, ptr, len));
+    } finally {
+      a.openjoc_wasm_dealloc!(ptr, len);
+    }
+    if (!handle) throw new Error(`OpenJOC could not load the head${this.why()}`);
+    return new HeadTurner(a, handle);
+  }
+}
+
+/** Virtual speakers in, two ears out. Write `input(c)`, call render(), read `left` and `right`; the views are made fresh each time. */
+export class HeadTurner {
+  readonly channelCount: number;
+  private views: Float32Array[] = []; // inputs, then left and right: kept, an audio thread should not make garbage
+  constructor(private api: Exports, private h: number) {
+    this.channelCount = Number(api.openjoc_wasm_head_channel_count!(h));
+  }
+  private view(i: number): Float32Array {
+    if (this.views[0]?.buffer !== this.api.memory.buffer) { // the memory grew
+      const at = (ptr: string, c: number) => new Float32Array(this.api.memory.buffer, Number(this.api[`openjoc_wasm_head_${ptr}`]!(this.h)) + c * HEAD_BLOCK * 4, HEAD_BLOCK);
+      this.views = [...Array.from({ length: this.channelCount }, (_, c) => at("input_ptr", c)), at("output_ptr", 0), at("output_ptr", 1)];
+    }
+    return this.views[i]!;
+  }
+  input(channel: number): Float32Array { return this.view(channel); }
+  get left(): Float32Array { return this.view(this.channelCount); }
+  get right(): Float32Array { return this.view(this.channelCount + 1); }
+  render(samples: number): void {
+    if (Number(this.api.openjoc_wasm_head_render!(this.h, samples)) !== 0) throw new Error("OpenJOC: cannot render the head");
+  }
+  /** Turns the head: the listener-to-room rotation (x, y, z, w), x right, y front, z up. False when the head has nothing for it: the pose stays. */
+  turn([x, y, z, w]: readonly [number, number, number, number]): boolean {
+    return Number(this.api.openjoc_wasm_head_turn!(this.h, x, y, z, w)) === 0;
+  }
+  free(): void { this.api.openjoc_wasm_head_destroy!(this.h); }
 }
 
 /** What is heard alone: a bit per object, and per channel of 7.1.4 (levels.ts). An object that also sounds on a chosen speaker is heard once. */
@@ -109,7 +164,7 @@ export class JocDecoder {
   private fail(): never {
     const len = this.call("error_len"), ptr = this.call("error_ptr");
     // the memory may have grown, so the view is made fresh
-    const msg = len && ptr ? new TextDecoder().decode(new Uint8Array(this.api.memory.buffer, ptr, len)) : "unknown error";
+    const msg = len && ptr ? text(new Uint8Array(this.api.memory.buffer, ptr, len)) : "unknown error";
     throw new Error(`OpenJOC: ${msg}`);
   }
 
@@ -123,7 +178,7 @@ export class JocDecoder {
   get lastError(): string {
     this.live();
     const len = this.call("error_len"), ptr = this.call("error_ptr");
-    return len && ptr ? new TextDecoder().decode(new Uint8Array(this.api.memory.buffer, ptr, len)) : "";
+    return len && ptr ? text(new Uint8Array(this.api.memory.buffer, ptr, len)) : "";
   }
   get stats(): JocStats {
     this.live();

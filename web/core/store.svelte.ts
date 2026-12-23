@@ -23,12 +23,14 @@ import { testSong } from "./testsong";
 import { bit, helperAudio } from "./output.svelte";
 import { mobile } from "./mobile";
 import { renderOf } from "./web/spatial-sw";
+import { headPeakDb, headUi, useHead } from "./head-turn.svelte";
 import { chooseSpatial, ensureDefaultHead, loadHeads, onSpatialPick, spatialUi } from "./spatial-state.svelte";
 import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
 import { needsRenderSwitch, needsSpatialGain, spatialGain, loadPeakDb } from "../../shared/spatial/config";
 import type { Solo, SpatialRender } from "../../shared/openjoc";
 
 export const engine = new Engine();
+useHead(engine);
 const lab = new LabPlayback(engine);
 /** The test song is made at the reference loudness, so it counts as a song with no gain to apply. */
 const TEST_TRACK = { trackGainDb: 0 };
@@ -786,6 +788,17 @@ class Player {
     void this.reloadStream(t, this.switching ?? sp.render, token, async () => this.solo === solo).catch((e) => { if (token === this.token) this.fail(token, e, (e as Error).message); });
   }
 
+  /** Turning the head starts or stops (a click): the Atmos song that plays is loaded again, as its virtual speakers or as two ears. */
+  turnHead(on: boolean) {
+    headUi.on = on;
+    headUi.error = "";
+    if (on) startEngine(); // the click lets the audio chain be made, also before anything played
+    const t = this.current, sp = this.spatialPlay;
+    if (!t?.spatial || !sp || sp.id !== t.id || t.id !== this.loadedId) return;
+    const token = this.token;
+    void this.reloadStream(t, this.switching ?? sp.render, token, async () => headUi.on === on).catch((e) => { if (token === this.token) this.fail(token, e, (e as Error).message); });
+  }
+
   /**
    * The user changed the Spatial audio setting: the Atmos song that plays (or is paused) is loaded again in the render that now plays,
    * at the same position and in the same play state, with the gain for that render. Not an error recovery. The one case where a gain
@@ -999,6 +1012,7 @@ export async function init(): Promise<void> {
       untrackedUpdate(live);
     });
     $effect(() => engine.setBrirHeld(original.held));
+    $effect(() => headPeakDb(app.peakDb));
     // songs in the queue without a gain are measured in the background
     $effect(() => {
       player.queue.map((t) => t.id);
