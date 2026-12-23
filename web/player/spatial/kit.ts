@@ -6,8 +6,8 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-/** `texel`: the size of a pixel in room units. Things added to `scene` itself cast no shadow. */
-export function kit(scene: Object3D, texel: { value: number }) {
+/** `texel`: the size of a pixel in room units (`inside` 1: at each unit of distance). Things added to `scene` itself cast no shadow. */
+export function kit(scene: Object3D, texel: { value: number }, inside: { value: number }) {
   const steps = new DataTexture(new Uint8Array([0, 0, 150, 255]), 4, 1, RedFormat); // three tones: shadow, side, light
   steps.minFilter = steps.magFilter = NearestFilter;
   steps.needsUpdate = true;
@@ -16,8 +16,8 @@ export function kit(scene: Object3D, texel: { value: number }) {
   const bare = new MeshBasicMaterial({ vertexColors: true });
   /** One pixel of a darker shade of the thing's own colour around it: the thing itself, that much larger and seen from inside. */
   const rim = new ShaderMaterial({
-    side: BackSide, vertexColors: true, uniforms: { texel },
-    vertexShader: "uniform float texel;varying vec3 c;void main(){c=mix(color*.42,vec3(.231,.149,.188),.35);vec3 n=normalize(normalMatrix*normal);vec4 v=modelViewMatrix*vec4(position,1.);v.xy+=n.xy*texel;gl_Position=projectionMatrix*v;}",
+    side: BackSide, vertexColors: true, uniforms: { texel, inside },
+    vertexShader: "uniform float texel,inside;varying vec3 c;void main(){c=mix(color*.42,vec3(.231,.149,.188),.35);vec3 n=normalize(normalMatrix*normal);vec4 v=modelViewMatrix*vec4(position,1.);v.xy+=n.xy*texel*mix(1.,-v.z/11.,inside);gl_Position=projectionMatrix*v;}",
     fragmentShader: "varying vec3 c;void main(){gl_FragColor=vec4(c,1.);}",
   });
   const hull = (geo: BufferGeometry) => {

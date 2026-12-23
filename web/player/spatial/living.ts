@@ -3,17 +3,19 @@
 // The furniture carries no data and stands clear of the speakers. scene.ts draws it into a small picture when the eye moves, and shows that
 // in whole pixels, so none of this costs anything while the eye rests.
 import {
+  MeshBasicMaterial,
   AmbientLight, BasicShadowMap, CylinderGeometry, DirectionalLight, Group, type Light, type Object3D, type Scene, SphereGeometry, type WebGLRenderer,
 } from "three";
 import { LFE } from "../../../shared/spatial/levels";
 import { brickWall, doorSun, garden } from "./garden";
 import { bake, kit } from "./kit";
-import { BODY, Eye, METER, type Shape, TOP, YAW } from "./layout";
+import { BODY, Eye, METER, type Shape, stereoX, TOP, YAW } from "./layout";
 import type { Furniture, Look } from "./scene";
 
 const C = {
   wall: "#e3dcd3", trim: "#f5f0e8", slab: "#8a5d49", sofa: "#c4776f", seat: "#d68d83", cushion: "#edc069", orange: "#de7d47", sky: "#7f86b8", sky2: "#e0a183",
   wood: "#c8965c", dark: "#96613f", pale: "#dcc6a6", inside: "#80553a", shade: "#ffe9b8", brass: "#a9805a", pot: "#b86e50", leaf: "#6f9a5b", leaf2: "#8db36a", black: "#3a3642", screen: "#55526a", cone: "#a39cab", case: "#c08d5c",
+  ceiling: "#cfc4b8", wall2: "#d6c4b6", brickTop: "#b08a7c",
   hill: "#6d86a0", rug: "#8f5a66", rug2: "#6e4555", curtain: "#e9cdae", curtain2: "#d9b598", fur: "#4d4654",
 };
 const PLANKS = ["#c39a74", "#bd936d", "#c9a17b", "#c0966f"], BOOKS = ["#4d6f9c", "#d8c9a8", "#b75f5b", "#6f9a5b", "#5d4a78"];
@@ -25,12 +27,12 @@ export const LIVING: Look = {
 };
 
 /** Fills the scene. `texel`: the size of a pixel in room units. */
-function furnish(scene: Scene, renderer: WebGLRenderer, texel: { value: number }, shape: Shape): Furniture {
+function furnish(scene: Scene, renderer: WebGLRenderer, texel: { value: number }, shape: Shape, inside: { value: number }): Furniture {
   const eye = new Eye();
   eye.shape = shape;
   eye.update();
   const spot = (c: number) => [eye.at[c * 3]!, eye.at[c * 3 + 2]!] as const;
-  const { add, flat, group, box, can } = kit(scene, texel);
+  const { add, flat, group, box, can } = kit(scene, texel, inside);
   const ball = (r: number, sides = 10) => new SphereGeometry(r, sides, Math.round(sides * 0.7));
   /** A row of books standing from `x` on, `span` wide. */
   const shelf = (to: Object3D, x: number, y: number, z: number, span: number, tall: number, seed: number) => {
@@ -282,6 +284,45 @@ function furnish(scene: Scene, renderer: WebGLRenderer, texel: { value: number }
   add(can(0.018, 0.026, 0.45), C.dark, 0, 0.42, 0, tall);
   for (let i = 0; i < 13; i++) add(ball(0.09, 8).scale(1, 0.45, 0.7), i % 2 ? C.leaf : C.leaf2, Math.cos(i * 2.4) * (0.06 + (i % 3) * 0.035), 0.5 + i * 0.026, Math.sin(i * 2.4) * (0.06 + (i % 3) * 0.035), tall).rotation.y = -i * 2.4;
 
+  // what only the listener sees, for from outside one looks in through it: the fourth wall, the walls' tops and the ceiling
+  const within = group(0, 0, 0), C_H = shape.h + 1.35, front = near + 0.04, long = front - back + 0.08, midZ = (front + back - 0.08) / 2;
+  flat(box(w + 0.16, 0.06, long), C.ceiling, 0, C_H + 0.03, midZ, within);
+  // (a little in front of the edges that close the walls as cut for the view from outside)
+  const cut = H - 0.04;
+  flat(box(w + 0.16, C_H - cut, 0.08), C.wall, 0, (C_H + cut) / 2, back - 0.034, within);
+  add(box(w + 0.16, C_H, 0.08), C.wall, 0, C_H / 2, front, within, false);
+  add(box(w, 0.09, 0.03), C.trim, 0, 0.045, front - 0.055, within, false);
+  for (const s of [-1, 1]) {
+    const x = s * (w / 2 + 0.04), tone = s < 0 ? C.brickTop : C.wall2;
+    flat(box(0.08, C_H - cut, shape.d / 2 - back), tone, x - s * 0.006, (C_H + cut) / 2, back + (shape.d / 2 - back) / 2, within);
+    flat(box(0.08, C_H, front - shape.d / 2), tone, x, C_H / 2, (front + shape.d / 2) / 2, within);
+    add(box(0.03, 0.09, front - shape.d / 2), C.trim, s * (w / 2 - 0.015), 0.045, (front + shape.d / 2) / 2, within, false);
+  }
+  for (const y of [C_H - 0.04]) { // a moulding where the walls meet the ceiling
+    add(box(w, 0.08, 0.08), C.trim, 0, y, back + 0.04, within, false);
+    add(box(w, 0.08, 0.08), C.trim, 0, y, front - 0.08, within, false);
+    for (const s of [-1, 1]) add(box(0.08, 0.08, long - 0.2), C.trim, s * (w / 2 - 0.04), y, midZ, within, false);
+  }
+  flat(can(0.34, 0.42, 0.09), C.shade, 0, C_H - 0.04, 0.1, within);
+  // the ceiling speakers hang from it
+  const rods = group(0, 0, 0, within);
+  for (let c = TOP; c < 12; c++) {
+    const [x, z] = spot(c), a = YAW[c]!, far = 0.265, rod = C_H - shape.h - 0.14;
+    add(can(0.018, 0.018, rod), C.brass, x - Math.sin(a) * far, C_H - rod / 2, z - Math.cos(a) * far, rods, false);
+  }
+  // on the fourth wall: the door to the hall, coats beside it, a shelf of plants and a wide picture
+  const hall = group(1.45, 0, front - 0.06, within);
+  add(box(0.92, 1.72, 0.04), C.trim, 0, 0.86, 0, hall);
+  add(box(0.78, 1.64, 0.03), C.wood, 0, 0.82, -0.025, hall);
+  for (const [y, h] of [[1.2, 0.56], [0.42, 0.56]] as const) add(box(0.54, h, 0.015), C.case, 0, y, -0.045, hall, false);
+  add(box(0.05, 0.05, 0.05, 0.02), C.brass, -0.29, 0.82, -0.07, hall);
+  add(box(0.72, 0.07, 0.05), C.dark, 2.42, 1.3, front - 0.065, within);
+  for (const [x, c, h] of [[2.2, C.hill, 0.6], [2.45, C.orange, 0.5], [2.68, C.rug, 0.66]] as const) add(box(0.19, h, 0.1, 0.045), c, x, 1.27 - h / 2, front - 0.1, within);
+  picture(within, -0.25, 1.35, front - 0.06, 0.96, 0.62, C.sky2).rotation.y = Math.PI;
+  add(box(0.9, 0.04, 0.2), C.wood, -1.8, 1.12, front - 0.13, within);
+  for (const [x, size] of [[-2.1, 0.95], [-1.72, 0.7]] as const) potted(within, x, 1.14, front - 0.13, size);
+  shelf(within, -1.6, 1.14, front - 0.13, 0.22, 0.24, 5);
+
   const hifi = group(0, 0, 0);
   // the TV on its stand
   const tvAt = -1.6, tv = group(tvAt, 0, back + 0.21, hifi);
@@ -311,36 +352,63 @@ function furnish(scene: Scene, renderer: WebGLRenderer, texel: { value: number }
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   const still = new Group(); // everything that never moves
-  for (const o of [...scene.children]) if (!(o as Light).isLight && ![walls, ...sides, ...props, speakers, hifi].includes(o as Group)) still.add(o);
+  for (const o of [...scene.children]) if (!(o as Light).isLight && ![walls, ...sides, ...props, within, speakers, hifi].includes(o as Group)) still.add(o);
   scene.add(still);
-  for (const o of [still, walls, ...sides, ...props, tv, units[0]!, units[1]!]) bake(o);
+  within.remove(rods); // baked on its own: it goes with the ceiling speakers
+  for (const o of [still, walls, ...sides, ...props, within, rods, tv, units[0]!, units[1]!]) bake(o);
+  within.add(rods);
+  within.traverse((o) => { o.castShadow = false; o.receiveShadow = false; }); // a ceiling would shade all of it
   const many = new Group(); // the ten a stereo song does not use
   many.add(...units.slice(2));
   bake(many);
   speakers.add(many);
   // what keeps its own paint: the brick of the left wall, the garden behind the door and the evening sun it lets in
   sides[0].add(brickWall(side, H - 0.04, -w / 2 + 0.002, back));
-  walls.add(garden({ ...door, z: back }), doorSun(door.left, door.right, back));
-  let shown = { walls: true, speakers: true }, from = 0;
+  // from inside the bricks go up to the ceiling and on to the fourth wall, row on row
+  const above = brickWall(front - back, C_H - H + 0.04, -w / 2 + 0.009, back), ahead = brickWall(front - back - side, H - 0.04, -w / 2 + 0.002, back + side);
+  above.position.y = (C_H + H - 0.04) / 2;
+  (above.material as MeshBasicMaterial).map!.offset.y = ((H - 0.04) / 0.52) % 1;
+  (ahead.material as MeshBasicMaterial).map!.offset.x = (side / 1.6) % 1;
+  within.add(above, ahead);
+  const out = garden({ ...door, z: back });
+  walls.add(out.mesh, doorSun(door.left, door.right, back));
+  let shown = { walls: true, speakers: true }, from = 0, atHead = 0, closed = false;
   const wall = () => {
-    walls.visible = shown.walls;
+    // the listener is in a whole room, whatever is shown of it from outside
+    const whole = closed || atHead > 0.5;
+    walls.visible = shown.walls || whole;
+    within.visible = closed;
     for (const [i, s] of [-1, 1].entries()) {
-      const inside = s * from < w / 2 + 0.2;
-      sides[i]!.visible = shown.walls && inside;
+      const inside = closed || s * from < w / 2 + 0.2;
+      sides[i]!.visible = (shown.walls || whole) && inside;
       if (props[i]!.visible !== inside) renderer.shadowMap.needsUpdate = true; // its shadows go and come with it
       props[i]!.visible = inside;
     }
   };
+  // a stereo song's two speakers come closer, and the TV goes between them; from the listener they stay where they are
+  let paired = 0, shaped = 1, moved = "";
+  function place(t: number): void {
+    const near = paired * (1 - t), side = paired * t, key = `${near} ${side} ${shaped}`;
+    if (key === moved) return;
+    moved = key; eye.now.pair = near;
+    eye.update();
+    for (const c of [0, 1]) { const [full, z] = spot(c), x = full + ((c ? 1 : -1) * stereoX(shape.w / 2, shape.d, shaped) - full) * side; units[c]!.position.set(x, 0, z); units[c]!.scale.setScalar(eye.size[c]!); }
+    tv.position.x = tvAt * (1 - near - (stereoX(shape.w / 2, shape.d, shaped) < shape.w / 2 ? side : 0)); // to the middle also where they come in from the sides
+    renderer.shadowMap.needsUpdate = true;
+  }
   return {
     show(parts) { shown = parts; speakers.visible = parts.speakers; wall(); },
-    look(at) { from = at.x; wall(); },
-    // the TV goes between the two
+    look(at, t, aspect) {
+      from = at.x; atHead = t; shaped = aspect;
+      closed = t > 0 && at.z < front - 0.1 && at.y < C_H - 0.05 && Math.abs(at.x) < w / 2 - 0.05;
+      out.fall(1 - t);
+      place(t);
+      wall();
+    },
     pair(t) {
-      many.visible = t < 0.5;
-      eye.now.pair = t;
-      eye.update();
-      for (const c of [0, 1]) { const [x, z] = spot(c); units[c]!.position.set(x, 0, z); units[c]!.scale.setScalar(eye.size[c]!); }
-      tv.position.x = tvAt * (1 - t);
+      many.visible = rods.visible = t < 0.5;
+      paired = t;
+      place(atHead);
     },
   };
 }

@@ -10,10 +10,11 @@ import { tint } from "./kit";
 
 /** The opening it is seen through, in the back wall at depth `z`. */
 export interface Door { left: number; right: number; top: number; z: number }
-/** How far the ground falls for each unit of distance from the wall. */
+/** How far the ground falls for each unit of distance from the wall, as seen from outside; from the listener's head it is level. */
 const FALL = 0.55;
 
-export function garden(door: Door): Mesh {
+/** `fall(1)`: as seen from outside, `fall(0)`: from in the room. */
+export function garden(door: Door): { mesh: Mesh; fall(part: number): void } {
   const parts: BufferGeometry[] = [], mid = (door.left + door.right) / 2;
   /** A thing at `u` across (from the door's middle), `y` above the ground and `far` behind the wall. `lit`: the colour of what faces up. */
   const put = (from: BufferGeometry, c: string, u: number, y: number, far: number, lit?: string): void => {
@@ -95,16 +96,17 @@ export function garden(door: Door): Mesh {
 
   const geo = mergeGeometries(parts)!;
   for (const g of parts) g.dispose();
-  // into the room's measures, the ground falling with the distance
-  geo.applyMatrix4(new Matrix4().set(1, 0, 0, mid, 0, 1, FALL, 0, 0, 0, 1, door.z - 0.09, 0, 0, 0, 1));
+  geo.applyMatrix4(new Matrix4().makeTranslation(mid, 0, door.z - 0.09));
   // only what is seen through the door: where the eye's line to it crosses the wall. Alpha 0: the room's lights leave it be
-  const f = (v: number) => v.toFixed(4);
-  return new Mesh(geo, new ShaderMaterial({
-    vertexColors: true,
-    vertexShader: "varying vec3 c;varying vec3 p;void main(){c=color;p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}",
+  const f = (v: number) => v.toFixed(4), fall = { value: FALL };
+  const mesh = new Mesh(geo, new ShaderMaterial({
+    vertexColors: true, uniforms: { fall },
+    vertexShader: `uniform float fall;varying vec3 c;varying vec3 p;void main(){c=color;p=(modelMatrix*vec4(position,1.)).xyz;p.y-=fall*(${f(door.z - 0.09)}-p.z);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `varying vec3 c;varying vec3 p;void main(){float t=(${f(door.z)}-cameraPosition.z)/(p.z-cameraPosition.z);vec2 h=mix(cameraPosition,p,t).xy;
       if(h.x<${f(door.left)}||h.x>${f(door.right)}||h.y<0.||h.y>${f(door.top)})discard;gl_FragColor=vec4(c,0.);}`,
   }));
+  mesh.frustumCulled = false;
+  return { mesh, fall: (part) => { fall.value = FALL * part; } };
 }
 
 /** The evening sun on the floor inside the door: a patch of warm light that fades as it goes. */

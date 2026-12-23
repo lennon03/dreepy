@@ -299,6 +299,23 @@ try {
     await page.getByRole("button", { name: "Leave full screen" }).click();
     await page.waitForFunction(() => !document.fullscreenElement);
     check(await page.locator(".room header").isVisible(), "full screen opens and closes");
+    // full screen left alone: the buttons and the pointer go, and come back; not while the keyboard is on one
+    await page.locator(".room .nav-btn[aria-label='Full screen']").click();
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    const shown = () => page.evaluate(() => ({ idle: document.querySelector(".room")!.classList.contains("idle"), buttons: Number(getComputedStyle(document.querySelector(".room .leave")!).opacity) > 0, pointer: getComputedStyle(document.querySelector(".room canvas")!).cursor !== "none" }));
+    await sleep(3800);
+    const alone = await shown();
+    await page.mouse.move(300, 300);
+    await page.mouse.move(340, 330);
+    await sleep(600);
+    const stirred = await shown();
+    check(alone.idle && !alone.buttons && !alone.pointer && !stirred.idle && stirred.buttons && stirred.pointer, "full screen: buttons and pointer go after three seconds without a move, and come back", JSON.stringify([alone, stirred]));
+    await page.getByRole("button", { name: "Leave full screen" }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await sleep(3800);
+    check(!(await shown()).idle, "full screen: they stay while the keyboard is on one of them");
+    await page.getByRole("button", { name: "Leave full screen" }).click();
+    await page.waitForFunction(() => !document.fullscreenElement);
     // the settings take its place: nothing runs behind them; the render is switched there
     await page.locator("footer [data-tour=settings]").click();
     await page.locator("nav[aria-label=Settings] .item", { hasText: "Spatial & convolution" }).click();
@@ -335,6 +352,32 @@ try {
       await page.locator("footer .alone").waitFor({ state: "detached", timeout: 5000 });
       await page.getByRole("tab", { name: "Queue" }).click(); // the click opened the Isolation tab, which reads the levels too
     }
+    // from the listener's head
+    const see = async (name: string) => { await page.locator(".room .spots").getByRole("button", { name, exact: true }).click(); await sleep(1800); };
+    await see("Listener");
+    {
+      const d = await draws(), { box, eye } = await looking(true);
+      eye.go("listener", true);
+      const b = eye.cover(2), [x, y] = [box.x + box.width / 2 + ((b.left + b.right) / 2 - eye.mx) / eye.k, box.y + box.height / 2 - (b.bottom + 0.15 * (b.top - b.bottom) - eye.my) / eye.k];
+      await page.mouse.click(x, y);
+      await page.locator("footer .alone").waitFor({ timeout: 5000 });
+      check(/Center/.test(await page.locator("footer .alone").innerText()), "from the listener: a click on the speaker in front isolates it", await page.locator("footer .alone").innerText());
+      await page.keyboard.press("Escape");
+      await page.locator("footer .alone").waitFor({ state: "detached", timeout: 5000 });
+      await page.getByRole("tab", { name: "Queue" }).click();
+      await page.locator(".room canvas").focus();
+      for (let i = 0; i < 26; i++) await page.keyboard.press("ArrowLeft");
+      await drawn(3);
+      check((await draws()) > d, "from the listener: the arrow keys look all round");
+      await page.locator(".room .looks").getByText("Studio", { exact: true }).click();
+      await sleep(600);
+      const studio = await page.locator(".room .spots button[aria-pressed=true]").innerText();
+      await page.locator(".room .looks").getByText("Living room", { exact: true }).click();
+      await sleep(600);
+      const living = await page.locator(".room .spots button[aria-pressed=true]").innerText();
+      check(studio === "Room" && living === "Listener", "each look remembers where it is seen from", `${studio}, ${living}`);
+    }
+    await see("Room");
     await page.locator("button.pb[aria-label=Pause]").click();
     await sleep(4500);
     const q = await draws();
@@ -418,6 +461,27 @@ try {
       await page.locator("footer button.alone").click();
       await go(41);
       check(await over(14, 0.62, 0.62, 0.38), "it is back when it sounds again");
+      // Ring from the listener, with every speaker sounding
+      await page.locator(".room .looks").getByText("Ring", { exact: true }).click();
+      await page.locator(".room .ring .name.on").first().waitFor({ timeout: 15000 });
+      await page.locator(".room .spots").getByRole("button", { name: "Listener", exact: true }).click();
+      await sleep(2500);
+      const b = (await page.locator(".room .stage").boundingBox())!, names = () => page.locator(".room .ring .name.speaker.on").allInnerTexts();
+      const round = async (dx: number) => { await page.mouse.move(b.x + b.width / 2, b.y + 40); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + dx, b.y + 40, { steps: 8 }); await page.mouse.up(); await sleep(900); };
+      const front = (await names()).join(" | ").replaceAll("\n", " ");
+      await round(490); await round(490);
+      const behind = (await names()).join(" | ").replaceAll("\n", " ");
+      check(/Center/.test(front) && /Back (left|right)/.test(behind) && !/Center/.test(behind), "Ring from the listener: dragging turns all round", `front: ${front}; behind: ${behind}`);
+      await page.locator(".room .ring .name.speaker.on", { hasText: "Back" }).first().click();
+      await page.locator("footer .alone").waitFor({ timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await page.locator("footer .alone").waitFor({ state: "detached", timeout: 5000 });
+      check(true, "Ring from the listener: a click on a name isolates, Escape gives the whole song back");
+      await page.locator(".room .spots").getByRole("button", { name: "Room", exact: true }).click();
+      await page.setViewportSize({ width: 900, height: 700 });
+      await sleep(2500);
+      const under = await page.evaluate(() => { const top = document.querySelector(".room .spots")!.getBoundingClientRect().top; return [...document.querySelectorAll(".ring .name.on")].filter((e) => e.getBoundingClientRect().bottom > top).map((e) => e.textContent); });
+      check(!under.length, "Ring: no name under the view buttons", under.join(", "));
       await ctx.close();
     }
     made = false;

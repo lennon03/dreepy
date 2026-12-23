@@ -17,12 +17,12 @@ ColorManagement.enabled = false; // colours are the page's, mixed as the page mi
 /** What of the furnished room is shown. */
 export interface Parts { walls: boolean; speakers: boolean }
 /** Things in a room, and how they follow: what is shown, a stereo song's two speakers (0..1), and walls that would stand before the eye. */
-export interface Furniture { show(parts: Parts): void; pair(t: number): void; look(from: Vector3): void }
+export interface Furniture { show(parts: Parts): void; pair(t: number): void; look(from: Vector3, inside: number, aspect: number): void }
 /** The colours of the room, and what stands in it. The places and what is measured are the same in every look. */
 export interface Look {
   bg: string; dim: string; object: string; /** Of the names and the objects' logos. */ name: string; /** Of the five bands. */ colors: readonly string[];
   /** Bars, diamonds, names and logos are drawn flat with a line of this colour around them. */ ink?: string;
-  /** Things in the room, drawn in pixels of `texel` room units. */ furnish?: (scene: Scene, renderer: WebGLRenderer, texel: { value: number }, shape: Shape) => Furniture;
+  /** Things in the room, drawn in pixels of `texel` room units. `inside`: how far the eye is in, 1 at the listener's head. */ furnish?: (scene: Scene, renderer: WebGLRenderer, texel: { value: number }, shape: Shape, inside: { value: number }) => Furniture;
 }
 export const STUDIO: Look = { bg: "#121213", dim: "#8f8f9b", object: "#f1f2f4", name: "#b1b3b9", colors: BAND_COLORS };
 const NEAR = 1, FAR = 40;
@@ -127,6 +127,11 @@ export class Room {
   private camera = new PerspectiveCamera();
   private moved: BufferAttribute[] = [];
   private px = { value: 0.01 }; // room units per pixel of a name or a logo
+  private out = { value: 1 }; // 0 at the listener's head, where one does not see oneself
+  private inside = { value: 0 };
+  private rows = { value: new Float32Array(ROW.flat()) };
+  private head: Mesh | null = null;
+  private hidden = new Uint8Array(NCH); // names that would lie on others
   private spk = { value: new Float32Array(NCH * 4) }; // where each speaker's bars stand, and their size
   private lamp = { value: new Float32Array(NCH * 4) };
   private hue = { value: new Float32Array(NCH * 3) };
@@ -142,7 +147,7 @@ export class Room {
   private quality = 0; private dpr = 1; private last = 0; private pace = 0; private seen = 0; private before = 0;
 
   constructor(canvas: HTMLCanvasElement, dpr: number, private look: Look = STUDIO) {
-    const { dim: DIM, object: OBJECT, ink } = look, { px, spk } = this, row = { value: new Float32Array(ROW.flat()) }, light = { lamp: this.lamp, hue: this.hue };
+    const { dim: DIM, object: OBJECT, ink } = look, { px, spk, rows: row } = this, light = { lamp: this.lamp, hue: this.hue };
     this.colors = look.colors.map((c) => new Color(c));
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
@@ -188,8 +193,8 @@ export class Room {
       const shade = quad(TOP + 5);
       fixed(shade, "who", Array.from({ length: TOP + 5 }, (_, i) => (i < TOP ? [i, plateOf(i) / 2, METER.deep / 2] : i < TOP + 4 ? [i, 0.03, 0.03] : [-1, 0.15, 0.13])).flat(), 3);
       this.put(new Mesh(shade, new ShaderMaterial({
-        transparent: true, depthWrite: false, uniforms: { spk, row },
-        vertexShader: `uniform vec4 spk[${NCH}];uniform vec2 row[${NCH}];${TURN}attribute vec3 who;varying vec2 q;varying vec2 r;varying float a;void main(){int i=int(who.x);vec4 s=i<0?vec4(0.,0.,0.,1.):spk[i];a=i<8?s.w:s.w*.5;r=who.yz*(i<0?1.:s.w);q=position.xy*(r+.2);
+        transparent: true, depthWrite: false, uniforms: { spk, row, self: this.out },
+        vertexShader: `uniform float self;uniform vec4 spk[${NCH}];uniform vec2 row[${NCH}];${TURN}attribute vec3 who;varying vec2 q;varying vec2 r;varying float a;void main(){int i=int(who.x);vec4 s=i<0?vec4(0.,0.,0.,1.):spk[i];a=i<8?s.w:s.w*.5;r=who.yz*(i<0?self:s.w);q=position.xy*(r+.2)*(i<0?self:step(.001,s.w));
           vec3 o=turn(vec3(q.x,0.,q.y),i<0?vec2(1.,0.):row[i]);gl_Position=projectionMatrix*viewMatrix*vec4(s.x+o.x,.004,s.z+o.z,1.);}`,
         fragmentShader: "varying vec2 q;varying vec2 r;varying float a;void main(){vec2 d=max(abs(q)-r+.03,0.);float k=1.-smoothstep(0.,.21,length(d));gl_FragColor=vec4(0.,0.,0.,.62*k*k*min(1.,a));}",
       })), 1);
@@ -235,7 +240,7 @@ export class Room {
       fragmentShader: "varying vec3 c;varying vec3 f;varying vec3 e;varying float len;varying float y;void main(){if(f.y!=0.)discard;gl_FragColor=vec4(c,.2*exp(-y*5.5)*smoothstep(.012,.05,len));}",
     })), 2);
     if (ink) this.put(new Mesh(bar, new ShaderMaterial({ side: BackSide, uniforms: { spk, row, px },
-      vertexShader: `${BAR}uniform float px;void main(){vec3 p=bar();vec4 v=viewMatrix*vec4(p,1.);vec3 n=mat3(viewMatrix)*turn(normalize(vec3(sign(position.x),position.y>.5?1.:-1.,sign(position.z))),row[int(who.x)]);v.xy+=n.xy*px*2.2;v.z-=.02;gl_Position=projectionMatrix*v;}`,
+      vertexShader: `${BAR}uniform float px;void main(){vec3 p=bar();vec4 v=viewMatrix*vec4(p,1.);vec3 n=mat3(viewMatrix)*turn(normalize(vec3(sign(position.x),position.y>.5?1.:-1.,sign(position.z))),row[int(who.x)]);v.xy+=n.xy*px*2.2*step(.001,spk[int(who.x)].w);v.z-=.02;gl_Position=projectionMatrix*v;}`,
       fragmentShader: `void main(){gl_FragColor=vec4(${vec(ink)},1.);}`,
     })), 4);
     this.put(new Mesh(bar, new ShaderMaterial({ uniforms: { spk, row },
@@ -261,7 +266,8 @@ export class Room {
       fragmentShader: dull,
     })), 3);
     if (!ink) { // the listener: a dull thing that takes the light
-      this.put(new Mesh(listener(), new ShaderMaterial({ uniforms: { ...light, base: { value: 0.28 } }, vertexShader: `${DULL}void main(){y=position.y;f=normal;l=glow(position,normalize(normal+vec3(0.,.15,0.)))*1.25;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, fragmentShader: dull })), 3);
+      this.head = new Mesh(listener(), new ShaderMaterial({ uniforms: { ...light, base: { value: 0.28 } }, vertexShader: `${DULL}void main(){y=position.y;f=normal;l=glow(position,normalize(normal+vec3(0.,.15,0.)))*1.25;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, fragmentShader: dull }));
+      this.put(this.head, 3);
     }
 
     const name = quad(NCH), FILL = `gl_FragColor=vec4(mix(${vec(ink ?? look.name)},mix(${vec(look.name)},vec3(1.),w),t.r),t.a*a);`;
@@ -334,7 +340,7 @@ export class Room {
       vertexShader: `${STAND}attribute vec4 spot;attribute vec2 glow;varying vec2 q;varying float a;void main(){q=position.xy;a=spot.w*min(.3,.2*glow.x*glow.x+.18*glow.y);gl_Position=stand(spot.xyz,q*.26);}`,
       fragmentShader: `varying vec2 q;varying float a;void main(){float d=max(0.,1.-length(q));gl_FragColor=vec4(${vec(OBJECT)}*a*d*d,1.);}`,
     })), 6);
-    const GEM = "attribute vec4 spot;attribute vec2 glow;float big(){return spot.w*(.028+.082*pow(glow.x,1.6));}";
+    const GEM = "attribute vec4 spot;attribute vec2 glow;float big(){return spot.w*(.028+.082*pow(glow.x,1.6))*smoothstep(.1,1.6,distance(cameraPosition,spot.xyz));}";
     if (ink) this.put(new Mesh(gem, new ShaderMaterial({ side: BackSide, uniforms: { px },
       vertexShader: `${GEM}uniform float px;void main(){vec4 v=viewMatrix*vec4(spot.xyz+position*vec3(1.,1.15,1.)*big(),1.);v.xy+=normalize((mat3(viewMatrix)*position).xy+1e-4)*px*2.6*spot.w;v.z-=.02;gl_Position=projectionMatrix*v;}`,
       fragmentShader: `void main(){gl_FragColor=vec4(${vec(ink)},1.);}`,
@@ -383,7 +389,7 @@ export class Room {
         free(this.decor.scene);
         this.decor.scene.clear();
         this.decor.scene.background = new Color(this.look.bg);
-        this.decor.things = this.look.furnish!(this.decor.scene, this.renderer, this.decor.texel, shape);
+        this.decor.things = this.look.furnish!(this.decor.scene, this.renderer, this.decor.texel, shape, this.inside);
         this.decor.things.show(this.parts);
       }
     }
@@ -394,31 +400,35 @@ export class Room {
   private seenFrom = "";
   /** Points the cameras as the eye looks. */
   private aim(eye: Eye): void {
-    const { width: w, height: h, k, mx, my, now, size } = eye, key = `${k} ${mx} ${my} ${now.az} ${now.pitch} ${now.pair} ${w} ${h} ${this.renderer.getPixelRatio()} ${eye.raised}`;
+    const { width: w, height: h, k, mx, my, now, size } = eye, key = `${k} ${mx} ${my} ${now.az} ${now.pitch} ${now.pair} ${now.inside} ${w} ${h} ${this.renderer.getPixelRatio()} ${eye.raised}`;
     if (key === this.seenFrom) return;
     this.seenFrom = key;
-    const n = NEAR / DISTANCE, { camera, decor } = this;
-    camera.position.set(...eye.place);
-    camera.lookAt(...Eye.TARGET);
+    const near = NEAR + (0.05 - NEAR) * now.inside, n = near / DISTANCE, { camera, decor } = this, [x, y, z] = eye.place, f = eye.ahead;
+    camera.position.set(x, y, z);
+    camera.lookAt(x + f[0], y + f[1], z + f[2]);
     camera.updateMatrixWorld();
-    const p = camera.projectionMatrix.makePerspective((mx - (w * k) / 2) * n, (mx + (w * k) / 2) * n, (my + (h * k) / 2) * n, (my - (h * k) / 2) * n, NEAR, FAR);
+    const p = camera.projectionMatrix.makePerspective((mx - (w * k) / 2) * n, (mx + (w * k) / 2) * n, (my + (h * k) / 2) * n, (my - (h * k) / 2) * n, near, FAR);
     camera.projectionMatrixInverse.copy(p).invert();
-    this.px.value = k * scaleOf(k * now.zoom);
+    this.px.value = k * scaleOf(eye.outside * now.zoom);
+    this.inside.value = now.inside;
+    this.out.value = now.inside > 0.3 ? 0 : 1;
+    if (this.head) this.head.visible = !!this.out.value;
+    this.rows.value.set(eye.rows);
     for (let c = 0; c < NCH; c++) this.spk.value.set([eye.at[c * 3]!, eye.at[c * 3 + 1]!, eye.at[c * 3 + 2]!, size[c]!], c * 4);
     if (this.walls) this.walls.stale = true;
     if (!decor) return;
     // whole screen pixels each, about as large in the room at every size of the picture
-    const r = this.renderer.getPixelRatio(), step = Math.max(1, Math.round((0.0175 / (k * now.zoom)) * r)), cols = Math.ceil((w * r) / step), rows = Math.ceil((h * r) / step), t = (step * k) / r, left = mx - (w * k) / 2, foot = my - (h * k) / 2;
+    const r = this.renderer.getPixelRatio(), step = Math.max(1, Math.round((0.0175 / (eye.outside * now.zoom)) * r)), cols = Math.ceil((w * r) / step), rows = Math.ceil((h * r) / step), t = (step * k) / r, left = mx - (w * k) / 2, foot = my - (h * k) / 2;
     decor.size.value = step;
     decor.texel.value = t;
     if (decor.plain.width !== cols || decor.plain.height !== rows) { decor.plain.setSize(cols, rows); decor.lit.setSize(cols, rows); }
     const o = decor.camera;
     o.position.copy(camera.position); o.quaternion.copy(camera.quaternion); o.updateMatrixWorld();
-    o.projectionMatrix.makePerspective(left * n, (left + cols * t) * n, (foot + rows * t) * n, foot * n, NEAR, FAR);
+    o.projectionMatrix.makePerspective(left * n, (left + cols * t) * n, (foot + rows * t) * n, foot * n, near, FAR);
     o.projectionMatrixInverse.copy(o.projectionMatrix).invert();
     decor.light.back.multiplyMatrices(o.matrixWorld, o.projectionMatrixInverse);
     if (this.paired !== now.pair) { this.paired = now.pair; this.renderer.shadowMap.needsUpdate = true; decor.things.pair(now.pair); }
-    decor.things.look(camera.position);
+    decor.things.look(camera.position, now.inside, w / h);
     decor.stale = true;
   }
   private paired = -1;
@@ -427,6 +437,8 @@ export class Room {
     this.watch();
     const { bars, names, spots, rings, poles, logos, marks, lamp, hue } = this, { eye, hot } = d;
     this.aim(eye);
+    d.logoSize = LOGO.px * this.px.value;
+    this.declutter(d);
     for (let c = 0, n = 0; c < NCH; c++) {
       const lit = d.lit[c]!, alive = d.alive[c]! * lit, level = d.level[c]!, at = c * 4, i3 = c * 3, big = eye.size[c]!;
       let r = 0, g = 0, b = 0, sum = 1e-6;
@@ -438,13 +450,13 @@ export class Room {
       hue.value[i3] = r / sum; hue.value[i3 + 1] = g / sum; hue.value[i3 + 2] = b / sum;
       lamp.value[at] = eye.at[i3]!; lamp.value[at + 1] = eye.at[i3 + 1]! + 0.14 + 0.3 * level * big; lamp.value[at + 2] = eye.at[i3 + 2]! + 0.1; lamp.value[at + 3] = level * level * lit * (c < 2 ? 1 : big);
       names[at] = eye.at[i3]!; names[at + 1] = eye.foot(c); names[at + 2] = eye.at[i3 + 2]!;
-      names[at + 3] = hot?.kind === "speakers" && hot.index === c ? 2 : 0.25 + 0.75 * alive;
+      names[at + 3] = this.hidden[c] ? 0 : hot?.kind === "speakers" && hot.index === c ? 2 : 0.25 + 0.75 * alive;
       // its logos in a row
       let row = 0, x = 0;
       for (let k = 0; k < SIGNS; k++) row += d.signs[c * SIGNS + k]!;
       for (let k = 0, m = c * SIGNS; k < SIGNS; k++, m++) {
         const a = d.signs[m]!;
-        marks[m * 3] = k; marks[m * 3 + 1] = (x + (a - row) / 2) * 18; marks[m * 3 + 2] = a * (0.25 + 0.6 * alive) * (c < 2 ? 1 : big);
+        marks[m * 3] = k; marks[m * 3 + 1] = (x + (a - row) / 2) * 18; marks[m * 3 + 2] = this.hidden[c] ? 0 : a * (0.25 + 0.6 * alive) * (c < 2 ? 1 : big);
         x += a;
         for (let q = 0; q < 3; q++) this.markPlace[m * 3 + q] = names[at + q]!;
       }
@@ -478,6 +490,25 @@ export class Room {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /**
+   * From the listener's head the speakers are all round, and two names can fall in one place: the one nearer the middle of the picture stays.
+   * The controls over the picture keep their places too.
+   */
+  private declutter(d: Display): void {
+    const { eye } = d, { hidden } = this;
+    hidden.fill(0);
+    if (eye.now.inside < 0.5) return;
+    const { width: w, height: h, k } = eye, p = [0, 0], px = this.px.value;
+    const at = NAMES.map((n, c) => { eye.name(c, px, p); return { c, x: w / 2 + (p[0]! - eye.mx) / k, y: h / 2 - (p[1]! - eye.my) / k, half: n.length * 3.3 + 5 }; });
+    at.sort((a, b) => Math.hypot(a.x - w / 2, a.y - h / 2) - Math.hypot(b.x - w / 2, b.y - h / 2));
+    const taken = [[0, 0, 210, 52], [w / 2 - 125, h - 80, w / 2 + 125, h]];
+    for (const { c, x, y, half } of at) {
+      if (eye.size[c]! < 0.5) continue;
+      const box = [x - half, y - 8, x + half, y + (d.signs.subarray(c * SIGNS, c * SIGNS + SIGNS).some((v) => v > 0.1) ? 26 : 8)];
+      if (taken.some((q) => box[0]! < q[2]! && box[2]! > q[0]! && box[1]! < q[3]! && box[3]! > q[1]!)) hidden[c] = 1;
+      else taken.push(box);
+    }
+  }
   private drawn = new Vector2();
   private drawWalls(): void {
     const { walls, renderer, camera, drawn } = this;

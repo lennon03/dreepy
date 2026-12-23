@@ -11,6 +11,17 @@ const LOOK_AT = 0.7;
 /** How far the eye turns to each side, tips, and comes closer. */
 export const LIMIT = { az: (50 * Math.PI) / 180, low: (14 * Math.PI) / 180, high: (68 * Math.PI) / 180, near: 3, far: 0.8 };
 export const TOP = 8; // first ceiling channel
+/** Where it is seen from: over the room from behind, from the listener's head, or from high up. */
+export type Spot = "room" | "listener" | "above";
+const PRESET: Record<Spot, { az: number; pitch: number; inside: number }> = { room: { az: 0, pitch: PITCH, inside: 0 }, listener: { az: 0, pitch: -0.08, inside: 1 }, above: { az: 0, pitch: LIMIT.high, inside: 0 } };
+/** From the listener: how far one looks up and down and comes closer; to each side so much is seen that the corners' speakers are, upright between `least` and `most`. */
+export const HEAD = { up: -1.4, down: 0.95, near: 2, far: 0.85, half: (58 * Math.PI) / 180, least: (70 * Math.PI) / 180, most: (94 * Math.PI) / 180 };
+/** How far to each side a stereo song's speakers stand for the listener: where the front ones are (`full`), or as far in as a high, narrow picture needs. */
+export const stereoX = (full: number, depth: number, aspect: number): number => {
+  const up = clamp(2 * Math.atan(Math.tan(HEAD.half) / aspect), HEAD.least, HEAD.most);
+  return Math.min(full, (depth / 2) * Math.tan(up / 2) * aspect * 0.78);
+};
+const BEHIND = 1e9; // where a thing behind the eye falls
 /** A listener's ears, sitting. Sounds at height 0 in the file are there, not on the floor. */
 export const EAR = 0.62;
 
@@ -91,15 +102,21 @@ export class Eye {
   /** The picture, in css pixels. */
   width = 900;
   height = 600;
-  /** Where it is, and where it goes: angle around the room, angle from above, zoom, how far the picture is moved, 1 for a stereo song's pair. */
-  readonly now = { az: 0, pitch: PITCH, zoom: 1, x: 0, y: 0, pair: 0 };
+  /** Where it is, and where it goes: angle around the room, angle from above, zoom, how far the picture is moved, 1 for a stereo song's pair, 1 at the listener's head. */
+  readonly now = { az: 0, pitch: PITCH, zoom: 1, x: 0, y: 0, pair: 0, inside: 0 };
   readonly to = { ...this.now };
   /** Where the bars of each speaker stand, and how large the speaker and its bars are. */
   readonly at = new Float32Array(NCH * 3);
   readonly size = new Float32Array(NCH).fill(1);
+  spot: Spot = "room";
+  /** The line each speaker's bars stand in just now (x, z): as ROW from outside, turned to face the listener from the head. */
+  readonly rows = new Float32Array(NCH * 2);
+  private slow = false;
+  private cam: P3 = [0, 0, 0];
   private covers: Box[] = Array.from({ length: NCH }, () => ({ left: 0, right: 0, bottom: 0, top: 0 }));
-  /** Room units per css pixel at the distance looked at, and the picture's middle. */
+  /** Room units per css pixel at the distance looked at (`outside`: as seen from outside, which also frames it), and the picture's middle. */
   k = 0.01;
+  outside = 0.01;
   mx = 0;
   my = 0;
   private sa = 0; private ca = 1; private sp = 0; private cp = 1;
@@ -115,34 +132,51 @@ export class Eye {
     this.shape = this.furnished ? { w: 6, d: mix(4.5, 5.3, t), h: mix(1.9, 2.25, t) } : { w: mix(6.2, 4.5, t), d: mix(4.1, 4.9, t), h: mix(1.9, 2.4, t) };
     this.update();
   }
-  /** Its place in the room. */
-  get place(): P3 { return [this.sa * this.cp * DISTANCE, LOOK_AT + this.sp * DISTANCE, this.ca * this.cp * DISTANCE]; }
-  static readonly TARGET: P3 = [0, LOOK_AT, 0];
-  /** Has it been moved away from where it starts? */
-  get turned(): boolean { const { az, pitch, zoom, x, y } = this.to; return Math.abs(az) + Math.abs(pitch - PITCH) + Math.abs(zoom - 1) + Math.abs(x) + Math.abs(y) > 0.01; }
+  /** Its place in the room, and the way it looks. */
+  get place(): P3 { return this.cam; }
+  get ahead(): P3 { return [-this.sa * this.cp, -this.sp, -this.ca * this.cp]; }
+  /** Has it been moved away from where its view starts? */
+  get turned(): boolean { const { az, pitch, zoom, x, y } = this.to, from = PRESET[this.spot]; return Math.abs(az - from.az) + Math.abs(pitch - from.pitch) + Math.abs(zoom - 1) + Math.abs(x) + Math.abs(y) > 0.01; }
 
-  /** Turns by an angle, within the limits. */
-  turn(az: number, pitch: number): void { this.to.az = clamp(this.to.az + az, -LIMIT.az, LIMIT.az); this.to.pitch = clamp(this.to.pitch + pitch, LIMIT.low, LIMIT.high); }
+  /** Turns by an angle, within the limits; from the listener's head all the way round. */
+  turn(az: number, pitch: number): void {
+    const { to } = this;
+    this.slow = false;
+    if (to.inside) { to.az += az; to.pitch = clamp(to.pitch + pitch, HEAD.up, HEAD.down); }
+    else { to.az = clamp(to.az + az, -LIMIT.az, LIMIT.az); to.pitch = clamp(to.pitch + pitch, LIMIT.low, LIMIT.high); }
+  }
+  /** Goes to a view, easing there; `now` at once. */
+  go(spot: Spot, now = false): void {
+    this.spot = spot;
+    this.now.az = Math.atan2(Math.sin(this.now.az), Math.cos(this.now.az)); // the short way round
+    Object.assign(this.to, PRESET[spot], { zoom: 1, x: 0, y: 0 });
+    this.slow = true;
+    if (now) { Object.assign(this.now, this.to); this.update(); }
+  }
   /** Zooms by a factor; the point (css pixels) under the pointer stays where it is. */
   zoom(by: number, px = this.width / 2, py = this.height / 2): void {
-    const { to } = this, z = clamp(to.zoom * by, LIMIT.far, LIMIT.near), base = this.k * this.now.zoom, step = base / to.zoom - base / z;
+    const { to } = this;
+    this.slow = false;
+    if (to.inside) { to.zoom = clamp(to.zoom * by, HEAD.far, HEAD.near); return; }
+    const z = clamp(to.zoom * by, LIMIT.far, LIMIT.near), base = this.k * this.now.zoom, step = base / to.zoom - base / z;
     to.zoom = z;
     this.pan((px - this.width / 2) * step, -(py - this.height / 2) * step);
   }
   /** Moves the picture by room units; at the first size there is nowhere to go. */
   pan(x: number, y: number): void {
+    if (this.to.inside) return;
     const { to, all } = this, free = Math.max(0, 1 - 1 / to.zoom) / 2;
     to.x = clamp(to.x + x, -(all.right - all.left) * free, (all.right - all.left) * free);
     to.y = clamp(to.y + y, -(all.top - all.bottom) * free, (all.top - all.bottom) * free);
   }
-  back(): void { Object.assign(this.to, { az: 0, pitch: PITCH, zoom: 1, x: 0, y: 0 }); }
+  back(): void { this.go(this.spot); }
   /** Goes on towards `to`. Returns whether it moved. */
   step(dt: number, still: boolean): boolean {
     let moved = false;
-    for (const i of ["az", "pitch", "zoom", "x", "y", "pair"] as const) {
+    for (const i of ["az", "pitch", "zoom", "x", "y", "pair", "inside"] as const) {
       const d = this.to[i] - this.now[i];
       if (!d) continue;
-      this.now[i] = still || Math.abs(d) < 5e-4 ? this.to[i] : this.now[i] + d * (1 - Math.exp(-dt / (i === "pair" ? 0.28 : 0.07)));
+      this.now[i] = still || Math.abs(d) < 5e-4 ? this.to[i] : this.now[i] + d * (1 - Math.exp(-dt / (i === "pair" ? 0.28 : this.slow ? 0.2 : 0.07)));
       moved = true;
     }
     if (moved) this.update();
@@ -153,12 +187,16 @@ export class Eye {
   update(): void {
     const { now, shape, at, size, all } = this, { pair } = now;
     this.sa = Math.sin(now.az); this.ca = Math.cos(now.az); this.sp = Math.sin(now.pitch); this.cp = Math.cos(now.pitch);
+    this.cam = [this.sa * this.cp * DISTANCE, LOOK_AT + this.sp * DISTANCE, this.ca * this.cp * DISTANCE]; // from outside, which also frames it
     for (let c = 0; c < NCH; c++) {
-      const [px, pz] = PLACE[c]!, i = c * 3, two = c < 2 ? pair : 0;
+      // (from the listener a stereo song's two stay where the front speakers are: that close they would fill the view)
+      const [px, pz] = PLACE[c]!, i = c * 3, two = c < 2 ? pair * (1 - now.inside) : 0;
       size[c] = c < 2 ? mix(1, PAIR.size, two) : 1 - pair;
       at[i] = mix((px - 0.5) * shape.w, (c ? 1 : -1) * PAIR.x, two);
       at[i + 1] = (c >= TOP ? shape.h : 0) + (this.raised ? RAISE[c]! * size[c]! : 0);
       at[i + 2] = mix((pz - 0.5) * shape.d, PAIR.z, two);
+      if (c < 2 && pair && now.inside && this.width && this.height) at[i] = mix(at[i]!, (c ? 1 : -1) * stereoX(shape.w / 2, shape.d, this.width / this.height), pair * now.inside);
+      this.rows[c * 2] = ROW[c]![0]; this.rows[c * 2 + 1] = ROW[c]![1];
     }
     // the picture holds every speaker, or a stereo song's two and the listener; the room itself goes on past its edges
     all.left = all.bottom = Infinity; all.right = all.top = -Infinity;
@@ -173,15 +211,32 @@ export class Eye {
     else for (const s of ["left", "right", "bottom", "top"] as const) all[s] = mix(all[s], two[s], pair);
     const { width: w, height: h } = this, side = Math.min(30, w * 0.028);
     this.k = Math.max((all.right - all.left) / Math.max(50, w - side * 2), (all.top - all.bottom) / Math.max(50, h - side * 2)) / now.zoom;
+    this.outside = this.k;
     this.mx = (all.left + all.right) / 2 + now.x;
     this.my = (all.top + all.bottom) / 2 + now.y;
+    if (now.inside) this.enter(now.inside);
   }
-  private depth(x: number, y: number, z: number): number { return DISTANCE - (y - LOOK_AT) * this.sp - (z * this.ca + x * this.sa) * this.cp; }
+  /** Moves the eye `t` of the way from outside to the listener's head, where each speaker's bars turn to be read from there. */
+  private enter(t: number): void {
+    const { cam, at, rows, now } = this, head: P3 = [0, EAR, 0], fov = clamp(2 * Math.atan((Math.tan(HEAD.half) * this.height) / this.width), HEAD.least, HEAD.most);
+    this.cam = [mix(cam[0], head[0], t), mix(cam[1], head[1], t), mix(cam[2], head[2], t)];
+    this.k = mix(this.k, (2 * Math.tan(fov / 2) * DISTANCE) / this.height / now.zoom, t);
+    this.mx *= 1 - t; this.my *= 1 - t;
+    for (let c = 0; c < NCH; c++) {
+      // along the cabinet's front, low on the listener's left
+      const x = Math.cos(YAW[c]!), z = -Math.sin(YAW[c]!), s = x * -at[c * 3 + 2]! + z * at[c * 3]! < 0 ? -1 : 1;
+      const a = Math.atan2(ROW[c]![1], ROW[c]![0]), b = Math.atan2(z * s, x * s), turn = a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+      rows[c * 2] = Math.cos(turn); rows[c * 2 + 1] = Math.sin(turn);
+    }
+    for (let c = 0; c < NCH; c++) this.cover(c, this.covers[c]);
+  }
+  private depth(x: number, y: number, z: number): number { const [cx, cy, cz] = this.cam; return -((x - cx) * this.sa + (z - cz) * this.ca) * this.cp - (y - cy) * this.sp; }
   /** Where a point falls on the picture, in room units at the distance looked at. */
   project(out: { [i: number]: number }, at: number, x: number, y: number, z: number): void {
-    const k = DISTANCE / this.depth(x, y, z);
-    out[at] = (x * this.ca - z * this.sa) * k;
-    out[at + 1] = ((y - LOOK_AT) * this.cp - (z * this.ca + x * this.sa) * this.sp) * k;
+    const [cx, cy, cz] = this.cam, depth = this.depth(x, y, z), k = DISTANCE / depth;
+    if (depth < 0.05) { out[at] = out[at + 1] = BEHIND; return; }
+    out[at] = ((x - cx) * this.ca - (z - cz) * this.sa) * k;
+    out[at + 1] = ((y - cy) * this.cp - ((x - cx) * this.sa + (z - cz) * this.ca) * this.sp) * k;
   }
   /** The same in css pixels of the picture. */
   pixel(x: number, y: number, z: number): [number, number] {
@@ -193,8 +248,8 @@ export class Eye {
 
   /** The foot of one bar of a speaker in the room, or with `level` (0..1) its top. */
   bar(c: number, band: number, level = 0, out: P3 = [0, 0, 0]): P3 {
-    const i = c * 3, s = this.size[c]!, r = ROW[c]!, along = (band - (barsOf(c) - 1) / 2) * METER.step * s;
-    out[0] = this.at[i]! + r[0] * along; out[1] = this.at[i + 1]! + (METER.plate + METER.h * level) * s; out[2] = this.at[i + 2]! + r[1] * along;
+    const i = c * 3, s = this.size[c]!, rx = this.rows[c * 2]!, rz = this.rows[c * 2 + 1]!, along = (band - (barsOf(c) - 1) / 2) * METER.step * s;
+    out[0] = this.at[i]! + rx * along; out[1] = this.at[i + 1]! + (METER.plate + METER.h * level) * s; out[2] = this.at[i + 2]! + rz * along;
     return out;
   }
   /** What a speaker's bars, name and logos cover on the picture. */
@@ -203,11 +258,12 @@ export class Eye {
     const foot = c < TOP && this.raised ? at[i + 1]! - RAISE[c]! * s : at[i + 1]!;
     this.project(p, 0, at[i]!, foot, at[i + 2]!);
     b.left = p[0] - label; b.right = p[0] + label; b.bottom = p[1] + LABEL.y * Math.max(1, s) - LABEL.h / 2 - LABEL.logos; b.top = p[1];
-    const [rx, rz] = ROW[c]!;
+    const rx = this.rows[c * 2]!, rz = this.rows[c * 2 + 1]!;
     for (const u of [-half, half]) for (const v of [-deep, deep]) for (const y of [0, (METER.plate + METER.h) * s]) {
       this.project(p, 0, at[i]! + rx * u - rz * v, at[i + 1]! + y, at[i + 2]! + rz * u + rx * v);
       b.left = Math.min(b.left, p[0]); b.right = Math.max(b.right, p[0]); b.bottom = Math.min(b.bottom, p[1]); b.top = Math.max(b.top, p[1]);
     }
+    if (b.right > BEHIND / 2) b.left = b.right = b.bottom = b.top = BEHIND; // partly behind the eye: not there to be hit
     return b;
   }
   /** The middle of a speaker's name. */
