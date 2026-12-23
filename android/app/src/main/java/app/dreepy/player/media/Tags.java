@@ -13,7 +13,7 @@ import java.util.Locale;
  * or returns null: the web reader takes that file.
  */
 public final class Tags {
-    public String title, artist, albumArtist, album, track, disc, date, genre;
+    public String title, artist, albumArtist, album, track, disc, date, genre, composer;
     public double duration;
     public int channels;
     public String codec = "";
@@ -24,7 +24,7 @@ public final class Tags {
     public final List<String[]> extra = new ArrayList<>();
 
     private final boolean wantPicture;
-    private final int[] rank = new int[8]; // which source set each field
+    private final int[] rank = new int[9]; // which source set each field
     private int pictureType = -1;
 
     private Tags(boolean wantPicture) {
@@ -48,12 +48,12 @@ public final class Tags {
     }
 
     // ---------- the fields ----------
-    private static final int TITLE = 0, ARTIST = 1, ALBUMARTIST = 2, ALBUM = 3, TRACK = 4, DISC = 5, DATE = 6, GENRE = 7;
+    private static final int TITLE = 0, ARTIST = 1, ALBUMARTIST = 2, ALBUM = 3, TRACK = 4, DISC = 5, DATE = 6, GENRE = 7, COMPOSER = 8;
 
     /** A higher rank wins; within one, the first artist and genre (further ones are names of their own), the last of the others. */
     private void set(int field, String v, int r) {
         if (v == null || v.isEmpty()) return;
-        boolean first = field == ARTIST || field == ALBUMARTIST || field == GENRE;
+        boolean first = field == ARTIST || field == ALBUMARTIST || field == GENRE || field == COMPOSER;
         if (r < rank[field] || (first && r == rank[field])) return;
         rank[field] = r;
         switch (field) {
@@ -64,6 +64,7 @@ public final class Tags {
             case TRACK -> track = v;
             case DISC -> disc = v;
             case DATE -> date = v;
+            case COMPOSER -> composer = v;
             default -> genre = v;
         }
     }
@@ -88,6 +89,7 @@ public final class Tags {
             case "DISCNUMBER", "DISC" -> set(DISC, v, r);
             case "DATE", "YEAR" -> set(DATE, v, r);
             case "GENRE" -> set(GENRE, v, r);
+            case "COMPOSER" -> set(COMPOSER, v, r);
             case "METADATA_BLOCK_PICTURE" -> {
                 try {
                     picture(java.util.Base64.getMimeDecoder().decode(v), 0);
@@ -287,7 +289,7 @@ public final class Tags {
         if (v.isEmpty()) return;
         String one = v.get(0);
         // before 2.4 a slash separates names
-        if (version < 4 && (id.equals("TPE1") || id.equals("TP1")) && one.indexOf('/') >= 0) one = one.substring(0, one.indexOf('/'));
+        if (version < 4 && (id.equals("TPE1") || id.equals("TP1") || id.equals("TCOM") || id.equals("TCM")) && one.indexOf('/') >= 0) one = one.substring(0, one.indexOf('/'));
         switch (id) {
             case "TIT2", "TT2" -> set(TITLE, one, 3);
             case "TPE1", "TP1" -> set(ARTIST, one, 3);
@@ -296,6 +298,7 @@ public final class Tags {
             case "TRCK", "TRK" -> set(TRACK, one, 3);
             case "TPOS", "TPA" -> set(DISC, one, 3);
             case "TDRC", "TYER", "TYE" -> set(DATE, one, 3);
+            case "TCOM", "TCM" -> set(COMPOSER, one, 3);
             case "TCON", "TCO" -> set(GENRE, genre(one), 3);
             case "TXXX", "TXX" -> {
                 if (v.size() > 1) gain(one, v.get(1));
@@ -569,6 +572,7 @@ public final class Tags {
             case "\u00a9alb" -> set(ALBUM, text, 3);
             case "\u00a9day" -> set(DATE, text, 3);
             case "\u00a9gen" -> set(GENRE, text, 3);
+            case "\u00a9wrt" -> set(COMPOSER, text, 3);
             case "gnre" -> {
                 if (len >= 2 && be16(b, at) > 0 && be16(b, at) <= GENRES.length) set(GENRE, GENRES[be16(b, at) - 1], 3);
             }
@@ -589,8 +593,8 @@ public final class Tags {
     // ---------- JSON ----------
     public String json() {
         StringBuilder out = new StringBuilder("{\"duration\":").append(duration).append(",\"channels\":").append(channels).append(",\"picture\":").append(picture);
-        String[] names = { "codec", "title", "artist", "albumartist", "album", "track", "disc", "date", "genre" };
-        String[] values = { codec, title, artist, albumArtist, album, track, disc, date, genre };
+        String[] names = { "codec", "title", "artist", "albumartist", "album", "track", "disc", "date", "genre", "composer" };
+        String[] values = { codec, title, artist, albumArtist, album, track, disc, date, genre, composer };
         for (int i = 0; i < names.length; i++) if (values[i] != null) string(out.append(",\"").append(names[i]).append("\":"), values[i]);
         out.append(",\"tags\":[");
         for (int i = 0; i < extra.size(); i++) {

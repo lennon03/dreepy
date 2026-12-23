@@ -47,6 +47,8 @@ export interface Backend {
   audioSrc(id: number, render?: SpatialRender, solo?: Solo | null): Promise<string>;
   /** The song's file for reading it, without asking for access: throws when that is needed first (after a reload, until it plays). */
   songFile(id: number): Promise<File>;
+  /** A song counts as played (shared/plays.ts): kept with it. Null: no such song. */
+  played(id: number): Promise<{ plays: number; playedAt: number } | null>;
   /** The cover; "" when there is none. */
   artUrl(id: number, size: number, retry?: boolean): string;
   /** A small copy of the cover for a tile of `size` css px, only when it is ready now ("" when it has to be made first, see artThumbLoad). */

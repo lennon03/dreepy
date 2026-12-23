@@ -15,7 +15,7 @@ const run = (cmd: string[]) => { const r = Bun.spawnSync(cmd); expect(r.stderr.t
 const native = (...args: string[]) => run(["java", "-cp", classes, "Harness", ...args]).trim().split("\n");
 
 const META = {
-  title: "Żółć – 漢字 title", artist: "AC Someone", album_artist: "Various", album: "An Album", track: "3/12", disc: "2", date: "2019-05-04", genre: "Rock",
+  title: "Żółć – 漢字 title", artist: "AC Someone", album_artist: "Various", album: "An Album", track: "3/12", disc: "2", date: "2019-05-04", genre: "Rock", composer: "Some Writer",
   REPLAYGAIN_TRACK_GAIN: "-9.12 dB", REPLAYGAIN_ALBUM_GAIN: "-8.50 dB", REPLAYGAIN_TRACK_PEAK: "0.987",
 };
 const meta = (extra: Record<string, string> = {}) => Object.entries({ ...META, ...extra }).flatMap(([k, v]) => ["-metadata", `${k}=${v}`]);

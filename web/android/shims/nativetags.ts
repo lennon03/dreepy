@@ -4,7 +4,7 @@ import type { IAudioMetadata } from "music-metadata";
 
 export interface NativeTags {
   duration: number; channels: number; picture: boolean; codec: string;
-  title?: string; artist?: string; albumartist?: string; album?: string; track?: string; disc?: string; date?: string; genre?: string;
+  title?: string; artist?: string; albumartist?: string; album?: string; track?: string; disc?: string; date?: string; genre?: string; composer?: string;
   /** ReplayGain and R128, [NAME, value]. */
   tags: [string, string][];
 }
@@ -16,7 +16,7 @@ export function toMetadata(n: NativeTags): IAudioMetadata {
   return {
     common: {
       title: n.title, artist: n.artist, albumArtist: n.albumartist, album: n.album, trackNumber: num(n.track), discNumber: num(n.disc),
-      year: num(n.date), genres: n.genre ? [n.genre] : undefined, picture: n.picture ? [{}] : undefined,
+      year: num(n.date), genres: n.genre ? [n.genre] : undefined, composers: n.composer ? [n.composer] : undefined, picture: n.picture ? [{}] : undefined,
       replayGainTrackGain: track === undefined ? undefined : { dB: track }, replayGainAlbumGain: album === undefined ? undefined : { dB: album },
       replayGainTrackPeak: peak === undefined ? undefined : { ratio: peak },
     },
