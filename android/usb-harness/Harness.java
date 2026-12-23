@@ -4,6 +4,7 @@ import app.dreepy.player.usb.Formats;
 import app.dreepy.player.usb.Output;
 import app.dreepy.player.usb.Pcm;
 import app.dreepy.player.usb.Ring;
+import app.dreepy.player.usb.Route;
 import app.dreepy.player.usb.Stream;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -90,6 +91,18 @@ public class Harness {
         public boolean routed() {
             return routed;
         }
+    }
+
+    static String route(String choice, boolean needed, String mixerFails) {
+        List<String> tried = new ArrayList<>();
+        Route.open(choice, needed, () -> {
+            tried.add("mixer");
+            return mixerFails;
+        }, (why) -> {
+            tried.add("driver(" + why + ")");
+            return null;
+        });
+        return String.join(",", tried);
     }
 
     static void sleep(int ms) throws Exception {
@@ -186,6 +199,11 @@ public class Harness {
         check(Formats.why(dac, 96000, 24, "X").equals("This is a 24-bit file, and X takes fewer bits at 96 kHz"), "says so");
         check(Formats.choose(dac, 88200, 16) == null && Formats.why(dac, 88200, 16, "X").equals("X does not take 88.2 kHz"), "no other rate");
         check(Formats.why(new ArrayList<>(), 44100, 16, "X").startsWith("This phone does not offer"), "no bit-perfect at all");
+
+        // the route: what was tried, in order
+        check(route("auto", false, null).equals("mixer") && route("auto", false, "no").equals("mixer,driver(no)"), "automatic: the mixer, else the driver");
+        check(route("auto", true, null).equals("driver(null)"), "automatic keeps a DAC that needed the driver on it");
+        check(route("mixer", true, "no").equals("mixer") && route("usb", false, null).equals("driver(null)"), "a forced route never tries the other");
 
         System.exit(failures == 0 ? 0 : 1);
     }

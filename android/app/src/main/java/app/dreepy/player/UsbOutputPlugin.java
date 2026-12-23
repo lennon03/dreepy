@@ -29,6 +29,7 @@ import app.dreepy.player.usb.EngineOutput;
 import app.dreepy.player.usb.Formats;
 import app.dreepy.player.usb.MixerOutput;
 import app.dreepy.player.usb.Pcm;
+import app.dreepy.player.usb.Route;
 import app.dreepy.player.usb.Stream;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -205,22 +206,23 @@ public class UsbOutputPlugin extends Plugin {
         });
     }
 
-    /** {device?, rate, sourceBits} -> {ok: true, ...status} or {ok: false, reason}. sourceBits: 0 for a file without integer samples. */
+    /** {device?, rate, sourceBits, route?} -> {ok: true, ...status} or {ok: false, reason}. sourceBits: 0 for a file without integer samples. */
     @PluginMethod
     public void open(PluginCall call) {
         String wanted = call.getString("device");
         int rate = call.getInt("rate", 0), sourceBits = call.getInt("sourceBits", 0);
+        String route = call.getString("route", "auto");
         main.post(() -> {
             String reason;
             try {
-                reason = openRoute(wanted, rate, sourceBits);
+                reason = openRoute(wanted, rate, sourceBits, route);
             } catch (RuntimeException e) {
                 Log.w(TAG, "USB output not opened", e);
                 reason = "Android could not open the DAC: " + e.getMessage();
             }
             if (reason != null) {
                 close();
-                UsbDevice d = driver.problem() == null ? driver.find(wanted) : null;
+                UsbDevice d = !"mixer".equals(route) && driver.problem() == null ? driver.find(wanted) : null;
                 call.resolve(new JSObject().put("ok", false).put("reason", reason).put("needsPermission", d != null && !driver.permitted(d)));
             } else call.resolve(state().put("ok", true));
         });
@@ -295,16 +297,21 @@ public class UsbOutputPlugin extends Plugin {
     private static final String OLD_WEBVIEW = "This phone's Android System WebView is too old. Update it";
 
     /**
-     * Opens the way to the DAC, or says why not: Android 14's bit-perfect mixer first, else our own USB driver. A DAC that once needed
-     * the driver keeps it until unplugged, so one song is not louder than the next.
+     * Opens the way to the DAC, or says why not. Automatic: Android 14's bit-perfect mixer first, else our own USB driver, which a DAC
+     * that once needed it keeps until unplugged, so one song is not louder than the next. A way the user forced is the only one tried.
      */
-    private String openRoute(String wanted, int rate, int sourceBits) {
+    private String openRoute(String wanted, int rate, int sourceBits, String route) {
         if (!binary) return OLD_WEBVIEW;
-        String mixer = null;
-        if (!driver.needed(wanted)) {
-            mixer = Build.VERSION.SDK_INT < 34 ? "Android's bit-perfect mixer needs Android 14 or newer" : tryMixer(wanted, rate, sourceBits);
-            if (mixer == null) return null;
-        }
+        return Route.open(
+            route,
+            driver.needed(wanted),
+            () -> Build.VERSION.SDK_INT < 34 ? "Android's bit-perfect mixer needs Android 14 or newer" : tryMixer(wanted, rate, sourceBits),
+            (mixer) -> tryDriver(wanted, rate, sourceBits, mixer)
+        );
+    }
+
+    /** mixer: why Android's could not, when that was tried first. */
+    private String tryDriver(String wanted, int rate, int sourceBits, String mixer) {
         String why = driver.problem();
         if (why != null) return mixer == null ? why : mixer + ". " + why;
         UsbDevice device = driver.find(wanted);
