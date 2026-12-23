@@ -832,6 +832,25 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await p.click('[aria-label="Edit Bass"]'); await sleep(200);
     check("(h) band: Edit shows the curve and the filters", await p.eval<boolean>(`!!document.querySelector('[aria-label="Bass curve"]') && !!document.querySelector('[aria-label="Bass filter 2 Q"]')`));
   });
+  await site("(h) curve sliders", { ...eqPage("preview", { view: "volume" }), path: "/player", seed: true, settings: (x) => { x.groups[0]!.curve = "power"; x.groups[0]!.power = 1; delete x.groups[0]!.params; } }, `__f(".sec-title", "Bands")`, async (p) => {
+    const bass = async () => { const g = (await saved(p)).groups[0]!; return { power: g.power, start: g.params?.outOffset ?? 0 }; };
+    const graph = () => p.eval<string>(`[...document.querySelectorAll('svg[aria-label="Boost by volume"] path')].map((e) => e.getAttribute("d")).join()`);
+    await p.click('[aria-label="Edit Bass"]'); await sleep(300);
+    for (const [name, k] of [["Power", "power"], ["Start", "start"]] as const) {
+      const sel = `[role=slider][aria-label="Bass ${name}"]`;
+      const from = (await bass())[k], g0 = await graph();
+      const [x, y] = await p.center(sel);
+      const w = await p.eval<number>(`document.querySelector('${sel}').getBoundingClientRect().width`);
+      await p.mouse("mouseMoved", x, y); await p.mouse("mousePressed", x, y); await p.mouse("mouseMoved", x + w * 0.3, y, true); await sleep(300);
+      const g1 = await graph(); // still held
+      await p.mouse("mouseReleased", x + w * 0.3, y);
+      const dragged = (await bass())[k];
+      check(`(h) curve: dragging ${name} changes the setting and the graph`, dragged > from && g0.length > 0 && g1 !== g0, `${from} to ${dragged}`);
+      await p.eval(`document.querySelector('${sel}').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }))`);
+      const arrowed = (await bass())[k];
+      check(`(h) curve: an arrow moves ${name} by one step, and the graph`, Math.abs(dragged - arrowed - 0.01) < 1e-6 && await graph() !== g1, `${dragged} to ${arrowed}`);
+    }
+  });
   await site("(h) better binaural page", { path: "/docs/better-binaural" }, `__f(".doc h1")`, async (p) => {
     const r = await p.eval<{ links: string[]; todo: boolean; listed: boolean }>(`({ links: [...document.querySelectorAll(".doc a")].map((a) => a.href), todo: document.querySelector(".doc").innerHTML.includes("TODO"), listed: [...document.querySelectorAll(".toc a")].some((a) => a.getAttribute("href") === "/docs/better-binaural") })`);
     check("(h) better binaural: links both projects", r.links.includes("https://github.com/computablee/apple-personalized-audio-to-sofa") && r.links.includes("https://dsp.kamikami.eu/"), r.links.join(" "));

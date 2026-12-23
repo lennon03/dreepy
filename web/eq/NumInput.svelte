@@ -29,7 +29,7 @@
   function onblur() {
     focused = false;
     const n = parse(text);
-    if (n !== null) commit(n);
+    if (n !== null && text !== show(value)) commit(n); // untouched: a value out of range or with more decimals stays
     text = show(value);
   }
   function onkeydown(e: KeyboardEvent) {
