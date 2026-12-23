@@ -274,7 +274,8 @@ function tune() {
 }
 function frame(now) {
   raf = 0;
-  if (theatre.open) { before = 0; return wake(); } // covered by theatre mode const gap = before ? now - before : 0, dt = gap ? Math.min(0.1, gap / 1000) : TICK; before = now;
+  if (theatre.open) { before = 0; return wake(); } // covered by theatre mode
+  const gap = before ? now - before : 0, dt = gap ? Math.min(0.1, gap / 1000) : TICK; before = now;
   tune(); heard = playing; hear(dt); write(dt); pace(gap);
   const moving = look(dt), settling = lit.some((v, i) => v !== wants(i));
   room.draw(); place();
