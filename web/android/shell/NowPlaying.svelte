@@ -53,6 +53,7 @@
     const k = 1 - p;
     root.style.visibility = p > 0 ? "visible" : "hidden";
     root.style.transform = p < 1 ? `translateY(${k * geo.travel}px)` : "";
+    root.style.clipPath = p < 1 ? `inset(0 0 ${k * geo.travel}px 0)` : ""; // not behind the bottom bar, which may be see-through
     cover.style.transform = p < 1 ? `translate(${k * geo.x}px, ${k * geo.y}px) scale(${geo.scale + (1 - geo.scale) * p})` : "";
     bg.style.opacity = String(Math.min(1, p * 3));
     for (const e of faded) e.style.opacity = String(Math.min(1, Math.max(0, (p - 0.3) / 0.6)));

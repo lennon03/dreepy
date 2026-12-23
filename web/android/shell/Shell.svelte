@@ -11,6 +11,7 @@
   import { DOCS_INDEX, parseRoute } from "../../router";
   import AlbumPage from "./AlbumPage.svelte";
   import ArtistPage from "./ArtistPage.svelte";
+  import Backdrop from "./Backdrop.svelte";
   import BottomBar from "./BottomBar.svelte";
   import Dialogs from "./Dialogs.svelte";
   import Guide from "./Guide.svelte";
@@ -42,10 +43,13 @@
     const view = ui.detail;
     return view ? { key: "view:" + JSON.stringify(view), depth: Math.max(1, nav.stack.length), view } : null;
   });
+  // the playing cover's colours behind everything; what is covered then has to fade, or it would show through
+  const washed = $derived(ui.backdrop && !!player.current?.hasArt);
   // deeper comes in from the right, shallower goes out to it
   const move = $derived.by(() => {
     const depth = page?.depth ?? 0;
-    return untrack(() => { const dir = depth < was ? -1 : 1; was = depth; return { dir }; });
+    const through = washed;
+    return untrack(() => { const dir = depth < was ? -1 : 1; was = depth; return { dir, through }; });
   });
 
   let mini = $state<HTMLDivElement>();
@@ -68,12 +72,13 @@
 </script>
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="shell" onclick={link}>
+<div class="shell" class:washed onclick={link}>
+  {#if washed}<Backdrop id={player.current!.id} faint />{/if}
   <div class="main">
     <div class="stack">
-      <div class="base" use:recede={!!page}><Library /></div>
+      <div class="base" class:covered={!!page || nav.searchOpen} use:recede={!!page}><Library /></div>
       {#each page ? [page] : [] as p (p.key)}
-        <div class="page" in:pageIn|global={move} out:pageOut|global={move}>
+        <div class="page" class:covered={nav.searchOpen} in:pageIn|global={move} out:pageOut|global={move}>
           {#if "sync" in p}<SyncPage />
           {:else if "set" in p}<SettingsPages page={p.set} />
           {:else if "guide" in p}<Guide page={p.guide} />
@@ -100,10 +105,17 @@
   .change { font-weight: 600; color: var(--link); }
   /* the system bars are outside the page already (Capacitor pads the WebView), so the safe-area variables are only for one that does not */
   .shell { --bar: 64px; position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  .main { height: 100%; display: flex; flex-direction: column; }
+  .main { position: relative; height: 100%; display: flex; flex-direction: column; }
   .stack { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .base, .page { position: absolute; inset: 0; background: var(--bg1); }
   .page { display: flex; flex-direction: column; }
+  /* see theme.css for the plain values */
+  .washed { --surface: #12121380; --row-bg: transparent; --panel-bg: #ffffff0d; --row-current: #ffffff17; --text2: #c3c5cc; }
+  .washed .base, .washed .page, .washed .search { background: none; }
+  .washed .base, .washed .page { transition: opacity .25s; }
+  .washed .covered { opacity: 0; }
+  .washed :global(.panel) { background: none; }
+  @media (prefers-reduced-motion: reduce) { .washed .base, .washed .page { transition: none; } }
   .search { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg1); }
   .page :global(.panel) { border-radius: 0; }
   .minibar { flex: none; border-top: 1px solid var(--border); }

@@ -20,7 +20,7 @@
   </div>
 {/if}
 <style>
-  .mini { position: relative; display: flex; align-items: center; gap: 4px; height: 64px; padding: 0 8px 2px 12px; background: var(--bg1); touch-action: none; }
+  .mini { position: relative; display: flex; align-items: center; gap: 4px; height: 64px; padding: 0 8px 2px 12px; background: var(--surface, var(--bg1)); touch-action: none; }
   .what { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 100%; }
   .cover { flex: none; width: 44px; height: 44px; }
   .tx { min-width: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 18px; }

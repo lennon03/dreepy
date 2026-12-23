@@ -178,11 +178,13 @@ type Transition = { duration: number; easing?: (t: number) => number; css?: (t: 
 const transition = (duration: number, css: (t: number, u: number) => string): Transition => (still() ? { duration: 0 } : { duration, easing: spring, css });
 
 /** A page comes: over the old one from the right (`dir` 1), or back from under it (-1). */
-export const pageIn = (_: Element, o: { dir: number }) =>
-  transition(380, (t, u) => (o.dir > 0 ? `transform: translateX(${u * 100}%); z-index: 2` : `transform: translateX(${-u * 25}%); opacity: ${0.4 + 0.6 * t}; z-index: 1`));
+// `through`: the pages have no background of their own, so the one underneath fades out altogether.
+const under = (t: number, through?: boolean) => (through ? t * t * t : 0.4 + 0.6 * t);
+export const pageIn = (_: Element, o: { dir: number; through?: boolean }) =>
+  transition(380, (t, u) => (o.dir > 0 ? `transform: translateX(${u * 100}%); z-index: 2` : `transform: translateX(${-u * 25}%); opacity: ${under(t, o.through)}; z-index: 1`));
 /** And the one it replaces goes the opposite way. */
-export const pageOut = (_: Element, o: { dir: number }) =>
-  transition(380, (t, u) => (o.dir > 0 ? `transform: translateX(${-u * 25}%); opacity: ${0.4 + 0.6 * t}; z-index: 1` : `transform: translateX(${u * 100}%); z-index: 2`));
+export const pageOut = (_: Element, o: { dir: number; through?: boolean }) =>
+  transition(380, (t, u) => (o.dir > 0 ? `transform: translateX(${-u * 25}%); opacity: ${under(t, o.through)}; z-index: 1` : `transform: translateX(${u * 100}%); z-index: 2`));
 /** A bottom sheet rises and falls; --drag is where the finger left it. */
 export const rise = (_: Element) => transition(340, (_t, u) => `transform: translateY(calc(${u * 100}% + var(--drag, 0px)))`);
 export const fade = (_: Element) => transition(240, (t) => `opacity: ${t}`);

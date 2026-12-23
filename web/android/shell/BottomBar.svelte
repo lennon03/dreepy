@@ -21,7 +21,7 @@
   {/each}
 </nav>
 <style>
-  nav { flex: none; position: relative; z-index: 21; display: flex; gap: 4px; height: var(--bar); padding: 6px 8px; background: var(--bg1); border-top: 1px solid var(--border); }
+  nav { flex: none; position: relative; z-index: 21; display: flex; gap: 4px; height: var(--bar); padding: 6px 8px; background: var(--surface, var(--bg1)); border-top: 1px solid var(--border); }
   button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 14px; font-size: 11px; font-weight: 600; color: var(--text2); }
   button[aria-current] { color: var(--text); background: var(--bg3); }
   button:disabled { opacity: .4; }

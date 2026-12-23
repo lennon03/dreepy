@@ -26,7 +26,7 @@
     head.style.opacity = String(q);
     head.style.visibility = q > 0 ? "" : "hidden";
     const b = body();
-    if (b) { b.style.opacity = String(1 - q); b.inert = q > 0.5; }
+    if (b) { b.style.opacity = String(Math.max(0, 1 - q * 3)); b.inert = q > 0.5; }
   });
   $effect(() => { travel; untrack(() => s.refresh()); });
   let goal = false, held = false, from = 0;
@@ -116,7 +116,7 @@
   .queue { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .head, .panel { pointer-events: auto; }
   .head { position: absolute; left: 0; right: 0; top: 0; height: 64px; }
-  .panel { position: absolute; left: 0; right: 0; top: 64px; bottom: 0; display: flex; flex-direction: column; background: var(--bg2); border-radius: 16px 16px 0 0; }
+  .panel { position: absolute; left: 0; right: 0; top: 64px; bottom: 0; display: flex; flex-direction: column; background: var(--panel-bg, var(--bg2)); border-radius: 16px 16px 0 0; }
   .queue:not(.open) .panel { background: #242425cc; }
   .bar { flex: none; position: relative; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px; touch-action: none; }
   .next { max-width: 100%; padding: 0 16px; font-size: 14px; }
@@ -127,9 +127,9 @@
   .tabs button { min-height: 36px; padding: 0 8px; font-size: 13px; font-weight: 600; color: var(--text2); border-radius: 6px; }
   .tabs [aria-selected=true] { color: var(--text); background: var(--bg3); }
   .clear { position: relative; margin-left: auto; min-height: 36px; }
-  .content { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg1); overflow: hidden; }
+  .content { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--row-bg, var(--bg1)); overflow: hidden; }
   .item { height: 64px; }
-  .item :global(.row) { background: var(--bg1); }
+  .item :global(.row) { background: var(--row-bg, var(--bg1)); }
   .item :global(.row.current) { background: var(--row-current); }
   .lifted { visibility: hidden; }
   .handle { flex: none; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; color: var(--text2); touch-action: none; }
