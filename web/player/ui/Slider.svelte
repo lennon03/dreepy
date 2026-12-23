@@ -1,16 +1,19 @@
 <script lang="ts">
   // Plain track and fill, no thumb, as in Hummingbird. Works in the caller's own units.
-  let { value, min = 0, max = 1, step = 0.01, label, text, disabled = false, vertical = false, oninput, onrelease }: {
+  // log: the track is spread by ratio (min above 0), for very wide ranges; the arrows still move by `step`.
+  let { value, min = 0, max = 1, step = 0.01, label, text, disabled = false, vertical = false, log = false, oninput, onrelease }: {
     value: number; min?: number; max?: number; step?: number; label: string; text?: string;
-    disabled?: boolean; vertical?: boolean; oninput: (v: number) => void; onrelease?: () => void;
+    disabled?: boolean; vertical?: boolean; log?: boolean; oninput: (v: number) => void; onrelease?: () => void;
   } = $props();
   let el: HTMLDivElement;
-  const part = $derived(max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0);
+  const partOf = (v: number) => (log ? Math.log(Math.max(v, min) / min) / Math.log(max / min) : (v - min) / (max - min));
+  const valueAt = (f: number) => (log ? min * (max / min) ** f : min + f * (max - min));
+  const part = $derived(max > min ? Math.min(1, Math.max(0, partOf(value))) : 0);
   const set = (v: number) => oninput(Math.min(max, Math.max(min, min + Math.round((v - min) / step) * step)));
   function at(e: PointerEvent) {
     const r = el.getBoundingClientRect();
     const f = vertical ? (r.bottom - e.clientY) / r.height : (e.clientX - r.left) / r.width;
-    set(min + Math.min(1, Math.max(0, f)) * (max - min));
+    set(valueAt(Math.min(1, Math.max(0, f))));
   }
   function down(e: PointerEvent) {
     if (disabled || e.button !== 0) return;
@@ -19,8 +22,8 @@
   }
   function key(e: KeyboardEvent) {
     if (disabled) return;
-    const big = (max - min) / 10;
-    const d = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step, PageUp: big, PageDown: -big }[e.key];
+    const big = (s: number) => (log ? value * ((max / min) ** (s / 10) - 1) : (s * (max - min)) / 10);
+    const d = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step, PageUp: big(1), PageDown: big(-1) }[e.key];
     if (d === undefined) return;
     e.preventDefault();
     set(value + d);
