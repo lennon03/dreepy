@@ -1,6 +1,7 @@
 // @ts-nocheck
 // The Ring look of the Spatial audio view: a dark room that only the music lights, first drawn as a prototype for the audit. The values are
 // monitor.svelte.ts's; this file turns them into light and names. SpatialView.svelte mounts it.
+import { theatre } from "../theatre/state.svelte";
 import { Vector3 } from "three";
 import { NB, NCH } from "../../../shared/spatial/levels";
 import { player } from "../../core";
@@ -9,10 +10,12 @@ import { PANS, SIGNS } from "./display";
 import { hearPart, LONG } from "./isolate.svelte";
 import { monitor } from "./monitor.svelte";
 import { ARC, BANDS, FALL, LIGHTS, placeOf, RING, Room, SPEAKERS, STEPS, TICK, TINT, TUBE } from "./ringScene";
+import { RING_FRESH, ringPaced } from "./sharpness";
 import { SLOTS } from "./timeline";
 
 const EAR = [[170, 120, 60, 0, 0], [130, 170, 150, 60, 0], [60, 150, 170, 130, 60], [60, 140, 170, 140, 100], [0, 20, 60, 120, 170], [140, 165, 160, 140, 140]]; // by kind
-export function mount(box, first) {
+let kept = RING_FRESH.sharp; // where it was last: it starts there when opened again
+export function mount(box, first, steer) {
 const D = monitor.display, earBands = (s) => EAR[D.kind[s]];
 box.innerHTML = '<canvas tabindex="0" aria-label="The room. Drag or use the arrow keys to look around."></canvas><div class="names"></div><div class="card"></div>';
 const [canvas, names, card] = box.children, room = new Room(canvas), calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -102,8 +105,18 @@ const SPOTS = {
 };
 const eye = { yaw: 0, pitch: 0, fov: 30, at: [0, 1, 0], in: 0 };
 let from = null, to = null, way = 1, turnTo = 0, tiltTo = 0, drift = 0, held = false;
+let head = null; // while the listener's head is turned by hand: the view from it looks the same way
+const faced = (name) => (name === "listener" && head ? { ...SPOTS[name](), yaw: (-head.yaw * Math.PI) / 180, pitch: SPOTS[name]().pitch - (head.pitch * Math.PI) / 180 } : SPOTS[name]());
+function face(pose) {
+  if (!pose && !head) return;
+  head = pose;
+  if (spot !== "listener") return;
+  if (way < 1) land();
+  const at = faced(spot), off = at.yaw - turnTo;
+  turnTo += Math.atan2(Math.sin(off), Math.cos(off)); tiltTo = at.pitch; wake();
+}
 function go(name, now = false) {
-  spot = name; to = SPOTS[name](); from = { ...eye, at: [...eye.at] };
+  spot = name; to = faced(name); from = { ...eye, at: [...eye.at] };
   from.yaw = Math.atan2(Math.sin(from.yaw), Math.cos(from.yaw)); way = now || calm.matches ? 1 : 0;
   if (way) land();
   wake();
@@ -183,7 +196,12 @@ function place() {
   for (const p of parts) {
     reword(p); anchor(p); const back = at.clone().applyMatrix4(room.camera.matrixWorldInverse).z > -0.1; at.project(room.camera);
     p.w ||= p.el.offsetWidth; p.h ||= p.el.offsetHeight;
-    const X = ((at.x + 1) / 2) * W, Y = ((1 - at.y) / 2) * H, slack = p.shown ? -3 : 2, chosen = solo && own(p) === 1;
+    let X = ((at.x + 1) / 2) * W; const Y = ((1 - at.y) / 2) * H, slack = p.shown ? -3 : 2, chosen = solo && own(p) === 1;
+    // from outside, a name at the ring's left or right end stands beyond it, not half on its lines, as far as the picture has room
+    if (p.kind === "speaker" && p.i < 8 && eye.in < 0.5 && spot !== "above") {
+      const q = SPEAKERS[p.i], near = (q.x * Math.sin(eye.yaw) + q.z * Math.cos(eye.yaw)) / 2.35, side = (q.x * Math.cos(eye.yaw) - q.z * Math.sin(eye.yaw)) / 2.35;
+      if (near <= 0.45 && Math.abs(side) > 0.75) X = Math.min(W - p.w / 2 - 3, Math.max(p.w / 2 + 3, X + Math.sign(X - W / 2) * (p.w / 2 + 8)));
+    }
     let x = X, y = Y, l = 0, u = 0, fits = false;
     if (!back && heardOf(p) > 0.02) for (const k of [p.way ?? 0, 0, 1, 2, 3]) { // a little aside when something else is there
       const [dx, dy] = ASIDE[k]; x = X + dx; y = Y + dy; l = x - p.w / 2; u = y - p.h / 2;
@@ -220,6 +238,7 @@ function detail(p, W, H) {
 const turn = (dx, dy) => {
   if (way < 1) land();
   const inside = eye.in > 0.5, s = inside ? -0.0032 : 0.0062;
+  if (spot === "listener" && steer?.(-dx * s, dy * s)) return; // the head turns, and the view follows it
   turnTo -= dx * s; tiltTo = Math.min(inside ? 1.1 : 1.45, Math.max(inside ? -1.1 : 0.06, tiltTo + dy * s)); wake();
 };
 let last = null, moved = 0;
@@ -236,15 +255,16 @@ canvas.onpointerup = canvas.onpointercancel = (e) => {
 };
 canvas.onkeydown = (e) => { const k = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (k) { e.preventDefault(); turn(...k); } };
 
-let raf = 0, before = 0, frames = 0, sharp = 2, late = 0, seen = 0;
-const ratio = () => Math.min(sharp, devicePixelRatio || 1);
+let raf = 0, before = 0, frames = 0, paced = { ...RING_FRESH, sharp: kept };
+const ratio = () => Math.min(paced.sharp, devicePixelRatio || 1);
 /** A slow graphics card gets fewer pixels, not fewer pictures. */
-function pace(dt) {
-  late += dt; if (++seen < 45) return;
-  if (late / seen > 0.021 && sharp > 1) { sharp = Math.max(1, Math.min(sharp, devicePixelRatio || 1) - 0.25); room.resize(box.clientWidth, box.clientHeight, ratio()); }
-  late = seen = 0;
+function pace(gap) {
+  const was = paced.sharp;
+  paced = ringPaced(paced, gap, devicePixelRatio || 1);
+  if (paced.sharp !== was) { kept = paced.sharp; room.resize(box.clientWidth, box.clientHeight, ratio()); }
 }
-function wake() { raf ||= requestAnimationFrame(frame); }
+let warm = false; // nothing is drawn until the shaders are there
+function wake() { if (warm) raf ||= requestAnimationFrame(frame); }
 function tune() {
   const t = player.current; playing = player.playing;
   if (id === (t?.id ?? -1)) return;
@@ -253,8 +273,9 @@ function tune() {
   rename();
 }
 function frame(now) {
-  raf = 0; const dt = before ? Math.min(0.1, (now - before) / 1000) : TICK; before = now;
-  tune(); heard = playing; hear(dt); write(dt); pace(dt);
+  raf = 0;
+  if (theatre.open) { before = 0; return wake(); } // covered by theatre mode const gap = before ? now - before : 0, dt = gap ? Math.min(0.1, gap / 1000) : TICK; before = now;
+  tune(); heard = playing; hear(dt); write(dt); pace(gap);
   const moving = look(dt), settling = lit.some((v, i) => v !== wants(i));
   room.draw(); place();
   if (moving || settling || held) wake(); else if (!playing) before = 0;
@@ -262,5 +283,6 @@ function frame(now) {
 const size = new ResizeObserver(() => { if (!box.clientWidth || !box.clientHeight) return; room.resize(box.clientWidth, box.clientHeight, ratio()); for (const p of parts) p.w = 0; if (way === 1 && !held) go(spot, true); wake(); });
 tune(); size.observe(box); go(spot, true);
 const leave = monitor.look(wake);
-return { go, wake, stop() { leave(); size.disconnect(); cancelAnimationFrame(raf); raf = 1; room.dispose(); box.textContent = ""; } };
+const warmed = room.warm().catch(() => {}).then(() => { warm = true; wake(); });
+return { go, face, wake, stop() { leave(); size.disconnect(); cancelAnimationFrame(raf); raf = 1; void warmed.then(() => room.dispose()); box.textContent = ""; } };
 }

@@ -3,7 +3,9 @@
 import { untrack } from "svelte";
 import { player } from "../../core";
 import { persist } from "../../core/persist.svelte";
+import { current, openEntry } from "../../eq/entries";
 import { nav, type View } from "../../player/nav.svelte";
+import { theatre } from "../../player/theatre/state.svelte";
 import { TABS, VIEWS, type Tab } from "./layout";
 
 class Shell {
@@ -14,8 +16,6 @@ class Shell {
   queue = $state(false);
   /** Lyrics in the cover's place. */
   lyrics = $state(false);
-  /** The settings list is open (under the settings page, when one shows). */
-  settings = $state(false);
   /** A page of the guide, when it is open. */
   guide = $state<string | null>(null);
   /** The Sync screen is open. */
@@ -29,6 +29,8 @@ class Shell {
   private found = 0;
   /** The settings or the search were opened from Now Playing: Back returns there. */
   private fromNow = false;
+  /** The settings page they were entered at; null: not in the settings. */
+  private entry: string | null = null;
   private searchFromNow = false;
   /** The queue was opened from elsewhere than Now Playing: Back closes both. */
   private queueOnly = false;
@@ -64,6 +66,8 @@ class Shell {
       if (panel) untrack(() => this.panel(panel));
     });
     $effect(() => { if (!player.current) this.now = this.queue = false; });
+    // also left by the Sound page's "Music" button
+    $effect(() => { if (!nav.settings) { this.entry = null; this.fromNow = false; } });
   }
 
   private panel(panel: "queue" | "lyrics") {
@@ -94,20 +98,19 @@ class Shell {
       this.found = this.detail ? nav.stack.length : 0;
     }
     if (nav.settings) {
+      this.entry ??= current()?.id ?? "sound";
       if (this.now) this.fromNow = true;
       this.now = false;
       return;
     }
     this.fromNow = false;
-    this.settings = false;
     const place = VIEWS[nav.view.kind];
     if (place.at === "tab") this.tab = place.tab;
     this.now = place.at === "player";
   }
 
-  /** The sound settings, from Now Playing: the Sound page (or the one with the volume limit), with the settings list under it. */
+  /** The settings: the Sound page (or the Loudness page, with the volume limit). */
   openSound(page: "sound" | "gear" = "sound") {
-    this.settings = true;
     nav.main.page = page; // not through SettingsPages.svelte: tsc knows no named exports of a component
     nav.openTab("main");
   }
@@ -118,7 +121,7 @@ class Shell {
     nav.addTo = null;
     nav.stop?.();
     nav.settings = null;
-    this.settings = this.sync = this.editing = this.fromNow = this.searchFromNow = false;
+    this.sync = this.editing = this.fromNow = this.searchFromNow = false;
     this.guide = null;
     nav.searchOpen = false;
     this.closeNow();
@@ -149,6 +152,7 @@ class Shell {
   back(): boolean {
     if (nav.menu || nav.popover || nav.confirm) nav.menu = nav.popover = nav.confirm = null;
     else if (nav.addTo) nav.addTo = null;
+    else if (theatre.open) theatre.close();
     else if (this.queue) this.closeQueue();
     else if (this.now && nav.view.kind === "spatial") nav.closeSpatial();
     else if (this.now) this.now = false;
@@ -161,11 +165,15 @@ class Shell {
     else if (nav.settings) {
       if (nav.stop) nav.stop(); // a measurement or Set by ear stops first, as with Escape on the web
       else {
-        nav.settings = null;
-        if (this.fromNow) { this.fromNow = false; this.settings = false; this.now = true; }
+        // one step up the settings, as their back arrow goes, until the page they were entered at
+        const page = current();
+        if (page && page.id !== "sound" && page.id !== this.entry) openEntry(page.up ?? "sound");
+        else {
+          nav.settings = null;
+          if (this.fromNow) { this.fromNow = false; this.now = true; }
+        }
       }
-    } else if (this.settings) this.settings = false;
-    else if (this.editing) this.editing = false;
+    } else if (this.editing) this.editing = false;
     else if (this.detail) {
       const search = this.found > 0 && this.found === nav.stack.length;
       if (nav.stack.length) nav.back(); else nav.view = { kind: "albums" };

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { NCH } from "../../../shared/spatial/levels";
-import { EAR, Eye, LIMIT, METER, NAMES, onSpeaker, PITCH, speakerAt } from "./layout";
+import { barsOf, EAR, Eye, LIMIT, METER, NAMES, onSpeaker, PITCH, ROW, speakerAt, YAW } from "./layout";
 
 /** An eye on a picture of this size; the living room's when it is raised or furnished. */
 function eye(w = 900, h = 600, furnished = false, raised = furnished): Eye { const e = new Eye(); e.furnished = furnished; e.raised = raised; e.resize(w, h); return e; }
@@ -31,17 +31,31 @@ test("every speaker is in the picture, also turned; left stays left and the fron
   for (const [f, b] of [[0, 6], [6, 4], [8, 10]] as const) expect(at(f)[1]).toBeLessThan(at(b)[1]);
 });
 
-test("equal levels are equally long on the picture, within 5 %, and stand upright, from every side", () => {
+test("equal levels are equally long in the room, on every speaker and from every angle", () => {
   const e = eye();
   for (const az of [0, 0.5, -0.8]) for (const pitch of [0.3, PITCH, 1]) {
     Object.assign(e.now, { az, pitch }); e.update();
-    for (const part of [0.5, 1]) {
-      const seen = NAMES.map((_, c) => {
-        const x = e.at[c * 3]!, y = e.at[c * 3 + 1]!, z = e.at[c * 3 + 2]!, up = e.reach[c]! * part, a = e.pixel(x, y, z), b = e.pixel(x + e.lean[c * 2]! * up, y + up, z + e.lean[c * 2 + 1]! * up);
-        expect(Math.abs(a[0] - b[0])).toBeLessThan(0.5);
-        return a[1] - b[1];
-      });
-      expect(Math.max(...seen) / Math.min(...seen)).toBeLessThan(1.05); // the correction is first order
+    for (const level of [0.5, 1]) for (let c = 0; c < NCH; c++) for (let b = 0; b < barsOf(c); b++) {
+      const a = e.bar(c, b), t = e.bar(c, b, level);
+      expect([t[0], t[2]]).toEqual([a[0], a[2]]); // upright
+      expect((t[1] - a[1]) / e.size[c]!).toBeCloseTo(level * METER.h, 5); // relative to its speaker
+    }
+  }
+});
+
+test("each speaker's bars run along its cabinet, low to high from left to right, and apart from every angle", () => {
+  for (let c = 0; c < NCH; c++) {
+    const [x, z] = ROW[c]!, across = Math.abs(x * Math.cos(YAW[c]!) - z * Math.sin(YAW[c]!)), deep = Math.abs(x * Math.sin(YAW[c]!) + z * Math.cos(YAW[c]!));
+    expect(Math.max(across, deep)).toBeCloseTo(1, 6); // along its front or along its side
+    expect(x).toBeGreaterThan(0);
+  }
+  expect([2, 6].map((c) => Math.abs(Math.sin(YAW[c]!)) > 0.9)).toEqual([false, true]);
+  const e = eye();
+  for (const az of [0, LIMIT.az, -LIMIT.az]) for (const pitch of [LIMIT.low, PITCH, LIMIT.high]) {
+    Object.assign(e.now, { az, pitch }); e.update();
+    for (let c = 0; c < NCH; c++) for (let b = 1; b < barsOf(c); b++) {
+      const p = e.pixel(...e.bar(c, b - 1)), q = e.pixel(...e.bar(c, b));
+      expect((q[0] - p[0]) * e.k).toBeGreaterThan(METER.step * 0.3 * e.size[c]!);
     }
   }
 });
@@ -53,7 +67,7 @@ test("a click finds the object, then the speaker behind it and its bar, then not
   expect(e.pick(px, py, place, shown)).toEqual({ kind: "objects", index: 1, band: -1 });
   expect(e.pick(px, py, place, [0, 0])).toEqual({ kind: "speakers", index: 4, band: 2 });
   for (let c = 0; c < NCH; c++) { const b = e.cover(c); expect(e.pick(e.width / 2 + ((b.left + b.right) / 2 - e.mx) / e.k, e.height / 2 - ((b.top + b.bottom) / 2 - e.my) / e.k, place, [0, 0])).toMatchObject({ kind: "speakers", index: c }); }
-  const [bx, by] = e.pixel(e.at[12]! - 2 * METER.step, e.at[13]! + 0.1, e.at[14]!);
+  const low = e.bar(4, 0, 0.1), [bx, by] = e.pixel(...low);
   expect(e.pick(bx, by, place, [0, 0])).toEqual({ kind: "speakers", index: 4, band: 0 });
   expect(e.pick(1, 1, place, [0, 0])).toBeNull();
 });

@@ -42,7 +42,7 @@
             <tr class="sum" class:used={wanted <= most}><td>Wanted</td><td class="n">{sgn(wanted, 2)} dB</td></tr>
             <tr><td>Song peak</td><td class="n">{sgn(p.songPeakDb, 2)} dB</td></tr>
             <tr><td>Peak of the filters</td><td class="n">{sgn(p.boostPeakDb, 2)} dB</td></tr>
-            {#if p.convPeakDb}<tr><td>Peak of the convolution</td><td class="n">{sgn(p.convPeakDb, 2)} dB</td></tr>{/if}
+            {#if p.convPeakDb}<tr><td>Peak of the room file</td><td class="n">{sgn(p.convPeakDb, 2)} dB</td></tr>{/if}
             <tr class="sum" class:used={wanted > most}><td>Most without clipping</td><td class="n">{sgn(most, 2)} dB</td></tr>
           </tbody>
         </table>
@@ -56,10 +56,10 @@
             <tbody>{#each o.filters as f, i (i)}<tr class:idle={!f.gainDb}><td>{i + 1}</td><td>{TYPES[f.type]}</td><td class="n">{fmt(f.freq, f.freq % 1 ? 1 : 0)} Hz</td><td class="n">{sgn(f.gainDb, 2)} dB</td><td class="n">{fmt(f.q, 2)}</td></tr>{/each}</tbody>
           </table>
         {:else}<p>None</p>{/if}
-        {#if o.convolution}<div class="conv"><span>Convolution</span><b class="ellipsis">{o.convolution}</b></div>{/if}
+        {#if o.convolution}<div class="conv"><span>Room file</span><b class="ellipsis">{o.convolution}</b></div>{/if}
       </div></section>
   {:else}
-    <div class="set-card pad off"><p>Nothing is applied. Turn on Whole computer to send your sound here.</p><button class="btn" onclick={() => (nav.main.page = "where")}>Where it works</button></div>
+    <div class="set-card pad off"><p>Nothing is applied. Turn on Whole computer to send your sound here.</p><button class="btn" onclick={() => (nav.main.page = "sound")}>Sound</button></div>
   {/if}
   {#if text}
     <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">{o.backend === "easyeffects" ? "Commands" : "Files"}</h3></div>

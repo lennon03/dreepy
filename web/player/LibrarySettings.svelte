@@ -63,16 +63,19 @@
   </div>
 </section>
 <Sync />
-{#if host.lastfm}
+<!-- only where the site has a key; somebody already connected keeps a way out when it is gone -->
+{#if host.lastfm && (lastfm.key || (lastfm.name && lastfm.asked))}
 <section class="set-sec">
   <div class="set-sec-hd"><h3 class="sec-title">Last.fm</h3></div>
   <div class="set-card">
     {#if lastfm.name}
-      <div class="lab set-row"><div class="t">Scrobble as {lastfm.name}{#if lastfm.error || lastfm.waiting}<small>{lastfm.error || `${plural(lastfm.waiting, "play")} waiting to be sent`}</small>{/if}</div>
-        <button class="btn" onclick={() => lastfm.disconnect()}>Disconnect</button><Switch label="Scrobble" checked={lastfm.on} onchange={(v) => lastfm.setOn(v)} /></div>
+      {@const gone = lastfm.key === null}
+      {@const note = (!gone && lastfm.error) || (lastfm.waiting ? `${plural(lastfm.waiting, "play")} waiting to be sent` : "")}
+      <div class="lab set-row"><div class="t">{gone ? "Connected" : "Scrobble"} as {lastfm.name}{#if note}<small>{note}</small>{/if}</div>
+        <button class="btn" onclick={() => lastfm.disconnect()}>Disconnect</button>{#if !gone}<Switch label="Scrobble" checked={lastfm.on} onchange={(v) => lastfm.setOn(v)} />{/if}</div>
     {:else}
-      <div class="lab set-row"><div class="t">Scrobble what you play<small>{lastfm.error || (lastfm.key === null ? "Not set up on this site" : "Sends the title, artist and album of each song")}</small></div>
-        <button class="btn primary" disabled={!lastfm.key || lastfm.busy} onclick={() => lastfm.connect()}>Connect</button></div>
+      <div class="lab set-row"><div class="t">Scrobble what you play<small>{lastfm.error || "Sends the title, artist and album of each song"}</small></div>
+        <button class="btn primary" disabled={lastfm.busy} onclick={() => lastfm.connect()}>Connect</button></div>
     {/if}
   </div>
 </section>

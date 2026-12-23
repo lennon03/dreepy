@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS as SHIPPED, PLAYER_MIN_DB } from "./defaults";
 import { KNOWN_GEAR as DEFAULT_SETTINGS } from "./test-settings";
 import type { Settings } from "./types";
 import {
-  EAR_BEYOND_DB, combinedResponseDb, computeLevel, unreadSystemDb, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,
+  EAR_BEYOND_DB, combinedResponseDb, computeLevel, headroomPeakDb, MIX_PEAK_DB, unreadSystemDb, curveShape, filterResponseDb, interpolateCurve, logFreqs, earFit, targetShift, levelPercent, isGainCapped, shelfParts, flatAt, fullAtDbOf, loudestDb, volumeCapDb, percentRange, sortedMarkers,
 } from "./math";
 
 const clone = (): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), markers: [], playerVolumeDb: -40 }); // no markers, player at -40 dB so the volume cap does not hold the level
@@ -336,5 +336,46 @@ describe("estimated gear", () => {
     expect(r.levelDb).toBeCloseTo(90, 5);
     const loud = computeLevel({ settings: { ...s, playerVolumeDb: 0 }, windowsVolumeDb: 0, sampleRate: 48000, track: { trackGainDb: 0, loudnessLufs: -18 } });
     expect(loud.levelDb).toBeCloseTo(90, 5); // the warning level is the cap
+  });
+});
+
+describe("the song's peak", () => {
+  const s = structuredClone(DEFAULT_SETTINGS);
+  s.playerVolumeDb = 0; s.preampDb = 0; s.fixedEnabled = true; s.fixedFilters = [{ freq: 3000, q: 1, gainDb: 6 }];
+  const at = (peakDb: number | null | undefined, trackGainDb = 4) => computeLevel({ settings: s, track: { trackGainDb }, windowsVolumeDb: -20, sampleRate: 48000, peakDb });
+  const out = (r: ReturnType<typeof at>, peak: number) => peak + r.peakBoostDb + r.replayGainDb + r.playerVolumeDb + r.capCutDb + r.clipCutDb;
+
+  test("the loudest sample stays at or under full scale, the equalizer's own gain included", () => {
+    for (const peak of [-20, -6, -0.1, 0, 1.4]) for (const gain of [-9, 0, 4, 12]) {
+      const r = at(peak, gain);
+      expect(out(r, peak)).toBeLessThanOrEqual(1e-9);
+      if (r.clipCutDb < 0) expect(out(r, peak)).toBeCloseTo(0, 9); // and it is turned down no further than that
+    }
+  });
+  test("a quiet song is turned down less; unknown counts as 0 dBFS", () => {
+    expect(at(-8).clipCutDb).toBeGreaterThan(at(null).clipCutDb);
+    expect(at(undefined).clipCutDb).toBe(at(0).clipCutDb);
+    expect(at(null).clipCutDb).toBe(at(0).clipCutDb);
+  });
+  test("the peak does not count where it does not say what comes out", () => {
+    expect(headroomPeakDb(-8)).toBe(-8);
+    expect(headroomPeakDb(null)).toBe(0);
+    for (const chain of [{ labGain: true }, { convolution: true }, { solo: true }]) expect(headroomPeakDb(-8, chain)).toBe(0);
+  });
+  test("more than two channels keep room for the mix down while the peak is not known", () => {
+    expect(MIX_PEAK_DB).toBeCloseTo(7.66, 2); // L + 0.707 C + 0.707 Ls, all at full scale
+    expect(headroomPeakDb(null, { multichannel: true })).toBe(MIX_PEAK_DB);
+    expect(headroomPeakDb(null, { multichannel: false })).toBe(0);
+    expect(headroomPeakDb(-1.5, { multichannel: true })).toBe(-1.5); // measured with the mix in it
+    expect(headroomPeakDb(null, { multichannel: true, convolution: true })).toBe(MIX_PEAK_DB);
+    expect(headroomPeakDb(-1.5, { multichannel: true, labGain: true })).toBe(0);
+    expect(headroomPeakDb(3, { multichannel: true, labGain: true })).toBe(3);
+    // a song with 0 dB ReplayGain at full volume: before +7.66 dBFS at the output, now 0
+    const out = (peakDb: number) => {
+      const r = computeLevel({ settings: { ...clone(), playerVolumeDb: 0, eqEnabled: false }, windowsVolumeDb: -40, track: { trackGainDb: 0 }, sampleRate: 48000, peakDb });
+      return MIX_PEAK_DB + r.replayGainDb + r.playerVolumeDb + r.capCutDb + r.clipCutDb;
+    };
+    expect(out(headroomPeakDb(null))).toBeCloseTo(7.66, 2);
+    expect(out(headroomPeakDb(null, { multichannel: true }))).toBeCloseTo(0, 6);
   });
 });

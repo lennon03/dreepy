@@ -9,4 +9,5 @@ export const features = {
   /** The system volume is known. In the Android app it is read and can never be set. */
   get volumeRead(): boolean { return this.systemVolume || (host.app && usesSystemVolume()); },
   get volumeName(): string { return host.app ? "phone volume" : "system volume"; },
+  get volumeLabel(): string { return host.app ? "Phone volume" : "System volume"; },
 };

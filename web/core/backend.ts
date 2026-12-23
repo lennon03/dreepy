@@ -6,7 +6,7 @@ import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGai
 import type { Solo, SpatialRender } from "../../shared/openjoc";
 import { webBackend } from "./backend-web";
 
-export interface GainResult { trackGainDb: number | null; loudnessLufs: number | null; /** an Atmos song: the render the gain was measured in */ spatialRender?: SpatialRender }
+export interface GainResult { trackGainDb: number | null; loudnessLufs: number | null; peakDb?: number | null; /** an Atmos song: the render the gain was measured in */ spatialRender?: SpatialRender }
 
 export interface Backend {
   /** As stored, not checked: null when there are none yet, undefined when they cannot be read (they are kept aside then). */
@@ -31,6 +31,10 @@ export interface Backend {
   askAccess(id: number): Promise<Track | void>;
   /** The gain of a song, measured first if it has none. Never prompts: throws NoAccess without access. */
   trackGain(id: number): Promise<GainResult>;
+  /** The song's true peak (dBFS), measuring it when it is not known; a gain the song has stays. */
+  trackPeak(id: number): Promise<number | null>;
+  /** How many channels the song's file has; read from it for a song scanned before this was kept. Undefined: the file does not say. */
+  channels(id: number): Promise<number | undefined>;
   /** An Atmos song that is being measured goes before the others (the one that plays). */
   measureFirst(id: number): void;
   /** `f` hears how far the measure of an Atmos song is (0..1), and null when it is over. */

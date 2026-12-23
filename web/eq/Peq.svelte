@@ -18,7 +18,8 @@
   import Scroll from "../player/ui/Scroll.svelte";
   import FreqGraph from "./FreqGraph.svelte";
   import NumInput from "./NumInput.svelte";
-  import EqProfileBar from "./EqProfileBar.svelte";
+  import { loud } from "./loud.svelte";
+  import ListeningOn from "./ListeningOn.svelte";
   import FilterType from "./FilterType.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { removeFilter } from "./remove";
@@ -28,8 +29,8 @@
   const bands = $derived(filtersOf("fixed"));
 
   // ----- curves -----
-  let iem = $state<CurveData | null>(null);
-  let target = $state<CurveData | null>(null);
+  let iem = $state.raw<CurveData | null>(null); // raw: hundreds of points, read over and over
+  let target = $state.raw<CurveData | null>(null);
   let message = $state("");
   $effect(() => {
     const a = app.settings.gear.iemCurveId, b = app.settings.gear.targetCurveId;
@@ -46,11 +47,11 @@
   const offset = $derived(normOffset(iem));
   const iemY = $derived(iem ? interpolateCurve(iem.points, freqs).map((v) => v + offset) : freqs.map(() => NORM_DB));
   const eqY = $derived(iemY.map((v, i) => v + eq[i]!));
-  const offY = $derived(s.eqEnabled && s.fixedEnabled || !bands.length ? null : combinedResponseDb(bands, freqs, SR).map((v, i) => iemY[i]! + v));
+  const offY = $derived(s.fixedEnabled || !bands.length ? null : combinedResponseDb(bands, freqs, SR).map((v, i) => iemY[i]! + v));
   const tgtY = $derived(iem && target ? interpolateCurve(target.points, freqs).map((v) => v + targetShift(iem!.points, target!.points) + offset) : null);
   const nm = $derived(gearName(app.settings.gear.kind));
   // what is on top of the gear's own curve now, by name; with nothing on there is only the gear
-  const added = $derived([s.eqEnabled && s.fixedEnabled && "EQ", !offText() && "boost"].filter(Boolean).join(" and "));
+  const added = $derived([s.fixedEnabled && "EQ", !offText() && "boost"].filter(Boolean).join(" and "));
   const lines = $derived([
     ...(added ? [{ key: "eq", name: `With ${added}`, ys: eqY, color: "var(--text)" }] : []),
     { key: "iem", name: nm, ys: iemY, color: "var(--text-off)", thin: true },
@@ -146,15 +147,16 @@
   let eqFile: HTMLInputElement;
 </script>
 
-<section class="panel peq"><Scroll memo="eq:peq"><div class="set-col wide">
+<section class="panel peq"><Scroll memo="eq:peq" later><div class="set-col wide">
+  <div class="set-card pick"><ListeningOn /></div>
   <div class="set-card">
-    <div class="set-block top"><EqProfileBar /><span class="grow"></span><Switch label="Equalizer" checked={s.fixedEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
+    <div class="set-block top"><b>Equalizer</b><span class="grow"></span><Switch label="Equalizer" checked={s.fixedEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
 
     <div class="set-block"><FreqGraph {freqs} {lines} {areas} plotHeight={220} /></div>
 
     <div class="set-block top">
       <b>Preamp</b>
-      <NumInput value={s.preampDb} min={-20} max={20} step={0.5} decimals={1} title="Preamp in dB, added to every song" onchange={(v) => (s.preampDb = v)} /><span class="muted">dB</span>
+      <NumInput disabled={loud.direct} value={s.preampDb} min={-20} max={20} step={0.5} decimals={1} title="Preamp in dB, added to every song" onchange={(v) => (s.preampDb = v)} /><span class="muted">dB</span>
       {#if app.live.clipCutDb < -0.05}<span class="muted hint">{fmt(app.live.clipCutDb, 1)} dB more to avoid clipping</span>{/if}
       <span class="grow"></span>
       <button class="ic" aria-label="Undo" disabled={!depth.undo} onclick={undo}><Icon name="arrow-back-up" size={18} /></button>
@@ -164,7 +166,7 @@
       <button class="btn" disabled={!bands.length} onclick={reset}>Reset</button>
     </div>
 
-    <div class="set-block editor" class:dim={!s.fixedEnabled || !s.eqEnabled}>
+    <div class="set-block editor" class:dim={!s.fixedEnabled}>
       <div class="labels"><span class="lo">On</span><span class="lf">Type</span><span class="lg">Gain (dB)</span><span class="ln">Freq (Hz)</span><span class="ln">Q</span></div>
       <div class="bands">
         {#each bands as f, i (i)}
@@ -198,6 +200,7 @@
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 12px; }
   .grow { flex: 1; }
   .top b { font-weight: 500; }
+  .pick { margin-bottom: 16px; }
   .hint { font-size: 12px; }
   .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 4px; border-radius: 4px; color: var(--text2); }
   .ic:hover { background: var(--nav-hover); color: var(--text); }

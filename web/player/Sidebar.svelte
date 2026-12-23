@@ -6,8 +6,7 @@
   import { lib, LIKED } from "./library.svelte";
   import { nav, plural, type View } from "./nav.svelte";
   import SidebarItem from "./SidebarItem.svelte";
-  import Visualizer from "./Visualizer.svelte";
-  import GainBars from "./GainBars.svelte";
+  import SidebarVisual from "./SidebarVisual.svelte";
   import PlaceMenu from "./PlaceMenu.svelte";
   import Icon from "./ui/Icon.svelte";
   import Scroll from "./ui/Scroll.svelte";
@@ -26,7 +25,7 @@
     nav.popover = { x: r.right + 12, y: r.top, id: null, value: "", add: [] };
   }
 </script>
-<nav class="panel" data-tour="sidebar" class:collapsed style:width="{collapsed ? 52 : nav.ui.size.sidebar}px" aria-label="Library">
+<nav class="panel" class:collapsed style:width="{collapsed ? 52 : nav.ui.size.sidebar}px" aria-label="Library">
   <div class="search"><SidebarItem icon="search" label="Search" {collapsed} onclick={() => { nav.drawer = false; nav.searchOpen = true; }} /></div>
   <SidebarItem icon="disc" label="Albums" {collapsed} active={v.kind === "albums" || v.kind === "album"} onclick={go({ kind: "albums" })} />
   <SidebarItem icon="users" label="Artists" {collapsed} active={v.kind === "artists" || v.kind === "artist"} onclick={go({ kind: "artists" })} />
@@ -43,7 +42,7 @@
       <SidebarItem icon="plus" label="New Playlist" {collapsed} onclick={add} />
     </div>
   </Scroll>
-  {#if !collapsed}{#if nav.bigGainBars}<GainBars />{:else if nav.ui.sidebarVis !== "gain"}<Visualizer mode={nav.ui.sidebarVis} />{/if}{/if}
+  {#if !collapsed}<SidebarVisual />{/if}
   <SidebarItem icon="book" label="Guide" {collapsed} onclick={() => location.assign("/docs")} />
   {#if install.show}<SidebarItem icon="layout-grid" label="Home" {collapsed} onclick={() => location.assign("/")} />{/if}
   {#if install.show}<SidebarItem icon="download" label="Install app" {collapsed} onclick={installApp} />{/if}

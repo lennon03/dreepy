@@ -76,7 +76,7 @@
     ]);
   }
   const overflow = () => open([
-    { label: "Settings", icon: "settings", run: () => (ui.settings = true) },
+    { label: "Settings", icon: "settings", run: () => ui.openSound() },
     { label: "Guide", icon: "book", run: () => (ui.guide = "index") },
   ]);
   const newList = () => (nav.popover = { x: 24, y: 200, id: null, value: "", add: [] });
@@ -97,7 +97,7 @@
   {#if app.ready && !app.tracks.length}
     <div class="empty">
       <div>{app.scan.running ? "Scanning your music..." : "No music yet."}</div>
-      <button class="btn primary lg" onclick={() => { ui.settings = true; nav.openTab("library"); }}><Icon name="circle-plus" size={14} />Add Folders</button>
+      <button class="btn primary lg" onclick={() => nav.openTab("library")}><Icon name="circle-plus" size={14} />Add Folders</button>
     </div>
   {/if}
   <div class="pager" class:gone={app.ready && !app.tracks.length} bind:this={pager} bind:clientWidth={width} {onscroll} onscrollend={() => (jumping = false)} ontouchstart={() => (jumping = false)} role="presentation">

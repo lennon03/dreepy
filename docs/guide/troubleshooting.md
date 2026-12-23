@@ -2,12 +2,12 @@
 
 ## "Something is missing. Finish the setup."
 
-A part that the place needs is not connected. Settings, **Where it works** lists it with the steps. See [Where it works](modes.md).
+A part that the place needs is not connected. The Sound page shows it with the steps. See [Where it works](modes.md).
 
 ## The helper is not found
 
 - Open `DreepyHelper.exe` (Windows) or start `DreepyHelper-<os>-<arch>` (Linux, macOS) once (see [the helper](helper.md)). On Windows, look for its icon in the tray.
-- Under Settings, Where it works, press **Connect**.
+- Under Settings, Loudness, Helper, press **Connect**.
 - Your browser may have asked to allow local network access. Allow it, then press **Connect**.
 - "Needs an update": download the newest helper file for your system (see [the helper](helper.md)) and start it.
 - The helper uses port 4478. If another helper uses it, close that one.
@@ -18,16 +18,16 @@ Load it as in [the extension page](extension.md): Developer mode, **Load unpacke
 
 ## No boost
 
-- Is **All effects** on (top right of the settings), and **Volume boost** on the Sound page?
+- Is **By volume** on, in the Equalizer row of the Sound page?
 - At 100% and above there is no boost. If the header says "Over 100%", turn the volume down.
-- Raise the **Amount** on the Sound page.
-- Settings from before the setup existed can have markers that never fit your gear. Settings, Advanced, **Reset to defaults** gives you the new ones.
+- Raise the **Boost** sliders on the Sound page.
+- Settings from before the setup existed can have markers that never fit your gear. Settings, Export and reset, **Reset to defaults** gives you the new ones.
 - Check the markers and the groups under Volume boost.
 - While Whole computer is on, the extension adds nothing of its own: the helper does it all.
 
 ## The sound is cut
 
-The system volume is above your volume limit (60% by default, under Headphones & volume). Lower the system volume, or raise the limit if you know it is safe for you.
+The system volume is above your volume limit (60% by default, under Loudness, Limit and preamp). Lower the system volume, or raise the limit if you know it is safe for you.
 
 ## Double EQ (too much bass, or a doubled sound)
 

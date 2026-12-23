@@ -19,8 +19,8 @@ export const placeInfo = (p: Place) => PLACES.find((x) => x.id === p)!;
 export const isPlace = (x: unknown): x is Place => x === "player" || x === "browser" || x === "computer";
 /** The music player (library, queue, lyrics, visualiser, play bar) is there only in the player's own place. Elsewhere only the settings show. */
 export const hasPlayer = (p: Place): boolean => p === "player";
-/** The settings entries left out. `alone`: the settings as a page without the player. Outside the player's place Set by ear stays, to say what it needs. */
-export const hiddenEntries = (alone: boolean, p: Place): readonly string[] => (!alone ? [] : hasPlayer(p) ? ["library", "ear"] : ["library"]);
+/** The settings pages left out. `alone`: the settings as a page without the player. Set by ear stays, to say what it needs. */
+export const hiddenEntries = (alone: boolean): readonly string[] => (!alone ? [] : ["library"]);
 
 /** music: tabs are left alone. tabs: tabs follow the system volume. web: tabs have a volume of their own. computer: everything, through the helper. */
 export type Mode = "music" | "tabs" | "web" | "computer";
@@ -34,18 +34,18 @@ export const fromMode = (m: Mode): { place: Place; follow: boolean } =>
   ({ place: m === "music" ? "player" : m === "computer" ? "computer" : "browser", follow: m !== "web" });
 
 /**
- * Exact gear specs only count while the system volume is read (`system`). While it is not, the gear is "estimated", and the gear profiles
- * that were switched over are remembered (`ids`), so they get their exact specs back. Changes `s`; returns the new list, or null when
- * nothing changed. A profile the user made "Don't know" themselves is not in the list and stays so.
+ * Exact gear specs only count while the system volume is read (`system`). While it is not, the gear is "estimated" and marked
+ * `exactLater`, so it gets its exact specs back. Changes `s`; true when it did. Gear the user made "Don't know" has no mark and stays so.
  */
-export function syncGear(system: boolean, s: Settings, ids: string[]): string[] | null {
-  const id = s.gearProfileId;
+export function syncGear(system: boolean, s: Settings): boolean {
   if (!system) {
-    if (s.gear.estimated) return null;
+    if (s.gear.estimated) return false;
     setEstimated(s, true);
-    return ids.includes(id) ? ids : [...ids, id];
+    s.gear.exactLater = true;
+    return true;
   }
-  if (!s.gear.estimated || !ids.includes(id)) return null;
+  if (!s.gear.estimated || !s.gear.exactLater) return false;
   setEstimated(s, false);
-  return ids.filter((x) => x !== id);
+  delete s.gear.exactLater;
+  return true;
 }

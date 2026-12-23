@@ -59,6 +59,7 @@ try {
 
   // hooks before the app starts: the audio element (muted), and which nodes feed the BRIR convolution (only it uses a channel splitter)
   await page.addInitScript(() => {
+    localStorage.setItem("dreepy.heard", "1"); // straight to the player, not the first-run page
     const w = window as any;
     const A = window.Audio;
     w.Audio = function (...a: unknown[]) { const el = new (A as any)(...a); el.muted = true; w.__el = el; w.__errors = []; el.addEventListener("error", () => w.__errors.push(el.error?.message ?? "error")); return el; };
@@ -127,16 +128,25 @@ try {
   };
   const advanced = (to: number) => `(() => { const e = window.__el; return e && !e.error && !e.seeking && e.currentTime > ${to} && !e.paused; })()`;
 
+  // all options of the Sound page's Spatial audio row, and back to the music
+  const openSpatial = async () => {
+    await page.locator("footer").getByRole("button", { name: "Sound settings", exact: true }).click();
+    const spatialRow = page.getByRole("button", { name: /^Spatial audio/ });
+    if ((await spatialRow.getAttribute("aria-expanded")) !== "true") await spatialRow.click(); // it stays open between visits
+    await page.getByRole("button", { name: "All options", exact: true }).click();
+  };
+  const toMusic = async () => {
+    await page.getByRole("button", { name: "Back to Sound", exact: true }).click();
+    await page.getByRole("button", { name: "Music", exact: true }).click();
+  };
   const toSetting = async (name: string) => {
-    await page.locator("footer [data-tour=settings]").click();
-    await page.locator("nav[aria-label=Settings] .item", { hasText: "Spatial & convolution" }).click();
+    await openSpatial();
     await page.getByRole("radio", { name, exact: true }).click();
     await sleep(500);
-    await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();
+    await toMusic();
     await sleep(300);
   };
-  // ---- play song A (the first-run tour is skipped, the Tracks list opened)
-  await page.getByRole("button", { name: "Skip" }).click({ timeout: 8000 }).catch(() => {});
+  // ---- play song A (the Tracks list opened)
   await page.getByText("Tracks", { exact: true }).first().click();
   await row("A binaural song").waitFor({ timeout: 15000 }).catch(async (e: Error) => { if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT }); throw e; });
   if (headId === "ku100") { await toSetting(HEAD_LABEL); await row("A binaural song").waitFor(); }
@@ -227,12 +237,11 @@ try {
   await page.unroute("**/raw.githubusercontent.com/**");
   await toSetting("Stereo");
   await page.route("**/raw.githubusercontent.com/**", (r: any) => r.abort());
-  await page.locator("footer [data-tour=settings]").click();
-  await page.locator("nav[aria-label=Settings] .item", { hasText: "Spatial & convolution" }).click();
+  await openSpatial();
   await page.getByRole("radio", { name: "KEMAR head", exact: true }).click();
   await page.getByText("Could not download the head model").waitFor({ timeout: 30000 });
   check(true, "a failed head model download says so");
-  await page.locator("nav[aria-label=Settings] .item", { hasText: "Back to library" }).click();
+  await toMusic();
   await playA();
   { const r = await render(1); check(r === "stereo", "without its head model the song plays in stereo", String(r)); }
   await toSetting(HEAD_LABEL);

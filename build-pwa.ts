@@ -16,7 +16,7 @@ const { urls, write, version } = await buildSite({
   extra: ["manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"].map((n) => ["/" + n, "web/pwa/" + n]),
 });
 
-// the extension, for the setup to download: always the version that fits this page (a folder inside a zip, with the manifest's key: see extension/zip.ts)
+// the extension, for the app to download: always the version that fits this page (a folder inside a zip, with the manifest's key: see extension/zip.ts)
 {
   const r = Bun.spawnSync(["bun", join(root, "extension", "build.ts")], { stdout: "ignore", stderr: "inherit" });
   if (r.exitCode !== 0) throw new Error("extension build failed");

@@ -17,6 +17,10 @@ async function picture(src: string): Promise<string> {
   return btoa(text);
 }
 
-const session = mediaShim(registerPlugin<MediaNative>("MediaControls"), picture, HTMLMediaElement.prototype);
+const native = registerPlugin<MediaNative & { theatre(o: { full: boolean; awake: boolean }): Promise<void> }>("MediaControls");
+const session = mediaShim(native, picture, HTMLMediaElement.prototype);
 Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
 Object.assign(window, { MediaMetadata: Metadata });
+
+/** Theatre mode: the system bars go, and the screen stays on while `awake`. */
+export const theatreScreen = (full: boolean, awake: boolean) => void native.theatre({ full, awake }).catch(() => {});

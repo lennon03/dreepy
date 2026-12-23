@@ -19,6 +19,7 @@ async function bundle(entry: string): Promise<Map<string, { type: string; bytes:
     splitting: true, // the player, the hub and the guide are separate chunks, loaded when their page opens
     plugins: [sveltePlugin(false)],
     conditions: ["browser", "svelte"],
+    define: { DREEPY_BUILT: "true" },
   });
   if (!result.success) throw new Error("web build failed:\n" + result.logs.map((l) => String(l.message ?? l)).join("\n"));
   const files = new Map<string, { type: string; bytes: Uint8Array }>();
@@ -76,6 +77,14 @@ export async function buildSite({ entry, out, head = "", extra = [], guide = (md
   const worker = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-worker.ts")], target: "browser", format: "esm", minify: true });
   if (!worker.success) throw new Error("measuring worker build failed:\n" + worker.logs.map((l) => String(l.message ?? l)).join("\n"));
   write("/spatial-worker.js", new Uint8Array(await worker.outputs[0]!.arrayBuffer()));
+  // the worker that works out the loudness of the songs the browser decodes (web/core/web/measure-worker.ts), a module worker
+  const meter = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "measure-worker.ts")], target: "browser", format: "esm", minify: true });
+  if (!meter.success) throw new Error("loudness worker build failed:\n" + meter.logs.map((l) => String(l.message ?? l)).join("\n"));
+  write("/measure-worker.js", new Uint8Array(await meter.outputs[0]!.arrayBuffer()));
+  // the audio worklet that turns the listener's head (web/pwa/head-worklet.ts)
+  const turner = await Bun.build({ entrypoints: [join(root, "web", "pwa", "head-worklet.ts")], target: "browser", format: "esm", minify: true });
+  if (!turner.success) throw new Error("head worklet build failed:\n" + turner.logs.map((l) => String(l.message ?? l)).join("\n"));
+  write("/head-worklet.js", new Uint8Array(await turner.outputs[0]!.arrayBuffer()));
   // the worker that decodes the speakers' levels for the Spatial audio view (web/core/web/spatial-levels.ts), a module worker
   const levels = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-levels.ts")], target: "browser", format: "esm", minify: true });
   if (!levels.success) throw new Error("levels worker build failed:\n" + levels.logs.map((l) => String(l.message ?? l)).join("\n"));

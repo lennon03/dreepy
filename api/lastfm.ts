@@ -1,5 +1,5 @@
 // Vercel function: signs Last.fm calls, so the API secret never reaches the browser. It stores nothing.
-// Environment variables: LASTFM_API_KEY and LASTFM_API_SECRET (https://www.last.fm/api/account/create). Without them the player says Last.fm is not set up.
+// Environment variables: LASTFM_API_KEY and LASTFM_API_SECRET (https://www.last.fm/api/account/create). Without them the player does not show Last.fm.
 // GET: { key } for the sign-in page. POST { method: "session", token }, { method: "now", sk, tracks: [t] } or { method: "scrobble", sk, tracks: [up to 50] }.
 import { createHash } from "node:crypto";
 
@@ -32,14 +32,17 @@ export function paramsOf(body: any): Record<string, string> | null {
   return out;
 }
 
+/** An environment variable; empty or blank is missing. */
+const env = (name: string): string => process.env[name]?.trim() || "";
+
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 export function GET(): Response {
-  return json({ key: process.env.LASTFM_API_KEY && process.env.LASTFM_API_SECRET ? process.env.LASTFM_API_KEY : null });
+  return json({ key: env("LASTFM_API_SECRET") ? env("LASTFM_API_KEY") || null : null });
 }
 
 export async function POST(req: Request): Promise<Response> {
-  const key = process.env.LASTFM_API_KEY, secret = process.env.LASTFM_API_SECRET;
+  const key = env("LASTFM_API_KEY"), secret = env("LASTFM_API_SECRET");
   if (!key || !secret) return json({ error: 0, message: "Last.fm is not set up on this site" }, 501);
   // only this site's own pages
   const origin = req.headers.get("origin"), host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");

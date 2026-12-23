@@ -1,12 +1,12 @@
 // Settings from storage, a file or another window, made safe. Pure; never throws.
 import { CURVE_KINDS, PARAMS, type ParamKey } from "./boostcurves";
-import { BUILTIN_ID, DEFAULT_GEAR, DEFAULT_SETTINGS, PLAYER_MIN_DB } from "./defaults";
+import { BUILTIN_ID, DEFAULT_GEAR, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS, PLAYER_MIN_DB } from "./defaults";
 import { cleanLab } from "./loudness/config";
 import { MAGIC_MAX_DB, MAGIC_MIN_DB } from "./magic";
-import { MAX_BOOST_AMOUNT } from "./math";
-import { sameContent } from "./profiles";
+import { boostAmountOf, MAX_BOOST_AMOUNT } from "./math";
+import { canon, CONTENT, contentOf, freeName, sameContent, foldAmount, forkBuiltin } from "./profiles";
 import { cleanSpatialMode } from "./spatial/config";
-import type { CurveData, CurveParams, EarPoint, EarResult, EqProfile, Filter, Gear, GearProfile, Marker, Settings, VolumeGroup } from "./types";
+import type { CurveData, CurveParams, EarPoint, EarResult, Filter, Gear, Marker, Profile, ProfileContent, Settings, VolumeGroup } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -67,6 +67,10 @@ function gear(x: Obj): Gear {
     flatAtDb: num(x.flatAtDb, -100, 300, d.flatAtDb), unknown: x.unknown === true, referenceDb: fin(x.referenceDb) ? num(x.referenceDb, -300, 300, 0) : null, comfortDb: num(x.comfortDb, 50, 110, d.comfortDb),
   } as Gear;
   if (typeof g.flatAtMarker !== "string") delete g.flatAtMarker;
+  if (!g.estimated || g.exactLater !== true) delete g.exactLater;
+  const l = x.loud;
+  if (isObj(l) && fin(l.gainDb) && fin(l.shiftDb)) g.loud = { systemDb: fin(l.systemDb) ? l.systemDb : null, gainDb: num(l.gainDb, -30, 30, 0), shiftDb: num(l.shiftDb, -600, 600, 0), ...(l.borrowed === true ? { borrowed: true } : {}) };
+  else delete g.loud;
   return g;
 }
 const entries = <T>(x: unknown, ok: (v: unknown) => v is T): Record<string, T> => Object.fromEntries(Object.entries(isObj(x) ? x : {}).filter((e): e is [string, T] => ok(e[1])));
@@ -78,69 +82,179 @@ const earResults = (x: unknown): EarResult[] => named(x, 30, (v) => {
   return r;
 });
 
+const groupsOr = (x: unknown, other: VolumeGroup[]) => (Array.isArray(x) ? groups(x) : other);
+
+/** The values of a profile that `x` holds in a usable form; what it lacks is left out. */
+function content(x: Obj): Partial<ProfileContent> {
+  const c: Partial<ProfileContent> = {};
+  if (Array.isArray(x.groups)) c.groups = groups(x.groups);
+  if (Array.isArray(x.fixedFilters)) c.fixedFilters = filters(x.fixedFilters);
+  if (isObj(x.gear)) c.gear = gear(x.gear);
+  if (Array.isArray(x.markers)) c.markers = markers(x.markers);
+  if (fin(x.volumeWarnPercent)) c.volumeWarnPercent = num(x.volumeWarnPercent, 1, 100, 60);
+  if (fin(x.preampDb)) c.preampDb = num(x.preampDb, -30, 30, 0);
+  if (fin(x.boostAmount)) c.boostAmount = num(x.boostAmount, 0, MAX_BOOST_AMOUNT, 1);
+  if (typeof x.volumeEqEnabled === "boolean") c.volumeEqEnabled = x.volumeEqEnabled;
+  if (typeof x.fixedEnabled === "boolean") c.fixedEnabled = x.fixedEnabled;
+  return c;
+}
+type Entry = Partial<ProfileContent> & { id: string; name: string };
+
+/** The name an untouched gear profile of an older version had: it says nothing about the headphones. */
+const PLAIN_GEAR = "My gear";
+
 /**
- * Settings with every usable part of `raw` kept: a bad value takes the default, a bad entry of a list is left out. The built-in profile
- * is as this version ships it; whoever has it active and unchanged moves along, an own edit in it stays and is forked by the store.
+ * Settings with every usable part of `raw` kept: a bad value takes the default, a bad entry of a list is left out. The built-in profile's
+ * sound is as this version ships it; whoever has it active and unchanged moves along, an own edit in it stays and is forked by the store.
+ *
+ * Older versions kept two lists, EQ profiles and gear profiles. The two active ones become one profile; every other EQ profile gets the
+ * active headphones, every other gear profile the active sound. The same reading takes back what an older version changed in the form
+ * saved here (see `stored` in profiles.ts). `exactIds`: the gear that older versions remembered as "exact again later".
  */
-export function cleanSettings(raw: unknown): Settings {
+export function cleanSettings(raw: unknown, exactIds: string[] = []): Settings {
   const d = structuredClone(DEFAULT_SETTINGS);
   if (!isObj(raw)) return d;
   const x = raw;
+  const returning = typeof x.savedProfileId === "string"; // this version saved it before
 
-  const profiles: EqProfile[] = named(x.profiles, 200, (p) => ({ ...p, name: str(p.name, "Custom"), groups: groups(p.groups), fixedFilters: filters(p.fixedFilters) }));
-  const builtin = d.profiles[0]!, at = profiles.findIndex((p) => p.id === BUILTIN_ID), old = profiles[at] ?? builtin;
-  if (at < 0) profiles.unshift(builtin); else profiles[at] = builtin;
+  const entries: Entry[] = named(x.profiles, 500, (p) => {
+    const { groups: _, fixedFilters: __, gear: ___, markers: ____, volumeWarnPercent: _5, preampDb: _6, boostAmount: _7, volumeEqEnabled: _8, fixedEnabled: _9, ...rest } = p;
+    return { ...rest, name: str(p.name, "Custom"), groups: groups(p.groups), fixedFilters: filters(p.fixedFilters), ...content(p) };
+  });
+  const lists = named(x.gearProfiles, 500, (p) => ({ ...content(p), name: str(p.name, "Gear") })) as Entry[];
+
+  const shipped = d.profiles[0]!;
+  let builtin = entries.find((p) => p.id === BUILTIN_ID);
+  const oldSound = { groups: builtin?.groups ?? shipped.groups, fixedFilters: builtin?.fixedFilters ?? shipped.fixedFilters };
+  if (builtin) entries.splice(entries.indexOf(builtin), 1);
+  else builtin = { id: BUILTIN_ID, name: DEFAULT_PROFILE_NAME };
+  Object.assign(builtin, { name: DEFAULT_PROFILE_NAME, groups: shipped.groups, fixedFilters: shipped.fixedFilters });
+  entries.unshift(builtin);
+
   // an active profile that is not in the list: what is active counts as an edit of the built-in one, so it gets a profile again
-  const own = profiles.find((p) => p.id === x.profileId && p !== builtin);
-  const was = { groups: Array.isArray(x.groups) ? groups(x.groups) : (own ?? old).groups, fixedFilters: Array.isArray(x.fixedFilters) ? filters(x.fixedFilters) : (own ?? old).fixedFilters };
-  const { groups: g1, fixedFilters } = !own && sameContent(was, old) ? builtin : was;
+  const own = entries.find((p) => p.id === x.profileId && p !== builtin);
+  const was = { groups: groupsOr(x.groups, own?.groups ?? oldSound.groups), fixedFilters: Array.isArray(x.fixedFilters) ? filters(x.fixedFilters) : (own?.fixedFilters ?? oldSound.fixedFilters) };
+  const sound = !own && sameContent(was, oldSound) ? { groups: shipped.groups, fixedFilters: shipped.fixedFilters } : was;
 
-  const gearProfiles: GearProfile[] = named(x.gearProfiles, 200, (p) => ({
-    ...p, name: str(p.name, "Gear"), gear: isObj(p.gear) ? gear(p.gear) : d.gear, markers: Array.isArray(p.markers) ? markers(p.markers) : d.markers, volumeWarnPercent: num(p.volumeWarnPercent, 1, 100, d.volumeWarnPercent),
-  }));
-  let g = gearProfiles.find((p) => p.id === x.gearProfileId) ?? (isObj(x.gear) ? undefined : gearProfiles[0]);
-  const now = {
-    gear: isObj(x.gear) ? gear(x.gear) : (g?.gear ?? d.gear), markers: Array.isArray(x.markers) ? markers(x.markers) : (g?.markers ?? d.markers),
-    volumeWarnPercent: num(x.volumeWarnPercent, 1, 100, g?.volumeWarnPercent ?? d.volumeWarnPercent),
-  };
-  if (!g) {
-    let id = str(x.gearProfileId, "") || "gear1";
-    while (gearProfiles.some((p) => p.id === id)) id += "x";
-    gearProfiles.push(g = { id, name: "My gear", ...now });
-  }
-
-  const s: Settings = {
-    ...d, ...x, version: 1,
+  const oldGear = lists.find((p) => p.id === x.gearProfileId) ?? (isObj(x.gear) ? undefined : lists[0]);
+  const top = content(x), from: Partial<ProfileContent> = own ?? builtin;
+  const now: ProfileContent = {
+    ...sound,
+    gear: top.gear ?? oldGear?.gear ?? from.gear ?? d.gear,
+    markers: top.markers ?? oldGear?.markers ?? from.markers ?? d.markers,
+    volumeWarnPercent: top.volumeWarnPercent ?? oldGear?.volumeWarnPercent ?? from.volumeWarnPercent ?? d.volumeWarnPercent,
+    preampDb: top.preampDb ?? from.preampDb ?? 0,
+    boostAmount: top.boostAmount ?? from.boostAmount ?? 1,
     // on when missing, not DEFAULT_SETTINGS' off: saved settings without a switch were heard with it on
-    eqEnabled: bool(x.eqEnabled, true), fixedEnabled: bool(x.fixedEnabled, true), volumeEqEnabled: bool(x.volumeEqEnabled, true), boostAmount: num(x.boostAmount, 0, MAX_BOOST_AMOUNT, 1),
-    profiles, profileId: own?.id ?? BUILTIN_ID, groups: g1, fixedFilters, earResults: earResults(x.earResults),
-    gearProfiles, gearProfileId: g.id, ...now, levelUnit: oneOf(x.levelUnit, ["percent", "db"], "db"), lowMarginDb: num(x.lowMarginDb, 0, 40, 0),
-    preampDb: num(x.preampDb, -30, 30, 0), abIds: [...new Set((Array.isArray(x.abIds) ? x.abIds : []).filter(fin))].slice(0, 12),
+    volumeEqEnabled: top.volumeEqEnabled ?? from.volumeEqEnabled ?? true,
+    fixedEnabled: top.fixedEnabled ?? from.fixedEnabled ?? true,
+  };
+  const exact = (g: Gear | undefined, id: unknown) => { if (g?.estimated && typeof id === "string" && exactIds.includes(id)) g.exactLater = true; };
+  exact(now.gear, x.gearProfileId ?? x.profileId);
+  for (const g of lists) exact(g.gear, g.id);
+
+  // the gear list: what an older version has as headphones
+  const gearId = str(x.gearProfileId, "") || "gear1";
+  let inUse = oldGear;
+  if (lists.length && !inUse) lists.push(inUse = { id: lists.some((p) => p.id === gearId) ? gearId + "x" : gearId, name: PLAIN_GEAR });
+  if (inUse) Object.assign(inUse, { gear: now.gear, markers: now.markers, volumeWarnPercent: now.volumeWarnPercent });
+
+  const freeId = (id: string) => { while (entries.some((p) => p.id === id)) id += "x"; return id; };
+  const add = (id: string, name: string, c: Partial<ProfileContent>) => {
+    const p = { id: freeId(id), name: freeName(entries, name), ...structuredClone(now), ...structuredClone(c) };
+    entries.push(p);
+    return p;
+  };
+  let active: Entry = own ?? builtin;
+
+  if (!returning) {
+    // the first start with one kind of profile: the two that were active are one, so nothing sounds different
+    if (inUse) {
+      const gearName = inUse.name === PLAIN_GEAR ? "" : inUse.name;
+      if (active === builtin) { if (gearName) active = add(inUse.id, gearName, {}); }
+      else if (gearName && gearName !== active.name) active.name = freeName(entries, `${gearName} · ${active.name}`);
+    }
+    for (const g of lists) if (g !== inUse) { const { id, name, ...c } = g; add(id, name, c); }
+  } else {
+    for (const g of lists) {
+      const { id, name, ...c } = g;
+      const p = entries.find((e) => e.id === id);
+      if (!p) add(id, name, c);
+      else if (g === inUse || g.name === p.name) Object.assign(p, structuredClone(c));
+      else if (p === builtin) { Object.assign(p, structuredClone(c)); add(id, name, c); } // its name is fixed
+      else { Object.assign(p, structuredClone(c)); p.name = freeName(entries, `${name} · ${p.name}`); }
+    }
+  }
+  for (const p of entries) Object.assign(p, { ...structuredClone(now), ...p });
+
+  // An older version switched one of its two lists: what is in use may be no profile any more, so it gets one, and none is changed
+  const switched = returning && lists.length > 0 && (x.profileId !== x.savedProfileId || x.gearProfileId !== x.savedProfileId);
+  if (switched) {
+    const want = canon(contentOf(now));
+    const is = (p: Entry | undefined) => !!p && canon(contentOf(p as Profile)) === want;
+    const found = [entries.find((p) => p.id === inUse?.id), active].find(is);
+    active = found ?? add("p" + gearId, inUse && inUse.name !== active.name ? `${inUse.name} · ${active.name}` : active.name, {});
+  }
+  const mine: Partial<ProfileContent> = structuredClone(now);
+  if (active === builtin) { delete mine.groups; delete mine.fixedFilters; }
+  Object.assign(active, mine);
+
+  const { gearProfiles: _, gearProfileId: __, savedProfileId: ___, ...rest } = x;
+  const s: Settings = {
+    ...d, ...rest, version: 1,
+    eqEnabled: true, ...now,
+    profiles: entries as Profile[], profileId: active.id, earResults: earResults(x.earResults),
+    levelUnit: oneOf(x.levelUnit, ["percent", "db"], "db"), lowMarginDb: num(x.lowMarginDb, 0, 40, 0),
+    abIds: [...new Set((Array.isArray(x.abIds) ? x.abIds : []).filter(fin))].slice(0, 12),
     playerVolumeDb: num(x.playerVolumeDb, PLAYER_MIN_DB, 0, d.playerVolumeDb), spatialMode: cleanSpatialMode(x.spatialMode), loudnessLab: cleanLab(x.loudnessLab), magicRefDb: num(x.magicRefDb, MAGIC_MIN_DB, MAGIC_MAX_DB, NaN),
   };
   if (!s.loudnessLab) delete s.loudnessLab;
+  if (x.eqEnabled === false) effectsOff(s);
+  if (s.roomOff !== true) delete s.roomOff;
+  delete s.boostEase;
   if (!fin(s.magicRefDb)) delete s.magicRefDb;
-  return JSON.parse(JSON.stringify(s)); // nothing shared between the active values and the lists
+  const out: Settings = JSON.parse(JSON.stringify(s)); // nothing shared between the active values and the lists
+  foldAmounts(out);
+  return out;
 }
 
-/** `exactGear`: the gear profiles that get their exact specs back when the system volume is read (shared/mode.ts syncGear). */
-export interface Exported { settings: Settings; curves: CurveData[]; exactGear: string[] | null }
+/** Each profile's "Amount" into its gains, once. The built-in profile's sound is not edited: in use, what it held moves to a profile of
+ *  its own; not in use, its amount stays until it is. */
+function foldAmounts(s: Settings) {
+  for (const p of s.profiles) if (p.id !== BUILTIN_ID || boostAmountOf(p) < 0.025) foldAmount(p);
+  if (s.profileId !== BUILTIN_ID) return void foldAmount(s);
+  if (boostAmountOf(s) === 1 || !foldAmount(s)) return; // untouched, or it cannot
+  let id = "p-amount";
+  while (s.profiles.some((p) => p.id === id)) id += "x";
+  forkBuiltin(s, id);
+}
+
+/** There is no switch for all effects any more: whoever had it off keeps the silence through each effect's own switch, in every profile. */
+function effectsOff(s: Settings) {
+  for (const c of [s, ...s.profiles]) c.fixedEnabled = c.volumeEqEnabled = false;
+  if (s.loudnessLab) s.loudnessLab.mode = "off";
+  s.roomOff = true; // the room file is stored elsewhere (web/core/brir.svelte.ts)
+}
+
+export interface Exported { settings: Settings; curves: CurveData[] }
 /** What an exported file holds, or null when it is not one or not a whole one. */
 export function readExport(text: string): Exported | null {
   let x: unknown;
   try { x = JSON.parse(text); } catch { return null; }
   if (!isObj(x) || x.app !== "Dreepy" || x.exportVersion !== 1) return null;
   const s = x.settings;
-  if (!isObj(s) || s.version !== 1 || !isObj(s.gear) || !["profiles", "groups", "fixedFilters", "gearProfiles", "markers"].every((k) => Array.isArray(s[k]))) return null;
+  if (!isObj(s) || s.version !== 1 || !isObj(s.gear) || !["profiles", "groups", "fixedFilters", "markers"].every((k) => Array.isArray(s[k]))) return null;
   const curves = list(x.curves, 200, (c): CurveData | null => {
     const points = (Array.isArray(c.points) ? c.points : []).filter((p): p is [number, number] => Array.isArray(p) && fin(p[0]) && fin(p[1]) && p[0] > 0).map((p): [number, number] => [p[0], p[1]]).sort((a, b) => a[0] - b[0]);
     return points.length < 2 || typeof c.id !== "string" ? null : { id: c.id, name: str(c.name, "Curve"), kind: oneOf(c.kind, ["iem", "target"], "iem"), builtIn: false, points };
   });
-  return { settings: cleanSettings(s), curves, exactGear: Array.isArray(x.exactGear) ? x.exactGear.filter((v) => typeof v === "string") : null };
+  // exactGear: the gear that gets its exact specs back when the system volume is read
+  const exact = Array.isArray(x.exactGear) ? x.exactGear.filter((v): v is string => typeof v === "string") : [];
+  return { settings: cleanSettings(s, exact), curves };
 }
 
 /** Parts that only make sense together. */
-const PARTS: (keyof Settings)[][] = [["profiles", "profileId", "groups", "fixedFilters"], ["gearProfiles", "gearProfileId", "gear", "markers", "volumeWarnPercent"]];
+const PARTS: (keyof Settings)[][] = [["profiles", "profileId", ...CONTENT]];
 /** Another window's settings, with the parts this window changed since both had `base`. */
 export function mergeSettings(base: Partial<Settings>, mine: Settings, theirs: Settings): Settings {
   const out: Record<string, unknown> = { ...theirs };

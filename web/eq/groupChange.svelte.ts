@@ -1,4 +1,4 @@
-// One change to the active profile's volume groups that can be taken back: Automatic fit and "Use this sound" of Set by ear.
+// One change to the active profile's volume groups that can be taken back: the Magic finder and "Use this sound" of Set by ear.
 import { BUILTIN_ID } from "../../shared/defaults";
 import { forkBuiltin } from "../../shared/profiles";
 import type { VolumeGroup } from "../../shared/types";

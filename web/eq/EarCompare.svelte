@@ -6,6 +6,7 @@
   import { flatAt } from "../../shared/math";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { borrowSound } from "../core/output.svelte";
   import { features } from "../core/platform";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -22,7 +23,7 @@
   const GAP = 8, PART_S = 4; // dB between the two volumes, seconds of the song
   type Side = "loud" | "A" | "B" | "off" | "on";
   const s = $derived(app.settings), cur = $derived(player.current);
-  const on = $derived(s.eqEnabled && s.volumeEqEnabled);
+  const on = $derived(s.volumeEqEnabled);
   const groups = $derived(earGroups());
   const marks = $derived(marksOf(s.markers).map((m) => ({ value: m.db, name: m.name, color: m.color })));
   const lo = $derived(chartRange()[0]), hi = $derived(Math.min(chartRange()[1], reachDb()[1]));
@@ -37,6 +38,8 @@
   let side = $state<Side>("loud"), hold = $state(false), saved = $state<EarResult | null>(null);
   let startVol: number | null = null;
   const now = $derived(run.at(-1)), asked = $derived(now ? plan(now.ids) : []);
+  const comparing = $derived(!!now);
+  $effect(() => { if (comparing) return borrowSound(); }); // it changes the sound: not while the helper plays bit-perfect
   const done = $derived(!!now && now.n >= asked.length), q = $derived(now && !done ? asked[now.n]! : null);
   const turns = $derived<Side[]>(done ? ["on", "off", "on", "off", "loud"] : ["loud", "A", "B", "A", "B"]);
   let turn = 0;
@@ -141,14 +144,13 @@
 </script>
 
 <div class="cmp">
-{#if !s.eqEnabled}<p class="warn">All effects are off. <button class="btn sm" onclick={() => (s.eqEnabled = true)}>Switch on</button></p>
-{:else if !s.volumeEqEnabled}<p class="warn">Volume boost is off. <button class="btn sm" onclick={() => (s.volumeEqEnabled = true)}>Switch on</button></p>{/if}
+{#if !s.volumeEqEnabled}<p class="warn">Volume boost is off. <button class="btn sm" onclick={() => (s.volumeEqEnabled = true)}>Switch on</button></p>{/if}
 {#if app.globalNeutral}<p class="warn">Whole computer is on, so the versions cannot be heard here. Switch it off first.</p>{/if}
 {#if saved}
   <EarCard r={saved} chart />
   <div class="row"><button class="btn" onclick={() => (saved = null)}>Compare again</button></div>
 {:else if !now}
-  <p class="muted">Dreepy plays a song at your loud volume, then two versions at your quiet one. Press the one that sounds closer.</p>
+  <p class="muted">Dreepy plays a song at a loud volume, then two versions at a quiet one. Press the one that sounds closer.</p>
   <div class="set-card pad">
     <h4 class="vol">Quiet</h4>
     <LevelSlider label="Quiet volume" text={fmtLevel(quiet)} value={quiet} min={lo} max={chartRange()[1]} limit={loud - GAP} step={1} {marks} oninput={(v) => (quietAt = v)} />

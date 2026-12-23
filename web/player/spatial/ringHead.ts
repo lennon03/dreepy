@@ -22,7 +22,14 @@ function sdf(x, y, z) { // about 1 tall, looking to -z
   d = join(d, e, 0.035);
   return Math.max(d, -0.66 - y);
 }
+const shaped = new Map(); // shaped once for the session: that takes a good part of a second on a slow machine
 export function headGeometry(n = 84) {
+  if (!shaped.has(n)) shaped.set(n, shape(n));
+  const { pos, nor, idx } = shaped.get(n), g = new BufferGeometry(); // each room its own, to dispose
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  return g;
+}
+function shape(n) {
   const lo = [-0.44, -0.72, -0.54], step = 1.28 / n, N = [Math.ceil(0.88 / step), n, Math.ceil(1.06 / step)];
   const [nx, ny, nz] = N, at = (i, j, k) => i + (nx + 1) * (j + (ny + 1) * k), v = new Float32Array((nx + 1) * (ny + 1) * (nz + 1)), id = new Int32Array(v.length).fill(-1);
   for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) v[at(i, j, k)] = sdf(lo[0] + i * step, lo[1] + j * step, lo[2] + k * step);
@@ -43,7 +50,5 @@ export function headGeometry(n = 84) {
     if (o !== v[at(i, j + 1, k)] < 0) quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], o);
     if (o !== v[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], o);
   }
-  const g = new BufferGeometry();
-  g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-  return g;
+  return { pos, nor, idx };
 }

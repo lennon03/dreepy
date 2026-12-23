@@ -61,6 +61,7 @@ export class Room {
   constructor(canvas) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
+    this.renderer.debug.checkShaderErrors = typeof DREEPY_BUILT === "undefined"; // see scene.ts
     this.renderer.setClearColor("#121213", 1);
     this.renderer.info.autoReset = false;
     this.camera = new PerspectiveCamera(34, 1, 0.05, 60);
@@ -179,6 +180,8 @@ export class Room {
     })), 3);
   }
 
+  /** Has the shaders compiled before the first picture, as the other looks do. */
+  warm() { return Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(this.mapScene, this.camera)]); }
   resize(w, h, dpr) { this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; }
   draw() {
     for (const a of [this.base, this.val, this.tone, this.past]) a.needsUpdate = true;

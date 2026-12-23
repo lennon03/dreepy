@@ -21,6 +21,10 @@ done
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: $allowed" "$base/api/global")
 [ "$code" = 200 ] || { echo "GET /api/global gave $code"; cat "$DREEPY_HELPER_DATA/log.txt"; exit 1; }
 curl -fsS -H "Origin: $allowed" "$base/api/global" | tee /dev/stderr | jq -e 'has("supported")' > /dev/null || { cat "$DREEPY_HELPER_DATA/log.txt"; exit 1; }
+# the Linux helper carries the bit-perfect output program: it must start (this only lists devices)
+if [ "$(uname)" = Linux ]; then
+  curl -fsS -H "Origin: $allowed" "$base/api/output" | tee /dev/stderr | jq -e '.supported' > /dev/null || { cat "$DREEPY_HELPER_DATA/log.txt"; exit 1; }
+fi
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: https://example.invalid" "$base/api/global")
 [ "$code" = 403 ] || { echo "a foreign Origin gave $code, not 403"; exit 1; }
 code=$(curl -s -o /dev/null -w '%{http_code}' "$base/api/global")

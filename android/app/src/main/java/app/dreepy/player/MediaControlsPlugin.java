@@ -5,6 +5,11 @@ import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
+import android.view.Window;
+import android.view.WindowManager;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -72,6 +77,23 @@ public class MediaControlsPlugin extends Plugin {
         Bitmap picture = bitmap;
         main.post(() -> {
             if (PlaybackService.page == page) PlaybackService.artwork(key, picture);
+        });
+        call.resolve();
+    }
+
+    /** The page's theatre mode: the system bars go (a swipe brings them back), and the screen stays on while asked. */
+    @PluginMethod
+    public void theatre(PluginCall call) {
+        boolean full = call.getBoolean("full", false);
+        boolean awake = call.getBoolean("awake", false);
+        getActivity().runOnUiThread(() -> {
+            Window window = getActivity().getWindow();
+            if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+            bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (full) bars.hide(WindowInsetsCompat.Type.systemBars());
+            else bars.show(WindowInsetsCompat.Type.systemBars());
         });
         call.resolve();
     }

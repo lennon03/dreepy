@@ -12,9 +12,9 @@ This is experimental. It works with the streams that were tried, and some others
 
 ## How they play
 
-Settings, **Spatial & convolution**. Switch while a song plays: it goes on at the same place with the new head.
+Settings, **Spatial audio** opens the choices in place, under **Atmos songs**; **All options** there has the rest. Switch while a song plays: it goes on at the same place with the new head.
 
-![Spatial & convolution](../screenshots/spatial.webp)
+![Spatial audio](../screenshots/spatial.webp)
 
 | Choice | What you hear |
 |---|---|
@@ -29,7 +29,9 @@ Settings, **Spatial & convolution**. Switch while a song plays: it goes on at th
 
 The heads are for headphones. On speakers, choose **Stereo**.
 
-A song that is already mixed for headphones is not run through the room sound (BRIR) again.
+## Stereo songs: the room file
+
+A **room file** is a room's sound for headphones, an impulse response (BRIR): a WAV with 4 channels, L to L, L to R, R to L and R to R. Load it under **Stereo songs**. It works on stereo songs, and on Atmos songs set to **Stereo**. Atmos songs played with a head skip it.
 
 ## Seeing it
 
@@ -38,14 +40,30 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
 ![The Spatial audio view, with example levels](../screenshots/spatial-view.webp)
 
 - You look into a room from behind the listener. The front is at the top.
-- Each group of bars is a speaker. The bars go from low to high sound, and longer is louder. T is for the speakers on the ceiling.
+- Each group of bars is a speaker: it stands on it and is turned the way the speaker is. The bars go from low to high sound, and longer is louder. Equal levels are equally long in the room, so a speaker far from you shows shorter ones. The speakers on the ceiling have **Top** in their name.
 - Each diamond is a group of sounds the song places in the room. The louder it is, the bigger the diamond. Its line goes down to the floor, so you see how high it is. A sound that moves leaves a trail; one that is only put somewhere else does not. One that is silent for two seconds disappears until it sounds again.
 - The colours of a speaker go from low to high sound. The key is at the bottom.
 - Drag to turn the room, scroll or pinch to zoom, double-click an empty place to go back. Point at a speaker or a diamond to read what it is.
-- A sound that stands exactly on a speaker has no diamond: its logo is under the speaker's name. Stereo songs show their two speakers, larger and closer.
+- A sound that stands exactly on a speaker has no diamond: its logo is under the speaker's name. Seen from outside, stereo songs show their two speakers larger and closer.
 - The small logo under a diamond is the kind of sound it carries, judged over a few seconds: sub-bass, bass, instrument, vocals or shimmer (cymbals, chimes). A mix of several has none. It is a good guess, not a fact: a guitar with many bent notes can pass for a voice.
-- **Studio** and **Living room** at the top are two looks of the same room. They show the same things. In the living room, **Speakers** and **Walls** show or hide the loudspeakers and the walls. **Ring** shows the same song as lines of light around the listener, seen from the room, from the listener or from above.
+- **Studio** and **Living room** at the top are two looks of the same room. They show the same things. The living room is furnished, with a glass door to a garden at sunset. In it, **Speakers** and **Walls** show or hide the loudspeakers and the walls (the garden goes with the walls). **Ring** shows the same song as lines of light around the listener.
+- **Room**, **Listener** and **Above** at the bottom choose where you see it from, and each look remembers its choice. From the **Listener** you sit where the song is heard from: drag, or use the arrow keys, to look all round and up. Looking around changes only the picture, not the sound, and a click on a speaker or a sound still hears only that one.
 - A stereo song lights only the left and right speakers.
+- In full screen the buttons and the pointer go away after three seconds without a move, as do Ring's names, and come back with the next one.
+
+![The living room](../screenshots/spatial-living.webp)
+
+## Turning your head
+
+While an Atmos song plays on a head model, **Turn head** in the Spatial audio view shows a head under the room. Drag it to turn your head: the sound stays where it is in the room, so what was in front moves to one ear. The arrow keys turn it too. Double-click it, or press **Front**, to face front again. There is no head tracker to set up: the head moves only when you move it.
+
+- You can turn all the way round, and look up or down as far as 60°.
+- Seen from **Listener**, the picture turns with your head, and dragging the picture turns the head too. The other views stay where they are.
+- A turned head can make a sound louder than it is facing front. Dreepy turns those moments down, so that nothing gets louder than the volume allows.
+- It stays on, also with the view closed, until you press **Turn head** again or restart the app.
+- Switching it on or off makes the song load again at the same place, so there is a short pause. Turning is heard almost at once.
+- It uses noticeably more power, most with 9.1.6. If the sound crackles, switch it off.
+- It has no effect in **Stereo**.
 
 ## Hearing one part
 
@@ -72,7 +90,7 @@ If the download fails, Dreepy says so and plays in stereo until it works. Press 
 
 ## Loudness
 
-Dreepy measures each song so all songs sound equally loud. For Atmos songs this takes about a minute, with the progress next to the artist, so the song starts at once with a safe guess, and the real value is used the next time you play it. Songs are measured again when you change the choice above. This happens in the background and does not slow the page.
+Dreepy measures each song so all songs sound equally loud. For Atmos songs this takes a little while, with the progress next to the artist, so the song starts at once with a safe guess, and the real value is used the next time you play it. Songs are measured again when you change the choice above. This happens in the background and does not slow the page.
 
 ## Limits
 

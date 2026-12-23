@@ -7,6 +7,7 @@
   import { DEFAULT_MARKERS } from "../../shared/defaults";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { borrowSound } from "../core/output.svelte";
   import { features } from "../core/platform";
   import { nav, type Menu } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
@@ -26,13 +27,14 @@
 
   const MAX_RESULTS = 30, MAX_DOTS = 20, NEXT_GAP_DB = 10;
   let active = $state(false); // the flow is open (else: start, continue the draft, or the result)
+  $effect(() => { if (active) return borrowSound(); }); // it changes the sound: not while the helper plays bit-perfect
   let startVol: number | null = null; // the player volume when the flow was opened
 
   const s = $derived(app.settings);
   const d = $derived(ear.draft!); // only used while there is a draft
   const cur = $derived(player.current);
   const lvl = $derived(app.live.levelDb);
-  const on = $derived(s.eqEnabled && s.volumeEqEnabled);
+  const on = $derived(s.volumeEqEnabled);
   const untagged = $derived(cur !== null && cur.trackGainDb === null);
   const groups = $derived(earGroups());
   const list = $derived(marksOf(s.markers)); // quietest first, with colours
@@ -47,7 +49,7 @@
     const known = new Map<number, Record<string, number>>();
     return (level: number) => untrack(() => {
       let v = known.get(level);
-      if (!v) known.set(level, v = Object.fromEntries(atLevel(level, { settings: { ...s, eqEnabled: true, volumeEqEnabled: true } }).groups.map((g) => [g.id, g.boostDb])));
+      if (!v) known.set(level, v = Object.fromEntries(atLevel(level, { settings: { ...s, volumeEqEnabled: true } }).groups.map((g) => [g.id, g.boostDb])));
       return v;
     });
   });
@@ -375,8 +377,7 @@
 {/snippet}
 
 {#snippet offNote()}
-  {#if !s.eqEnabled}<p class="warn">All effects are off. <button class="btn sm" onclick={() => (s.eqEnabled = true)}>Switch on</button></p>
-  {:else if !s.volumeEqEnabled}<p class="warn">Volume boost is off. <button class="btn sm" onclick={() => (s.volumeEqEnabled = true)}>Switch on</button></p>{/if}
+  {#if !s.volumeEqEnabled}<p class="warn">Volume boost is off. <button class="btn sm" onclick={() => (s.volumeEqEnabled = true)}>Switch on</button></p>{/if}
 {/snippet}
 
 {#snippet playRow()}

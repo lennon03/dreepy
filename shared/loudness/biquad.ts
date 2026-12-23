@@ -60,6 +60,21 @@ export class Biquad {
     if (this.z2 < TINY && this.z2 > -TINY) this.z2 = 0;
     return y;
   }
+  /** The first n samples of buf, in place: step() for each, without its calls. */
+  run(buf: Float64Array, n: number) {
+    const { b0, b1, b2, a1, a2 } = this.c;
+    let z1 = this.z1, z2 = this.z2;
+    for (let i = 0; i < n; i++) {
+      const x = buf[i]!, y = b0 * x + z1;
+      z1 = b1 * x - a1 * y + z2;
+      z2 = b2 * x - a2 * y;
+      if (z1 < TINY && z1 > -TINY) z1 = 0;
+      if (z2 < TINY && z2 > -TINY) z2 = 0;
+      buf[i] = y;
+    }
+    this.z1 = z1;
+    this.z2 = z2;
+  }
   /** New coefficients keep the state (for slow parameter changes). */
   set(c: Coefs) { this.c = c; }
   reset() { this.z1 = this.z2 = 0; }
@@ -73,5 +88,6 @@ export class Cascade {
     for (let i = 0; i < this.stages.length; i++) x = this.stages[i].step(x);
     return x;
   }
+  run(buf: Float64Array, n: number) { for (const s of this.stages) s.run(buf, n); }
   reset() { for (const s of this.stages) s.reset(); }
 }

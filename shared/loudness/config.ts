@@ -138,7 +138,7 @@ export function cleanLab(x: unknown): LoudnessLab | undefined {
 }
 
 /**
- * The lab as it applies now, or undefined when it does nothing: its mode is off, or "All effects" is off.
+ * The lab as it applies now, or undefined when it does nothing: its mode is off, or `eqEnabled` is (only settings not yet cleaned).
  * Hybrid's EQ stands in for the volume boost, so with the volume boost off only its gain is left (dynamic).
  */
 export function activeLab(s: Pick<Settings, "loudnessLab" | "eqEnabled" | "volumeEqEnabled">): LoudnessLab | undefined {

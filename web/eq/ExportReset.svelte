@@ -3,11 +3,9 @@
   import { BUILTIN_ID, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS } from "../../shared/defaults";
   import { switchProfile } from "../../shared/profiles";
   import { readExport } from "../../shared/settings";
-  import { app, player } from "../core";
-  import { forgetExactGear } from "../core/store.svelte";
+  import { changeProfile } from "../core/store.svelte";
   import { nav } from "../player/nav.svelte";
   import { exportSettings, importSettings } from "./export";
-  import { foldCap } from "./util";
 
   let problem = $state("");
   let file: HTMLInputElement;
@@ -25,21 +23,15 @@
     });
   }
 
-  const ask = () => (nav.confirm = { title: "Reset to defaults", message: `Go back to the built-in profile "${DEFAULT_PROFILE_NAME}", the normal boost amount, and the default gear, markers and gain, with the loudness lab off? Your own profiles and Set by ear results stay.`, label: "Reset", run: reset });
-  function reset() {
+  const ask = () => (nav.confirm = { title: "Reset to defaults", message: `Go back to the built-in profile "${DEFAULT_PROFILE_NAME}" with default headphones, markers, gain and boost amount, and the loudness lab off? Your other profiles and Set by ear results stay.`, label: "Reset", run: reset });
+  const reset = () => void changeProfile((s) => {
     const d = structuredClone(DEFAULT_SETTINGS);
-    const s = app.settings;
-    foldCap();
-    player.boostOverride = null;
-    s.eqEnabled = d.eqEnabled; s.fixedEnabled = d.fixedEnabled; s.volumeEqEnabled = d.volumeEqEnabled; s.boostAmount = d.boostAmount;
-    app.forked = null;
     switchProfile(s, BUILTIN_ID); // the defaults are the built-in profile; the others stay
-    s.markers = d.markers; s.levelUnit = d.levelUnit; s.volumeWarnPercent = d.volumeWarnPercent;
-    forgetExactGear(s.gearProfileId); // or the default specs would count as the user's exact ones
-    s.gear = d.gear; // the active gear profile's content; the other profiles stay
-    s.preampDb = d.preampDb;
+    s.fixedEnabled = d.fixedEnabled; s.volumeEqEnabled = d.volumeEqEnabled; s.boostAmount = d.boostAmount;
+    s.gear = d.gear; s.markers = d.markers; s.volumeWarnPercent = d.volumeWarnPercent; s.preampDb = d.preampDb;
+    s.levelUnit = d.levelUnit;
     delete s.loudnessLab;
-  }
+  });
 </script>
 <div class="set-card">
   <div class="lab set-row"><div class="t">All settings{#if problem}<small role="alert">{problem}</small>{/if}</div>

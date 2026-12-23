@@ -5,6 +5,9 @@
   import { untrack } from "svelte";
   import { app, init, player } from "../../core";
   import { nav, type SettingsTab, type View } from "../../player/nav.svelte";
+  import Theatre from "../../player/theatre/Theatre.svelte";
+  import { theatre } from "../../player/theatre/state.svelte";
+  import { theatreScreen } from "../shims/media";
   import Overlays from "../../player/ui/Overlays.svelte";
   import Toasts from "../../player/ui/Toasts.svelte";
   import { enterOver, pageIn, pageOut, pressFeedback, recede, swipeY } from "../../motion";
@@ -28,18 +31,19 @@
   void init();
   ui.follow();
   $effect(() => pressFeedback());
+  // theatre mode takes the whole screen, and holds it on while a song plays
+  $effect(() => theatreScreen(theatre.open, theatre.open && player.playing));
   // Android's Back (MainActivity.java) asks here; false: nothing is open, so the app goes to the background
   Object.assign(window, { dreepyBack: () => ui.back() });
 
   // ---------- the page over the library: one at a time ----------
-  type Page = { key: string; depth: number } & ({ sync: true } | { set: SettingsTab } | { guide: string } | { list: true } | { view: View });
+  type Page = { key: string; depth: number } & ({ sync: true } | { set: SettingsTab } | { guide: string } | { view: View });
   let was = 0;
   const page = $derived.by((): Page | null => {
     if (ui.guide !== null) return { key: "guide", depth: 1002, guide: ui.guide };
     if (ui.sync) return { key: "sync", depth: 1003, sync: true };
     const set = nav.settings;
     if (set) return { key: `set:${set}:${set === "main" ? nav.main.page : set === "equalizer" ? nav.eq.tab : ""}`, depth: 1001, set };
-    if (ui.settings) return { key: "settings", depth: 1000, list: true };
     const view = ui.detail;
     return view ? { key: "view:" + JSON.stringify(view), depth: Math.max(1, nav.stack.length), view } : null;
   });
@@ -72,7 +76,7 @@
 </script>
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="shell" class:washed onclick={link}>
+<div class="shell" class:washed inert={theatre.open} onclick={link}>
   {#if washed}<Backdrop id={player.current!.id} faint />{/if}
   <div class="main">
     <div class="stack">
@@ -82,7 +86,6 @@
           {#if "sync" in p}<SyncPage />
           {:else if "set" in p}<SettingsPages page={p.set} />
           {:else if "guide" in p}<Guide page={p.guide} />
-          {:else if "list" in p}<SettingsPages page={null} />
           {:else if p.view.kind === "album"}<AlbumPage key={p.view.key} />
           {:else if p.view.kind === "artist"}<ArtistPage name={p.view.name} />
           {:else if p.view.kind === "playlist"}<PlaylistPage id={p.view.id} />
@@ -97,6 +100,7 @@
   </div>
   {#if player.current}<NowPlaying bind:this={now} mini={() => mini} />{/if}
 </div>
+{#if theatre.open}<Theatre />{/if}
 <MenuSheet />
 <Dialogs />
 <Toasts />

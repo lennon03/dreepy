@@ -2,11 +2,8 @@
   import "./theme.css";
   import { app, init, player } from "./core";
   import { host } from "./core/host";
-  import TourOverlay from "./tour/TourOverlay.svelte";
-  import { tour } from "./tour/tour.svelte";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
-  import SettingsNav from "./eq/SettingsNav.svelte";
   import AlbumView from "./player/AlbumView.svelte";
   import ArtistView from "./player/ArtistView.svelte";
   import { nav } from "./player/nav.svelte";
@@ -19,14 +16,14 @@
   import Search from "./player/Search.svelte";
   import LibraryPage from "./player/LibraryPage.svelte";
   import Sidebar from "./player/Sidebar.svelte";
+  import Theatre from "./player/theatre/Theatre.svelte";
+  import { theatre } from "./player/theatre/state.svelte";
   import Handle from "./player/ui/Handle.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
   import Toasts from "./player/ui/Toasts.svelte";
   import { enter, pressFeedback } from "./motion";
 
   void init();
-  // the tour shows once, on the first launch, when the app is loaded
-  $effect(() => { if (host.onboarding && app.ready && !nav.sent) tour.startOnce(); });
   $effect(() => pressFeedback()); // Motion: buttons squeeze under the pointer
   const v = $derived(nav.view);
 
@@ -42,6 +39,8 @@
   };
   function onkey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "f")) { e.preventDefault(); nav.searchOpen = true; }
+    // Hummingbird's Ctrl+T opens a tab in a browser: Alt+T, by the key (a Mac types another letter with Alt)
+    else if (e.altKey && e.code === "KeyT" && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); if (!e.repeat) theatre.toggle(); }
     else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target) && !pressing(e.target)) { e.preventDefault(); if (!e.repeat) player.toggle(); }
     else if (e.key === "Escape" && nav.drawer) nav.drawer = false;
     else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); nav.back(); }
@@ -49,13 +48,13 @@
   }
 </script>
 <svelte:window onkeydown={onkey} onpointerdowncapture={(e) => (down = e.target as Node)}
-  onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
-<div class="app">
-  <!-- G0: one Settings window with a left nav -->
-  <!-- The settings are whole pages of their own; the player bar stays. -->
+  onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) { if (!theatre.open) nav.back(); } // in theatre mode the browser's own Back leaves it
+     else if (e.button === 4) nav.forward(); }} />
+<div class="app" inert={theatre.open}>
+  <!-- The settings are whole pages of their own, reached from the Sound page; the player bar stays. -->
   {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else}<LibraryPage />{/if}{/snippet}
   {#if nav.settings}
-  <div class="frame"><SettingsNav /><div class="tabpage" use:enter>{@render page()}</div></div>
+  <div class="tabpage" use:enter>{@render page()}</div>
   {:else}
   <div class="main" use:enter>
     {#if !nav.phone}<Sidebar />{#if nav.ui.collapsed}<div class="gap"></div>{:else}<Handle panel="sidebar" side="left" />{/if}{/if}
@@ -81,11 +80,11 @@
   <button class="shade" aria-label="Close menu" onclick={() => (nav.drawer = false)}></button>
   <div class="drawer"><Sidebar /></div>
 {/if}
+{#if theatre.open}<Theatre />{/if}
 {#if nav.searchOpen}<Search />{/if}
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
 <Toasts />
 <Overlays />
-{#if tour.open}<TourOverlay />{/if}
 <style>
   .app { height: 100vh; height: 100dvh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .shade { position: fixed; inset: 0; z-index: 60; background: #0000009e; }
@@ -93,9 +92,8 @@
   .main { flex: 1; min-height: 0; display: flex; }
   .gap { flex: none; width: 6px; }
   .tabpage { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .frame { flex: 1; min-height: 0; display: flex; gap: 6px; }
-  :is(.tabpage, .frame) :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
-  :is(.tabpage, .frame) :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
+  .tabpage :global(b) { font-weight: 600; } /* G4: one semibold in the settings, no 700 */
+  .tabpage :global(*) { scrollbar-width: thin; scrollbar-color: #686871 transparent; } /* G5: any native scrollbar in the settings is thin, like the floating one */
   main { flex: 1; min-width: 0; }
   .view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
   .view > :global(*) { flex: 1; min-height: 0; }

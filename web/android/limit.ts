@@ -11,7 +11,7 @@ export function noVolumeLimit(storage: Pick<Storage, "getItem" | "setItem">): vo
   try {
     const s = JSON.parse(storage.getItem(SETTINGS) ?? "null");
     if (s) {
-      for (const p of [s, ...(Array.isArray(s.gearProfiles) ? s.gearProfiles : [])]) if (p?.volumeWarnPercent === 60) p.volumeWarnPercent = 100;
+      for (const p of [s, ...(Array.isArray(s.gearProfiles) ? s.gearProfiles : []), ...(Array.isArray(s.profiles) ? s.profiles : [])]) if (p?.volumeWarnPercent === 60) p.volumeWarnPercent = 100;
       storage.setItem(SETTINGS, JSON.stringify(s));
     }
   } catch {} // damaged settings are dealt with where they are read

@@ -1,6 +1,6 @@
 # Where it works
 
-Dreepy can improve the sound in three places. You pick one in the [setup](https://dreepy-inky.vercel.app/start), later under Settings, **Where it works**, or, while you are in the music player, with the button at its bottom left.
+Dreepy can improve the sound in three places. You pick one at the top of Settings (on a phone, under the graph), or, while you are in the music player, with the button at its bottom left.
 
 ![The menu in the player](../screenshots/place-menu-ready.webp)
 
@@ -10,9 +10,9 @@ Dreepy can improve the sound in three places. You pick one in the [setup](https:
 | Browser | Browser tabs such as YouTube | The [extension](extension.md) |
 | Whole computer | Everything the computer plays | The [helper](helper.md) and Equalizer APO (Linux: EasyEffects) |
 
-If a place lacks something, picking it opens **Where it works**, which lists the missing part with the steps to get it. Each part turns green by itself once it is there. If a part goes away later (you quit the helper, say), the Sound page says so.
+If a place lacks something, picking it shows the missing part on the Sound page, with its download and the steps, and Dreepy stays where it was. It moves there by itself once everything is there. Settings, **Loudness**, **Helper** shows the helper; what works where is under **Advanced**, **About**. If a part goes away later (you quit the helper, say), the Sound page says so.
 
-![A part is missing](../screenshots/where-missing.webp)
+![The Sound page, a part missing](../screenshots/sound-need.webp)
 
 ## The music player
 
@@ -26,19 +26,19 @@ Set by ear, spatial audio and the loudness lab need the music player. Where you 
 
 You do not have to choose. If the helper is connected, the boost follows your **system volume**, so your volume keys work as always. If it is not, the boost follows Dreepy's own slider: the one in the music player, or the **Volume** slider in the extension for browser tabs. Then set the system volume once to the loudest you would want, and leave it there.
 
-To keep Dreepy's own slider while the helper runs, switch off **Follow the system volume**. Whole computer always follows the system volume.
+To keep Dreepy's own slider while the helper runs, switch off **Follow system volume** (Settings, **Loudness**). Whole computer always follows the system volume.
 
 ## Which effects work where
 
 | Effect | Player | Browser | Whole computer |
 |---|---|---|---|
 | Volume boost, equalizer, even loudness | Yes | Yes | Yes |
-| Convolution | Yes | No | Yes |
+| Room file | Yes | No | Yes |
 | Spatial audio | Yes | No | No |
 
 ## Exact gear
 
-The exact numbers of your gear (Headphones & volume) only count while the system volume is followed. Without it, Dreepy estimates how loud it is. It gives your exact numbers back when the system volume is followed again.
+The exact numbers of your gear (Loudness, under Headphones) only count while the system volume is followed. Without it, Dreepy estimates how loud it is. It gives your exact numbers back when the system volume is followed again.
 
 ## Nothing is applied twice
 

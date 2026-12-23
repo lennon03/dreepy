@@ -45,7 +45,8 @@ export class LoudnessAnalyzer {
   private mid: Cascade;
   private sib: Cascade;
   private hopLen: number;
-  private frame: Float64Array; // one sample per channel
+  private work: Float64Array; // one hop of one signal, filtered in place
+  private mono: Float64Array; // the channels' mean, for the bands
   // the running hop
   private n = 0;
   private sums = new Float64Array(5); // K, ISO, low, mid, sibilance
@@ -68,25 +69,8 @@ export class LoudnessAnalyzer {
     this.mid = new Cascade(band(300, 3000, sampleRate));
     this.sib = new Cascade(band(4500, 8000, sampleRate));
     this.hopLen = Math.round(sampleRate * HOP_SEC);
-    this.frame = new Float64Array(channels);
-  }
-
-  /** One sample per channel, in this.frame. */
-  private tick() {
-    const s = this.sums, f = this.frame;
-    let mono = 0;
-    for (let c = 0; c < this.channels; c++) {
-      const x = f[c], w = this.weights[c];
-      const k = this.kw[c].step(x), i = this.iso[c].step(x);
-      s[0] += w * k * k;
-      s[1] += w * i * i;
-      this.peaks[c].push(x);
-      mono += x;
-    }
-    mono /= this.channels;
-    const lo = this.low.step(mono), mi = this.mid.step(mono), si = this.sib.step(mono);
-    s[2] += lo * lo; s[3] += mi * mi; s[4] += si * si;
-    if (++this.n === this.hopLen) this.endHop();
+    this.work = new Float64Array(this.hopLen);
+    this.mono = new Float64Array(this.hopLen);
   }
 
   private endHop() {
@@ -101,19 +85,48 @@ export class LoudnessAnalyzer {
   /** Planar PCM: one array per channel, all the same length. */
   pushPlanar(data: Float32Array[]) {
     const len = data[0]?.length ?? 0;
-    for (let i = 0; i < len; i++) {
-      for (let c = 0; c < this.channels; c++) this.frame[c] = data[c][i];
-      this.tick();
+    for (let at = 0; at < len;) {
+      const n = Math.min(len - at, this.hopLen - this.n);
+      this.block(data, at, n);
+      at += n;
+      if (this.n === this.hopLen) this.endHop();
     }
   }
 
   /** Interleaved PCM (L R L R ...); a mono stream is the one-channel case. */
   pushInterleaved(data: Float32Array) {
-    const ch = this.channels;
-    for (let i = 0; i + ch <= data.length; i += ch) {
-      for (let c = 0; c < ch; c++) this.frame[c] = data[i + c];
-      this.tick();
+    const ch = this.channels, len = Math.floor(data.length / ch);
+    if (ch === 1) return this.pushPlanar([data]);
+    const planar = Array.from({ length: ch }, () => new Float32Array(len));
+    for (let c = 0; c < ch; c++) for (let i = 0, p = planar[c]!; i < len; i++) p[i] = data[i * ch + c]!;
+    this.pushPlanar(planar);
+  }
+
+  /** Adds n samples from `at`, all of the running hop. Each filter runs over them in one loop. */
+  private block(data: Float32Array[], at: number, n: number) {
+    const s = this.sums, { work, mono } = this;
+    mono.fill(0, 0, n);
+    const squares = (w: number, sum: number) => {
+      for (let i = 0; i < n; i++) { const y = work[i]!; sum += w * y * y; }
+      return sum;
+    };
+    for (let c = 0; c < this.channels; c++) {
+      const x = data[c]!, w = this.weights[c]!;
+      for (let i = 0; i < n; i++) { const v = x[at + i]!; work[i] = v; mono[i] = mono[i]! + v; }
+      this.kw[c]!.run(work, n);
+      s[0] = squares(w, s[0]!);
+      for (let i = 0; i < n; i++) work[i] = x[at + i]!;
+      this.iso[c]!.run(work, n);
+      s[1] = squares(w, s[1]!);
+      this.peaks[c]!.run(x, at, n);
     }
+    for (let i = 0; i < n; i++) mono[i] = mono[i]! / this.channels;
+    [this.low, this.mid, this.sib].forEach((f, b) => {
+      work.set(mono.subarray(0, n));
+      f.run(work, n);
+      s[2 + b] = squares(1, s[2 + b]!);
+    });
+    this.n += n;
   }
 
   /** Ends the stream and gives its hops without the first `skip` (a part's run-in). */

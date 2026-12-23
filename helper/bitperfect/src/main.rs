@@ -1,0 +1,120 @@
+//! dreepy-output, started by the Dreepy helper. One command per line of JSON on stdin, one message per line on stdout.
+//! It ends when stdin closes, so it never outlives the helper (and never keeps the device).
+
+mod decode;
+mod player;
+mod status;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    io::{BufRead, Write},
+    path::PathBuf,
+    sync::mpsc::{self, RecvTimeoutError},
+    thread,
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+
+use player::{Player, State};
+
+#[derive(Deserialize)]
+#[serde(tag = "cmd", rename_all = "lowercase")]
+enum Command {
+    Load {
+        load: String,
+        path: PathBuf,
+        #[serde(default)]
+        start: f64,
+        #[serde(default)]
+        play: bool,
+        #[serde(default)]
+        device: Option<String>,
+    },
+    Play,
+    Pause,
+    Seek {
+        to: f64,
+    },
+    Stop,
+    Devices,
+    Status,
+    Quit,
+}
+
+fn send(message: &impl Serialize) {
+    let Ok(line) = serde_json::to_string(message) else { return };
+    let mut out = std::io::stdout().lock();
+    // a closed pipe means the helper is gone
+    if writeln!(out, "{line}").and_then(|()| out.flush()).is_err() {
+        std::process::exit(0);
+    }
+}
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()))
+        .init();
+
+    if std::env::args().any(|a| a == "--version") {
+        println!("dreepy-output, Hummingbird output code {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+
+    let mut player = match Player::new() {
+        Ok(player) => player,
+        Err(message) => {
+            send(&serde_json::json!({ "type": "unsupported", "message": message }));
+            return;
+        }
+    };
+
+    let (commands, inbox) = mpsc::channel();
+    thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            match serde_json::from_str::<Command>(line.trim_start_matches('\u{feff}')) {
+                Ok(command) => {
+                    if commands.send(command).is_err() {
+                        break;
+                    }
+                }
+                Err(e) => eprintln!("bad command: {e}"),
+            }
+        }
+    });
+
+    let mut last = String::new();
+    let mut said_at = Instant::now();
+    loop {
+        let mut asked = false;
+        match inbox.recv_timeout(player.wait()) {
+            Ok(Command::Load { load, path, start, play, device }) => player.load(load, &path, start, play, device),
+            Ok(Command::Play) => player.play(),
+            Ok(Command::Pause) => player.pause(),
+            Ok(Command::Seek { to }) => {
+                player.seek(to);
+                asked = true;
+            }
+            Ok(Command::Stop) => player.stop(),
+            Ok(Command::Devices) => send(&serde_json::json!({ "type": "devices", "devices": player.devices() })),
+            Ok(Command::Status) => asked = true,
+            Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        player.step();
+
+        // say it when something changed, and the position five times a second while playing
+        let status = player.status();
+        let key = format!("{:?} {:?} {:?} {:?} {}", status.load, status.state, status.bit_perfect, status.reason, status.error.as_ref().map_or("", |e| e.code));
+        let due = status.state == State::Playing && said_at.elapsed() >= Duration::from_millis(200);
+        if asked || due || key != last {
+            last = key;
+            said_at = Instant::now();
+            send(&status);
+        }
+    }
+    player.stop();
+}

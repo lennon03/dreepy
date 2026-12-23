@@ -12,7 +12,7 @@ export const host = {
   player: null as (() => Promise<{ default: Component }>) | null,
   /** An installed app: it opens on the player and has no home page. */
   app: false,
-  /** The setup page (/start) and the first-launch tour are offered. */
+  /** The intro page (/start) is offered, and shown to somebody new. */
   onboarding: true,
   /** Last.fm scrobbling. */
   lastfm: true,
@@ -20,8 +20,12 @@ export const host = {
   reviveHandle: <H extends DirHandle | FileHandle>(h: H): H => h,
   /** Messages the host sends itself, as the helper does (the phone's volume). */
   listen: (_: (m: ServerMessage) => void): void => {},
-  /** Under Headphones & volume, Volume: what the host adds. */
+  /** The Loudness page, in the place of the website's Helper section: following the host's volume. */
   volumeSettings: null as Component | null,
+  /** Advanced, in the place of the website's bit-perfect playback: the host's own. */
+  bitPerfect: null as Component | null,
+  /** Rows the host adds to the Sound page's list. */
+  soundRows: null as Component | null,
   /** Library settings, syncing: what the host has in place of the website's "Sync with phone". */
   librarySync: null as Component | null,
   /**

@@ -1,47 +1,48 @@
 <script lang="ts">
   import { BOOST_CURVES, curveInfo, type ParamSpec } from "../../shared/boostcurves";
-  import { flatAt, fullAtDbOf } from "../../shared/math";
+  import { flatAt } from "../../shared/math";
   import type { CurveKind, Filter, FilterType as FType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
+  import GroupSlider from "./GroupSlider.svelte";
   import NumInput from "./NumInput.svelte";
-  import EqProfileBar from "./EqProfileBar.svelte";
+  import { loud } from "./loud.svelte";
+  import { fullLevelOf, fullMarkOf, setFullLevel, setFullMark, snapMark } from "./fullAt";
   import Icon from "../player/ui/Icon.svelte";
   import FilterType from "./FilterType.svelte";
   import Slider from "../player/ui/Slider.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { remove, removeFilter } from "./remove";
-  import { fromPercent, fmtLevel, groupColor, marksOf, sgn, toPercent, MAX_FILTERS, MAX_GAIN } from "./util";
+  import { fromPercent, fmtLevel, groupColor, marksOf, toPercent, MAX_FILTERS, MAX_GAIN } from "./util";
 
-  // byEar: inside Set by ear, which has the gains itself: the max gains, the curves and the profile are left out
+  // byEar: inside Set by ear, which has the gains itself: the max gains and the curves are left out
   let { byEar = false }: { byEar?: boolean } = $props();
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
-  // Full at: a marker below flat, or a number of dB below flat. A marker that is no longer below flat shows as Custom, which is what is used.
-  const below = $derived(marksOf(s.markers).filter((m) => m.db < flatAt(s)));
-  const fullPick = (g: VolumeGroup) => below.find((m) => m.id === g.fullAtMarker)?.id ?? "custom";
-  const fullLevel = (g: VolumeGroup) => flatAt(s) - fullAtDbOf(g, s); // the level that is used
-  function pickFull(g: VolumeGroup, v: string) {
-    if (v === "custom") { const at = fullLevel(g); delete g.fullAtMarker; g.fullAtLevelDb = at; } // starts from what was used
-    else { g.fullAtMarker = v; delete g.fullAtLevelDb; g.fullAtDb = fullAtDbOf({ fullAtDb: g.fullAtDb, fullAtMarker: v }, s); } // the distance stays as the fallback
+  // Full at: one slider of the volume, which takes a marker when it comes near one (fullAt.ts).
+  const below = $derived(marksOf(s.markers).filter((m) => m.db < flatAt(s)).map((m) => ({ id: m.id, at: toPercent(m.db) })));
+  let byKey = false;
+  let held = $state<Record<string, number>>({}); // the slider's low end while it is dragged
+  function fullAt(g: VolumeGroup) {
+    const value = toPercent(fullLevelOf(g, s)), pct = Math.round(value) + 0, mark = fullMarkOf(g, s);
+    const text = `Full below ${pct < 0 ? `−${-pct}%` : fmtLevel(fullLevelOf(g, s))}`;
+    // 0% is the quietest marker; a level under it stays reachable. At least 1 dB under flat.
+    const min = held[g.id] ?? Math.min(0, Math.floor(value));
+    const max = Math.max(Math.floor(toPercent(flatAt(s) - 1)), ...below.map((m) => Math.ceil(m.at)));
+    return { value, mark, text, min, max };
   }
-  // The one slider of a closed card: the gain of the group's strongest filter; the others keep their share of it.
+  function pickFull(g: VolumeGroup, from: number, to: number) {
+    const id = snapMark(from, to, below, byKey);
+    edit(() => { if (id) setFullMark(g, id, s); else if (Math.abs(to - from) > 1e-6) setFullLevel(g, fromPercent(to)); });
+  }
   let open = $state<Record<string, boolean>>({}); // the cards that show everything
-  const strongest = (g: VolumeGroup) => g.filters.reduce((m, f) => (f.enabled !== false && Math.abs(f.gainDb) > Math.abs(m) ? f.gainDb : m), 0);
-  const shares = new Map<string, { wrote: string; of: number[]; sign: number }>(); // kept while the slider moves, so 0 and rounding lose nothing
-  const gains = (g: VolumeGroup) => JSON.stringify(g.filters.map((f) => f.gainDb));
-  function shareOf(g: VolumeGroup) {
-    const had = shares.get(g.id), big = strongest(g);
-    if (had?.wrote === gains(g)) return had;
-    return { wrote: "", of: g.filters.map((f) => (big ? f.gainDb / big : 1)), sign: big < 0 ? -1 : 1 };
-  }
-  function setBoost(g: VolumeGroup, v: number) {
-    const k = shareOf(g);
-    edit(() => g.filters.forEach((f, i) => (f.gainDb = Math.min(MAX_GAIN, Math.max(-MAX_GAIN, Math.round(v * k.of[i]! * 10) / 10)) + 0)));
-    shares.set(g.id, { ...k, wrote: gains(g) });
-  }
   const MAX_GROUPS = 20;
-  // the curve's values other than the exponent (the Power box above)
-  const extra = (g: VolumeGroup): ParamSpec[] => curveInfo(g.curve).params.filter((p) => p.key !== "exponent");
+  // the curve's values, the exponent (kept in `power`) first
+  const params = (g: VolumeGroup): ParamSpec[] => curveInfo(g.curve).params.toSorted((a, b) => +(b.key === "exponent") - +(a.key === "exponent"));
+  const valueOf = (g: VolumeGroup, p: ParamSpec) => (p.key === "exponent" ? g.power : g.params?.[p.key] ?? p.def);
+  function setParam(g: VolumeGroup, p: ParamSpec, v: number) {
+    const x = +v.toFixed(4);
+    edit(() => { if (p.key === "exponent") g.power = x; else g.params = { ...g.params, [p.key]: x }; });
+  }
   const newFilter = (): Filter => ({ freq: 1000, q: 1, gainDb: 3 });
   function addGroup() {
     const id = "g" + Date.now().toString(36);
@@ -75,14 +76,13 @@
   </div>
 {/snippet}
 
-{#if !byEar}<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>{/if}
-
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
   {@const on = g.enabled !== false}
   {@const all = byEar || !!open[g.id]}
+  {@const still = !on || !s.volumeEqEnabled || loud.direct}
   <!-- only the switch in the header turns the group off or on; a click on the card does nothing -->
-  <div class="grp" class:off={!on} class:byear={byEar}>
+  <div class="grp" class:off={!on} class:byear={byEar} class:all>
     <div class="title">
       <i style:background={on ? groupColor(gi) : "var(--text-off)"}></i>
       <input class="input name" value={g.name} maxlength="100" aria-label="Group name"
@@ -91,29 +91,29 @@
       {#if !byEar}<button class="btn minimal" aria-expanded={all} aria-label={`${all ? "Close" : "Edit"} ${g.name}`} onclick={() => (open[g.id] = !all)}>{all ? "Done" : "Edit"}</button>{/if}
       <Switch label={`${g.name} on`} checked={on} onchange={() => toggleGroup(g)} />
     </div>
-    {#if !byEar}
-    {@const cut = shareOf(g).sign < 0}
-    <div class="amt"><Slider label={`${g.name} boost`} min={cut ? -MAX_GAIN : 0} max={cut ? 0 : MAX_GAIN} step={0.1} value={strongest(g)} text={`${sgn(strongest(g))} dB`} disabled={!on || !g.filters.length} oninput={(v) => setBoost(g, v)} /><output>{sgn(strongest(g))} dB</output></div>
-    {/if}
+    {#if !byEar}<div class="amt gain" class:dim={still}>{#if all}<span class="nm">Boost</span>{/if}<GroupSlider {g} disabled={still} /></div>{/if}
     {#if !byEar && all}
-    <div class="set">
-      <label>Curve
-        <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}><button><selectedcontent></selectedcontent></button>
-          {#each BOOST_CURVES as c (c.kind)}<option value={c.kind}>{c.label}</option>{/each}
-        </select>
-      </label>
-      {#if curveInfo(g.curve).params.some((p) => p.key === "exponent")}<label>Power<NumInput value={g.power} min={0.2} max={4} step={0.01} width="100%" label={`${g.name} power`} onchange={(v) => edit(() => (g.power = v))} /></label>{/if}
-      {#each extra(g) as p (p.key)}
-        <label>{p.label}<NumInput value={g.params?.[p.key] ?? p.def} min={p.min} max={p.max} step={p.step} width="100%" title={p.title} label={`${g.name} ${p.label}`} onchange={(v) => edit(() => (g.params = { ...g.params, [p.key]: v }))} /></label>
-      {/each}
-      <label>Full at
-        <select class="input" aria-label={`${g.name} full at`} value={fullPick(g)} onchange={(e) => edit(() => pickFull(g, e.currentTarget.value))}><button><selectedcontent></selectedcontent></button>
-          {#each below as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-          <option value="custom">Custom</option>
-        </select>
-      </label>
-      {#if fullPick(g) === "custom"}<label>Level (%)<NumInput value={Math.round(toPercent(fullLevel(g)))} min={Math.ceil(toPercent(flatAt(s) - 80))} max={Math.floor(toPercent(flatAt(s) - 1))} step={1} decimals={0} width="100%" title={`Below flat, ${fmtLevel(flatAt(s))}`} label={`${g.name} full at level, %`} onchange={(v) => edit(() => (g.fullAtLevelDb = Math.round(fromPercent(v) * 10) / 10))} /></label>{/if}
+    {@const full = fullAt(g)}
+    <div class="amt full" class:dim={still} role="presentation" onkeydowncapture={() => (byKey = true)}
+      onpointerdowncapture={() => { byKey = false; held[g.id] = full.min; }}>
+      <span class="nm">Full below</span>
+      <Slider label={`${g.name} full at`} min={full.min} max={full.max} step={1} value={full.value} text={full.mark ? `${full.text}, ${full.mark.name}` : full.text}
+        oninput={(v) => pickFull(g, full.value, v)} onrelease={() => delete held[g.id]} />
+      <output>{full.text.replace("Full below ", "")}{#if full.mark}<small title={full.mark.name}>{full.mark.name}</small>{/if}</output>
     </div>
+    <label class="amt"><span class="nm">Curve</span>
+      <select class="input" aria-label={`${g.name} curve`} value={g.curve} onchange={(e) => { const v = e.currentTarget.value as CurveKind; edit(() => (g.curve = v)); }}><button><selectedcontent></selectedcontent></button>
+        {#each BOOST_CURVES as c (c.kind)}<option value={c.kind}>{c.label}</option>{/each}
+      </select>
+    </label>
+    {#each params(g) as p (p.key)}
+      {@const v = valueOf(g, p)}
+      <div class="amt param" class:dim={still} title={p.title}>
+        <span class="nm">{p.label}</span>
+        <Slider label={`${g.name} ${p.label}`} min={p.min} max={p.max} step={p.step} log={p.max > 1 && p.max / p.min >= 10} value={v} text={String(+v.toFixed(4))} disabled={still} oninput={(x) => setParam(g, p, x)} />
+        <NumInput value={v} min={p.min} max={p.max} step={p.step} decimals={4} width="var(--val)" label={`${g.name} ${p.label}, exact value`} onchange={(x) => setParam(g, p, x)} />
+      </div>
+    {/each}
     {#if g.curve === "lut"}<div class="muted lut">{g.params?.lut?.length ? `Table of ${g.params.lut.length} points from Set by ear` : "No table yet. Make one with Set by ear."}</div>{/if}
     {/if}
     {#if all}<div class="filters">
@@ -128,19 +128,26 @@
 
 <style>
   /* One quiet card per group. The dot is the group's colour in the graphs; nothing else is coloured. */
-  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 16px; margin: 16px 0 8px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 16px; margin: 0 0 8px; }
   .grp { min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); }
   .addg { align-self: flex-start; }
   .title { display: flex; align-items: center; gap: 8px; }
   .title i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .title .name { flex: 1; min-width: 0; padding-inline: 6px; margin-left: -2px; font-size: 15px; font-weight: 600; background: none; border-color: transparent; }
   .title .name:is(:hover, :focus) { border-color: var(--control-border); }
-  .amt { display: flex; align-items: center; gap: 12px; }
+  /* an open card: names left, values right, the sliders between them equally long */
+  .amt { --val: 72px; display: flex; align-items: center; gap: 12px; }
+  .nm { flex: none; width: 68px; font-size: 13px; color: var(--text2); }
+  .gain > :global(div) { flex: 1; }
+  .amt.dim { opacity: 0.5; }
+  .amt select { flex: 1; min-width: 0; height: 32px; }
+  .param { min-height: 32px; }
+  .param :global(input.input) { flex: none; min-width: 0; height: 28px; margin-block: 2px; padding-inline: 8px; }
   .amt output { flex: none; width: 60px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .set { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .set label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--text2); }
-  .set :global(.input) { width: 100%; min-width: 0; height: 32px; }
-  .set :global(input.input) { text-align: left; }
+  .grp.all .amt output, .grp.all .gain :global(output) { width: var(--val); }
+  .amt.full { min-height: 32px; }
+  .full output { line-height: 16px; }
+  .full small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text2); }
   .lut { font-size: 12px; }
   /* one row per filter, with the names of the columns above */
   .filters { display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); }

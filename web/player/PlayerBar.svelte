@@ -1,16 +1,14 @@
 <script lang="ts">
   // controls.rs: song, play buttons with scrubber, volume and panels
-  import { PLAYER_MIN_DB } from "../../shared/defaults";
-  import { dbToPos, posToDb } from "../../shared/taper";
   import { app, player } from "../core";
-  import { features } from "../core/platform";
+  import { bit, bitLabel } from "../core/output.svelte";
   import { usesSystemVolume } from "../core/mode.svelte";
-  import { fmtLevel } from "../eq/util";
-  import { goArtist, toggleLike } from "./actions";
-  import { cycleRepeat, gainLabel, gainMenu, muted, repeatMenu, repeatName, setPlayerDb, toggleMute, volumeText } from "./controls.svelte";
+  import { loud } from "../eq/loud.svelte";
+  import { cycleRepeat, goArtist, infoMenu, repeatMenu, toggleLike } from "./actions";
   import { albumKeyOf, lib } from "./library.svelte";
-  import { fmtTime, nav, type Menu } from "./nav.svelte";
-  import GainGauges from "./GainGauges.svelte";
+  import { fmtTime, nav } from "./nav.svelte";
+  import { theatre } from "./theatre/state.svelte";
+  import { volume, volumeWheel } from "./volume";
   import Art from "./ui/Art.svelte";
   import Handle from "./ui/Handle.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -26,39 +24,35 @@
   const pos = $derived(Math.min(scrub ?? player.timeSec, dur || Infinity));
   function release() { if (scrub !== null) { player.seek(scrub); scrub = null; } }
 
-  // Evenly spread in perceived loudness (shared/taper.ts), so most of the slider is the range in use; the bottom is mute.
-  const db = $derived(app.settings.playerVolumeDb);
-  const dbText = $derived(volumeText());
+  // bit-perfect: the helper plays at full level, so Dreepy's volume does nothing
+  const direct = $derived(bit.using);
+  const format = $derived(bitLabel());
+  const toBit = () => { nav.main.page = "advanced"; nav.openTab("main"); };
+  const muted = $derived(volume.muted);
+  const dbText = $derived(volume.text);
   const win = $derived(app.windowsVolume);
   let volHover = $state(false);
   let volEl = $state<HTMLDivElement>();
   const tipX = $derived.by(() => { volHover; const r = volEl?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
-  const wheel = (n: HTMLElement) => {
-    const f = (e: WheelEvent) => { e.preventDefault(); setPlayerDb(db + (e.deltaY < 0 ? 1 : -1)); };
-    n.addEventListener("wheel", f, { passive: false });
-    return { destroy: () => n.removeEventListener("wheel", f) };
-  };
-
-  const gain = $derived(gainLabel());
-  const gains: Menu = $derived(gainMenu());
-
   const part = $derived(t ? player.measured[t.id] : undefined);
   let preview = $state(false);
   const rep = $derived(player.repeat);
-  const repeats: Menu = $derived(repeatMenu());
+  const repeats = $derived(repeatMenu());
 
-  // The limit is edited under Headphones & volume.
-  const changeLimit = () => { nav.main.page = "gear"; nav.openTab("main"); };
+  const openVolume = () => { nav.main.page = "gear"; nav.openTab("main"); };
+  // the limit is on the Loudness page
+  const changeLimit = () => { nav.toRange = "limit"; openVolume(); };
 </script>
 <!-- over the volume limit the sound is cut: say why, where the person is -->
-{#if app.overWarning !== null}
+{#if app.overWarning !== null && !direct}
   <div class="panel cut" role="alert"><Icon name="alert-triangle" size={16} /><span>Silent: the system volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</span><button class="btn" onclick={changeLimit}>Change limit</button></div>
 {/if}
 <footer>
-  <div class="panel left" style:width="{nav.ui.size.left}px">
+  <div class="panel left" style:width="{nav.ui.size.left}px" role="presentation" oncontextmenu={(e) => nav.openMenu(e, infoMenu(t))}>
     {#if t}
       <button class="cover" aria-label="Go to album" onclick={() => nav.go({ kind: "album", key: albumKeyOf(t) })} onpointerenter={() => (preview = t.hasArt)} onpointerleave={() => (preview = false)}><Art id={t.hasArt ? t.id : null} size={36} radius={4} /></button>
       <div class="tx"><div class="title-line"><div class="ellipsis b">{t.title}</div>{#if t.spatial}<SpatialBadge on={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} />{/if}</div>{#if player.gaining}<span class="ellipsis ar">Measuring loudness…</span>{:else}<div class="sub"><button class="ellipsis ar" onclick={() => goArtist(t)}>{t.artist}</button>{#if heard()}<button class="alone" aria-label="Isolated: {heard()}. Hear all" onclick={hearAll} use:tip={"Hear all"}><span class="ellipsis">{heard()}</span><Icon name="x" size={12} /></button>{/if}{#if part !== undefined}<span class="pct" use:tip={"Measuring the loudness of this song"}>{Math.round(part * 100)}%</span>{/if}</div>{/if}</div>
+      {#if nav.phone}<button class="star expand" data-theatre onclick={() => theatre.show()} use:tip={"Theatre mode"}><Icon name="maximize" size={14} /></button>{/if}
       <button class="star" class:liked onclick={() => toggleLike([t.id])} use:tip={liked ? "Unlike" : "Like"}><Icon name={liked ? "star-filled" : "star"} size={14} /></button>
     {/if}
   </div>
@@ -72,7 +66,7 @@
         <button class="pb" style="width:32px" disabled={!t} onclick={() => player.toggle()} use:tip={player.playing ? "Pause" : "Play"}><Icon name={player.playing ? "player-pause" : "player-play"} /></button>
         <button class="pb" style="width:30px" disabled={!t} onclick={() => player.next()} use:tip={"Next Track"}><Icon name="player-track-next" /></button>
         <button class="sm" class:on={rep === "all"} class:one={rep === "one"} onclick={cycleRepeat}
-          oncontextmenu={(e) => nav.openMenu(e, repeats)} use:tip={repeatName()}><Icon name={rep === "one" ? "repeat-once" : "repeat"} size={14} /></button>
+          oncontextmenu={(e) => nav.openMenu(e, repeats)} use:tip={rep === "off" ? "Repeat: Off" : rep === "all" ? "Repeat" : "Repeat One"}><Icon name={rep === "one" ? "repeat-once" : "repeat"} size={14} /></button>
       </div>
       <span class="rem">-{fmtTime(Math.max(0, Math.floor(dur) - Math.floor(pos)), true)}</span>
     </div>
@@ -81,26 +75,30 @@
   <Handle panel="right" side="right" />
   <div class="panel right" style:width="{nav.ui.size.right + 140}px">
     <div class="in">
-      <button class="gain" data-tour="gain" onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gain}</button>
-      <button class="sq" onclick={toggleMute} use:tip={muted() ? "Unmute" : "Mute"}><Icon name={muted() ? "volume-off" : "volume"} size={16} /></button>
-      <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
-        <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setPlayerDb(posToDb(p, PLAYER_MIN_DB, 0))} />
+      {#if format}<button class="gain" class:good={format.good} onclick={toBit} use:tip={format.long}>{format.short}</button>{/if}
+      {#if !format}<button class="gain" onclick={openVolume} aria-label={loud.spoken} use:tip={loud.spoken}>{loud.text}</button>{/if}
+      {#if direct}<div class="gap"></div>{:else}
+      <button class="sq" onclick={() => volume.mute()} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
+      <div class="vol" bind:this={volEl} use:volumeWheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
+        <Slider label="Player volume" text={dbText} value={volume.pos} min={0} max={1} step={0.005} oninput={(p) => volume.setPos(p)} />
       </div>
-      <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library"}><Icon name="books" size={16} /></button>
-      <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
-      <button class="sq" data-tour="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
+      {/if}
+      <!-- a phone has no room here: the button is beside the song's title -->
+      {#if !nav.phone || !t}<button class="sq" data-theatre aria-keyshortcuts="Alt+T" onclick={() => theatre.show()} use:tip={"Theatre mode"}><Icon name="maximize" size={16} /></button>{/if}
+      <button class="sq" onclick={() => nav.toggleTab("library")} use:tip={"Library"}><Icon name="books" size={16} /></button>
+      <button class="sq" class:on={app.settings.fixedEnabled || app.settings.volumeEqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
+      <button class="sq" data-nav="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
       <div class="div"></div>
       {#if t}<button class="sq" class:cube={t.spatial} class:on={nav.view.kind === "spatial" && !nav.settings} aria-pressed={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} use:tip={"Visualiser"}><Icon name="cube" size={16} /></button>{/if}
       <button class="sq" class:on={nav.panel === "lyrics"} aria-pressed={nav.panel === "lyrics"} onclick={() => nav.togglePanel("lyrics")} use:tip={"Lyrics"}><Icon name="microphone-2" size={16} /></button>
       <button class="sq" class:on={nav.panel === "queue"} aria-pressed={nav.panel === "queue"} onclick={() => nav.togglePanel("queue")} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
-      <GainGauges />
     </div>
   </div>
 </footer>
-{#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gain}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
+{#if volHover && !direct && !theatre.open}
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{loud.spoken}{#if usesSystemVolume()}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.live.capCutDb < 0}<br />Held at your volume limit{/if}</div>
 {/if}
-{#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
+{#if preview && t && !theatre.open}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>
   footer { flex: none; display: flex; height: 60px; }
   .cut { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; font-size: 14px; line-height: 18px; }
@@ -120,6 +118,7 @@
   .star { flex: none; margin: 6px 0 auto; padding: 5px; border-radius: 4px; color: var(--text2); }
   .star:hover { background: var(--nav-hover); }
   .star.liked { color: var(--primary); }
+  .expand { margin-right: -6px; }
 
   .mid { flex: 1 0 330px; min-width: 0; padding: 0 13px; font-size: 15px; line-height: 16px; font-weight: 600; container-type: inline-size; }
   .times { position: relative; display: flex; align-items: center; height: 30px; margin: 6px 0; }
@@ -144,9 +143,11 @@
   .right { flex: 0 1 auto; min-width: 390px; display: flex; }
   .in { display: flex; align-items: center; gap: 3px; width: 100%; padding: 0 12px; }
   .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; }
-  .gain { flex: none; height: 28px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
+  .gain { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; height: 28px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
   .gain:hover { background: var(--nav-hover); color: var(--text); }
-  .vol { flex: 1; min-width: 60px; }
+  .gap { flex: 1; } /* no volume in bit-perfect: the buttons stay where they are */
+  .gain.good { color: var(--good); }
+  .vol { flex: 1 0 44px; min-width: 44px; }
   .div { flex: none; width: 1px; height: 24px; background: var(--border); }
   .vt { position: fixed; bottom: 48px; z-index: 80; transform: translateX(-50%); max-width: none; text-align: center; line-height: 20px; white-space: nowrap; }
   .big { position: fixed; left: 12px; bottom: 72px; z-index: 80; pointer-events: none; border-radius: 10px; box-shadow: var(--shadow-md); }

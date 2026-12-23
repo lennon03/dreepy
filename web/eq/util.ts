@@ -4,6 +4,7 @@ import type { CurveData, CurveKind, EarResult, Filter, Marker, MathResult, Setti
 import { PLAYER_MIN_DB } from "../../shared/defaults";
 import { dbToPos } from "../../shared/taper";
 import { api, app, player } from "../core";
+import { bit } from "../core/output.svelte";
 import { preview } from "./previewState.svelte";
 import { features } from "../core/platform";
 
@@ -101,7 +102,7 @@ export function atLevel(
   // a what-if at a chosen level: the volume cap would move the base and give the wrong level
   const base = computeLevel({ settings, windowsVolumeDb: 0, track: player.current, sampleRate: SR, noCap: true }).levelDb;
   return computeLevel(
-    { settings, windowsVolumeDb: levelDb - base, track: player.current, sampleRate: SR, noCap: true },
+    { settings, windowsVolumeDb: levelDb - base, track: player.current, sampleRate: SR, noCap: true, peakDb: app.peakDb },
     opts.override ?? null,
   );
 }
@@ -119,7 +120,7 @@ export function previewRange(): [number, number] {
 }
 
 /** Why nothing is boosted now, as the graphs say it; "" while something is. */
-export const offText = () => !app.settings.eqEnabled ? "All effects are off" : !app.settings.volumeEqEnabled || boostAmountOf(app.settings) < 0.025 ? "Volume boost is off" : "";
+export const offText = () => !app.settings.volumeEqEnabled || boostAmountOf(app.settings) < 0.025 ? "Volume boost is off" : "";
 
 /** Levels shown by the volume change preview: up to flat. */
 export function chartRange(): [number, number] {
@@ -149,6 +150,7 @@ function sendSystemVolume(db: number) {
 
 /** Makes the level at the ear `db` by moving the real volume: the player volume, or the system volume through the helper (at most every ~50 ms). */
 export function setListeningLevel(db: number) {
+  if (bit.using) return; // bit-perfect: nothing here sets the level
   const delta = db - (app.live.levelDb - app.live.capCutDb); // 1 dB of volume is 1 dB of level
   if (features.systemVolume) {
     const w = app.windowsVolume;
@@ -259,10 +261,8 @@ export function earInUse(r: EarResult): boolean {
 }
 
 /** What a Set by ear result is called: its name, else the date and the song. */
-export const earLabel = (r: { name?: string; at: number; song: string }) => r.name || `${new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}${r.song ? ` · ${r.song}` : ""}`;
-
-/** The boost amount in words, with the share: the slider's text. */
-export const amountWord = (a: number) => (a < 0.025 ? "Off" : `${Math.round(a * 100)}%`);
+export const earLabel = (r: { name?: string; at: number; song: string }) => r.name || `${(dates ??= new Intl.DateTimeFormat([], { dateStyle: "medium", timeStyle: "short" })).format(r.at)}${r.song ? ` · ${r.song}` : ""}`;
+let dates: Intl.DateTimeFormat | undefined; // making one is slow
 
 /** Level at the ear that the player volume alone can reach now: from almost muted to full, at most the volume cap. */
 export function reachDb(): [number, number] {

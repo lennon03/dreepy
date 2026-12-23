@@ -1,6 +1,7 @@
 <script lang="ts">
   // The one row of numbers above a graph: the volume, then each group with its colour, name and boost there; or why nothing is boosted.
   import { app } from "../core";
+  import { original } from "../core/original.svelte";
   import { signed } from "./graphScale";
   import { atLevel, fmtLevel, groupColor, offText } from "./util";
 
@@ -11,14 +12,14 @@
     override?: Record<string, number> | null; secret?: boolean;
   } = $props();
   const off = $derived(offText());
-  const rows = $derived(groups ?? atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: g.boostDb })));
+  const rows = $derived(groups ?? atLevel(level, { settings: { ...app.settings, volumeEqEnabled: true }, override }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: g.boostDb })));
 </script>
 
 <div class="numbers">
   <strong>{word} {fmtLevel(level)}</strong>
   {#if off}<span class="off" role="status">{off}</span>
   {:else}
-    {#each rows as g (g.id)}<span class="g"><i style:background={groupColor(g.ci)}></i><span class="nm" title={g.name}>{g.name}</span>{#if !secret}<b>{signed(g.boostDb)} dB</b>{/if}</span>{/each}
+    {#each rows as g (g.id)}<span class="g"><i style:background={groupColor(g.ci)}></i><span class="nm" title={g.name}>{g.name}</span>{#if !secret}<b>{signed(original.held ? 0 : g.boostDb)} dB</b>{/if}</span>{/each}
   {/if}
 </div>
 

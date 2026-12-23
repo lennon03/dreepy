@@ -7,12 +7,14 @@ import Root from "../Root.svelte";
 import { host } from "../core/host";
 import { install } from "../core/install.svelte";
 import PhoneVolume from "./shell/PhoneVolume.svelte";
+import SoundRows from "./shell/SoundRows.svelte";
+import UsbOutput from "./shell/UsbOutput.svelte";
 import SyncRow from "./shell/SyncRow.svelte";
 import { startPhoneVolume } from "./shims/volume";
 import { noVolumeLimit } from "./limit";
 import { startUsb } from "./usb/usb.svelte";
 
-Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte"), volumeSettings: PhoneVolume, librarySync: SyncRow });
+Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte"), volumeSettings: PhoneVolume, bitPerfect: UsbOutput, soundRows: SoundRows, librarySync: SyncRow });
 noVolumeLimit(localStorage);
 startPhoneVolume();
 startUsb();

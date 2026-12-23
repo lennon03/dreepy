@@ -2,11 +2,11 @@
   // Now Playing, a sheet over the whole screen, arranged after Auxio. The mini player's cover grows into the big one, and the sheet
   // follows the finger both ways: the parent swipes it open from the mini player (begin, follow, release).
   import { tick, untrack } from "svelte";
-  import { PLAYER_MIN_DB } from "../../../shared/defaults";
-  import { dbToPos, posToDb } from "../../../shared/taper";
   import { app, player } from "../../core";
-  import { goArtist, toggleLike, trackMenu } from "../../player/actions";
-  import { cycleRepeat, gainLabel, gainMenu, muted, repeatMenu, repeatName, setPlayerDb, toggleMute, volumeText } from "../../player/controls.svelte";
+  import { loud } from "../../eq/loud.svelte";
+  import { cycleRepeat, goArtist, repeatMenu, toggleLike, trackMenu } from "../../player/actions";
+  import { theatre } from "../../player/theatre/state.svelte";
+  import { volume } from "../../player/volume";
   import { albumKeyOf, lib } from "../../player/library.svelte";
   import LyricsPanel from "../../player/LyricsPanel.svelte";
   import { fmtTime, nav } from "../../player/nav.svelte";
@@ -27,9 +27,8 @@
 
   const t = $derived(player.current!);
   const liked = $derived(lib.liked.has(t.id));
-  const db = $derived(app.settings.playerVolumeDb);
-  const gain = $derived(gainLabel());
-  const open = (e: MouseEvent, items: ReturnType<typeof gainMenu>) => nav.openMenu(e, items);
+  const repeatName = $derived(player.repeat === "off" ? "Repeat: Off" : player.repeat === "all" ? "Repeat" : "Repeat One");
+  const open = (e: MouseEvent, items: ReturnType<typeof trackMenu>) => nav.openMenu(e, items);
 
   // ---------- the sheet ----------
   let root: HTMLDivElement, bg: HTMLDivElement, cover: HTMLDivElement, body = $state<HTMLDivElement>();
@@ -101,7 +100,9 @@
   <div class="body" bind:this={body}>
     <header class="fade">
       <button class="nav-btn press" aria-label="Collapse" onclick={() => ui.closeNow()}><Icon name="chevron-down" size={22} /></button>
+      <span class="balance"></span>
       <div class="what"><b>Now playing</b><span class="ellipsis">{t.album}</span></div>
+      <button class="nav-btn press" aria-label="Theatre mode" onclick={() => theatre.show()}><Icon name="maximize" size={20} /></button>
       <button class="nav-btn press" aria-label="More" onclick={(e) => open(e, trackMenu(t))}><Icon name="dots-vertical" size={22} /></button>
     </header>
     {#if app.overWarning !== null}<div class="cut fade" role="alert"><Icon name="alert-triangle" size={16} /><span>Silent: the phone volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</span><button class="press change" onclick={() => ui.openSound("gear")}>Change limit</button></div>{/if}
@@ -126,7 +127,7 @@
       <button class="press mode" class:on={ui.lyrics} aria-pressed={ui.lyrics} aria-label="Lyrics" onclick={() => (ui.lyrics = !ui.lyrics)}><Icon name="microphone-2" size={22} /></button>
       <button class="press mode" aria-label="Visualiser" onclick={() => nav.toggleSpatial()}><Icon name="cube" size={22} /></button>
       <span class="gap"></span>
-      <button class="press mode big" class:on={player.repeat === "all"} class:one={player.repeat === "one"} aria-label={repeatName()} onclick={cycleRepeat}
+      <button class="press mode big" class:on={player.repeat === "all"} class:one={player.repeat === "one"} aria-label={repeatName} onclick={cycleRepeat}
         oncontextmenu={(e) => open(e, repeatMenu())}><Icon name={player.repeat === "one" ? "repeat-once" : "repeat"} size={28} /></button>
       <button class="press mode big" class:on={player.shuffle} aria-pressed={player.shuffle} aria-label="Shuffle" onclick={() => (player.shuffle = !player.shuffle)}><Icon name="arrows-shuffle" size={28} /></button>
     </div>
@@ -138,9 +139,9 @@
       </SeekBar>
     </div>
     <div class="volume fade">
-      <button class="nav-btn press" aria-label={muted() ? "Unmute" : "Mute"} onclick={toggleMute}><Icon name={muted() ? "volume-off" : "volume"} size={20} /></button>
-      <div class="vol"><Slider label="Player volume" text={volumeText()} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setPlayerDb(posToDb(p, PLAYER_MIN_DB, 0))} /></div>
-      <button class="press gain" aria-label="Gain: {gain}" onclick={(e) => open(e, gainMenu())}>{gain}</button>
+      <button class="nav-btn press" aria-label={volume.muted ? "Unmute" : "Mute"} onclick={() => volume.mute()}><Icon name={volume.muted ? "volume-off" : "volume"} size={20} /></button>
+      <div class="vol"><Slider label="Player volume" text={volume.text} value={volume.pos} min={0} max={1} step={0.005} oninput={(p) => volume.setPos(p)} /></div>
+      <button class="press gain" aria-label={loud.spoken} onclick={() => ui.openSound("gear")}>{loud.text}</button>
     </div>
     <div class="peek"></div>
   </div>
@@ -153,7 +154,7 @@
   .bg { position: absolute; inset: 0; z-index: -1; background: var(--bg1); }
   .body { display: flex; flex-direction: column; height: 100%; }
   header { flex: none; display: flex; align-items: center; height: 52px; padding: 0 8px; }
-  header button, .volume .nav-btn { width: 44px; height: 44px; }
+  header button, .balance, .volume .nav-btn { flex: none; width: 44px; height: 44px; }
   .meta > button { width: 52px; height: 52px; }
   .what { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; line-height: 18px; }
   .what b { font-size: 14px; font-weight: 600; }

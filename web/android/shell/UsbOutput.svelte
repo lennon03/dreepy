@@ -26,13 +26,13 @@
     if (usb.active && s?.rate) {
       const what = `${khz(s.rate)}, ${s.bits}-bit to ${s.device}`;
       if (s.route === "usb") {
-        const own = `${what}, through Dreepy's own USB driver: Android's mixer and volume are not in the way. Dreepy's equalizer, gain and volume still apply.`;
+        const own = `${what}, through Dreepy's own USB driver: Android's mixer and volume are not in the way. Dreepy's equalizer, loudness and volume still apply.`;
         return s.confirmed
           ? { short: "Direct to DAC", long: `${own} The DAC reported ${khz(s.rate)} and is taking the sound.` }
           : { short: "Sent to the DAC", long: `${own} ${s.rateRead ? "Nothing has gone out yet: play a song." : "The DAC has not reported its rate back."}` };
       }
       return s.bitPerfect
-        ? { short: "Direct to DAC", long: `${what}. Android confirmed its bit-perfect mixer: no resampling, mixing or Android volume. Dreepy's equalizer, gain and volume still apply.` }
+        ? { short: "Direct to DAC", long: `${what}. Android confirmed its bit-perfect mixer: no resampling, mixing or Android volume. Dreepy's equalizer, loudness and volume still apply.` }
         : { short: "Sent to the DAC", long: `${what}. Android has not confirmed the bit-perfect mixer yet: play a song.` };
     }
     return usb.note ? { short: "Playing the normal way", long: usb.note } : { short: "Waiting", long: "Applies to the next song you play." };
@@ -106,7 +106,6 @@
 </div>
 
 <style>
-  .usb { margin-top: 8px; }
   .usb > :global(* + *) { border-top: 1px solid var(--line); }
   .off { opacity: .4; }
   .warn { flex-direction: column; align-items: stretch; gap: 12px; }

@@ -22,6 +22,11 @@ export interface Track {
   hasArt: boolean;
   format: string; // "flac", "mp3", ...
   addedAt: number; // epoch ms
+  /**
+   * The song's true peak (4x oversampled) in dBFS, null when not known; above 0 for some lossy songs. From the tags
+   * where the gain is from the tags. For an Atmos song it is the peak of the render in `spatialRender`.
+   */
+  peakDb?: number | null;
   /** Measured loudness, known only for songs the app measured. */
   loudnessLufs?: number | null;
   /** Clipping protection held this song's gain back, so it plays below the reference. */
@@ -75,8 +80,6 @@ export interface VolumeGroup {
   filters: Filter[];
   enabled?: boolean; // false = the whole group is off
 }
-/** A saved EQ: its volume groups and fixed filters. */
-export interface EqProfile { id: string; name: string; groups: VolumeGroup[]; fixedFilters: Filter[] }
 
 /** One point of a Set by ear result: the level at the ear (the marker's) and the boost chosen per group id, in dB of the group's largest filter. */
 export interface EarPoint { levelDb: number; marker?: string; name: string; boosts: Record<string, number> }
@@ -98,28 +101,44 @@ export interface Gear {
   unknown: boolean; // the starting gain is not known: referenceDb stands for it, once set up
   referenceDb: number | null; // the level the gear adds in that mode; null = not set up yet
   comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)
+  /** Set once the user said what loud is (shared/loud.ts): what it takes to go back, and the system volume it was said at. */
+  loud?: { systemDb: number | null; gainDb: number; shiftDb: number; borrowed?: boolean };
+  /** Estimated only because the system volume is not read: the exact specs come back when it is (shared/mode.ts syncGear). */
+  exactLater?: boolean;
 }
 
 /** A level at the ear the user marked, measured with their own music or the test song. */
 export interface Marker { id: string; name: string; db: number }
-/** Everything about one pair of gear: the level estimate and the user's markers. ReplayGain settings are global. */
-export interface GearProfile { id: string; name: string; gear: Gear; markers: Marker[]; volumeWarnPercent: number }
+/** What a profile holds: the sound, and the headphones it is for with their level estimate, markers, limit and "your loud". */
+export interface ProfileContent {
+  groups: VolumeGroup[];
+  fixedFilters: Filter[];
+  gear: Gear;
+  markers: Marker[];
+  volumeWarnPercent: number;
+  preampDb: number;
+  boostAmount?: number;
+  volumeEqEnabled: boolean;
+  fixedEnabled: boolean;
+}
+export interface Profile extends ProfileContent { id: string; name: string }
 export type LevelUnit = "percent" | "db";
 
 export interface Settings {
   version: 1;
-  eqEnabled: boolean; // master switch
+  eqEnabled: boolean; // no switch any more: always true (cleanSettings). The extension's math still reads it
+  roomOff?: boolean; // the room file has yet to be switched off, once
   fixedEnabled: boolean;
   volumeEqEnabled: boolean;
-  /** One knob over all volume groups: their boost times this, 0..MAX_BOOST_AMOUNT. Absent = 1. */
+  /** The share of the groups' boost while the Magic finder's change comes in, 0..1. Never kept (cleanSettings). */
+  boostEase?: number;
+  /** An older version's one knob over all volume groups: their boost times this. 1 once folded into the gains (foldAmount). */
   boostAmount?: number;
-  profiles: EqProfile[]; // the active one's saved entry may be behind; groups etc. below are what is used
+  profiles: Profile[]; // the active one's saved entry may be behind; the values of ProfileContent below are what is used
   profileId: string;
   groups: VolumeGroup[];
   fixedFilters: Filter[];
   earResults: EarResult[]; // Set by ear results, newest first, at most 30
-  gearProfiles: GearProfile[]; // the active one's saved entry may be behind; gear, markers and volumeWarnPercent below are what is used
-  gearProfileId: string;
   markers: Marker[];
   levelUnit: LevelUnit; // kept so stored settings stay valid; the UI no longer reads it (levels always show in %)
   volumeWarnPercent: number; // warn when the system volume is at or above this
@@ -184,6 +203,7 @@ export interface LevelInput {
   track: Pick<Track, "trackGainDb" | "loudnessLufs"> | null;
   sampleRate: number;
   silent?: boolean; // the system volume is over the warning: the sound is cut
+  peakDb?: number | null; // the song's true peak, dBFS; unknown: 0
   noCap?: boolean; // leave the volume cap out: while a marker is measured, and for what-if levels
   dacDb?: number; // a DAC's own volume after the whole chain: moves the level (and so the boost), never the volume cap
 }

@@ -18,8 +18,10 @@ const read = (): Saved => {
 };
 
 class LastFm {
-  /** The site's API key; null: not set up here; undefined: not asked yet. */
+  /** The site's API key; null: not set up here; undefined: no answer (yet). */
   key = $state<string | null | undefined>(undefined);
+  /** The question came back, with an answer or without one (no connection). */
+  asked = $state(false);
   name = $state("");
   on = $state(true);
   waiting = $state(0);
@@ -35,7 +37,12 @@ class LastFm {
   /** Asks the site whether Last.fm is set up. A static host without the function answers with a page or a 404. */
   async check() {
     if (this.key) return;
-    try { this.key = ((await (await fetch("/api/lastfm")).json()) as { key: string | null }).key ?? null; } catch { this.key = null; }
+    try {
+      const res = await fetch("/api/lastfm");
+      // a server error says nothing about the setup
+      if (res.status < 500) this.key = await res.json().then((d: { key?: string | null }) => d.key || null, () => null);
+    } catch {} // no connection: not the same as "not set up"
+    this.asked = true;
   }
   connect() {
     if (!this.key) return;
@@ -64,7 +71,12 @@ class LastFm {
   }
 
   private async call(body: object): Promise<{ error?: number; message?: string; name?: string; sk?: string }> {
-    try { return await (await fetch("/api/lastfm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true })).json(); }
+    try {
+      const res = await fetch("/api/lastfm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true });
+      // the site's key was taken away: the plays are kept, not dropped
+      if (res.status === 501) { this.key = null; return { error: 11, message: "not set up on this site" }; }
+      return await res.json();
+    }
     catch { return { error: 11, message: "no connection" }; }
   }
   /** The session was removed on Last.fm's side: signed out here, the plays are kept for the same account. */

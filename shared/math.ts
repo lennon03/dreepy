@@ -231,6 +231,22 @@ function peakBoostOf(filters: Filter[], sampleRate: number): number {
   return peak;
 }
 
+/** The most a 5.1 song at full scale reaches once mixed to stereo (Web Audio: L + 0.707 C + 0.707 Ls), dBFS: 7.66. */
+export const MIX_PEAK_DB = 20 * Math.log10(1 + Math.SQRT2);
+
+/**
+ * The peak the clip cut keeps headroom for, as computeLevel takes it: the song's true peak, or 0 dBFS where it is not known or does
+ * not say what comes out: the loudness lab adds gain of its own (within the headroom under full scale), a convolution reshapes the
+ * peaks, and objects or speakers heard alone are not the render that was measured. `multichannel`: more than two channels, which
+ * are mixed down to two speakers on the way out, so MIX_PEAK_DB is taken while the song's peak is not known, and nothing lower
+ * where the chain changes the peaks.
+ */
+export function headroomPeakDb(peakDb: number | null | undefined, chain: { labGain?: boolean; convolution?: boolean; solo?: boolean; multichannel?: boolean } = {}): number {
+  const known = num(peakDb, chain.multichannel ? MIX_PEAK_DB : 0);
+  if (!(chain.labGain || chain.convolution || chain.solo)) return known;
+  return chain.multichannel ? Math.max(0, known) : 0;
+}
+
 export function computeLevel(input: LevelInput, boostOverride?: Record<string, number> | null): MathResult {
   const s = input.settings;
   const sampleRate = num(input.sampleRate, 48000) > 0 ? input.sampleRate : 48000;
@@ -281,7 +297,7 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
 
   // Groups
   const volumeOn = s.eqEnabled && s.volumeEqEnabled;
-  const amount = boostAmountOf(s); // an override (Set by ear) is what the user hears, so it is not scaled
+  const amount = boostAmountOf(s) * clamp(num(s.boostEase, 1), 0, 1); // an override (Set by ear) is what the user hears, so it is not scaled
   const groups: GroupResult[] = s.groups.map((g) => {
     const fullAt = fullAtDbOf(g, s);
     const u = belowFlatDb <= 0 ? 0 : fullAt > 0 ? clamp(belowFlatDb / fullAt, 0, 1) : 1;
@@ -321,8 +337,11 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
 
   // Clip cut, one pass: only what the volume cap has not already cut, so only the larger of the two needs is met
   const all = [...fixed, ...groups.flatMap((g) => g.filters)];
-  const peakBoostDb = peakBoostOf(all, sampleRate);
-  const clipCutDb = Math.min(0, -(peakBoostDb + replayGain + playerVolumeDb + capCutDb)) + 0;
+  // The peak is costly and the graphs never read it: worked out when asked for.
+  let peak: number | undefined;
+  const peakOf = () => (peak ??= peakBoostOf(all, sampleRate));
+  const songPeakDb = num(input.peakDb);
+  const clipCut = () => Math.min(0, -(songPeakDb + peakOf() + replayGain + playerVolumeDb + capCutDb)) + 0;
 
   return {
     rows,
@@ -332,9 +351,9 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     fixed,
     replayGainDb: replayGain,
     playerVolumeDb,
-    peakBoostDb,
-    clipCutDb,
-    finalLevelDb: levelDb + clipCutDb,
+    get peakBoostDb() { return peakOf(); },
+    get clipCutDb() { return clipCut(); },
+    get finalLevelDb() { return levelDb + clipCut(); },
     capCutDb,
     silent: !!input.silent,
   };

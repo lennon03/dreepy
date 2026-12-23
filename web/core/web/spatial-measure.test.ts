@@ -30,6 +30,7 @@ describe.skipIf(!existsSync(WASM))("a song in parts", () => {
     expect(Math.abs(got.lufs - rg.lufs)).toBeLessThan(0.02);
     expect(Math.abs(got.gain - rg.gain)).toBeLessThan(0.02);
     expect(got.profile.durationSec).toBe(whole.durationSec);
+    expect(Math.abs(got.peakDb! - whole.maxTruePeakDb)).toBeLessThan(0.1);
     expect(got.profile.frames.momentary.length).toBe(whole.frames.momentary.length);
     expect(Math.max(...got.profile.frames.momentary.map((v, i) => Math.abs(v - whole.frames.momentary[i]!)))).toBeLessThan(0.11);
   });
@@ -41,7 +42,7 @@ test("parts start on a hop and cover the song", () => {
 });
 
 /** Workers that answer when told to. */
-function bench(max: number) {
+function bench(max: number, playing = () => false) {
   const asked: { m: PartRequest; answer(r: PartReply): void }[] = [];
   let open = 0;
   const q = new SpatialMeasurer(() => {
@@ -49,7 +50,7 @@ function bench(max: number) {
     const w = { onmessage: null as ((e: MessageEvent<PartReply>) => void) | null, onerror: null, terminate: () => { open--; },
       postMessage(m: PartRequest) { asked.push({ m, answer: (r) => w.onmessage!({ data: r } as MessageEvent<PartReply>) }); } };
     return w;
-  }, max);
+  }, max, playing);
   return { q, asked, open: () => open };
 }
 const song = (name: string, times: number) => { const one = fx("joc.lifecycle.ec3"); return new File(Array(times).fill(one), name); };
@@ -87,4 +88,16 @@ test("a failed part fails the song only; another render drops the old measures",
   asked[2]!.answer({ ok: true, hops: [hop] }); // a late answer is ignored
   expect(open()).toBe(0);
   await expect(q.measure(3, new File([new Uint8Array(20)], "c"), "stereo", "C")).rejects.toThrow();
+});
+
+test("while music plays one worker measures", async () => {
+  let playing = true;
+  const { q, asked } = bench(3, () => playing);
+  void q.measure(1, song("a", 18), "stereo", "A").catch(() => {}); // 74 s: 4 parts
+  while (!asked.length) await wait();
+  for (let i = 0; i < 20; i++) await wait();
+  expect(asked.length).toBe(1);
+  playing = false;
+  q.first(1); // the next look at the queue
+  expect(asked.length).toBe(3);
 });

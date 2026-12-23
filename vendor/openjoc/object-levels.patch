@@ -1,8 +1,196 @@
+diff --git a/crates/openjoc-api/src/head_turn.rs b/crates/openjoc-api/src/head_turn.rs
+new file mode 100644
+index 0000000..4767807
+--- /dev/null
++++ b/crates/openjoc-api/src/head_turn.rs
+@@ -0,0 +1,168 @@
++//! Head turning for a player that does the binaural stage itself, away from the
++//! decoder: virtual-speaker PCM in, two ears out, the head turned at any time.
++//! Only joins [`ListenerOrientationPreparer`] and [`DynamicBinauralRenderer`];
++//! the kernels are resampled when the output does not run at the HRTF's rate.
++
++use crate::{BinauralConfig, ListenerOrientation, ListenerOrientationPreparer, OpenJocError, SofaLoadLimits};
++use openjoc_render::{
++    BinauralSourceBlock, DEFAULT_DYNAMIC_BINAURAL_TRANSITION_SAMPLES, DynamicBinauralRenderer,
++    DynamicBinauralSource, HrirPair, PreparedBinauralKernel, PreparedBinauralUpdate, SourceId,
++};
++
++/// Largest block of one [`HeadTurn::render`] call.
++pub const MAX_HEAD_TURN_BLOCK: usize = 1024;
++/// Half width of the resampling kernel, in input samples.
++const HALF_WIDTH: f64 = 16.0;
++
++/// A windowed-sinc resampling of one impulse response, scaled so the filter keeps
++/// its frequency response at the new rate. Delayed by `HALF_WIDTH` input samples,
++/// the same for every ear and source.
++fn resample(taps: &[f64], from: u32, to: u32) -> Vec<f64> {
++    let step = f64::from(from) / f64::from(to);
++    let cutoff = (f64::from(to) / f64::from(from)).min(1.0);
++    let half = HALF_WIDTH / cutoff;
++    let length = (((taps.len() as f64) + 2.0 * half) / step).ceil() as usize;
++    (0..length)
++        .map(|n| {
++            let at = n as f64 * step - half;
++            let first = (at - half).ceil().max(0.0) as usize;
++            let last = ((at + half).floor() as isize).min(taps.len() as isize - 1);
++            let mut sum = 0.0;
++            let mut k = first;
++            while k as isize <= last {
++                let x = at - k as f64;
++                let y = std::f64::consts::PI * cutoff * x;
++                let sinc = if y == 0.0 { 1.0 } else { y.sin() / y };
++                let window = 0.5 + 0.5 * (std::f64::consts::PI * x / half).cos();
++                sum += taps[k] * sinc * window;
++                k += 1;
++            }
++            sum * cutoff * step
++        })
++        .collect()
++}
++
++pub struct HeadTurn {
++    preparer: ListenerOrientationPreparer,
++    engine: DynamicBinauralRenderer,
++    channels: Vec<usize>,
++    ids: Vec<SourceId>,
++    channel_count: usize,
++    sample_rate: u32,
++    sequence: u64,
++}
++
++fn at_rate(
++    preparer: &ListenerOrientationPreparer,
++    update: PreparedBinauralUpdate,
++    sample_rate: u32,
++    sequence: u64,
++) -> Result<PreparedBinauralUpdate, OpenJocError> {
++    let from = preparer.sample_rate_hz();
++    if from == sample_rate {
++        return Ok(update);
++    }
++    let kernels = update
++        .kernels()
++        .iter()
++        .map(|kernel| {
++            let pair = kernel.pair();
++            let pair = HrirPair::new(
++                sample_rate,
++                resample(pair.left_taps(), from, sample_rate),
++                resample(pair.right_taps(), from, sample_rate),
++            )?;
++            Ok(PreparedBinauralKernel::new(kernel.source_id(), pair))
++        })
++        .collect::<Result<Vec<_>, OpenJocError>>()?;
++    Ok(PreparedBinauralUpdate::new(preparer.resource_identity(), 0, sequence, kernels)?)
++}
++
++impl HeadTurn {
++    /// `config` names the head and the virtual layout the input is in; `sample_rate`
++    /// is the output's. Starts facing front.
++    pub fn new(
++        config: &BinauralConfig,
++        external_asset: Option<&[u8]>,
++        custom_sofa_load_limits: Option<SofaLoadLimits>,
++        sample_rate: u32,
++    ) -> Result<Self, OpenJocError> {
++        let preparer = ListenerOrientationPreparer::new_with_resource_inputs(
++            config,
++            external_asset,
++            custom_sofa_load_limits,
++        )?;
++        if !(8_000..=192_000).contains(&sample_rate) {
++            return Err(OpenJocError::InvalidConfig(format!("unsupported output rate {sample_rate}")));
++        }
++        let (channels, ids): (Vec<usize>, Vec<SourceId>) = preparer.source_bindings().unzip();
++        let channel_count = channels.len() + usize::from(preparer.lfe_info().0.is_some());
++        let sources = ids
++            .iter()
++            .map(|&id| DynamicBinauralSource::new(id, 1.0))
++            .collect::<Result<Vec<_>, _>>()?;
++        let initial = preparer
++            .prepare(ListenerOrientation::IDENTITY, 0, 0)
++            .map_err(|error| OpenJocError::Render(error.to_string()))?;
++        let initial = at_rate(&preparer, initial, sample_rate, 0)?;
++        // Other directions may resolve to a few more taps than the longest one asked for so far.
++        let most = preparer.max_filter_taps();
++        let taps = if sample_rate == preparer.sample_rate_hz() {
++            most
++        } else {
++            resample(&vec![0.0; most], preparer.sample_rate_hz(), sample_rate).len()
++        };
++        let engine = DynamicBinauralRenderer::new(
++            sample_rate,
++            initial,
++            sources,
++            taps.min(crate::MAX_DYNAMIC_HRIR_TAPS),
++            MAX_HEAD_TURN_BLOCK,
++            DEFAULT_DYNAMIC_BINAURAL_TRANSITION_SAMPLES,
++        )?;
++        Ok(Self { preparer, engine, channels, ids, channel_count, sample_rate, sequence: 0 })
++    }
++
++    /// Channels of the input, the LFE included (it is not rendered, as in the static renderer).
++    #[must_use]
++    pub fn channel_count(&self) -> usize {
++        self.channel_count
++    }
++
++    /// Turns the head to the listener-to-scene rotation `(x, y, z, w)`; x right,
++    /// y front, z up. Fades over from the pose before. On an error the pose stays.
++    pub fn turn(&mut self, x: f64, y: f64, z: f64, w: f64) -> Result<(), OpenJocError> {
++        let pose = ListenerOrientation::new(x, y, z, w)
++            .map_err(|error| OpenJocError::InvalidConfig(error.to_string()))?;
++        let sequence = self.sequence + 1;
++        let update = self
++            .preparer
++            .prepare(pose, 0, sequence)
++            .map_err(|error| OpenJocError::Render(error.to_string()))?;
++        let update = at_rate(&self.preparer, update, self.sample_rate, sequence)?;
++        self.engine
++            .apply_prepared(update)
++            .map_err(|failure| OpenJocError::Render(failure.to_string()))?;
++        self.sequence = sequence;
++        Ok(())
++    }
++
++    /// Renders `left.len()` samples of each of the layout's channels.
++    pub fn render(
++        &mut self,
++        input: &[&[f64]],
++        left: &mut [f64],
++        right: &mut [f64],
++    ) -> Result<(), OpenJocError> {
++        if input.len() != self.channel_count {
++            return Err(OpenJocError::Render("wrong number of input channels".to_owned()));
++        }
++        let mut blocks =
++            [BinauralSourceBlock::new(SourceId::new(0), &[]); openjoc_scene::MAX_CUSTOM_SPEAKERS];
++        for ((block, &channel), &id) in blocks.iter_mut().zip(&self.channels).zip(&self.ids) {
++            *block = BinauralSourceBlock::new(id, input[channel]);
++        }
++        self.engine.render_block(&blocks[..self.ids.len()], left, right)?;
++        Ok(())
++    }
++}
 diff --git a/crates/openjoc-api/src/lib.rs b/crates/openjoc-api/src/lib.rs
-index 20d2acb..04fdf45 100644
+index 20d2acb..021fbfe 100644
 --- a/crates/openjoc-api/src/lib.rs
 +++ b/crates/openjoc-api/src/lib.rs
-@@ -707,6 +707,24 @@ pub struct OpenJocObjectPosition {
+@@ -68,11 +68,13 @@ pub use openjoc_joc::ReconstructionStageTiming;
+ // Shared with the in-tree CLI diagnostics, not a second session entry point.
+ #[doc(hidden)]
+ pub mod flat7_speaker;
++mod head_turn;
+ pub mod listener_orientation;
+ #[cfg(not(target_arch = "wasm32"))]
+ mod render_timing;
+ mod session;
+ mod speaker;
++pub use head_turn::{HeadTurn, MAX_HEAD_TURN_BLOCK};
+ pub use listener_orientation::{
+     ListenerOrientation, ListenerOrientationError, ListenerOrientationPrepareError,
+     ListenerOrientationPreparer, MAX_DYNAMIC_HRIR_TAPS,
+@@ -707,6 +709,24 @@ pub struct OpenJocObjectPosition {
      pub active: bool,
  }
  
@@ -27,7 +215,15 @@ index 20d2acb..04fdf45 100644
  /// Opt-in timing for one successful AU push through the headless session.
  #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
  pub struct OpenJocStageTiming {
-@@ -902,6 +920,17 @@ pub struct OpenJocSession {
+@@ -875,6 +895,7 @@ struct LegacyCoreConfiguration {
+ /// The one canonical headless decode/render session.
+ #[derive(Debug)]
+ pub struct OpenJocSession {
++    virtual_speakers: bool,
+     config: OpenJocConfig,
+     audio_decoder: JocAccessUnitPcmDecoder,
+     payload_decoder: PayloadDecoder,
+@@ -902,6 +923,17 @@ pub struct OpenJocSession {
      // Opt-in OAMD dynamic-object positions for visualisation; never affects audio.
      object_positions_enabled: bool,
      object_positions: Vec<OpenJocObjectPosition>,
@@ -45,7 +241,7 @@ index 20d2acb..04fdf45 100644
      #[cfg(not(target_arch = "wasm32"))]
      decode_timing: decode_timing::DecodeTimingState,
      #[cfg(not(target_arch = "wasm32"))]
-@@ -1153,6 +1182,8 @@ struct SpeakerRenderer {
+@@ -1153,6 +1185,8 @@ struct SpeakerRenderer {
      /// Scratch planes reused per access unit so the point presentation does
      /// not allocate the in-phase and quadrature rows for every frame.
      flat7_row_scratch: Vec<Vec<f64>>,
@@ -55,10 +251,58 @@ index 20d2acb..04fdf45 100644
      #[cfg(not(target_arch = "wasm32"))]
      render_timing: render_timing::SpeakerTimingState,
 diff --git a/crates/openjoc-api/src/session.rs b/crates/openjoc-api/src/session.rs
-index c8e1726..49915b9 100644
+index c8e1726..411ab96 100644
 --- a/crates/openjoc-api/src/session.rs
 +++ b/crates/openjoc-api/src/session.rs
-@@ -262,6 +262,12 @@ impl OpenJocSession {
+@@ -30,6 +30,8 @@ struct SessionOptions<'a> {
+     binaural_pull_samples: Option<usize>,
+     initial_stream_epoch: u64,
+     orientation_preparer: Option<ListenerOrientationPreparer>,
++    /// Speaker output exactly as the binaural stage would be fed.
++    virtual_speakers: bool,
+ }
+ 
+ fn validate_binaural_pull_samples(max_pull_samples: usize) -> Result<(), OpenJocError> {
+@@ -51,6 +53,19 @@ struct SelectedMetadata {
+ }
+ 
+ impl OpenJocSession {
++    /// Creates a speaker session that emits what a binaural session on the same
++    /// layout feeds its ear stage: no final linked gain, the same panning. For a
++    /// caller that renders the ears itself ([`crate::HeadTurn`]).
++    pub fn new_virtual_speakers(config: OpenJocConfig) -> Result<Self, OpenJocError> {
++        Self::new_with_session_options(
++            config,
++            SessionOptions {
++                virtual_speakers: true,
++                ..SessionOptions::default()
++            },
++        )
++    }
++
+     /// Creates a validated, independent session. No process-global state is
+     /// touched; separate sessions can run concurrently on separate threads.
+     pub fn new(config: OpenJocConfig) -> Result<Self, OpenJocError> {
+@@ -190,6 +205,7 @@ impl OpenJocSession {
+             binaural_pull_samples,
+             initial_stream_epoch,
+             orientation_preparer,
++            virtual_speakers,
+         } = options;
+         config.validate()?;
+         if let Some(screen) = reference_screen {
+@@ -214,8 +230,8 @@ impl OpenJocSession {
+             speaker_layout,
+             config.downmix,
+             reference_screen,
+-            config.render_mode != RenderMode::Binaural,
+-            config.render_mode != RenderMode::Binaural,
++            config.render_mode != RenderMode::Binaural && !virtual_speakers,
++            config.render_mode != RenderMode::Binaural && !virtual_speakers,
+         );
+         let binaural = config
+             .binaural
+@@ -262,12 +278,19 @@ impl OpenJocSession {
              last_stage_timing: OpenJocStageTiming::default(),
              object_positions_enabled: false,
              object_positions: Vec::new(),
@@ -71,7 +315,23 @@ index c8e1726..49915b9 100644
              #[cfg(not(target_arch = "wasm32"))]
              decode_timing: decode_timing::DecodeTimingState::default(),
              #[cfg(not(target_arch = "wasm32"))]
-@@ -491,6 +497,150 @@ impl OpenJocSession {
+             render_timing: render_timing::RenderTimingState::default(),
+             drained: false,
+             terminal_error: None,
++            virtual_speakers,
+             config,
+         })
+     }
+@@ -334,6 +357,8 @@ impl OpenJocSession {
+                     .binaural
+                     .as_ref()
+                     .map_or(0, |state| state.lfe_delay.delay_samples())
++        } else if self.virtual_speakers {
++            self.qmf_latency_samples()
+         } else {
+             self.qmf_latency_samples() + FINAL_LINKED_GAIN_LATENCY_SAMPLES
+         }
+@@ -491,6 +516,150 @@ impl OpenJocSession {
          std::mem::take(&mut self.object_positions)
      }
  
@@ -222,7 +482,7 @@ index c8e1726..49915b9 100644
      /// Visualisation only: a frame whose metadata cannot be resolved here
      /// contributes no positions and never fails the audio path.
      fn record_object_positions(&mut self, frame: &openjoc_scene::DecodedPayloadFrame) {
-@@ -698,7 +848,7 @@ impl OpenJocSession {
+@@ -698,7 +867,7 @@ impl OpenJocSession {
          let decode_start = self.stage_timing_enabled.then(clock_now_ms);
          #[cfg(not(target_arch = "wasm32"))]
          let eac3_start = decode_timing::start(self.decode_timing.enabled);
@@ -231,7 +491,7 @@ index c8e1726..49915b9 100644
              packet.data,
              &frames,
              unit,
-@@ -748,7 +898,7 @@ impl OpenJocSession {
+@@ -748,7 +917,7 @@ impl OpenJocSession {
              classify_binding_codec_profile_for_frame(&metadata, parsed_oamd, profile, oamd_profile);
          #[cfg(not(target_arch = "wasm32"))]
          let reconstruction_start = decode_timing::start(self.decode_timing.enabled);
@@ -240,7 +500,7 @@ index c8e1726..49915b9 100644
              .payload_decoder
              .decode_frame_with_parsed_payloads_to_frame(
                  input,
-@@ -759,6 +909,10 @@ impl OpenJocSession {
+@@ -759,6 +928,10 @@ impl OpenJocSession {
              )?;
          if self.object_positions_enabled {
              self.record_object_positions(&frame);
@@ -251,7 +511,7 @@ index c8e1726..49915b9 100644
          }
          #[cfg(not(target_arch = "wasm32"))]
          let detailed_decode_timing = decode_timing::finish(reconstruction_start)
-@@ -788,7 +942,12 @@ impl OpenJocSession {
+@@ -788,7 +961,12 @@ impl OpenJocSession {
          #[cfg(not(target_arch = "wasm32"))]
          self.begin_render_observation();
          let render_start = self.stage_timing_enabled.then(clock_now_ms);
@@ -265,7 +525,7 @@ index c8e1726..49915b9 100644
          let rendered =
              self.speaker
                  .render_frame_aligned(&frame, &pcm_planes, splice_tail.as_ref())?;
-@@ -1006,7 +1165,11 @@ impl OpenJocSession {
+@@ -1006,7 +1184,11 @@ impl OpenJocSession {
                  &mut self.payload_decoder,
                  new_payload_decoder(&self.config, self.speaker.reference_screen),
              );
@@ -278,7 +538,7 @@ index c8e1726..49915b9 100644
              let rendered = self
                  .speaker
                  .finish_with_reconstruction_tail(&reconstruction_tail)?;
-@@ -1099,6 +1262,10 @@ impl OpenJocSession {
+@@ -1099,6 +1281,10 @@ impl OpenJocSession {
          self.audio_decoder.set_dialnorm_mode(self.config.dialnorm);
          self.payload_decoder = new_payload_decoder(&self.config, self.speaker.reference_screen);
          self.object_positions.clear();
@@ -289,7 +549,7 @@ index c8e1726..49915b9 100644
          #[cfg(not(target_arch = "wasm32"))]
          if self.decode_timing.enabled {
              self.payload_decoder.enable_reconstruction_timing();
-@@ -1207,6 +1374,15 @@ impl OpenJocSession {
+@@ -1207,6 +1393,15 @@ impl OpenJocSession {
      }
  
      fn emit_rendered(&mut self, mut rendered: Vec<RenderedBlock>) -> Result<(), OpenJocError> {
@@ -326,7 +586,7 @@ index 671f967..2032944 100644
              && self.layout.is_stereo()
              && frame.uses_i0_compatibility_stereo()
 diff --git a/crates/openjoc-wasm/src/ffi.rs b/crates/openjoc-wasm/src/ffi.rs
-index 9161f10..b3b7199 100644
+index 9161f10..6898c26 100644
 --- a/crates/openjoc-wasm/src/ffi.rs
 +++ b/crates/openjoc-wasm/src/ffi.rs
 @@ -23,7 +23,7 @@ const STATUS_ERROR: i32 = -1;
@@ -463,11 +723,190 @@ index 9161f10..b3b7199 100644
  /// Drops the buffered records after the caller has copied them out.
  #[unsafe(no_mangle)]
  pub extern "C" fn openjoc_wasm_decoder_clear_object_positions(handle: u32) {
+@@ -773,3 +872,41 @@ mod tests {
+         assert_eq!(openjoc_wasm_decoder_create_with_dialnorm(99), 0);
+     }
+ }
++
++/// A speaker decoder that emits the virtual speakers of the picked binaural layout.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_decoder_create_virtual_speakers() -> u32 {
++    store_decoder(Decoder::new_virtual_speakers())
++}
++
++/// Creates a head turner for the picked binaural layout at the output's rate.
++/// `head`: 0 and 1 are the built-in HRTF assets (D1, D2), 2 a SOFA file. The
++/// bytes are borrowed only for this call. Returns 0 on failure (see create_error).
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn openjoc_wasm_head_create(
++    head: u32,
++    sample_rate: u32,
++    pointer: u32,
++    length: u32,
++) -> u32 {
++    let Ok(length) = usize::try_from(length) else {
++        return 0;
++    };
++    if length == 0
++        || pointer == 0
++        || !known_allocation(pointer, length)
++        || !wasm_memory_range_valid(pointer, length)
++    {
++        return 0;
++    }
++    // SAFETY: the allocation registry confirms this exact live region, and it is
++    // borrowed only while the head is loaded.
++    let bytes = unsafe { slice::from_raw_parts(pointer as usize as *const u8, length) };
++    match super::head::create(head, sample_rate, bytes) {
++        Ok(handle) => handle,
++        Err(detail) => {
++            CREATE_ERROR.with(|message| *message.borrow_mut() = detail);
++            0
++        }
++    }
++}
+diff --git a/crates/openjoc-wasm/src/head.rs b/crates/openjoc-wasm/src/head.rs
+new file mode 100644
+index 0000000..7c36882
+--- /dev/null
++++ b/crates/openjoc-wasm/src/head.rs
+@@ -0,0 +1,123 @@
++// pattern: Imperative Shell
++
++//! Raw-WASM ABI of the head turner: fixed f32 buffers the caller fills and reads,
++//! so a render call allocates nothing on the JavaScript side.
++
++#![allow(unsafe_code)]
++
++use openjoc_api::{
++    BinauralConfig, BinauralLfePolicy, BuiltinHrtf, HeadTurn, MAX_HEAD_TURN_BLOCK,
++};
++use std::cell::RefCell;
++
++struct Head {
++    turner: HeadTurn,
++    /// The layout's channels, one block each, one after the other.
++    input: Vec<f32>,
++    /// Left block, then right block.
++    output: Vec<f32>,
++    scratch: Vec<f64>,
++    ears: [Vec<f64>; 2],
++}
++
++thread_local! {
++    static HEADS: RefCell<Vec<Option<Head>>> = const { RefCell::new(Vec::new()) };
++}
++
++pub(crate) fn create(head: u32, sample_rate: u32, bytes: &[u8]) -> Result<u32, String> {
++    let layout = super::binaural_layout();
++    let (config, asset) = match head {
++        0 => (BinauralConfig::builtin(BuiltinHrtf::SadieD1Ku100, layout), Some(bytes)),
++        1 => (BinauralConfig::builtin(BuiltinHrtf::SadieD2Kemar, layout), Some(bytes)),
++        2 => (
++            BinauralConfig::from_sofa_bytes(bytes.to_vec(), layout, BinauralLfePolicy::Exclude),
++            None,
++        ),
++        _ => return Err("unknown head model".to_owned()),
++    };
++    let turner = HeadTurn::new(&config, asset, Some(super::WASM_CUSTOM_SOFA_LOAD_LIMITS), sample_rate)
++        .map_err(|error| error.to_string())?;
++    let channels = turner.channel_count();
++    let made = Head {
++        turner,
++        input: vec![0.0; channels * MAX_HEAD_TURN_BLOCK],
++        output: vec![0.0; 2 * MAX_HEAD_TURN_BLOCK],
++        scratch: vec![0.0; channels * MAX_HEAD_TURN_BLOCK],
++        ears: [vec![0.0; MAX_HEAD_TURN_BLOCK], vec![0.0; MAX_HEAD_TURN_BLOCK]],
++    };
++    Ok(HEADS.with(|heads| {
++        let mut heads = heads.borrow_mut();
++        heads.push(Some(made));
++        u32::try_from(heads.len()).unwrap_or(0)
++    }))
++}
++
++fn with_head<T>(handle: u32, run: impl FnOnce(&mut Head) -> T) -> Option<T> {
++    let index = usize::try_from(handle).ok()?.checked_sub(1)?;
++    HEADS.with(|heads| heads.borrow_mut().get_mut(index)?.as_mut().map(run))
++}
++
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_head_channel_count(handle: u32) -> u32 {
++    with_head(handle, |head| u32::try_from(head.turner.channel_count()).unwrap_or(0)).unwrap_or(0)
++}
++
++/// Channel `c` starts at `c * 1024` floats.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_head_input_ptr(handle: u32) -> u32 {
++    with_head(handle, |head| head.input.as_mut_ptr() as usize as u32).unwrap_or(0)
++}
++
++/// The left ear, then 1024 floats on the right ear.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_head_output_ptr(handle: u32) -> u32 {
++    with_head(handle, |head| head.output.as_ptr() as usize as u32).unwrap_or(0)
++}
++
++/// Turns the head (`x, y, z, w`). Returns -1 and keeps the pose when it cannot.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_head_turn(handle: u32, x: f64, y: f64, z: f64, w: f64) -> i32 {
++    with_head(handle, |head| head.turner.turn(x, y, z, w).map_or(-1, |()| 0)).unwrap_or(-1)
++}
++
++/// Renders the first `samples` of the input buffers into the output buffer.
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_head_render(handle: u32, samples: u32) -> i32 {
++    with_head(handle, |head| {
++        let n = samples as usize;
++        if n > MAX_HEAD_TURN_BLOCK {
++            return -1;
++        }
++        for (to, from) in head.scratch.iter_mut().zip(&head.input) {
++            *to = f64::from(*from);
++        }
++        let channels = head.turner.channel_count();
++        let mut blocks: [&[f64]; 32] = [&[]; 32];
++        for (channel, block) in blocks.iter_mut().take(channels).enumerate() {
++            let at = channel * MAX_HEAD_TURN_BLOCK;
++            *block = &head.scratch[at..at + n];
++        }
++        let [left, right] = &mut head.ears;
++        if head.turner.render(&blocks[..channels], &mut left[..n], &mut right[..n]).is_err() {
++            return -1;
++        }
++        for i in 0..n {
++            head.output[i] = left[i] as f32;
++            head.output[MAX_HEAD_TURN_BLOCK + i] = right[i] as f32;
++        }
++        0
++    })
++    .unwrap_or(-1)
++}
++
++#[unsafe(no_mangle)]
++pub extern "C" fn openjoc_wasm_head_destroy(handle: u32) {
++    let Some(index) = usize::try_from(handle).ok().and_then(|h| h.checked_sub(1)) else {
++        return;
++    };
++    HEADS.with(|heads| {
++        if let Some(slot) = heads.borrow_mut().get_mut(index) {
++            *slot = None;
++        }
++    });
++}
 diff --git a/crates/openjoc-wasm/src/lib.rs b/crates/openjoc-wasm/src/lib.rs
-index bbd717e..56f5f36 100644
+index bbd717e..e2efa25 100644
 --- a/crates/openjoc-wasm/src/lib.rs
 +++ b/crates/openjoc-wasm/src/lib.rs
-@@ -20,19 +20,37 @@ const MAX_TIMING_SAMPLES: usize = 4096;
+@@ -3,6 +3,7 @@
+ //! Thin browser-facing orchestration around the existing OpenJOC session.
+ 
+ mod ffi;
++mod head;
+ mod performance;
+ mod stream;
+ 
+@@ -20,19 +21,37 @@ const MAX_TIMING_SAMPLES: usize = 4096;
  /// f64 values per exported object-position record:
  /// `[object_index, start_sample, ramp_samples, x, y, z, active]`.
  pub const OBJECT_POSITION_STRIDE: usize = 7;
@@ -508,7 +947,7 @@ index bbd717e..56f5f36 100644
  pub const BINAURAL_HRTF_SOURCE: &str = "Built-in SADIE II D1";
  const STEREO_LAYOUT: &str = "2.0";
  
-@@ -172,6 +190,10 @@ pub struct Decoder {
+@@ -172,6 +191,10 @@ pub struct Decoder {
      /// Flattened dynamic-object positions (see [`OBJECT_POSITION_STRIDE`]);
      /// filled only after [`Decoder::enable_object_positions`].
      object_positions: Vec<f64>,
@@ -519,7 +958,30 @@ index bbd717e..56f5f36 100644
  }
  
  impl Decoder {
-@@ -241,12 +263,12 @@ impl Decoder {
+@@ -227,6 +250,22 @@ impl Decoder {
+         )
+     }
+ 
++    /// The virtual speakers of the picked binaural layout, for a caller that turns the head.
++    pub fn new_virtual_speakers() -> Result<Self, DecoderError> {
++        let config = OpenJocConfig {
++            render_mode: RenderMode::Speaker,
++            speaker_layout: binaural_layout().to_owned(),
++            downmix: DownmixPolicy::Auto,
++            drc: DrcPolicy::Line,
++            dialnorm: DialnormMode::Default,
++            validation_profile: ValidationProfile::Auto,
++            ..OpenJocConfig::default()
++        };
++        let session = OpenJocSession::new_virtual_speakers(config)
++            .map_err(|error| map_openjoc_error(&error))?;
++        Ok(Self::from_session(session, Some(binaural_layout()), None, false))
++    }
++
+     /// Creates a binaural session from caller-owned SOFA bytes.
+     pub fn new_with_dialnorm_renderer_and_custom_sofa(
+         dialnorm: DialnormMode,
+@@ -241,12 +280,12 @@ impl Decoder {
          }
          let binaural = BinauralConfig::from_sofa_bytes(
              sofa_bytes.to_vec(),
@@ -534,7 +996,7 @@ index bbd717e..56f5f36 100644
              downmix: DownmixPolicy::Auto,
              drc: DrcPolicy::Line,
              dialnorm,
-@@ -269,11 +291,11 @@ impl Decoder {
+@@ -269,11 +308,11 @@ impl Decoder {
      ) -> Result<Self, DecoderError> {
          let render_mode = renderer.render_mode();
          let binaural = (renderer == WasmRenderer::Binaural)
@@ -548,7 +1010,7 @@ index bbd717e..56f5f36 100644
              } else {
                  speaker_layout.to_owned()
              },
-@@ -329,6 +351,8 @@ impl Decoder {
+@@ -329,6 +368,8 @@ impl Decoder {
              end_of_stream: false,
              last_error: None,
              object_positions: Vec::new(),
@@ -557,7 +1019,7 @@ index bbd717e..56f5f36 100644
          }
      }
  
-@@ -442,6 +466,8 @@ impl Decoder {
+@@ -442,6 +483,8 @@ impl Decoder {
          self.end_of_stream = false;
          self.last_error = None;
          self.object_positions.clear();
@@ -566,7 +1028,7 @@ index bbd717e..56f5f36 100644
      }
  
      /// Returns a bounded status snapshot for UI and machine QA.
-@@ -625,6 +651,22 @@ impl Decoder {
+@@ -625,6 +668,22 @@ impl Decoder {
                  if position.active { 1.0 } else { 0.0 },
              ]);
          }
@@ -589,7 +1051,7 @@ index bbd717e..56f5f36 100644
          while let Some(frame) = self.session.receive_frame() {
              if self.output.len() >= MAX_QUEUED_PCM_FRAMES {
                  return Err(DecoderError {
-@@ -676,6 +718,11 @@ impl Decoder {
+@@ -676,6 +735,11 @@ impl Decoder {
          self.objects
      }
  
@@ -601,7 +1063,7 @@ index bbd717e..56f5f36 100644
      /// Opt-in: also record OAMD dynamic-object positions for visualisation.
      /// Rendering and PCM are unaffected.
      pub fn enable_object_positions(&mut self) {
-@@ -689,8 +736,23 @@ impl Decoder {
+@@ -689,8 +753,23 @@ impl Decoder {
          &self.object_positions
      }
  

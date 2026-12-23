@@ -3,6 +3,7 @@
   import { Spring } from "svelte/motion";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { original } from "../core/original.svelte";
   import { reduced } from "../motion";
   import { dbScale, dbTick, fitNames, nameCut, passedMark, PL, PR, signed, type DbScale } from "./graphScale";
   import NumberRow from "./NumberRow.svelte";
@@ -33,11 +34,11 @@
   const PW = $derived(Math.max(100, W - PL - PR));
   const N = 61;
 
-  // Always shows the curves, greyed while the effects are off. Same computeLevel as the audio.
+  // Always shows the curves, greyed while the boost is off. Same computeLevel as the audio.
   const curves = $derived.by(() => {
     const [lo, hi] = range;
     const levels = Array.from({ length: N }, (_, i) => lo + ((hi - lo) * i) / (N - 1));
-    const s = { ...app.settings, eqEnabled: true, volumeEqEnabled: true };
+    const s = { ...app.settings, volumeEqEnabled: true };
     const results = levels.map((l) => atLevel(l, { settings: s }));
     if (ear) return { levels, groups: app.settings.groups.flatMap((g, ci) => (ear.groups.includes(g.id) ? [{ id: g.id, name: g.name, ci, ys: levels.map((l) => ear.curve(g.id, l)) }] : [])) };
     return { levels, groups: app.settings.groups.map((g, gi) => ({ id: g.id, name: g.name, ci: gi, ys: results.map((r) => r.groups[gi]?.boostDb ?? 0) })) };
@@ -83,6 +84,7 @@
   const yr = $derived(held ?? yWanted);
   const x = (l: number) => X0 + ((l - range[0]) / (range[1] - range[0])) * PW;
   const y = (v: number) => T + PH - ((v - yr.low) / (yr.top - yr.low)) * PH;
+  const yc = (v: number) => y(original.held ? 0 : v); // the curves are flat while the original is held; the axis stays
   const yt = $derived.by(() => { const a: number[] = []; for (let v = yr.low; v <= yr.top + 1e-6; v += yr.step) a.push(v); return a; });
   // ticks at round percent values, left to right, skipping any whose label would run into the last
   const xt = $derived.by(() => {
@@ -130,7 +132,7 @@
   const off = $derived(offText());
   // the level of the preview's slider (or the playing volume), with its boosts
   const level = $derived(levelProp ?? previewLevel());
-  const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, eqEnabled: true, volumeEqEnabled: true }, override: ear ? player.boostOverride : null }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: ear?.blind ? ear.curve(g.id, level) : g.boostDb })).filter((g) => !ear || ear.groups.includes(g.id)) });
+  const now = $derived({ groups: atLevel(level, { settings: { ...app.settings, volumeEqEnabled: true }, override: ear ? player.boostOverride : null }).groups.map((g, ci) => ({ id: g.id, name: g.name, ci, boostDb: ear?.blind ? ear.curve(g.id, level) : g.boostDb })).filter((g) => !ear || ear.groups.includes(g.id)) });
   const nowX = $derived(x(clamp(level, range[0], range[1])));
 
   // the marker names under the axis
@@ -154,7 +156,7 @@
     {#each named as n (n.i)}<text x={n.x} y={T + PH + 40 + n.row * 18} text-anchor="middle" class:cur={n.i === current}>{n.text}</text>{/each}
     <line x1={nowX} x2={nowX} y1={T} y2={T + PH} class="now-line" />
     {#each curves.groups as g (g.id)}
-      <path d={path(curves.levels.map(x), g.ys.map(y))} class="line" class:faint={ear && !ear.points.length} stroke={groupColor(g.ci)} />
+      <path d={path(curves.levels.map(x), g.ys.map(yc))} class="line" class:faint={ear && !ear.points.length} stroke={groupColor(g.ci)} />
     {/each}
     {#each fits as f (f.id)}<path d={path(curves.levels.map(x), f.ys.map(y))} class="line fit" stroke={groupColor(f.ci)} />{/each}
     {#each dots as d}<circle cx={x(d.levelDb)} cy={y(d.boost)} r="6" fill="var(--bg1)" stroke={groupColor(d.ci)} stroke-width="2.5" class="ring" />{/each}
@@ -163,7 +165,7 @@
       {#each curves.groups as g (g.id)}<circle cx={nx} cy={y(ear.curve(g.id, ear.next))} r="6" class="next" stroke={groupColor(g.ci)} />{/each}
     {/if}
     {#each now.groups as g}
-      <circle cx={nowX} cy={y(g.boostDb)} r="5" fill={groupColor(g.ci)} class="dot" />
+      <circle cx={nowX} cy={yc(g.boostDb)} r="5" fill={groupColor(g.ci)} class="dot" />
     {/each}
     {#each rings as d (d.id)}<circle cx={x(d.levelDb)} cy={y(d.boost)} r="6" fill="var(--row-alt)" stroke={groupColor(d.ci)} stroke-width="2.5" />{/each}
     {#each plotted as d (d.id + d.levelDb)}

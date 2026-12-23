@@ -1,11 +1,13 @@
 // Reactive client state: `app` (settings, library, Windows volume, live math) and `player` (queue + audio).
 import { untrack } from "svelte";
 import { host } from "./host";
-import { DEFAULT_SETTINGS, REFERENCE_LUFS, START_MAX_PLAYER_DB } from "../../shared/defaults";
+import { DEFAULT_SETTINGS, PLAYER_MIN_DB, REFERENCE_LUFS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { activeLab } from "../../shared/loudness/config";
-import { neutralLevel } from "../../shared/global";
-import { computeLevel, flatAt, unreadSystemDb } from "../../shared/math";
-import { forkBuiltin } from "../../shared/profiles";
+import { neutralLevel, originalLevel } from "../../shared/global";
+import { original } from "./original.svelte";
+import { computeLevel, headroomPeakDb, flatAt, unreadSystemDb } from "../../shared/math";
+import { borrowLoud } from "../../shared/loud";
+import { canon, contentOf, exactIds, forkBuiltin, stored, switchCutDb } from "../../shared/profiles";
 import { cleanSettings, mergeSettings } from "../../shared/settings";
 import { hasPlayer, syncGear as syncGearFor } from "../../shared/mode";
 import { currentMode, currentPlace, usesSystemVolume } from "./mode.svelte";
@@ -19,13 +21,17 @@ import { Engine } from "./engine";
 import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
+import { bit, helperAudio } from "./output.svelte";
+import { mobile } from "./mobile";
 import { renderOf } from "./web/spatial-sw";
+import { headPeakDb, headUi, useHead } from "./head-turn.svelte";
 import { chooseSpatial, ensureDefaultHead, loadHeads, onSpatialPick, spatialUi } from "./spatial-state.svelte";
 import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
-import { needsRenderSwitch, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
+import { needsRenderSwitch, needsSpatialGain, spatialGain, loadPeakDb } from "../../shared/spatial/config";
 import type { Solo, SpatialRender } from "../../shared/openjoc";
 
 export const engine = new Engine();
+useHead(engine);
 const lab = new LabPlayback(engine);
 /** The test song is made at the reference loudness, so it counts as a song with no gain to apply. */
 const TEST_TRACK = { trackGainDb: 0 };
@@ -34,7 +40,10 @@ let spatialTick = $state(0); // counts the changes of the Atmos render (a head m
 
 /** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
 function startEngine() {
+  // while the helper plays, the browser must not take the sound output again (the chain is still made, within a click)
+  if (player.viaHelper && engine.ready) return;
   engine.start(app.audio);
+  if (player.viaHelper) engine.sleep();
   if (sampleRate !== engine.sampleRate) {
     sampleRate = engine.sampleRate;
     engine.applyDirect(app.audio);
@@ -88,6 +97,16 @@ class App {
     return w.available && !w.muted && pct > this.settings.volumeWarnPercent ? pct : null;
   });
 
+  /** The player's convolution is in its chain (brir.svelte.ts). */
+  convolving = $state(false);
+
+  /** The peak headroom is kept for, dBFS. The song's is the one known when it was loaded (`playPeak`): one found later counts from the next play. */
+  peakDb: number = $derived.by(() => {
+    const p = player.playPeak, lab = activeLab(this.settings)?.mode;
+    if (player.testing || !p || p.id !== player.current?.id) return 0;
+    return headroomPeakDb(p.db, { labGain: lab === "dynamic" || lab === "hybrid", convolution: this.convolving && !player.forHeadphones, solo: !!player.solo, multichannel: p.multichannel });
+  });
+
   /** What the audio chain is using now. */
   live: MathResult = $derived.by(() =>
     computeLevel(
@@ -101,6 +120,7 @@ class App {
         dacDb: host.dacDb?.(),
         track: player.testing ? TEST_TRACK : labTrack(spatialTrack(player.current)),
         sampleRate,
+        peakDb: this.peakDb,
       },
       player.boostOverride,
     ),
@@ -112,7 +132,7 @@ class App {
   /** What the audio chain is given: `live`, or the neutral chain while all system sound is active (player volume stays). In "Already
    * evened out" the helper leaves the loudness alone, so the song's ReplayGain stays here, up to what cannot clip. */
   audio: MathResult = $derived.by(() => {
-    if (!this.globalNeutral) return this.live;
+    if (!this.globalNeutral) return original.held ? originalLevel(this.live) : this.live;
     const songGain = globalMode.status?.loudness === false ? Math.min(this.live.replayGainDb - this.settings.preampDb, -this.live.playerVolumeDb) : 0;
     return neutralLevel(this.live, songGain);
   });
@@ -144,7 +164,9 @@ async function saveNow(keepalive = false) {
   if (json === lastSaved) return;
   lastSaved = json;
   try {
-    await backend.putSettings(JSON.parse(json), keepalive);
+    const s = JSON.parse(json) as Settings;
+    keepExact(exactIds(s));
+    await backend.putSettings(stored(s), keepalive);
   } catch (e) {
     lastSaved = ""; // try again on the next change
     app.error = `Could not save settings: ${(e as Error).message}`;
@@ -157,7 +179,7 @@ export function flushSettings() {
 
 async function loadSettings(): Promise<boolean> {
   try {
-    const raw = await backend.getSettings(), s = cleanSettings(raw);
+    const raw = await backend.getSettings(), s = cleanSettings(raw, oldExactIds());
     if (raw === undefined) app.error = "Your saved settings are damaged. Dreepy starts with the defaults.";
     s.playerVolumeDb = START_MAX_PLAYER_DB;
     app.settings = s;
@@ -181,7 +203,7 @@ function followHead(was: SpatialRender | undefined) {
  */
 function adoptSettings(raw: unknown) {
   if (!settingsLoaded) return;
-  const mine = $state.snapshot(app.settings) as Settings, theirs = { ...cleanSettings(raw), playerVolumeDb: mine.playerVolumeDb };
+  const mine = $state.snapshot(app.settings) as Settings, theirs = { ...cleanSettings(raw, oldExactIds()), playerVolumeDb: mine.playerVolumeDb };
   syncGear(theirs);
   const next = mergeSettings(lastSaved ? JSON.parse(lastSaved) : {}, mine, theirs);
   lastSaved = JSON.stringify(theirs);
@@ -192,10 +214,11 @@ function adoptSettings(raw: unknown) {
 }
 
 /** All settings are replaced (an import). Stored first: when that fails it throws, and nothing has changed. */
-export async function replaceSettings(next: Settings, exact: string[] | null): Promise<void> {
+export async function replaceSettings(next: Settings): Promise<void> {
   const was = app.settings.spatialMode;
-  await backend.putSettings(next);
-  if (exact) keepExact(exact);
+  await backend.putSettings(stored(next));
+  keepExact(exactIds(next));
+  takenBack = null;
   app.forked = player.boostOverride = null;
   app.settings = next;
   lastSaved = JSON.stringify(next);
@@ -204,21 +227,49 @@ export async function replaceSettings(next: Settings, exact: string[] | null): P
 }
 
 // ---------- Gear and the system volume ----------
-// Exact gear specs need the system volume. While it is not read the gear is "estimated"; the gear profiles switched over are remembered
-// here, so they get their exact specs back when it is read again (shared/mode.ts syncGear).
+// Exact gear specs need the system volume. While it is not read the gear is "estimated" and marked to be exact again (shared/mode.ts
+// syncGear). Older versions keep those marks as a list beside the settings: it is read on loading and written with every save.
 const EXACT = "dreepy.exactGear";
-export const exactIds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(EXACT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const oldExactIds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(EXACT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const keepExact = (ids: string[]) => { try { localStorage.setItem(EXACT, JSON.stringify(ids)); } catch {} };
-/** A gear profile's id the user chose "Don't know" for themself must not be given exact specs: forget it. */
-export function forgetExactGear(id: string): void {
-  const ids = exactIds();
-  if (ids.includes(id)) keepExact(ids.filter((x) => x !== id));
-}
 /** Makes the gear estimated or exact, by whether the system volume is read now. After the settings are loaded. Call it before anything that builds a table from the gear. */
 export function syncGear(s: Settings = app.settings): void {
-  if (!settingsLoaded) return;
-  const ids = exactIds(), next = syncGearFor(usesSystemVolume(), s, ids);
-  if (next && next.length > ids.length) keepExact(next); // one that is exact again stays listed: another window may still have it estimated
+  if (settingsLoaded) syncGearFor(usesSystemVolume(), s);
+}
+
+// ---------- Profiles ----------
+/** What switching has taken off the player volume since the profile `id` was left, while the volume stays as left here. */
+let takenBack: { id: string; by: number; volume: number } | null = null;
+const cents = (db: number) => Math.round(db * 100) / 100;
+
+/**
+ * Every change of the profile in use goes through this. The player is silent while everything changes (no click, and nothing of the old
+ * profile on the new one), and what would make it a blast comes off the player volume (switchCutDb); going back gives it back.
+ * Where there is no player volume, a profile without its own loud takes the one in use (borrowLoud).
+ */
+export async function changeProfile(change: (s: Settings) => void): Promise<void> {
+  if (engine.ready) await engine.hold();
+  const s = app.settings, from = $state.snapshot(s) as Settings, cap = app.live.capCutDb;
+  app.forked = player.boostOverride = null;
+  change(s);
+  syncGear();
+  if (!hasPlayer(currentPlace()) && from.profileId !== s.profileId) {
+    borrowLoud(from, s, usesSystemVolume() && app.windowsVolume.available ? app.windowsVolume.db : undefined);
+  }
+  if (takenBack && takenBack.volume !== s.playerVolumeDb) takenBack = null;
+  if (takenBack && s.profileId === takenBack.id && from.profileId !== s.profileId) {
+    s.playerVolumeDb = cents(s.playerVolumeDb - takenBack.by);
+    takenBack = null;
+  } else if (hasPlayer(currentPlace()) && canon(contentOf(from)) !== canon(contentOf($state.snapshot(s) as Settings))) {
+    const volume = cents(Math.max(PLAYER_MIN_DB, s.playerVolumeDb + switchCutDb(from, s, cap)));
+    if (volume < s.playerVolumeDb) {
+      takenBack = { id: takenBack?.id ?? from.profileId, by: (takenBack?.by ?? 0) + volume - s.playerVolumeDb, volume };
+      s.playerVolumeDb = volume;
+    }
+  }
+  if (!engine.ready) return;
+  engine.applyDirect(app.audio);
+  if (player.playing || player.testing) engine.release(app.audio);
 }
 
 // ---------- Pushed messages (from the web backend) ----------
@@ -261,6 +312,8 @@ class Player {
 
   /** The Atmos song that plays: the render it was loaded in and the gain it plays with (provisional until its render is measured). Web only. */
   spatialPlay = $state<{ id: number; render: SpatialRender; gainDb: number } | null>(null);
+  /** The peak of the song that was loaded, as known then (app.peakDb). */
+  playPeak = $state.raw<{ id: number; db: number | null; multichannel?: boolean } | null>(null);
   private tried = new Set<string>(); // "id:render" of Atmos songs measured (or tried) this session
   private heard: boolean[] = []; // aligned with queue, for shuffle
   private history: number[] = []; // positions played, for prev in shuffle
@@ -278,9 +331,15 @@ class Player {
   private ownError = false;
   private measureBusy = false; // the background loop is running
   private gainFailed = new Set<number>(); // could not be measured this session: not tried again
+  private peakTried = new Set<number>(); // asked for their peak this session
   private profileFailed = new Set<number>(); // the lab could not analyse these this session: not tried again
   private locked = new Set<number>(); // no access to read these for now: skipped by the background measure, not failed
   private resumeAt = 0; // a restored position (after a reload): the next load of that song starts there
+  private deck: HTMLAudioElement | typeof helperAudio = engine.el; // who plays the song: the element, or the helper (bit-perfect)
+  private wantsPlay = false; // the song is playing, or will once it is loaded
+  private loadingToken = -1; // the token of the load that is on its way; one that was overtaken no longer counts
+  private get loading() { return this.loadingToken === this.token; }
+  private fallback: { id: number; reason: string } | null = null; // the helper could not play this one: the element does
 
   /** After a reload: the saved queue, song and position, paused. Nothing loads until play is pressed. */
   restore(saved: { ids: number[]; index: number; timeSec: number; shuffle?: boolean; repeat?: "off" | "all" | "one"; loop?: { startSec: number; endSec: number } | null }, all: Track[]) {
@@ -299,6 +358,7 @@ class Player {
     this.timeSec = Math.max(0, saved.timeSec || 0);
     this.durationSec = q[i]!.durationSec;
     this.resumeAt = this.timeSec;
+    if (bit.on) void this.useDeck(q[i]!); // so that the player bar says at once who will play it
     this.syncMediaSession();
   }
 
@@ -355,9 +415,9 @@ class Player {
   clear() {
     this.token++;
     void engine.hold();
-    engine.el.pause();
-    engine.el.removeAttribute("src");
-    engine.el.load();
+    this.deck.pause();
+    this.deck.removeAttribute("src");
+    this.deck.load();
     this.queue = []; this.heard = []; this.history = [];
     this.index = -1; this.playing = false; this.timeSec = 0; this.durationSec = 0;
     this.loadedId = null; this.loop = null; this.fails = 0; this.gaining = false;
@@ -390,12 +450,12 @@ class Player {
   }
   seek(sec: number) {
     if (!this.current || !Number.isFinite(sec)) return;
-    const dur = this.loadedId === this.current.id && Number.isFinite(engine.el.duration) ? engine.el.duration : this.current.durationSec;
+    const dur = this.loadedId === this.current.id && Number.isFinite(this.deck.duration) ? this.deck.duration : this.current.durationSec;
     const t = Math.min(Math.max(0, sec), dur > 0 ? dur : sec);
     this.timeSec = t;
     if (this.loadedId !== this.current.id) { this.resumeAt = t; return; } // not loaded yet (after a reload, or still loading): it starts there
     if (this.reloadAt !== null) { this.reloadAt = t; return; } // its stream is loading again
-    try { engine.el.currentTime = t; } catch {}
+    try { this.deck.currentTime = t; } catch {}
   }
 
   /** Pauses the queue and loops the test song. Call from a user gesture. */
@@ -403,6 +463,8 @@ class Player {
     startEngine();
     if (this.playing) await this.pause();
     else await engine.hold();
+    if (this.deck === helperAudio) await this.leaveHelper(); // the test song is made by the browser
+    else engine.wake();
     this.testing = true;
     engine.applyDirect(app.audio); // still silent
     engine.playTest(testSong(engine.sampleRate));
@@ -451,18 +513,19 @@ class Player {
   }
 
   private async pause() {
-    this.playing = false;
+    this.playing = this.wantsPlay = false;
     await engine.hold();
-    if (!this.playing) engine.el.pause();
+    if (!this.playing) this.deck.pause();
     this.syncMediaSession();
   }
 
   private async resume() {
     if (!hasPlayer(currentPlace())) return; // a song that was still loading when the player went away
+    this.wantsPlay = true;
     await this.stopTest();
     const token = this.token;
     try {
-      await engine.el.play();
+      await this.deck.play();
     } catch (e) {
       if ((e as Error)?.name !== "AbortError" && token === this.token) this.fail(token, e);
       return;
@@ -480,9 +543,20 @@ class Player {
     const lib = app.tracks.find((x) => x.id === t.id);
     for (const x of [t, lib]) {
       if (!x) continue;
+      if (typeof g.peakDb === "number") x.peakDb = g.peakDb;
       if (x.spatial && g.spatialRender) Object.assign(x, { trackGainDb: g.trackGainDb, loudnessLufs: g.loudnessLufs, spatialRender: g.spatialRender });
       else if (x.trackGainDb === null) { x.trackGainDb = g.trackGainDb; x.loudnessLufs = g.loudnessLufs; }
     }
+  }
+
+  /** A song with a gain but no known peak (measured before peaks were kept) gets one while it is loaded, in the background. */
+  private wantPeak(t: Track) {
+    if (typeof t.peakDb === "number" || t.trackGainDb === null || this.peakTried.has(t.id)) return;
+    this.peakTried.add(t.id);
+    void backend.trackPeak(t.id).then((db) => {
+      if (db === null) return;
+      for (const x of [t, app.tracks.find((x) => x.id === t.id)]) if (x) x.peakDb = db;
+    }, (e) => { if (noAccess(e) || (e as Error)?.name === "Dropped") this.peakTried.delete(t.id); });
   }
 
   /** The song still has to be measured: it has no gain, or (an Atmos song in the web version) none for the render that plays now. Not tried yet this session. */
@@ -549,10 +623,15 @@ class Player {
     if (!t) return;
     const token = ++this.token;
     this.playing = false;
+    this.wantsPlay = autoplay;
+    this.loadingToken = token;
     await this.stopTest();
     if (engine.ready) await engine.hold(); // the old song is silent before anything changes
     if (token !== this.token) return;
-    engine.el.pause();
+    this.deck.pause();
+    await this.useDeck(t);
+    if (token !== this.token) return;
+    const helper = this.helperFor(t);
     let at = i === this.index && this.resumeAt > 0 ? this.resumeAt : 0;
     this.resumeAt = 0;
     this.index = i;
@@ -567,6 +646,7 @@ class Player {
     this.reloadAt = null;
     let render: SpatialRender | undefined;
     this.spatialPlay = null;
+    this.playPeak = null;
     // Access first, while the click still counts (the prompt needs one): measuring cannot ask, and without it would guess the gain
     let read: Track | void;
     try { read = await backend.askAccess(t.id); }
@@ -585,13 +665,14 @@ class Player {
       render = targetRender();
       this.spatialPlay = { id: t.id, render, gainDb: spatialGain(t, render).gainDb };
       void this.measureSpatial(t);
-    } else if (t.trackGainDb === null) {
+    } else if (t.trackGainDb === null && !helper) { // (the helper applies no gain)
       // no gain yet: nothing is loaded until the server has measured the song (a failure plays it with the fallback gain)
-      engine.el.removeAttribute("src");
-      engine.el.load();
+      this.deck.removeAttribute("src");
+      this.deck.load();
       this.loadedId = null;
       this.syncMediaSession();
       this.gaining = true;
+      backend.measureFirst(t.id); // before the songs measured ahead
       let locked = false;
       const got = await backend.trackGain(t.id).catch((e) => { locked = noAccess(e); return null; });
       if (token !== this.token) return; // a newer load wins and owns the flag
@@ -601,6 +682,9 @@ class Player {
     let src: string;
     try { src = await backend.audioSrc(t.id, render); }
     catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
+    if (token !== this.token) return;
+    // more than two channels are mixed down here; an Atmos song is rendered to two already
+    const multichannel = !t.spatial && ((await backend.channels(t.id).catch(() => undefined)) ?? 0) > 2;
     if (token !== this.token) return;
     // An Atmos song in a binaural render is already for headphones: the BRIR convolution is skipped for it. The stream says which render it is.
     let binaural = false;
@@ -617,7 +701,7 @@ class Player {
       if (token !== this.token) return;
       held = !!out.paused;
       // rebuilt: the chain is up again before the element gets a song, or it would play past every gain
-      if (engine.retune(out.rate, !!out.sink)) { this.wire(); startEngine(); }
+      if (engine.retune(out.rate, !!out.sink)) { this.wire(engine.el); this.deck = engine.el; startEngine(); }
       if (out.sink) {
         startEngine();
         try { await engine.setSink(out.sink); } catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
@@ -627,7 +711,7 @@ class Player {
     engine.setBrirBypass(this.forHeadphones = binaural);
     lab.off(); // silent here
     if (activeLab(app.settings) && t.spatial) void this.wantProfile(t); // it takes a while for an Atmos song: the lab joins in when it is there
-    else if (activeLab(app.settings)) { // loudness lab on: the song's profile before it plays (cached after the first time)
+    else if (activeLab(app.settings) && !helper) { // loudness lab on: the song's profile before it plays (cached after the first time)
       this.gaining = true;
       await this.wantProfile(t);
       if (token !== this.token) return;
@@ -636,12 +720,19 @@ class Player {
     if (this.resumeAt > 0) { at = this.resumeAt; this.resumeAt = 0; } // moved while it was loading
     const from = at;
     this.loadedId = t.id;
-    engine.el.src = src;
-    engine.el.load();
-    if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(from); }, { once: true });
+    this.playPeak = { id: t.id, db: loadPeakDb(t, render ?? null), multichannel };
+    this.loadingToken = -1;
+    const deck = this.deck;
+    deck.src = src;
+    deck.load();
+    if (at > 0) {
+      if (helper) deck.currentTime = from; // it is given the start with the song
+      else deck.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(from); }, { once: true });
+    }
     // the new song's ReplayGain and clip cut are set while the output is still silent
     if (engine.ready) { engine.applyDirect(app.audio); labTick(true); }
     this.syncMediaSession();
+    this.wantPeak(t);
     if (!autoplay || held) return;
     await this.resume();
   }
@@ -649,6 +740,7 @@ class Player {
   private fail(token: number, e?: unknown, message?: string) {
     if (token !== this.token || this.failedToken === token) return;
     this.failedToken = token;
+    this.loadingToken = -1;
     const t = this.current;
     if (e && (e as Error).name === "NotAllowedError") {
       app.error = "The browser blocked playback. Press play again.";
@@ -675,7 +767,7 @@ class Player {
    * again, back at the same position and playing if it was. Twice at most, then the error is shown as for any song. True if it started.
    */
   private recover(): boolean {
-    const t = this.current, el = engine.el;
+    const t = this.current;
     if (!t?.spatial || t.id !== this.loadedId) return false;
     const now = Date.now();
     if (now - this.recoveredAt > 30_000) this.recoveries = 0; // it played on for a while since the last one
@@ -720,6 +812,17 @@ class Player {
     void this.reloadStream(t, this.switching ?? sp.render, token, async () => this.solo === solo).catch((e) => { if (token === this.token) this.fail(token, e, (e as Error).message); });
   }
 
+  /** Turning the head starts or stops (a click): the Atmos song that plays is loaded again, as its virtual speakers or as two ears. */
+  turnHead(on: boolean) {
+    headUi.on = on;
+    headUi.error = "";
+    if (on) startEngine(); // the click lets the audio chain be made, also before anything played
+    const t = this.current, sp = this.spatialPlay;
+    if (!t?.spatial || !sp || sp.id !== t.id || t.id !== this.loadedId) return;
+    const token = this.token;
+    void this.reloadStream(t, this.switching ?? sp.render, token, async () => headUi.on === on).catch((e) => { if (token === this.token) this.fail(token, e, (e as Error).message); });
+  }
+
   /**
    * The user changed the Spatial audio setting: the Atmos song that plays (or is paused) is loaded again in the render that now plays,
    * at the same position and in the same play state, with the gain for that render. Not an error recovery. The one case where a gain
@@ -740,6 +843,7 @@ class Player {
       if (token !== this.token || seq !== this.switchSeq) return false;
       engine.setBrirBypass(this.forHeadphones = binaural);
       this.spatialPlay = { id: t.id, render, gainDb: spatialGain(t, render).gainDb }; // (the engine follows through spatialTrack)
+      this.playPeak = { id: t.id, db: loadPeakDb(t, render) };
       this.switching = null;
       void this.measureSpatial(t);
       return true;
@@ -748,7 +852,8 @@ class Player {
 
   /** The player came or went with the place (shared/mode.ts): without it nothing of the queue plays, and the media keys are not ours. */
   placeChanged(there: boolean) {
-    if (!there && this.playing) void this.pause();
+    if (!there && this.deck === helperAudio) { this.playing = this.wantsPlay = false; void this.leaveHelper(); this.syncMediaSession(); }
+    else if (!there && this.playing) void this.pause();
     else this.syncMediaSession();
   }
 
@@ -772,31 +877,41 @@ class Player {
     void this.load(this.index, false);
   }
 
-  /** Wires the element's events (again after the host's output replaced it). */
-  private wire() {
-    const el = engine.el;
-    el.addEventListener("error", () => {
-      if (!el.getAttribute("src")) return;
-      if (this.recover()) return;
-      this.fail(this.token);
-    });
-    el.addEventListener("playing", () => {
+  /** Wires an element's events (the host's output replaces the player's element with another). */
+  private wire(deck: HTMLAudioElement | typeof helperAudio) {
+    deck.addEventListener("playing", () => {
+      if (deck !== this.deck) return;
       this.fails = 0;
       if (this.ownError) { this.ownError = false; app.error = null; }
     });
-    el.addEventListener("loadedmetadata", () => {
-      if (Number.isFinite(el.duration) && el.duration > 0) this.durationSec = el.duration;
+    deck.addEventListener("loadedmetadata", () => {
+      if (deck === this.deck && Number.isFinite(deck.duration) && deck.duration > 0) this.durationSec = deck.duration;
     });
-    el.addEventListener("ended", () => { if (this.playing) this.advanceOrRepeat(); });
+    deck.addEventListener("ended", () => { if (deck === this.deck && this.playing) this.advanceOrRepeat(); });
+    if (deck === helperAudio) return;
+    deck.addEventListener("error", () => {
+      if (this.deck !== deck || !deck.getAttribute("src")) return;
+      if (this.recover()) return;
+      this.fail(this.token);
+    });
   }
 
   /** Wires element events, the time poll and the media keys. Called once by init(). */
   attach() {
-    this.wire();
+    this.wire(engine.el);
+    this.wire(helperAudio);
+    helperAudio.addEventListener("error", () => this.helperFailed());
+    helperAudio.addEventListener("taken", () => {
+      if (this.deck !== helperAudio) return;
+      this.playing = this.wantsPlay = false;
+      this.resumeAt = this.timeSec;
+      this.loadedId = null;
+      this.syncMediaSession();
+    });
     setInterval(() => {
       if (!this.current || this.loadedId !== this.current.id) return; // not loaded: the element says nothing about this song
       if (this.reloadAt !== null) return; // nor while its stream is loaded again
-      const el = engine.el, t = el.currentTime;
+      const el = this.deck, t = el.currentTime;
       if (this.loop && loopOk(this.loop) && this.playing && t >= this.loop.endSec) {
         el.currentTime = this.loop.startSec;
         this.timeSec = this.loop.startSec;
@@ -815,11 +930,87 @@ class Player {
 
   private advanceOrRepeat() {
     if (this.repeat === "one") {
-      engine.el.currentTime = 0;
-      void engine.el.play().catch(() => {});
+      this.deck.currentTime = 0;
+      void this.deck.play().catch(() => {});
       return;
     }
     this.advance(true, false);
+  }
+
+  // ----- bit-perfect: the helper plays the song in place of the element (output.svelte.ts) -----
+
+  /** The position of the song that is loaded, as its player says it. */
+  get elementTime() { return this.deck.currentTime; }
+
+  /** The current song is played by the helper, or will be. */
+  get viaHelper(): boolean { return !!this.current && this.helperFor(this.current); }
+
+  private helperFor(t: Track): boolean {
+    return bit.on && !bit.borrowed && !mobile && !t.spatial && this.fallback?.id !== t.id;
+  }
+
+  /** Picks who plays `t`. The one left behind is emptied: the helper then gives the device back, which the browser may need. */
+  private async useDeck(t: Track): Promise<void> {
+    const next = this.helperFor(t) ? helperAudio : engine.el;
+    if (next !== this.deck) {
+      this.deck.removeAttribute("src");
+      this.deck.load();
+      this.deck = next;
+    }
+    bit.using = next === helperAudio;
+    bit.note = !bit.on || bit.using ? null : t.spatial ? "Atmos songs play through the browser" : bit.borrowed ? "Paused while a sound tool is open" : this.fallback?.id === t.id ? this.fallback.reason : null;
+    if (bit.using) return engine.sleep();
+    await helperAudio.settled();
+    engine.wake();
+  }
+
+  private async leaveHelper(): Promise<void> {
+    this.token++;
+    this.resumeAt = this.timeSec;
+    this.loadedId = null;
+    this.deck.removeAttribute("src");
+    this.deck.load();
+    this.deck = engine.el;
+    bit.using = false;
+    await helperAudio.settled();
+    engine.wake();
+  }
+
+  /**
+   * The setting, the device or a borrowing tool changed: the song moves. Into the helper it waits paused: there it plays at full
+   * scale, so it must not start by itself. Back into the browser it goes on as it was.
+   */
+  switchOutput(deviceChanged = false) {
+    const t = this.current;
+    if (bit.on && !bit.borrowed) this.fallback = null;
+    if (!t || this.testing) return;
+    const helper = this.helperFor(t), there = this.deck === helperAudio;
+    if (helper === there && !(helper && deviceChanged)) return;
+    if (this.loadedId !== t.id && !this.loading) { void this.useDeck(t); return; }
+    this.resumeAt = this.timeSec;
+    void this.load(this.index, !helper && this.wantsPlay);
+  }
+
+  /** The test song is over: a song that is not loaded says at once who will play it. */
+  afterTest() {
+    if (this.current && !this.loading && this.loadedId !== this.current.id) void this.useDeck(this.current);
+  }
+
+  /** A song or format the helper cannot play goes through the browser, and says why. A device that fails stops: it is not skipped past. */
+  private helperFailed() {
+    const t = this.current, e = helperAudio.error;
+    if (this.deck !== helperAudio || !t || !e) return;
+    this.resumeAt = this.timeSec;
+    if (e.code === "unsupported-song" || e.code === "unsupported-format" || e.code === "helper") {
+      this.fallback = { id: t.id, reason: e.message };
+      void this.load(this.index, this.wantsPlay);
+      return;
+    }
+    this.playing = this.wantsPlay = false;
+    this.loadedId = null;
+    app.error = e.message;
+    this.ownError = true;
+    this.syncMediaSession();
   }
 }
 
@@ -842,11 +1033,22 @@ export async function init(): Promise<void> {
       const there = hasPlayer(currentPlace());
       untrack(() => player.placeChanged(there));
     });
+    // bit-perfect on, off, borrowed by a tool, or another device: the song moves
+    let device = bit.device;
+    $effect(() => {
+      bit.on; bit.borrowed;
+      const changed = bit.device !== device;
+      device = bit.device;
+      untrack(() => player.switchOutput(changed));
+    });
+    $effect(() => { if (!player.testing) untrack(() => player.afterTest()); });
     // audio follows app.live and nothing else
     $effect(() => {
       const live = app.audio;
       untrackedUpdate(live);
     });
+    $effect(() => engine.setBrirHeld(original.held));
+    $effect(() => headPeakDb(app.peakDb));
     // songs in the queue without a gain are measured in the background
     $effect(() => {
       player.queue.map((t) => t.id);
@@ -879,7 +1081,7 @@ export async function init(): Promise<void> {
     // web: the gear is exact only while the system volume is read (see syncGear)
     $effect(() => {
       const s = app.settings;
-      s.gearProfileId; s.gear.estimated; usesSystemVolume(); // watched
+      s.profileId; s.gear.estimated; usesSystemVolume(); // watched
       if (!settingsLoaded) return;
       untrack(() => syncGear());
     });
@@ -943,9 +1145,10 @@ function labTick(direct = false) {
   lab.tick({
     lab: app.globalNeutral ? undefined : activeLab(app.settings), // global mode: the lab's stage goes back to unity
     profile: p && cur && p.id === cur.id && !player.testing ? p.profile : null,
-    timeSec: engine.el.currentTime,
+    timeSec: player.elementTime,
     levelDb: app.live.levelDb,
     flatDb: flatAt(app.settings),
+    flat: original.held,
   }, direct);
 }
 

@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { Eye, METER, plateOf } from "../web/player/spatial/layout";
+import { barsOf, Eye, METER } from "../web/player/spatial/layout";
 
 const ROOT = join(import.meta.dir, ".."), PWA = join(ROOT, "dist", "pwa");
 const args = process.argv.slice(2), at = args.indexOf("--shots"), shots = at >= 0 ? args[at + 1]! : null;
@@ -81,6 +81,7 @@ async function open(width: number, height: number) {
   page.on("console", (m: any) => { if (m.type() === "error" && !/404|ERR_/.test(m.text())) { errors.push(m.text()); console.log("console:", m.text()); } });
   ctx.on("request", (r: any) => asked.push(new URL(r.url()).pathname));
   await page.addInitScript(() => {
+    localStorage.setItem("dreepy.heard", "1"); // straight to the player, not the first-run page
     const w = window as any, A = window.Audio;
     w.Audio = function (...a: unknown[]) { const el = new (A as any)(...a); w.__el = el; w.__stalls = 0; el.addEventListener("waiting", () => w.__stalls++); return el; };
     // what the view leaves behind: running level workers, live WebGL contexts, drawn frames
@@ -91,6 +92,9 @@ async function open(width: number, height: number) {
       constructor(u: string | URL, o?: WorkerOptions) { super(u, o); this.mine = String(u).includes("spatial-levels"); if (this.mine) { w.__workers++; this.addEventListener("message", (e) => { if (e.data.type === "data") w.__data = (w.__data ?? 0) + 1; }); } }
       override terminate() { if (this.mine) w.__workers--; super.terminate(); }
     };
+    // the head turner's node, to listen to what it puts out
+    const N = window.AudioWorkletNode;
+    w.AudioWorkletNode = class extends N { constructor(c: BaseAudioContext, n: string, o?: AudioWorkletNodeOptions) { super(c, n, o); if (n === "head-turn") w.__head = this; } };
     const get = HTMLCanvasElement.prototype.getContext;
     w.__gl = [];
     (HTMLCanvasElement.prototype as any).getContext = function (this: HTMLCanvasElement, kind: string, ...r: unknown[]) {
@@ -132,7 +136,6 @@ async function open(width: number, height: number) {
   }, !!shots);
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await page.getByRole("button", { name: "Skip" }).click({ timeout: 8000 }).catch(() => {});
   await page.getByText("Tracks", { exact: true }).first().click();
   const row = page.locator(".row", { hasText: "First song" }).first();
   await row.waitFor({ timeout: 15000 });
@@ -214,8 +217,9 @@ try {
     };
     /** How much colour a speaker's bars show, 0..255: near 0 for grey. */
     const colour = async (c: number, stereo = false) => {
-      const { box, eye } = await looking(false, stereo), i = c * 3, x = eye.at[i]!, y = eye.at[i + 1]!, z = eye.at[i + 2]!, half = (plateOf(c) / 2) * eye.size[c]!;
-      const [l, foot] = eye.pixel(x - half, y + METER.plate * eye.size[c]!, z), [r, top] = eye.pixel(x + half, y + eye.reach[c]! * eye.size[c]!, z);
+      const { box, eye } = await looking(false, stereo), n = barsOf(c);
+      const corners = [0, n - 1].flatMap((b) => [eye.pixel(...eye.bar(c, b)), eye.pixel(...eye.bar(c, b, 1))]), xs = corners.map((p) => p[0]), ys = corners.map((p) => p[1]), half = METER.bar * eye.size[c]! / 2 / eye.k;
+      const l = Math.min(...xs) - half, r = Math.max(...xs) + half, top = Math.min(...ys), foot = Math.max(...ys);
       const png = await page.screenshot({ clip: { x: box.x + l, y: box.y + top, width: r - l, height: foot - top } });
       return page.evaluate(async (d: string) => {
         const img = await createImageBitmap(await (await fetch(d)).blob()), g = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
@@ -298,9 +302,27 @@ try {
     await page.getByRole("button", { name: "Leave full screen" }).click();
     await page.waitForFunction(() => !document.fullscreenElement);
     check(await page.locator(".room header").isVisible(), "full screen opens and closes");
+    // full screen left alone: the buttons and the pointer go, and come back; not while the keyboard is on one
+    await page.locator(".room .nav-btn[aria-label='Full screen']").click();
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    const shown = () => page.evaluate(() => ({ idle: document.querySelector(".room")!.classList.contains("idle"), buttons: Number(getComputedStyle(document.querySelector(".room .leave")!).opacity) > 0, pointer: getComputedStyle(document.querySelector(".room canvas")!).cursor !== "none" }));
+    await sleep(3800);
+    const alone = await shown();
+    await page.mouse.move(300, 300);
+    await page.mouse.move(340, 330);
+    await sleep(600);
+    const stirred = await shown();
+    check(alone.idle && !alone.buttons && !alone.pointer && !stirred.idle && stirred.buttons && stirred.pointer, "full screen: buttons and pointer go after three seconds without a move, and come back", JSON.stringify([alone, stirred]));
+    await page.getByRole("button", { name: "Leave full screen" }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await sleep(3800);
+    check(!(await shown()).idle, "full screen: they stay while the keyboard is on one of them");
+    await page.getByRole("button", { name: "Leave full screen" }).click();
+    await page.waitForFunction(() => !document.fullscreenElement);
     // the settings take its place: nothing runs behind them; the render is switched there
-    await page.locator("footer [data-tour=settings]").click();
-    await page.locator("nav[aria-label=Settings] .item", { hasText: "Spatial & convolution" }).click();
+    await page.locator("footer").getByRole("button", { name: "Sound settings", exact: true }).click();
+    const spatialRow = page.getByRole("button", { name: /^Spatial audio/ });
+    if ((await spatialRow.getAttribute("aria-expanded")) !== "true") await spatialRow.click(); // it stays open between visits
     check((await v(page, "__workers")) === 0 && (await page.evaluate(() => (window as any).__gl.every((g: any) => g.isContextLost()))), "the settings page: the worker is stopped and the WebGL context freed");
     await page.getByRole("radio", { name: "Stereo", exact: true }).click();
     await sleep(300);
@@ -325,6 +347,10 @@ try {
     await page.locator(".room.living").waitFor();
     await drawn(10);
     check((await v(page, "__workers")) === 1 && (await page.evaluate(() => (window as any).__gl.filter((g: any) => !g.isContextLost()).length)) === 1, "the living room: still one worker and one WebGL context");
+    // slow pictures lower the sharpness; it must never give the picture up, which after a few seconds left a canvas of 0x0
+    await sleep(9000);
+    const wide = await page.evaluate(() => (document.querySelector(".room canvas") as HTMLCanvasElement).width);
+    check(wide > 0, "the living room: the picture is still there after 9 s", `${wide} px wide`);
     {
       const { box, eye } = await looking(true), b = eye.cover(LFE), x = box.x + box.width / 2 + ((b.left + b.right) / 2 - eye.mx) / eye.k, y = box.y + box.height / 2 - (b.bottom + 0.3 - eye.my) / eye.k;
       await page.mouse.click(x, y);
@@ -334,6 +360,32 @@ try {
       await page.locator("footer .alone").waitFor({ state: "detached", timeout: 5000 });
       await page.getByRole("tab", { name: "Queue" }).click(); // the click opened the Isolation tab, which reads the levels too
     }
+    // from the listener's head
+    const see = async (name: string) => { await page.locator(".room .spots").getByRole("button", { name, exact: true }).click(); await sleep(1800); };
+    await see("Listener");
+    {
+      const d = await draws(), { box, eye } = await looking(true);
+      eye.go("listener", true);
+      const b = eye.cover(2), [x, y] = [box.x + box.width / 2 + ((b.left + b.right) / 2 - eye.mx) / eye.k, box.y + box.height / 2 - (b.bottom + 0.15 * (b.top - b.bottom) - eye.my) / eye.k];
+      await page.mouse.click(x, y);
+      await page.locator("footer .alone").waitFor({ timeout: 5000 });
+      check(/Center/.test(await page.locator("footer .alone").innerText()), "from the listener: a click on the speaker in front isolates it", await page.locator("footer .alone").innerText());
+      await page.keyboard.press("Escape");
+      await page.locator("footer .alone").waitFor({ state: "detached", timeout: 5000 });
+      await page.getByRole("tab", { name: "Queue" }).click();
+      await page.locator(".room canvas").focus();
+      for (let i = 0; i < 26; i++) await page.keyboard.press("ArrowLeft");
+      await drawn(3);
+      check((await draws()) > d, "from the listener: the arrow keys look all round");
+      await page.locator(".room .looks").getByText("Studio", { exact: true }).click();
+      await sleep(600);
+      const studio = await page.locator(".room .spots button[aria-pressed=true]").innerText();
+      await page.locator(".room .looks").getByText("Living room", { exact: true }).click();
+      await sleep(600);
+      const living = await page.locator(".room .spots button[aria-pressed=true]").innerText();
+      check(studio === "Room" && living === "Listener", "each look remembers where it is seen from", `${studio}, ${living}`);
+    }
+    await see("Room");
     await page.locator("button.pb[aria-label=Pause]").click();
     await sleep(4500);
     const q = await draws();
@@ -417,9 +469,99 @@ try {
       await page.locator("footer button.alone").click();
       await go(41);
       check(await over(14, 0.62, 0.62, 0.38), "it is back when it sounds again");
+      // Ring from the listener, with every speaker sounding
+      await page.locator(".room .looks").getByText("Ring", { exact: true }).click();
+      await page.locator(".room .ring .name.on").first().waitFor({ timeout: 15000 });
+      await page.locator(".room .spots").getByRole("button", { name: "Listener", exact: true }).click();
+      await sleep(2500);
+      const b = (await page.locator(".room .stage").boundingBox())!, names = () => page.locator(".room .ring .name.speaker.on").allInnerTexts();
+      const round = async (dx: number) => { await page.mouse.move(b.x + b.width / 2, b.y + 40); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + dx, b.y + 40, { steps: 8 }); await page.mouse.up(); await sleep(900); };
+      const front = (await names()).join(" | ").replaceAll("\n", " ");
+      await round(490); await round(490);
+      const behind = (await names()).join(" | ").replaceAll("\n", " ");
+      check(/Center/.test(front) && /Back (left|right)/.test(behind) && !/Center/.test(behind), "Ring from the listener: dragging turns all round", `front: ${front}; behind: ${behind}`);
+      // paused: the names sway with the camera while it plays, and a click waits for one to hold still
+      await page.locator("button.pb[aria-label=Pause]").click();
+      await sleep(3000);
+      await page.locator(".room .ring .name.speaker.on", { hasText: "Back" }).first().click();
+      await page.locator("footer .alone").waitFor({ timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await page.locator("footer .alone").waitFor({ state: "detached", timeout: 5000 });
+      check(true, "Ring from the listener: a click on a name isolates, Escape gives the whole song back");
+      await page.locator(".room .spots").getByRole("button", { name: "Room", exact: true }).click();
+      await page.setViewportSize({ width: 900, height: 700 });
+      await sleep(2500);
+      const under = await page.evaluate(() => { const top = document.querySelector(".room .spots")!.getBoundingClientRect().top; return [...document.querySelectorAll(".ring .name.on")].filter((e) => e.getBoundingClientRect().bottom > top).map((e) => e.textContent); });
+      check(!under.length, "Ring: no name under the view buttons", under.join(", "));
       await ctx.close();
     }
     made = false;
+    // turning the head: the song arrives as its virtual speakers and the worklet makes the ears
+    {
+      const { ctx, page, errors, row } = await open(1280, 800);
+      await row.dblclick();
+      await playing(page, "/spatial/1");
+      await badge(page).click();
+      const button = page.locator(".room").getByRole("button", { name: "Turn head" });
+      await button.click();
+      await playing(page, "turn=1", 0.5);
+      await page.waitForFunction(() => !!(window as any).__head);
+      const pad = page.locator(".room .pad [role=application]");
+      await pad.locator("canvas").waitFor();
+      check((await button.getAttribute("aria-pressed")) === "true", "Turn head: the stream carries the speakers and the head is shown");
+      await page.evaluate(() => {
+        const w = window as any, node = w.__head as AudioWorkletNode, split = node.context.createChannelSplitter(2);
+        node.connect(split);
+        w.__ears = [0, 1].map((i) => { const a = node.context.createAnalyser(); a.fftSize = 32768; split.connect(a, i); return a; });
+      });
+      /** Left over right of what the node puts out, dB, over the same 3 s of the song. */
+      const balance = async () => {
+        await page.evaluate(() => { (window as any).__el.currentTime = 4; });
+        await playing(page, "/spatial/1", 4.8);
+        return page.evaluate(async () => {
+          const ears = (window as any).__ears as AnalyserNode[], x = new Float32Array(32768), sum = [0, 0];
+          for (let n = 0; n < 5; n++) { ears.forEach((a, i) => { a.getFloatTimeDomainData(x); for (const v of x) sum[i]! += v * v; }); await new Promise((r) => setTimeout(r, 500)); }
+          return sum[0]! > 0 && sum[1]! > 0 ? 10 * Math.log10(sum[0]! / sum[1]!) : NaN;
+        });
+      };
+      const front = await balance();
+      const drag = async (dx: number, dy: number) => { const b = (await pad.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 10 }); await page.mouse.up(); await sleep(200); };
+      await drag(112, 0);
+      const said = await page.locator(".room .pad [role=status]").textContent();
+      check(/^(89|90|91)° right$/.test(said ?? ""), "dragging the head turns it", said ?? "");
+      const right = await balance();
+      await drag(-225, 0);
+      const left = await balance();
+      // what OpenJOC gives offline for this part of the fixture, at front, 90° right and 90° left
+      check([front - -1.9, right - -1.0, left - 1.7].every((d) => Math.abs(d) < 0.4), "what is heard turns with it", `L over R: front ${front.toFixed(1)}, right ${right.toFixed(1)}, left ${left.toFixed(1)} dB`);
+      await drag(40, -30);
+      await pad.dblclick();
+      check((await page.locator(".room .pad [role=status]").textContent()) === "Facing front", "a double click faces front again");
+      await pad.press("ArrowLeft");
+      check((await page.locator(".room .pad [role=status]").textContent()) === "10° left", "the arrow keys turn it too");
+      const before = await v(page, "__stalls");
+      for (let i = 0; i < 6; i++) await drag(i % 2 ? -100 : 100, i % 2 ? 40 : -40);
+      check((await v(page, "__stalls")) === before, "turning it does not stall the song");
+      // the other heads while turning: built in ones need their download, so the Dreepy head on 9.1.6
+      const at = await page.evaluate(() => (window as any).__el.currentTime);
+      check(at > 4, "the song goes on", `${at.toFixed(1)} s`);
+      await page.screenshot({ path: join(process.env.HEAD_SHOT ?? join(ROOT, "dist"), "head-turn.png") });
+      await button.click();
+      await page.waitForFunction(() => { const e = (window as any).__el; return !e.src.includes("turn=1") && !e.paused && e.currentTime > 4; }, null, { timeout: 30000 });
+      const off = await balance().catch(() => NaN);
+      check((await page.locator(".room .pad").count()) === 0 && Number.isFinite(off), "off again: the usual stream, through the same node", `L over R ${off.toFixed(1)} dB`);
+      // paused: switched on again (a new source waits), then played
+      const play = page.locator("footer button[aria-label=Pause], footer button[aria-label=Play]").first();
+      await play.click();
+      await page.waitForFunction(() => (window as any).__el.paused);
+      await button.click();
+      await page.waitForFunction(() => (window as any).__el.src.includes("turn=1"), null, { timeout: 30000 });
+      await play.click();
+      await playing(page, "turn=1", 4);
+      check((await page.locator(".room .pad").count()) === 1, "switched on while paused, it plays with the head turning");
+      check(!errors.length, "no errors while turning", errors.join("; "));
+      await ctx.close();
+    }
     // three.js can not be fetched
     noThree = true;
     const two = await open(1280, 800);

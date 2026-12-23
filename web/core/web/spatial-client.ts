@@ -23,7 +23,8 @@ export class SpatialMeasurer {
   private busy = 0;
   /** Told how far a song is (0..1), and null when it is finished or given up. */
   onProgress: (id: number, part: number | null) => void = () => {};
-  constructor(private make: () => WorkerLike, private max: number) {}
+  /** While music plays one worker measures: no spatial song waits for its measure. */
+  constructor(private make: () => WorkerLike, private max: number, private playing: () => boolean = () => false) {}
 
   /** Measures a song in the given render. Asking again for a song that is on its way gives the same measure. */
   measure(id: number, file: File, render: SpatialRender, title: string): Promise<SpatialMeasure> {
@@ -60,6 +61,7 @@ export class SpatialMeasurer {
   /** This song goes before the others from now on. */
   first(id: number): void {
     this.jobs.sort((a, b) => Number(b.id === id) - Number(a.id === id));
+    this.run();
   }
 
   /** Gives up the songs that are measured in another render than the one that plays now. */
@@ -70,9 +72,9 @@ export class SpatialMeasurer {
   private fail(job: Job, e: unknown) { job.end(new Error(spatialError(job.title, e instanceof Error ? e.message : String(e)))); }
 
   private run(): void {
-    while (this.busy < this.max) {
+    for (;;) {
       const job = this.jobs.find((j) => j.todo.length);
-      if (!job) break;
+      if (!job || this.busy >= (this.playing() ? 1 : this.max)) break;
       this.start(job, job.todo.shift()!);
     }
     if (!this.busy) for (const w of this.idle.splice(0)) w.terminate();
@@ -113,4 +115,5 @@ export class SpatialMeasurer {
 
 /** Half the processor, at most four: the song that plays is decoded at the same time. */
 const workers = () => Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
-export const spatialMeasurer = new SpatialMeasurer(() => new Worker("/spatial-worker.js", { type: "module" }) as unknown as WorkerLike, workers());
+export const spatialMeasurer = new SpatialMeasurer(() => new Worker("/spatial-worker.js", { type: "module" }) as unknown as WorkerLike, workers(),
+  () => navigator.mediaSession?.playbackState === "playing");

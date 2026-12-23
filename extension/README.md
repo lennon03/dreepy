@@ -55,8 +55,8 @@ macOS and Linux use the helper binary built by `bun run build linux macos` (`Dre
 ## Known limits
 
 - Not tested in a real Chrome yet (nothing here runs a browser): the capture and offscreen flow, the PWA -> extension messaging, the helper link from the offscreen page and the `numberOfOutputs: 0` loudness tap are untested.
-- The BRIR convolution is off (the extension has no BRIR file); the loudness lab is off.
-- Settings are on the website (Settings, Where it works). Stereo only.
+- The room file is off (the extension has none); the loudness lab is off.
+- Settings are on the website. Stereo only.
 - Not tried yet: installing the tray helper, starting it from a link, and the website reaching the volume through the extension.
 - Live correction (`shared/liveCorrection.ts`) estimates each track's loudness as it plays. A new track is noticed only after 1.5 s of silence, so gapless albums and crossfades count as one. The site's own volume slider acts before the capture and looks like a quieter or louder track.
 - Chrome may close an offscreen document that has played no audio for 30 s (reason AUDIO_PLAYBACK): a paused tab for a long time can end the capture; switch it on again.

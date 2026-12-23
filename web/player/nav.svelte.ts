@@ -1,6 +1,7 @@
 // UI-only state: current page, history, windows, menus and popovers. Panel sizes are kept in localStorage.
 import type { IconName } from "./ui/icons";
 import { persist } from "../core/persist.svelte";
+import { theatre } from "./theatre/state.svelte";
 
 /** Fingers, no mouse: one tap opens or plays what takes a double click with a mouse. */
 export const touch = () => matchMedia("(hover: none)").matches;
@@ -12,10 +13,10 @@ export type View =
 export type SettingsTab = "library" | "equalizer" | "main";
 export type EqTab = "preview" | "peq" | "ear";
 /** The settings pages that are not the library or an equalizer tab, each its own entry in the settings nav. */
-export const MAIN_PAGES = ["sound", "where", "spatial", "gear", "advanced", "about"] as const;
+export const MAIN_PAGES = ["sound", "gear", "magic", "spatial", "visualiser", "export", "lab", "advanced", "output", "about"] as const;
 export type MainPage = (typeof MAIN_PAGES)[number];
 /** Page names an older version saved. */
-const OLD_PAGES: Record<string, MainPage> = { mode: "where", extension: "where", global: "where" };
+const OLD_PAGES: Record<string, MainPage> = { where: "gear", mode: "gear", extension: "gear", global: "gear" };
 const mainPage = (x: unknown): MainPage => MAIN_PAGES.find((p) => p === x) ?? OLD_PAGES[String(x)] ?? "sound";
 
 export interface MenuItem { label: string; icon?: IconName; /** An 18x14 line drawing before the label, shown next to the check mark. */ curve?: string; run: () => void; confirm?: string; checked?: boolean }
@@ -25,18 +26,18 @@ export interface Confirm { title: string; message: string; label: string; run: (
 export interface Sort { col: string; desc: boolean }
 
 export const SIZES = { sidebar: [225, 175, 350], queue: [275, 225, 800], left: [275, 150, 500], right: [250, 210, 500] } as const;
-/** What shows at the bottom of the sidebar: the gain bars, or one of the visualiser's looks. */
-export const SIDEBAR_VIS = [["gain", "Gain bars"], ["bars", "Bars"], ["wave", "Wave"], ["rings", "Rings"], ["orbit", "Orbit"], ["mirror", "Mirror"]] as const;
+/** What shows at the bottom of the sidebar: the boost at this volume ("gain", as saved by older versions), or one of the visualiser's looks. */
+export const SIDEBAR_VIS = [["gain", "Boost"], ["bars", "Bars"], ["wave", "Wave"], ["rings", "Rings"], ["orbit", "Orbit"], ["mirror", "Mirror"]] as const;
 export type SidebarVis = (typeof SIDEBAR_VIS)[number][0];
 type Panel = keyof typeof SIZES;
 interface Saved {
-  collapsed: boolean; queueOpen: boolean; /** Shown in the queue's place. */ lyricsOpen: boolean; /** Lyrics may be looked up on lrclib.net. */ lyricsWeb: boolean; albumGrid: boolean; /** The look of the Spatial audio view. */ room: "studio" | "living" | "ring"; /** In the living room. */ roomWalls: boolean; roomSpeakers: boolean; sidebarVis: SidebarVis;
+  collapsed: boolean; queueOpen: boolean; /** Shown in the queue's place. */ lyricsOpen: boolean; /** Lyrics may be looked up on lrclib.net. */ lyricsWeb: boolean; albumGrid: boolean; /** The look of the Spatial audio view. */ room: "studio" | "living" | "ring"; /** Where each look was last seen from. */ seen: Partial<Record<"studio" | "living" | "ring", "room" | "listener" | "above">>; /** In the living room. */ roomWalls: boolean; roomSpeakers: boolean; sidebarVis: SidebarVis;
   /** Set by ear: plot dots, or compare versions; and the graph of the second. */ earWay: "plot" | "compare"; earGraph: "detailed" | "simple";
   size: Record<Panel, number>; sort: Record<string, Sort>; cols: Record<string, Record<string, number>>;
 }
 const KEY = "sev-ui";
 function load(): Saved {
-  const d: Saved = { collapsed: false, queueOpen: true, lyricsOpen: false, lyricsWeb: false, albumGrid: true, room: "studio", roomWalls: true, roomSpeakers: true, sidebarVis: "gain", earWay: "plot", earGraph: "detailed", size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
+  const d: Saved = { collapsed: false, queueOpen: true, lyricsOpen: false, lyricsWeb: false, albumGrid: true, room: "studio", seen: {}, roomWalls: true, roomSpeakers: true, sidebarVis: "gain", earWay: "plot", earGraph: "detailed", size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>;
     return { ...d, ...s, size: { ...d.size, ...s.size } };
@@ -53,9 +54,11 @@ class Nav {
   /** Where the equalizer is, kept between visits. */
   eq = $state<{ tab: EqTab }>({ tab: "preview" });
   /** Which of the main pages shows. */
-  main = $state<{ page: MainPage; advanced: "general" | "output" }>({ page: "sound", advanced: "general" });
-  /** Headphones & volume should scroll to the volume markers when it shows; that page takes the flag. */
-  toRange = $state(false);
+  main = $state<{ page: MainPage }>({ page: "sound" });
+  /** The Loudness page should open at the markers (true) or the limit when it shows; that page takes the flag. */
+  toRange = $state<boolean | "limit">(false);
+  /** The Visualiser page should scroll to its choice; VisPicker takes the flag. */
+  toVis = $state(false);
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
   addTo = $state<number[] | null>(null);
@@ -65,8 +68,6 @@ class Nav {
   /** Stops the flow that is running on a settings page (a measurement, Set by ear). Escape calls it before it leaves the page. */
   stop = $state<(() => void) | null>(null);
   ui = $state<Saved>(load());
-  /** The page was opened to show one settings page (a "Needs the music player" button): the first-launch tour waits, as it would close it. */
-  sent = false;
   /** The settings shown as a page of their own (/settings): no player, no library, no Set by ear. */
   standalone = $state(false);
   /** A phone's width: the sidebar is a drawer, and the queue or the lyrics take the main area while open. */
@@ -85,8 +86,6 @@ class Nav {
     if (this.panel !== "queue") this.togglePanel("queue");
   }
   private kept: SettingsTab | null = null;
-  /** The big gain bars are on screen (bottom of the sidebar, which settings pages replace with their own nav): the small ones in the player bar then stay hidden. */
-  get bigGainBars() { return !this.settings && !this.phone && !this.ui.collapsed && this.ui.sidebarVis === "gain"; }
 
   constructor() {
     const narrow = matchMedia("(max-width: 700px)"); // the same width as in the styles
@@ -108,14 +107,15 @@ class Nav {
     // the extension's Settings button opens the page here
     if (location.hash === "#extension") {
       this.settings = "main";
-      this.main.page = "where";
+      this.main.page = "gear";
       history.replaceState(null, "", location.pathname);
     }
     // back from "Needs the music player" (core/places.svelte.ts openPlayer)
     const to = location.hash.slice(1);
-    if (to === "ear" || to === "spatial" || to === "advanced") {
-      this.sent = true;
+    if (to === "visualiser") { this.openVisualiser(); history.replaceState(null, "", location.pathname); }
+    else if (to === "ear" || to === "spatial" || to === "advanced" || to === "lab" || to === "library") {
       if (to === "ear") { this.eq.tab = "ear"; this.settings = "equalizer"; }
+      else if (to === "library") this.settings = "library";
       else { this.main.page = to; this.settings = "main"; }
       history.replaceState(null, "", location.pathname);
     }
@@ -123,7 +123,7 @@ class Nav {
   /** /settings: the player keeps the page it was left on (this page does not save its own). */
   enterStandalone() { this.kept = this.settings; this.standalone = true; }
   /** Show a settings page in the Settings window, as it was left. */
-  openTab(t: SettingsTab) { this.settings = t; this.drawer = false; this.went++; }
+  openTab(t: SettingsTab) { theatre.close(); this.settings = t; this.drawer = false; this.went++; }
   /** For the player bar buttons: open a settings page as it was left, or leave it when it is already shown.
    *  "main" means the Sound page. */
   toggleTab(t: SettingsTab) {
@@ -131,6 +131,8 @@ class Nav {
     if (this.settings === t && (!main || this.main.page === "sound")) this.settings = null;
     else { if (main) this.main.page = "sound"; this.openTab(t); }
   }
+  /** The settings at the choice of the sidebar visualiser. */
+  openVisualiser() { this.main.page = "visualiser"; this.toVis = true; this.openTab("main"); }
   /** The panel on the right: the queue or the lyrics, one at a time. The button of the one that shows closes it. */
   togglePanel(p: "queue" | "lyrics") {
     const open = this.panel !== p || (this.phone && !!this.settings);
@@ -139,6 +141,7 @@ class Nav {
     this.ui.lyricsOpen = open && p === "lyrics";
   }
   go(v: View) {
+    theatre.close(); // going somewhere leaves it, as in Hummingbird
     this.menu = null;
     this.went++;
     this.settings = null; // leave the settings
@@ -151,6 +154,7 @@ class Nav {
     this.view = v;
   }
   back() {
+    if (theatre.open) return theatre.close();
     if (this.settings) { this.settings = null; return; }
     const v = this.stack.pop();
     if (v) { this.ahead.push(this.view); this.view = v; }
@@ -163,6 +167,7 @@ class Nav {
   }
   closeSpatial() { if (this.stack.length) this.back(); else this.view = { kind: "albums" }; }
   forward() {
+    if (theatre.open) return;
     const v = this.ahead.pop();
     if (v) { this.stack.push(this.view); this.view = v; }
   }
