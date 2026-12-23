@@ -14,5 +14,5 @@
     "noEmit": true,
     "allowJs": false
   },
-  "include": ["api", "server", "shared", "web", "build.ts", "build-pwa.ts", "svelte-plugin.ts", "*.d.ts"]
+  "include": ["api", "server", "shared", "web", "build.ts", "build-web.ts", "build-pwa.ts", "svelte-plugin.ts", "*.d.ts"]
 }
