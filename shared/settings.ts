@@ -69,7 +69,7 @@ function gear(x: Obj): Gear {
   if (typeof g.flatAtMarker !== "string") delete g.flatAtMarker;
   if (!g.estimated || g.exactLater !== true) delete g.exactLater;
   const l = x.loud;
-  if (isObj(l) && fin(l.gainDb) && fin(l.shiftDb)) g.loud = { systemDb: fin(l.systemDb) ? l.systemDb : null, gainDb: num(l.gainDb, -30, 30, 0), shiftDb: num(l.shiftDb, -600, 600, 0) };
+  if (isObj(l) && fin(l.gainDb) && fin(l.shiftDb)) g.loud = { systemDb: fin(l.systemDb) ? l.systemDb : null, gainDb: num(l.gainDb, -30, 30, 0), shiftDb: num(l.shiftDb, -600, 600, 0), ...(l.borrowed === true ? { borrowed: true } : {}) };
   else delete g.loud;
   return g;
 }

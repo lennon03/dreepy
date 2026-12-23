@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_SETTINGS } from "./defaults";
 import { buildGlobalTable } from "./global";
-import { heardDb, loudPath, loudReason, percentOfLoud, resetLoud, setLoudGain, thisIsLoud } from "./loud";
+import { borrowLoud, heardDb, loudPath, loudReason, percentOfLoud, resetLoud, setLoudGain, thisIsLoud } from "./loud";
 import { computeLevel, flatAt, unreadSystemDb } from "./math";
+import { addProfile, duplicateProfile, forkBuiltin, removeProfile, stored, switchProfile } from "./profiles";
 import { cleanSettings } from "./settings";
 import { KNOWN_GEAR } from "./test-settings";
 import type { LevelInput, Settings } from "./types";
@@ -161,5 +162,106 @@ describe("why this loud", () => {
     expect(loudReason(s, level(s, SONGS[0]!, -16), -16)).toBe("System volume is turned down");
     s.playerVolumeDb = 0;
     expect(loudReason(s, level(s), null)).toBe("");
+  });
+});
+
+describe("switching where there is no player volume (Browser, Whole computer)", () => {
+  /** What the chain does to a song besides the boost, player at 0 dB as there. */
+  const out = (s: Settings) => Math.round(loudness(level({ ...s, playerVolumeDb: 0 })) * 100) / 100 + 0;
+  const to = (s: Settings, change: (s: Settings) => void) => { const from = structuredClone(s); change(s); if (from.profileId !== s.profileId) borrowLoud(from, s); };
+  /** "a" has its loud at -20 dB; the built-in one has none and is at 0 dB. "a" is in use. */
+  const two = () => {
+    const s = structuredClone(DEFAULT_SETTINGS);
+    addProfile(s, "a");
+    s.preampDb = -20; s.gear.flatAtDb -= 20;
+    s.gear.loud = { systemDb: null, gainDb: 0, shiftDb: -20 };
+    return s;
+  };
+  const builtin = (s: Settings) => s.profiles[0]!.id;
+
+  test("a profile without its own loud takes the one in use, and there and back is the first sound", () => {
+    const s = two(), first = out(s), was = stored(s);
+    const plain = structuredClone(s);
+    switchProfile(plain, builtin(s));
+    expect(out(plain) - first).toBeCloseTo(20, 6); // before: 20 dB louder
+    to(s, (s) => switchProfile(s, builtin(s)));
+    expect(out(s)).toBe(first);
+    expect(s.preampDb).toBe(-20);
+    expect(s.gear.loud!.borrowed).toBe(true);
+    // what is saved for the built-in profile stays as it was, also through a reload
+    expect(stored(s).profiles[0]).toEqual(was.profiles[0]!);
+    const loaded = cleanSettings(JSON.parse(JSON.stringify(stored(s))));
+    expect(out(loaded)).toBe(first);
+    expect(stored(loaded).profiles[0]).toEqual(was.profiles[0]!);
+    to(loaded, (s) => switchProfile(s, "a"));
+    expect(out(loaded)).toBe(first);
+    expect(loaded.gear).toEqual(two().gear);
+    expect(loaded.markers).toEqual(two().markers);
+    expect(loaded.profiles[0]).toEqual(was.profiles[0]!);
+  });
+
+  test("new, copied and removed profiles are no louder either", () => {
+    for (const change of [(s: Settings) => addProfile(s, "n"), (s: Settings) => duplicateProfile(s, "n"), (s: Settings) => removeProfile(s)]) {
+      const s = two(), first = out(s);
+      to(s, change);
+      expect(out(s)).toBeLessThanOrEqual(first);
+      to(s, (s) => switchProfile(s, builtin(s)));
+      expect(out(s)).toBeLessThanOrEqual(first);
+    }
+  });
+
+  test("a borrowed loud goes on to the next profile without one", () => {
+    const s = two();
+    addProfile(s, "b");
+    switchProfile(s, "a");
+    to(s, (s) => switchProfile(s, builtin(s)));
+    to(s, (s) => switchProfile(s, "b"));
+    expect(s.preampDb).toBe(-20);
+    expect(s.profiles[0]!.preampDb).toBe(0);
+    expect(s.profiles[0]!.gear.loud).toBeUndefined();
+  });
+
+  test("its own loud stays its own, and saying loud over a borrowed one keeps it", () => {
+    const s = two();
+    to(s, (s) => switchProfile(s, builtin(s)));
+    thisIsLoud(s, level(s));
+    expect(s.gear.loud!.borrowed).toBeUndefined();
+    const own = out(s);
+    to(s, (s) => switchProfile(s, "a"));
+    to(s, (s) => switchProfile(s, builtin(s)));
+    expect(out(s)).toBe(own);
+    expect(s.gear.loud!.borrowed).toBeUndefined();
+  });
+
+  test("a preamp changed on a borrowing profile is kept", () => {
+    const s = two();
+    to(s, (s) => switchProfile(s, builtin(s)));
+    s.preampDb = -12;
+    to(s, (s) => switchProfile(s, "a"));
+    expect(s.profiles[0]!.preampDb).toBe(-12);
+    to(s, (s) => switchProfile(s, builtin(s)));
+    expect(s.preampDb).toBe(-12);
+  });
+
+  test("without a loud anywhere only a louder preamp is held back", () => {
+    const s = structuredClone(DEFAULT_SETTINGS);
+    addProfile(s, "a");
+    s.preampDb = -6;
+    to(s, (s) => switchProfile(s, builtin(s)));
+    expect(s.preampDb).toBe(-6); // before: 0, 6 dB louder
+    to(s, (s) => switchProfile(s, "a"));
+    expect(s.preampDb).toBe(-6);
+    expect(s.gear.loud).toBeUndefined();
+    s.preampDb = 0;
+    s.profiles[0]!.preampDb = -6;
+    to(s, (s) => switchProfile(s, builtin(s)));
+    expect(s.preampDb).toBe(-6); // quieter: its own stays
+    expect(s.gear.loud).toBeUndefined();
+  });
+
+  test("the built-in profile is not forked by it", () => {
+    const s = two();
+    to(s, (s) => switchProfile(s, builtin(s)));
+    expect(forkBuiltin(s, "f")).toBe(false);
   });
 });

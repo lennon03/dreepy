@@ -5,6 +5,7 @@ import { activeLab } from "../../shared/loudness/config";
 import { neutralLevel, originalLevel } from "../../shared/global";
 import { original } from "./original.svelte";
 import { computeLevel, headroomPeakDb, flatAt, unreadSystemDb } from "../../shared/math";
+import { borrowLoud } from "../../shared/loud";
 import { canon, contentOf, exactIds, forkBuiltin, stored, switchCutDb } from "../../shared/profiles";
 import { cleanSettings, mergeSettings } from "../../shared/settings";
 import { hasPlayer, syncGear as syncGearFor } from "../../shared/mode";
@@ -235,6 +236,7 @@ const cents = (db: number) => Math.round(db * 100) / 100;
 /**
  * Every change of the profile in use goes through this. The player is silent while everything changes (no click, and nothing of the old
  * profile on the new one), and what would make it a blast comes off the player volume (switchCutDb); going back gives it back.
+ * Where there is no player volume, a profile without its own loud takes the one in use (borrowLoud).
  */
 export async function changeProfile(change: (s: Settings) => void): Promise<void> {
   if (engine.ready) await engine.hold();
@@ -242,6 +244,9 @@ export async function changeProfile(change: (s: Settings) => void): Promise<void
   app.forked = player.boostOverride = null;
   change(s);
   syncGear();
+  if (!hasPlayer(currentPlace()) && from.profileId !== s.profileId) {
+    borrowLoud(from, s, usesSystemVolume() && app.windowsVolume.available ? app.windowsVolume.db : undefined);
+  }
   if (takenBack && takenBack.volume !== s.playerVolumeDb) takenBack = null;
   if (takenBack && s.profileId === takenBack.id && from.profileId !== s.profileId) {
     s.playerVolumeDb = cents(s.playerVolumeDb - takenBack.by);

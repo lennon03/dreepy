@@ -2,6 +2,7 @@
 // one is edited in the settings themselves, which is what the audio uses; its saved entry is brought up to date before anything switches
 // away from it, and when the settings are saved.
 import { BUILTIN_ID, DEFAULT_FIXED, DEFAULT_GEAR, DEFAULT_GROUPS, DEFAULT_MARKERS, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS } from "./defaults";
+import { dropBorrowed } from "./loud";
 import type { Profile, ProfileContent, Settings } from "./types";
 
 /** Limits adding only: the built-in profile does not count, and a fork or a migration ignores it. */
@@ -16,7 +17,9 @@ export const contentOf = (s: ProfileContent): ProfileContent => Object.fromEntri
 function store(s: Settings) {
   const p = s.profiles.find((x) => x.id === s.profileId);
   if (!p) return;
-  const c: Partial<ProfileContent> = copy(contentOf(s));
+  const content = copy(contentOf(s));
+  dropBorrowed(content);
+  const c: Partial<ProfileContent> = content;
   if (p.id === BUILTIN_ID) { delete c.groups; delete c.fixedFilters; }
   Object.assign(p, c);
 }

@@ -23,6 +23,7 @@
 
   const s = $derived(app.settings);
   const set = $derived(!!s.gear.loud);
+  const borrowed = $derived(!!s.gear.loud?.borrowed); // Browser and Whole computer: kept from the profile before
   const reason = $derived(loud.volume === null || loud.muted ? "" : loudReason(s, loud.r, loud.systemDb));
 
   // ----- saying what loud is -----
@@ -106,8 +107,8 @@
       </div>
       <div class="row">
         <span class="t">Loud</span>
-        <span class="grow muted">{set ? "Set by you" : "Not set"}</span>
-        {#if canUndo}<button class="link" onclick={back}>Undo</button>{:else if set}<button class="link" onclick={reset}>Reset</button>{/if}
+        <span class="grow muted">{borrowed ? "Same as the last profile" : set ? "Set by you" : "Not set"}</span>
+        {#if canUndo}<button class="link" onclick={back}>Undo</button>{:else if set && !borrowed}<button class="link" onclick={reset}>Reset</button>{/if}
         <button class="btn" disabled={loud.volume === null || loud.muted || loud.r.silent} onclick={start}>Set</button>
       </div>
     {/if}
