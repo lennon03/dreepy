@@ -147,6 +147,13 @@ export class Eye {
     if (to.inside) { to.az += az; to.pitch = clamp(to.pitch + pitch, HEAD.up, HEAD.down); }
     else { to.az = clamp(to.az + az, -LIMIT.az, LIMIT.az); to.pitch = clamp(to.pitch + pitch, LIMIT.low, LIMIT.high); }
   }
+  /** From the listener's head: looks where the head points (degrees, right and up positive), the short way round. */
+  face(yaw: number, pitch: number): void {
+    const off = (-yaw * Math.PI) / 180 - this.now.az;
+    this.slow = false;
+    this.to.az = this.now.az + Math.atan2(Math.sin(off), Math.cos(off));
+    this.to.pitch = clamp(PRESET.listener.pitch - (pitch * Math.PI) / 180, HEAD.up, HEAD.down);
+  }
   /** Goes to a view, easing there; `now` at once. */
   go(spot: Spot, now = false): void {
     this.spot = spot;

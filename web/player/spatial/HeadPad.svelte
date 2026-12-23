@@ -49,11 +49,11 @@
 </div>
 
 <style>
-  .pad { position: absolute; z-index: 4; right: 12px; bottom: 44px; width: 184px; padding: 4px 8px 8px; border: 1px solid var(--control-border, #ffffff1f); border-radius: 12px; background: #1a1a1fd9; font-size: 12px; line-height: 16px; color: var(--text2); }
-  .turn { height: 150px; cursor: grab; touch-action: none; border-radius: 8px; }
+  /* a strip of its own under the room: over the picture it would lie on the speakers' names and the controls */
+  .pad { flex: none; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 6px 12px 8px; font-size: 12px; line-height: 16px; color: var(--text2); transition: opacity .4s; }
+  .turn { width: 150px; height: 104px; cursor: grab; touch-action: none; border-radius: 8px; }
   .turn.dragging { cursor: grabbing; }
   canvas { display: block; width: 100%; height: 100%; }
-  .say { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
-  p { position: absolute; inset: 60px 12px auto; margin: 0; text-align: center; }
-  @container (max-width: 560px) { .pad { width: 140px; right: 8px; } .turn { height: 112px; } }
+  .say { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; width: 130px; min-height: 52px; }
+  p { margin: 0; max-width: 200px; }
 </style>
