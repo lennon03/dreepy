@@ -27,7 +27,7 @@ export const percentOfLoud = (db: number): number =>
 
 /** Remembers everything "This is loud" writes; the returned function puts it back. */
 export function keepLoud(s: Settings): () => void {
-  const groups = [...new Set([s.groups, ...s.profiles.map((p) => p.groups)].flat())];
+  const groups = [...s.groups];
   const was = {
     preamp: s.preampDb, player: s.playerVolumeDb, loud: s.gear.loud && { ...s.gear.loud }, flat: s.gear.flatAtDb,
     markers: new Map(s.markers.map((m) => [m.id, m.db])), full: groups.map((g) => g.fullAtLevelDb),

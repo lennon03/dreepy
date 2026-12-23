@@ -1,11 +1,11 @@
 // Reactive client state: `app` (settings, library, Windows volume, live math) and `player` (queue + audio).
 import { untrack } from "svelte";
-import { DEFAULT_SETTINGS, REFERENCE_LUFS, START_MAX_PLAYER_DB } from "../../shared/defaults";
+import { DEFAULT_SETTINGS, PLAYER_MIN_DB, REFERENCE_LUFS, START_MAX_PLAYER_DB } from "../../shared/defaults";
 import { activeLab } from "../../shared/loudness/config";
 import { neutralLevel, originalLevel } from "../../shared/global";
 import { original } from "./original.svelte";
 import { computeLevel, headroomPeakDb, flatAt, unreadSystemDb } from "../../shared/math";
-import { forkBuiltin } from "../../shared/profiles";
+import { canon, contentOf, exactIds, forkBuiltin, stored, switchCutDb } from "../../shared/profiles";
 import { cleanSettings, mergeSettings } from "../../shared/settings";
 import { hasPlayer, syncGear as syncGearFor } from "../../shared/mode";
 import { currentMode, currentPlace, usesSystemVolume } from "./mode.svelte";
@@ -154,7 +154,9 @@ async function saveNow(keepalive = false) {
   if (json === lastSaved) return;
   lastSaved = json;
   try {
-    await backend.putSettings(JSON.parse(json), keepalive);
+    const s = JSON.parse(json) as Settings;
+    keepExact(exactIds(s));
+    await backend.putSettings(stored(s), keepalive);
   } catch (e) {
     lastSaved = ""; // try again on the next change
     app.error = `Could not save settings: ${(e as Error).message}`;
@@ -167,7 +169,7 @@ export function flushSettings() {
 
 async function loadSettings(): Promise<boolean> {
   try {
-    const raw = await backend.getSettings(), s = cleanSettings(raw);
+    const raw = await backend.getSettings(), s = cleanSettings(raw, oldExactIds());
     if (raw === undefined) app.error = "Your saved settings are damaged. Dreepy starts with the defaults.";
     s.playerVolumeDb = START_MAX_PLAYER_DB;
     app.settings = s;
@@ -191,7 +193,7 @@ function followHead(was: SpatialRender | undefined) {
  */
 function adoptSettings(raw: unknown) {
   if (!settingsLoaded) return;
-  const mine = $state.snapshot(app.settings) as Settings, theirs = { ...cleanSettings(raw), playerVolumeDb: mine.playerVolumeDb };
+  const mine = $state.snapshot(app.settings) as Settings, theirs = { ...cleanSettings(raw, oldExactIds()), playerVolumeDb: mine.playerVolumeDb };
   syncGear(theirs);
   const next = mergeSettings(lastSaved ? JSON.parse(lastSaved) : {}, mine, theirs);
   lastSaved = JSON.stringify(theirs);
@@ -202,10 +204,11 @@ function adoptSettings(raw: unknown) {
 }
 
 /** All settings are replaced (an import). Stored first: when that fails it throws, and nothing has changed. */
-export async function replaceSettings(next: Settings, exact: string[] | null): Promise<void> {
+export async function replaceSettings(next: Settings): Promise<void> {
   const was = app.settings.spatialMode;
-  await backend.putSettings(next);
-  if (exact) keepExact(exact);
+  await backend.putSettings(stored(next));
+  keepExact(exactIds(next));
+  takenBack = null;
   app.forked = player.boostOverride = null;
   app.settings = next;
   lastSaved = JSON.stringify(next);
@@ -214,21 +217,45 @@ export async function replaceSettings(next: Settings, exact: string[] | null): P
 }
 
 // ---------- Gear and the system volume ----------
-// Exact gear specs need the system volume. While it is not read the gear is "estimated"; the gear profiles switched over are remembered
-// here, so they get their exact specs back when it is read again (shared/mode.ts syncGear).
+// Exact gear specs need the system volume. While it is not read the gear is "estimated" and marked to be exact again (shared/mode.ts
+// syncGear). Older versions keep those marks as a list beside the settings: it is read on loading and written with every save.
 const EXACT = "dreepy.exactGear";
-export const exactIds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(EXACT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const oldExactIds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(EXACT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const keepExact = (ids: string[]) => { try { localStorage.setItem(EXACT, JSON.stringify(ids)); } catch {} };
-/** A gear profile's id the user chose "Don't know" for themself must not be given exact specs: forget it. */
-export function forgetExactGear(id: string): void {
-  const ids = exactIds();
-  if (ids.includes(id)) keepExact(ids.filter((x) => x !== id));
-}
 /** Makes the gear estimated or exact, by whether the system volume is read now. After the settings are loaded. Call it before anything that builds a table from the gear. */
 export function syncGear(s: Settings = app.settings): void {
-  if (!settingsLoaded) return;
-  const ids = exactIds(), next = syncGearFor(usesSystemVolume(), s, ids);
-  if (next && next.length > ids.length) keepExact(next); // one that is exact again stays listed: another window may still have it estimated
+  if (settingsLoaded) syncGearFor(usesSystemVolume(), s);
+}
+
+// ---------- Profiles ----------
+/** What switching has taken off the player volume since the profile `id` was left, while the volume stays as left here. */
+let takenBack: { id: string; by: number; volume: number } | null = null;
+const cents = (db: number) => Math.round(db * 100) / 100;
+
+/**
+ * Every change of the profile in use goes through this. The player is silent while everything changes (no click, and nothing of the old
+ * profile on the new one), and what would make it a blast comes off the player volume (switchCutDb); going back gives it back.
+ */
+export async function changeProfile(change: (s: Settings) => void): Promise<void> {
+  if (engine.ready) await engine.hold();
+  const s = app.settings, from = $state.snapshot(s) as Settings, cap = app.live.capCutDb;
+  app.forked = player.boostOverride = null;
+  change(s);
+  syncGear();
+  if (takenBack && takenBack.volume !== s.playerVolumeDb) takenBack = null;
+  if (takenBack && s.profileId === takenBack.id && from.profileId !== s.profileId) {
+    s.playerVolumeDb = cents(s.playerVolumeDb - takenBack.by);
+    takenBack = null;
+  } else if (hasPlayer(currentPlace()) && canon(contentOf(from)) !== canon(contentOf($state.snapshot(s) as Settings))) {
+    const volume = cents(Math.max(PLAYER_MIN_DB, s.playerVolumeDb + switchCutDb(from, s, cap)));
+    if (volume < s.playerVolumeDb) {
+      takenBack = { id: takenBack?.id ?? from.profileId, by: (takenBack?.by ?? 0) + volume - s.playerVolumeDb, volume };
+      s.playerVolumeDb = volume;
+    }
+  }
+  if (!engine.ready) return;
+  engine.applyDirect(app.audio);
+  if (player.playing || player.testing) engine.release(app.audio);
 }
 
 // ---------- Pushed messages (from the web backend) ----------
@@ -875,7 +902,7 @@ export async function init(): Promise<void> {
     // web: the gear is exact only while the system volume is read (see syncGear)
     $effect(() => {
       const s = app.settings;
-      s.gearProfileId; s.gear.estimated; usesSystemVolume(); // watched
+      s.profileId; s.gear.estimated; usesSystemVolume(); // watched
       if (!settingsLoaded) return;
       untrack(() => syncGear());
     });

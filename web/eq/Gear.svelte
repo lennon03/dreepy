@@ -1,16 +1,12 @@
 <script lang="ts">
-  // The gear profile: what you listen on, the curves, and how the level at your ear is estimated.
-  import { addGear, removeGear, switchGear } from "../../shared/profiles";
-  import { api, app, player } from "../core";
+  // The headphones of the profile: what they are, the curves, and how the level at your ear is estimated.
+  import { api, app } from "../core";
   import { features } from "../core/platform";
   import { usesSystemVolume } from "../core/mode.svelte";
-  import { forgetExactGear } from "../core/store.svelte";
-  import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
   import NumRow from "./NumRow.svelte";
   import Reminder from "./Reminder.svelte";
-  import ProfileBar from "./ProfileBar.svelte";
   import { gearName } from "../../shared/math";
   import type { GearKind } from "../../shared/types";
   import { foldCap } from "./util";
@@ -52,22 +48,17 @@
   const setSpecs = (sdb: number, v: number) => { g.sensitivityDb = sdb; g.ampVrms = v; setMax(maxFromSpecs(sdb, v)); };
   const pickMax = (m: "specs" | "db" | "none") => {
     foldCap();
-    if (m === "none") { forgetExactGear(app.settings.gearProfileId); setEstimated(app.settings, true); return; } // the user's own choice: a mode change does not undo it
+    if (m === "none") { delete g.exactLater; setEstimated(app.settings, true); return; } // the user's own choice: a mode change does not undo it
     if (g.estimated) setEstimated(app.settings, false);
     g.maxFrom = m;
     if (m === "specs") setMax(maxFromSpecs(sens, vrms));
   };
   const maxOptions = $derived([{ id: "specs", label: "Specs" }, { id: "db", label: "dB" }, ...(exactUsed ? [{ id: "none", label: "Don't know" }] : [])]);
-  const pick = (id: string) => { foldCap(); player.boostOverride = null; switchGear(app.settings, id); };
-  const remove = () => { foldCap(); player.boostOverride = null; removeGear(app.settings); };
 </script>
 
 <div class="set-card">
-  <div class="set-row"><ProfileBar label="Gear profile" profiles={app.settings.gearProfiles} activeId={app.settings.gearProfileId} onpick={pick} onremove={remove}
-    onadd={() => addGear(app.settings, "g" + Date.now().toString(36))}
-    onrename={(v) => { const p = app.settings.gearProfiles.find((x) => x.id === app.settings.gearProfileId); if (p) p.name = v; }} /></div>
-  <div class="lab set-row"><div class="t">Listening on</div>
-    <Seg label="Listening on" value={g.kind} options={kinds} onpick={(v) => (g.kind = v)} /></div>
+  <div class="lab set-row"><div class="t">Type</div>
+    <Seg label="Type" value={g.kind} options={kinds} onpick={(v) => (g.kind = v)} /></div>
   <div class="lab set-row"><div class="t">{name}</div>
     <select class="input" aria-label={name} value={g.iemCurveId} onchange={(e) => (g.iemCurveId = e.currentTarget.value)}><button><selectedcontent></selectedcontent></button>
       {#each iems as c}<option value={c.id}>{c.name}</option>{/each}

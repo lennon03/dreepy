@@ -4,7 +4,6 @@
   import type { CurveKind, Filter, FilterType as FType, VolumeGroup } from "../../shared/types";
   import { app } from "../core";
   import NumInput from "./NumInput.svelte";
-  import EqProfileBar from "./EqProfileBar.svelte";
   import { fullLevelOf, fullMarkOf, setFullLevel, setFullMark, snapMark } from "./fullAt";
   import Icon from "../player/ui/Icon.svelte";
   import FilterType from "./FilterType.svelte";
@@ -13,7 +12,7 @@
   import { remove, removeFilter } from "./remove";
   import { fromPercent, fmtLevel, groupColor, marksOf, sgn, toPercent, MAX_FILTERS, MAX_GAIN } from "./util";
 
-  // byEar: inside Set by ear, which has the gains itself: the max gains, the curves and the profile are left out
+  // byEar: inside Set by ear, which has the gains itself: the max gains and the curves are left out
   let { byEar = false }: { byEar?: boolean } = $props();
   const edit = (fn: () => void) => fn();
   const s = $derived(app.settings);
@@ -84,8 +83,6 @@
   </div>
 {/snippet}
 
-{#if !byEar}<div class="set-card"><div class="set-row"><EqProfileBar /></div></div>{/if}
-
 <div class="groups">
 {#each s.groups as g, gi (g.id)}
   {@const on = g.enabled !== false}
@@ -137,7 +134,7 @@
 
 <style>
   /* One quiet card per group. The dot is the group's colour in the graphs; nothing else is coloured. */
-  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 16px; margin: 16px 0 8px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 16px; margin: 0 0 8px; }
   .grp { min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); }
   .addg { align-self: flex-start; }
   .title { display: flex; align-items: center; gap: 8px; }

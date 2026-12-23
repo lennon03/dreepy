@@ -42,7 +42,7 @@ If you saved a [Set by ear](set-by-ear.md) result, pick it under **Set by ear do
 
 ## Markers
 
-Markers are levels at your ear that you name yourself. Set them under Settings, **Loudness**, **Advanced**, **Volume markers**.
+Markers are levels at your ear that you name yourself. Each [profile](getting-started.md#profiles) has its own. Set them under Settings, **Loudness**, **Advanced**, **Volume markers**.
 
 ![Volume markers](../screenshots/markers.webp)
 
@@ -58,7 +58,7 @@ Markers are levels at your ear that you name yourself. Set them under Settings, 
 
 ![Fine-tune](../screenshots/boost-fine.webp)
 
-The default profile has **Bass** and **Treble**. Each has a switch and one slider: the most it adds when you listen quietly.
+The built-in profile has **Bass** and **Treble**. Each has a switch and one slider: the most it adds when you listen quietly.
 
 **Edit** shows the rest. Set by ear and Automatic fit fill these in for you:
 

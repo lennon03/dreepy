@@ -60,14 +60,15 @@ export const DEFAULT_SETTINGS: Settings = {
   fixedEnabled: false, // a new install hears no fixed EQ until it is switched on; saved settings without the key count as on (cleanSettings)
   volumeEqEnabled: true,
   boostAmount: 1,
-  profiles: [{ id: BUILTIN_ID, name: DEFAULT_PROFILE_NAME, groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED) }],
+  profiles: [{
+    id: BUILTIN_ID, name: DEFAULT_PROFILE_NAME, groups: structuredClone(DEFAULT_GROUPS), fixedFilters: structuredClone(DEFAULT_FIXED),
+    gear: structuredClone(DEFAULT_GEAR), markers: structuredClone(DEFAULT_MARKERS), volumeWarnPercent: 60, preampDb: 0, boostAmount: 1, volumeEqEnabled: true, fixedEnabled: false,
+  }],
   profileId: BUILTIN_ID,
   groups: structuredClone(DEFAULT_GROUPS),
   fixedFilters: structuredClone(DEFAULT_FIXED),
   earResults: [],
   abIds: [],
-  gearProfiles: [{ id: "gear1", name: "My gear", gear: structuredClone(DEFAULT_GEAR), markers: structuredClone(DEFAULT_MARKERS), volumeWarnPercent: 60 }],
-  gearProfileId: "gear1",
   markers: structuredClone(DEFAULT_MARKERS),
   levelUnit: "db",
   lowMarginDb: 0,

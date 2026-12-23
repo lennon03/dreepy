@@ -9,8 +9,8 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 export function shiftLevels(s: Settings, delta: number) {
   for (const m of s.markers) m.db = r2(m.db + delta);
   s.gear.flatAtDb = r2(s.gear.flatAtDb + delta);
-  // the active groups can be the same objects as the active profile's: shift each once
-  for (const g of new Set([s.groups, ...s.profiles.map((p) => p.groups)].flat())) {
+  // only the active profile's: each profile has markers of its own
+  for (const g of s.groups) {
     if (g.fullAtLevelDb !== undefined) g.fullAtLevelDb = r2(g.fullAtLevelDb + delta);
   }
 }
