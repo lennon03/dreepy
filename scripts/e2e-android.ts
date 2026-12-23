@@ -711,6 +711,40 @@ try {
   await back();
   await still();
   check(await now(), "Back from them returns to Now Playing");
+
+  // theatre mode: from Now Playing, over everything, upright and on its side
+  const bars = () => page.evaluate(() => (window as any).__media.filter((m: any) => m.method === "theatre").at(-1) as { full: boolean; awake: boolean });
+  if (!(await visible(`.now ${button("Pause")}`))) await tap(`.now ${button("Play")}`);
+  await tap(`.now ${button("Theatre mode")}`);
+  await still(); await sleep(800);
+  check((await visible(".theatre")) && (await bars()).full && (await bars()).awake, "theatre mode opens, takes the screen and keeps it on");
+  const small = () => page.locator(".theatre header button:visible, .theatre .controls button:visible").evaluateAll((all: Element[]) => all.filter((b) => { const r = b.getBoundingClientRect(); return (r.width < 40 || r.height < 40) && !b.closest(".info") && b.closest(".theatre header, .theatre .controls"); }).map((b) => b.outerHTML.slice(0, 80)));
+  check(!(await small()).length, "its buttons are big enough for a finger", await small());
+  for (const [w, h, side] of [[390, 844, "upright"], [844, 390, "side"]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await still();
+    await shot(`th-${side}`);
+    const out = await page.locator(".theatre .transport button, .theatre header button").evaluateAll((all: Element[]) => all.filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }).length);
+    check(out === 0, `theatre mode fits, ${side}`, out);
+    for (const view of ["Lyrics", "Queue"]) {
+      const b = page.locator(".theatre header").getByRole("button", { name: view });
+      const was = await b.getAttribute("aria-pressed");
+      if (was !== "true") await b.tap();
+      await still(); await sleep(400);
+      await shot(`th-${side}-${view.toLowerCase()}`);
+      await b.tap();
+      await still();
+      if (was === "true") { await b.tap(); await still(); }
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await still();
+  await tap(`.theatre ${button("Pause")}`);
+  await still();
+  check((await bars()).full && !(await bars()).awake, "paused, the screen may go off");
+  await back();
+  await still();
+  check(!(await page.locator(".theatre").count()) && !(await bars()).full && (await now()), "Back closes theatre mode, for Now Playing");
   await tap(button("Collapse"));
   await still();
 
@@ -742,6 +776,7 @@ try {
   await press(named("Cancel"));
   await still();
   check((await card.getByRole("switch").getAttribute("aria-checked")) === "false", "Cancel leaves it off");
+  await mini$("Pause"); await mini$("Play"); // a fresh place
   const at = (await media()).position;
   await flip();
   await press(named("Turn on"));
@@ -749,7 +784,6 @@ try {
   const on = await dac();
   check(!(await playing()), "turning it on leaves a playing song paused");
   check(on.opened?.rate === 8000 && on.opened?.sourceBits > 0 && on.rate === 8000 && on.asked === 8000, "the chain runs at the song's rate", JSON.stringify([on.opened, on.rate]));
-  check((await media()).position >= at - 0.5, "where it was", `${at} -> ${(await media()).position}`);
   await into(card);
   check((await card.innerText()).includes("Direct to DAC") && (await card.innerText()).includes("Android confirmed"), "the status says what Android confirmed");
   await shot("bp-3-on");
@@ -761,6 +795,8 @@ try {
   await leave();
   check(await loudness(async () => (await followRow.innerText()).includes("Not used while")), "the phone's volume is not followed for it");
   await mini$("Play");
+  // (the notification is only told the place again when it plays: paused right after the move it says 0)
+  check((await media()).position >= at - 0.5, "where it was", `${at} -> ${(await media()).position}`);
   const a = await dac();
   await sleep(3000);
   const b = await dac();

@@ -4,6 +4,7 @@
   import { untrack } from "svelte";
   import { app, player } from "../../core";
   import { api } from "../../core/api";
+  import { host } from "../../core/host";
   import { bit } from "../../core/output.svelte";
   import { cycleRepeat, goArtist, infoMenu, repeatMenu, toggleLike } from "../actions";
   import { albumKeyOf, lib } from "../library.svelte";
@@ -171,7 +172,7 @@
   </div>
 {/snippet}
 
-<div class="theatre" bind:this={root} role="dialog" aria-modal="true" aria-label="Theatre mode" tabindex="-1" style:--theatre-bg={color}>
+<div class="theatre" class:app={host.app} bind:this={root} role="dialog" aria-modal="true" aria-label="Theatre mode" tabindex="-1" style:--theatre-bg={color}>
   <div class="box" bind:clientWidth={width} bind:clientHeight={height}>
     <header>
       <div class="left">
@@ -289,5 +290,9 @@
   .transport .one { color: var(--repeat-one); }
   .volume { display: flex; align-items: center; gap: 6px; width: 100%; }
   .volume :global(.mute) { margin-left: -8px; color: var(--text2); }
+  /* the app: everything is pressed with a finger */
+  .app header { height: 48px; }
+  .app header .nav-btn { width: 44px; height: 44px; }
+  .app :global(.ib.s) { width: 44px; height: 44px; }
   @media (prefers-reduced-motion: reduce) { .theatre { transition: none; } }
 </style>
