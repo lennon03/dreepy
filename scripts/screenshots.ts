@@ -474,7 +474,7 @@ const onHub = (p: Page) => p.until(hubWait, "the hub");
 SCENES.push(
   { name: "hub", opts: { ...HUB, height: 900 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
   { name: "hub-narrow", opts: { ...HUB, width: 420, height: 1100 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
-  { name: "hear", opts: { ...HUB, path: "/start", seed: false, height: 720, width: 1100 }, run: async (p) => { await p.until(`__f(".play") && !__f(".play").disabled`, "the first screen"); await p.click(".play"); await p.until(`__f(".hear .hold")`, "playing"); await p.settle(600); await p.shot(); } },
+  { name: "hear", opts: { ...HUB, path: "/start", seed: false, height: 720, width: 1100 }, run: async (p) => { await p.until(`__f(".play") && !__f(".play").disabled`, "the first screen"); await p.click(".play"); await p.until(`__f(".hear .play").textContent.includes("Stop sound")`, "playing"); await p.settle(600); await p.shot(); } },
   { name: "settings-narrow", opts: { ...HUB, path: "/settings", width: 420, height: 900 }, run: async (p) => { await p.until(text("Listening on"), "the settings"); await p.settle(); await p.shot(); } },
   { name: "settings-page", opts: { ...HUB, path: "/settings", seed: false, height: 900 }, run: async (p) => { await p.until(text("Listening on"), "the settings"); await p.settle(); await p.shot(); } },
   { name: "docs-binaural", opts: { ...HUB, path: "/docs/better-binaural", height: 900 }, run: async (p) => { await p.until(`__f(".doc h1")?.textContent.includes("Better binaural")`, "the page"); await p.settle(); await p.shot(); } },
@@ -716,7 +716,11 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await site(`(s) somebody new at ${path}`, { sc: {}, path: "/docs", seed: false }, `__f(".doc h1")`, async (p) => {
       // the seeded values are taken away again, as in a browser that never had Dreepy
       await p.eval(`localStorage.clear()`); await p.go(path); await p.until(first, "the first screen");
-      await p.until(`__f(".play") && !__f(".play").disabled`, "play"); await p.click(".play"); await p.until(`__f(".hear .hold")`, "playing");
+      await p.until(`__f(".play") && !__f(".play").disabled`, "play"); await p.click(".play"); await p.until(`__f(".hear .play").textContent.includes("Stop sound")`, "playing");
+      check(`(s) ${path}: nothing to drag, the picture moves by itself`, await p.eval<boolean>(`!document.querySelector(".hear input, .hear [role=slider]")`));
+      const width = () => p.eval<string>(`document.querySelector(".hear .bar span").style.width`);
+      const from = await width(); await sleep(2200);
+      check(`(s) ${path}: the volume moves`, await width() !== from);
       await p.click("a.continue"); await p.until(`location.pathname === "/player" && ${text("No music yet.")}`, "the empty library");
       check(`(s) ${path}: the music player offers to add a folder`, await p.eval<boolean>(`!!__f("button", "Add Folders")`));
       check(`(s) ${path}: no settings saved by trying it`, await p.eval<boolean>(`localStorage.getItem("dreepy:settings") === null`));
