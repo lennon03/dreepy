@@ -5,15 +5,35 @@ import { animate, inView } from "motion";
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const reduced = still;
 
+// How many times faster everything moves (the app's "Fast animations"); the website leaves it at 1. Reduced motion still wins.
+let pace = 1;
+const quicken = (e: Event) => {
+  // CSS transitions and keyframes, from the one place; what loops (a spinner) keeps its pace
+  for (const a of (e.target as Element).getAnimations?.() ?? []) if (a.effect?.getTiming().iterations !== Infinity) a.playbackRate = pace;
+};
+export function setPace(times: number) {
+  pace = times;
+  for (const type of ["transitionrun", "animationstart"]) {
+    if (times === 1) removeEventListener(type, quicken, true);
+    else addEventListener(type, quicken, true);
+  }
+}
+/** motion's animate at the pace in force. */
+const tween = ((...args: Parameters<typeof animate>) => {
+  const a = animate(...args);
+  if (pace !== 1) a.speed = pace;
+  return a;
+}) as typeof animate;
+
 /** Fade and rise (or slide from `x`) when the element mounts. Used for pages, toasts and sections. */
 export function enter(node: HTMLElement, o: { y?: number; x?: number; duration?: number; delay?: number } = {}) {
-  if (!still()) animate(node, { opacity: [0, 1], y: [o.y ?? 8, 0], x: [o.x ?? 0, 0] }, { duration: o.duration ?? 0.24, delay: o.delay ?? 0, ease: [0.22, 1, 0.36, 1] });
+  if (!still()) tween(node, { opacity: [0, 1], y: [o.y ?? 8, 0], x: [o.x ?? 0, 0] }, { duration: o.duration ?? 0.24, delay: o.delay ?? 0, ease: [0.22, 1, 0.36, 1] });
   return {};
 }
 
 /** A context menu or popover opens: a small scale and fade from the corner it was opened at. */
 export function pop(node: HTMLElement) {
-  if (!still()) animate(node, { opacity: [0, 1], scale: [0.96, 1] }, { duration: 0.16, ease: [0.22, 1, 0.36, 1] });
+  if (!still()) tween(node, { opacity: [0, 1], scale: [0.96, 1] }, { duration: 0.16, ease: [0.22, 1, 0.36, 1] });
   return {};
 }
 
@@ -22,7 +42,7 @@ export function reveal(node: HTMLElement) {
   if (still()) return {};
   node.style.opacity = "0";
   const stop = inView(node, () => {
-    animate(node, { opacity: [0, 1], y: [12, 0] }, { duration: 0.32, ease: [0.22, 1, 0.36, 1] }).then(() => { node.style.opacity = ""; node.style.transform = ""; });
+    tween(node, { opacity: [0, 1], y: [12, 0] }, { duration: 0.32, ease: [0.22, 1, 0.36, 1] }).then(() => { node.style.opacity = ""; node.style.transform = ""; });
   }, { amount: 0.12 });
   return { destroy: () => stop?.() };
 }
@@ -38,11 +58,11 @@ export function pressFeedback() {
     el = target(e.target);
     if (!el) return;
     const phone = el.classList.contains("press");
-    animate(el, { scale: !phone ? 0.97 : el.offsetWidth > 200 ? 0.985 : 0.94 }, { duration: 0.08, delay: phone && e.pointerType === "touch" ? 0.05 : 0 });
+    tween(el, { scale: !phone ? 0.97 : el.offsetWidth > 200 ? 0.985 : 0.94 }, { duration: 0.08, delay: phone && e.pointerType === "touch" ? 0.05 : 0 });
   };
   const up = () => {
     if (!el) return;
-    animate(el, { scale: 1 }, { type: "spring", stiffness: 520, damping: 26 });
+    tween(el, { scale: 1 }, { type: "spring", stiffness: 520, damping: 26 });
     el = null;
   };
   addEventListener("pointerdown", down, true);
@@ -58,7 +78,7 @@ export function pressFeedback() {
 /** Moves a switch thumb with a spring instead of a CSS transition. */
 export function thumbTo(node: HTMLElement, on: boolean) {
   if (still()) { node.style.transform = `translateX(${on ? 12 : 0}px)`; return; }
-  animate(node, { x: on ? 12 : 0 }, { type: "spring", stiffness: 560, damping: 34 });
+  tween(node, { x: on ? 12 : 0 }, { type: "spring", stiffness: 560, damping: 34 });
 }
 
 // ---------- the phone (web/android/shell): sheets that follow the finger, pages, bottom sheets ----------
@@ -81,7 +101,7 @@ export function sheet(apply: (p: number) => void) {
       stop();
       const end = open ? 1 : 0;
       if (still() || p === end) { set(end); return; }
-      run = animate(p, end, { type: "spring", stiffness: 700, damping: 54, velocity, restDelta: 0.001, restSpeed: 0.01, onUpdate: set, onComplete: () => set(end) });
+      run = tween(p, end, { type: "spring", stiffness: 700, damping: 54, velocity: velocity / pace, restDelta: 0.001, restSpeed: 0.01, onUpdate: set, onComplete: () => set(end) });
     },
   };
 }
@@ -181,7 +201,7 @@ export function recede(node: HTMLElement, away: boolean) {
     if (to === at) return;
     at = to;
     if (still()) { node.style.transform = ""; return; }
-    animate(node, { x: to ? "-25%" : "0%" }, { type: "spring", stiffness: 700, damping: 52 });
+    tween(node, { x: to ? "-25%" : "0%" }, { type: "spring", stiffness: 700, damping: 52 });
   };
   go(away);
   return { update: go };
@@ -195,8 +215,15 @@ export function shift(node: HTMLElement, p: { y: number; dragging: boolean }) {
     run?.stop(); run = null;
     at = y;
     if (!dragging || still()) node.style.transform = y ? `translateY(${y}px)` : "";
-    else run = animate(node, { y }, { type: "spring", stiffness: 600, damping: 45 });
+    else run = tween(node, { y }, { type: "spring", stiffness: 600, damping: 45 });
   };
   go(p);
   return { update: go };
+}
+
+/** `node` comes from where `from` was (the player's cover shrinking into its header, and growing back). Origin: top left. */
+export function flip(node: HTMLElement, from: DOMRect) {
+  const to = node.getBoundingClientRect();
+  if (still() || !to.width) return;
+  tween(node, { x: [from.left - to.left, 0], y: [from.top - to.top, 0], scale: [from.width / to.width, 1] }, { type: "spring", stiffness: 500, damping: 45 });
 }
