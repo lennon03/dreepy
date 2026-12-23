@@ -52,6 +52,8 @@ The web app in a Capacitor WebView (`android/`, `capacitor.config.ts`, `build-an
 
 **Scanning** is the shared scan of `backend-web.ts` (several files read at once; `readtags.ts` spares an MP3 without a header the full count). In the app, `host.quickTags` (`SongIndexPlugin`, `shims/songindex.ts`) lists new songs of shared storage or an SD card from Android's media index first, matched by path, size and date; it asks for the media permission when a folder is added or rescanned, never at launch. The index has no ReplayGain or Atmos, so such a record is `unread`: its file is read before it is played or measured, and an interrupted scan is finished at the next start.
 
+**Player screen:** the seek bars are the song's level per half second (`web/core/web/wave.ts`, `backend.waveform`), decoded in the background at 8 kHz and kept with the song; FLAC and WAV in 8 MB pieces (a 10 min 96 kHz FLAC: about +315 MB at peak in headless Chromium, against +1.17 GB decoded whole), other formats only up to 15 min and 150 MB. Atmos songs take them from their loudness profile. Without levels it is a plain track. The playing cover's blurred colours (`Backdrop.svelte`, a setting) lie behind the library and Now Playing.
+
 Native plugins, in `android/app/src/main/java/app/dreepy/player/`: `FoldersPlugin`, `SongIndexPlugin`, `MediaControlsPlugin` with `PlaybackService`, `PhoneVolumePlugin`. Atmos songs use the service worker here too (`web/android/sw.js`: the spatial WAV only, nothing precached).
 
 Build: `bun run apk` (Java 21, `ANDROID_HOME`; minSdk 26). Test: `bun test`, `bun run check`, then `bun run build:android && bun scripts/e2e-android.ts && bun scripts/e2e-android-scan.ts` (the screens in Chromium at a phone's size, the native plugins faked).
