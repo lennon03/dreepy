@@ -17,7 +17,7 @@ import { idb } from "./web/idb";
 import { host, type QuickTags } from "./host";
 import { asHeard, failureMemory } from "./web/measuring";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
-import { parseLyrics } from "../../shared/lyrics";
+import { parseLyrics, type Lyrics } from "../../shared/lyrics";
 import { spatialMeasurer } from "./web/spatial-client";
 import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
 import { answerWorker, handOver, spatialUrl } from "./web/spatial-sw";
@@ -31,6 +31,7 @@ interface WebTrack extends Track {
   unreadable?: boolean; // and it could not be: a launch does not try again by itself (a scan or a press of play does)
   coverDue?: boolean; // read on demand, without a picture of its own: the next scan looks for a cover beside it
   webLyrics?: string; // the text lrclib.net gave, kept with the song
+  webMiss?: number; // when it had none: asked again after a week
   profile?: LoudnessProfile; // the loudness lab's analysis, kept with the song; a changed file is a new record without it
 }
 interface WebCurve { id: string; name: string; kind: "iem" | "target"; text: string }
@@ -51,6 +52,9 @@ const thumbQueue = makeQueue<string>(2);
 const quickIds = new Set<number>();
 /** Files picked during this visit (the <input> fallback): the browser does not keep them across a reload. */
 const picked = new Map<number, File>();
+/** The song's own lyrics (file or tags), looked up once while the app is open; a scan forgets them. */
+const ownLyrics = new Map<number, Lyrics | null>();
+const ASK_AGAIN_MS = 7 * 24 * 3600_000;
 /** Lyrics files of such a folder, by folder id and path without extension. */
 const pickedLyrics = new Map<string, File>();
 const stem = (path: string) => path.replace(/\.[^.]+$/, "");
@@ -259,6 +263,7 @@ let scanning: Promise<void> = Promise.resolve();
 function runScan(job: () => Promise<void>): Promise<void> {
   scanning = scanning.then(async () => {
     setScan({ running: true, done: 0, total: 0, error: null });
+    ownLyrics.clear(); // files may have changed
     try { await job(); } catch (e) { setScan({ error: e instanceof Error ? e.message : String(e) }); }
     // covers no song uses any more
     const used = new Set([...tracks.values()].map((t) => t.art));
@@ -558,19 +563,26 @@ export const webBackend: Backend = {
     await load();
     const t = tracks.get(id), folder = t && folders.get(t.folderId);
     if (!t || !folder) return null;
-    const beside = pickedLyrics.get(`${folder.id}:${stem(t.path)}`);
-    const local = (beside ? parseLyrics(await beside.text(), "file") : null)
-      ?? (folder.handle && (await allowed(folder.handle, false)) ? await besideSong(folder.handle, t.path) : null)
-      ?? (await fileOf(id, false).then((f) => insideSong(f, t.path)).catch(() => null)); // no access yet, or tags that cannot be read
+    let local = ownLyrics.get(id);
+    if (local === undefined) {
+      const open = !folder.handle || (await allowed(folder.handle, false)); // without access yet, nothing is remembered
+      const beside = pickedLyrics.get(`${folder.id}:${stem(t.path)}`);
+      local = (beside ? parseLyrics(await beside.text(), "file") : null)
+        ?? (folder.handle && open ? await besideSong(folder.handle, t.path) : null)
+        ?? (await fileOf(id, false).then((f) => insideSong(f, t.path)).catch(() => null)); // no access yet, or tags that cannot be read
+      if (open) ownLyrics.set(id, local);
+    }
     if (local?.synced || !web) return local;
     if (t.webLyrics === undefined) {
+      if (Date.now() - (t.webMiss ?? 0) < ASK_AGAIN_MS) return local;
       let text: string | null;
       try { text = await searchLrclib(t); }
       catch (e) { if (local) return local; throw new Error("Could not reach lrclib.net", { cause: e }); }
-      if (text === null) return local;
-      const now = tracks.get(id);
-      if (now) { now.webLyrics = text; await idb.put("tracks", now); }
-      t.webLyrics = text;
+      const now = tracks.get(id) ?? t;
+      const keep = async () => { if (tracks.has(id)) await idb.put("tracks", now); };
+      if (text === null) { now.webMiss = Date.now(); await keep(); return local; }
+      now.webLyrics = t.webLyrics = text;
+      await keep();
     }
     const found = parseLyrics(t.webLyrics, "web");
     return local && !found?.synced ? local : found;

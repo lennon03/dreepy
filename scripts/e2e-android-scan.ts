@@ -187,8 +187,36 @@ try {
     broken = "";
     await ctx.close();
   }
+  { // lyrics: a song lrclib.net has nothing for is not asked about again
+    held = false; through.clear();
+    const { ctx, page } = await install();
+    let searches = 0;
+    await page.route("https://lrclib.net/**", (r: any) => {
+      searches++;
+      const list = r.request().url().includes("/search");
+      return r.fulfill({ status: list ? 200 : 404, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: list ? "[]" : "{}" });
+    });
+    await add(page);
+    await until(async () => String(await titles(page)) === String(REAL));
+    const open = async () => {
+      await shown(page, "Real 01").tap();
+      await page.getByRole("button", { name: /Now Playing/i }).first().tap();
+      await sleep(700);
+      await page.getByRole("button", { name: "Lyrics", exact: true }).tap();
+    };
+    await open();
+    await page.getByRole("button", { name: "Look up online" }).tap();
+    check(await until(async () => (await stored(page)).some((t: any) => t.webMiss)), "a song without lyrics online is remembered", searches);
+    const once = searches;
+    await page.reload();
+    await open();
+    await page.getByText("No lyrics found").first().waitFor({ timeout: 8000 });
+    await sleep(800);
+    check(once === 2 && searches === once, "and is not asked about again after the app was closed", `${once} then ${searches}`);
+    await ctx.close();
+  }
   // the reload cuts off reads that were waiting, which is no error of the app's
-  check(!errors.filter((e) => !/Failed to fetch|ERR_ABORTED|status of 500/.test(e)).length, "no errors", errors);
+  check(!errors.filter((e) => !/Failed to fetch|ERR_ABORTED|status of (500|404)/.test(e)).length, "no errors", errors);
 } finally {
   release();
   await browser.close();
