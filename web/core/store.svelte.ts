@@ -606,7 +606,8 @@ class Player {
       // the host's own output: the chain is set up for it while nothing sounds yet
       const out = await way.catch(() => ({ rate: undefined, sink: undefined }));
       if (token !== this.token) return;
-      if (engine.retune(out.rate, !!out.sink)) this.wire();
+      // rebuilt: the chain is up again before the element gets a song, or it would play past every gain
+      if (engine.retune(out.rate, !!out.sink)) { this.wire(); startEngine(); }
       if (out.sink) {
         startEngine();
         try { await engine.setSink(out.sink); } catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }

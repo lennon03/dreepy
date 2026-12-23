@@ -66,14 +66,22 @@ function answered(data: string) {
   const frames = Number(n);
   if (!link) return;
   const { ctx } = link, rate = ctx.sampleRate;
-  if (what === "q" && !full && frames > rate * 0.7) {
+  // again while held: a press of play resumes the context by itself
+  if (what === "q" && frames > rate * 0.7) {
     full = true;
     void ctx.suspend();
     send(`wake:${Math.round(rate * 0.45)}`);
   } else if (what === "low") {
     if (frames === 0) emptied?.();
-    if (full) { full = false; void ctx.resume(); }
+    goOn();
   }
+}
+
+/** The context was held for a full buffer: not any more. */
+function goOn() {
+  if (!full) return;
+  full = false;
+  void link?.ctx.resume();
 }
 
 function attach(ctx: AudioContext, node: AudioWorkletNode) {
@@ -126,10 +134,10 @@ async function songFormat(t: Track, src: string): Promise<SongFormat | null> {
   return formatOf((await parseBlob(await (await fetch(src)).blob(), { skipCovers: true })).format);
 }
 
+// `link` stays: the same context and tap serve the next output, and native drops what comes while none is open
 async function close(): Promise<void> {
-  link = null;
   format = "";
-  full = false;
+  goOn();
   usb.status = null;
   setActive(false);
   await native.close().catch(() => {});
@@ -158,11 +166,12 @@ async function prepare(t: Track, src: string) {
   if (song.channels > 2) return normal(`A ${song.channels}-channel file: the DAC gets stereo only`);
   const next = `${song.rate}:${song.bits}`;
   if (link && !ended) send("flush");
-  else if (link && next !== format) await drain(); // the end of the last song, before the DAC changes rate
+  else if (usb.active && next !== format) await drain(); // the end of the last song, before the DAC changes rate
   ended = false;
   const r = await native.open({ device: usb.device ?? undefined, rate: song.rate, sourceBits: song.bits });
   if (!r.ok) return normal(r.reason ?? "The DAC could not be opened");
   format = next;
+  goOn(); // a new output knows nothing of a buffer that was full
   usb.note = null;
   usb.status = r;
   setActive(true);
@@ -190,6 +199,7 @@ export function setUsb(on: boolean): void {
   else usb.note = null;
   keep();
   pauseAndReload();
+  if (!on) void normal(null);
 }
 
 export function setDac(name: string | null): void {
@@ -213,7 +223,6 @@ export function startUsb(): void {
   used = usb.on;
   host.output = (t, src) => (usb.on || used ? prepare(t, src) : null);
   void native.addListener("lost", ({ reason }) => {
-    link = null; // nothing more goes out
     if (player.playing) player.toggle(); // never on to the speaker
     void normal(reason).then(() => player.reloadOutput());
   });

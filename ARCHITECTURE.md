@@ -54,6 +54,18 @@ Native plugins, in `android/app/src/main/java/app/dreepy/player/`: `FoldersPlugi
 
 Build: `bun run apk` (Java 21, `ANDROID_HOME`; minSdk 26). Test: `bun test`, `bun run check`, then `bun run build:android && bun scripts/e2e-android.ts` (the screens in Chromium at a phone's size, the native plugins faked).
 
+### USB DAC output (`web/android/usb/`, `UsbOutputPlugin.java`, `player/usb/`)
+
+Off until a loud-volume warning is confirmed. Dreepy's processing stays; Android 14's bit-perfect mixer (`AudioMixerAttributes`, USB only, optional per phone maker) keeps Android from resampling, mixing or attenuating what comes out of it. Never call the result untouched: the chain has run over it.
+
+- **Path:** `host.output` (`core/host.ts`), asked before each song, gives the shared engine a context at the file's rate (`Engine.retune`: a new context needs a new element) and a sink: a worklet (`tap.ts`) that posts float stereo and outputs silence. The samples go to native as ArrayBuffers over a `WebMessageListener` (`dreepyPcm`), commands over the same channel to keep their order. `usb/Stream.java` feeds an `AudioTrack` from a ring.
+- **Clock:** the DAC sets the pace. Over 0.7 s waiting, the page suspends the context until native says it is down to 0.45 s (no page timers: the screen may be off). No sample is lost by suspending (measured in Chromium). A context slower than the DAC drains the ring over hours; it then refills (counted in Diagnostics).
+- **Samples:** the WebView makes floats of 16-bit PCM lopsidedly (/32768 below zero, /32767 above) and of 24-bit evenly; `Pcm.java` undoes this, so an untouched sample is the file's integer (tested for all of them).
+- **Never loud by itself:** switching into it, a DAC arriving and one leaving all leave the song paused; a chosen DAC is never replaced; native stops writing once the track is not routed to the DAC. The phone's volume is told as unreadable meanwhile, so the boost does not follow a volume that does nothing.
+- **Status:** "bit-perfect mixer" only when `getPreferredMixerAttributes` confirms it and the track is routed to the DAC. What cannot go this way (no DAC, rate or depth not offered, more than two channels, phone without it) plays as ever, with the reason.
+- **A second route** (a USB driver of our own) goes into `UsbOutputPlugin.openRoute` as another `usb/Output`.
+- Tests: `web/android/usb.java.test.ts` (the plain Java, `android/usb-harness/`), `scripts/e2e-android.ts` (a fake DAC).
+
 ## Library sync over local Wi-Fi
 
 The website (Settings, Library, "Sync with phone"; `web/player/SyncPhone.svelte`) and the Android app's Sync screen (`web/android/shell/SyncPage.svelte`): songs, lyric and cover files, playlists and likes, both ways. A page cannot listen, so the phone serves.

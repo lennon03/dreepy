@@ -1,6 +1,6 @@
 // `bun run build:android && bun scripts/e2e-android.ts [shotsDir]`
 // Drives the Android app's web bundle (dist/android) in Chromium at a phone's size with touch: the native plugins (Folders,
-// MediaControls) are faked, and the library is made by ffmpeg (silent FLAC files with tags and covers, kept in the temp folder).
+// MediaControls, PhoneVolume, UsbOutput with its DAC) are faked, and the library is made by ffmpeg (silent FLAC files with tags and covers, kept in the temp folder).
 // Gestures are real touch events. Prints PASS / FAIL and every console error; with shotsDir it saves a screenshot of each screen.
 // Needs `playwright`, Chromium (BROWSER=<path>) and ffmpeg. Nothing is played aloud (--mute-audio, and the files are silent).
 import { execFileSync } from "node:child_process";
@@ -86,8 +86,52 @@ function bridge() {
   w.__phone = { available: true, db: -20, scalar: 0.4, muted: false, minDb: -58, maxDb: 0 };
   const methods = (names: string[]) => [...names.map((name) => ({ name, rtype: "promise" })), { name: "addListener", rtype: "callback" }, { name: "removeListener", rtype: "promise" }];
   w.androidBridge = {};
+  // every audio context the page makes, to see its rate and whether it is held
+  w.__ctxs = [];
+  w.AudioContext = class extends AudioContext { constructor(o?: AudioContextOptions) { super(o); w.__ctxs.push(Object.assign(this, { asked: o?.sampleRate })); } };
+  // UsbOutput: a DAC that takes `speed` seconds of sound a second, and Android's answers about it
+  const usb = (w.__usb = { dacs: [{ name: "Test DAC", formats: [{ rate: 8000, bits: 16 }, { rate: 8000, bits: 32 }] }] as any[], calls: [] as any[], commands: [] as string[], frames: 0, loud: false, queued: 0, speed: 1, rate: 0, playing: false, started: false, wake: -1, on: {} as Record<string, any> });
+  const answer = (data: string) => w.dreepyPcm.onmessage?.({ data });
+  w.dreepyPcm = {
+    onmessage: null,
+    postMessage(d: ArrayBuffer | string) {
+      if (!usb.rate) return;
+      if (typeof d === "string") {
+        usb.commands.push(d);
+        if (d === "play") usb.playing = true;
+        if (d === "pause") usb.playing = false;
+        if (d === "flush") { usb.queued = 0; usb.started = false; }
+        if (d === "drain") usb.started = true;
+        if (d.startsWith("wake:")) usb.wake = Number(d.slice(5));
+        return;
+      }
+      const samples = new Float32Array(d);
+      usb.frames += samples.length / 2;
+      usb.loud ||= samples.some((v) => v !== 0);
+      usb.queued += samples.length / 2;
+      setTimeout(() => answer(`q:${Math.round(usb.queued)}`));
+    },
+  };
+  setInterval(() => {
+    usb.started ||= usb.queued >= usb.rate * 0.4;
+    if (usb.playing && usb.started) usb.queued = Math.max(0, usb.queued - usb.rate * 0.05 * usb.speed);
+    if (usb.wake >= 0 && usb.queued <= usb.wake) { usb.wake = -1; answer(`low:${Math.round(usb.queued)}`); }
+  }, 50);
+  let open: any = null;
+  const usbCall = (method: string, o: any) => {
+    usb.calls.push({ method, ...o });
+    if (method === "devices") return { sdk: 34, devices: usb.dacs };
+    if (method === "close") { open = null; usb.rate = 0; return {}; }
+    if (method === "status") return open ?? { open: false, sdk: 34 };
+    const dac = usb.dacs.find((d) => !o.device || d.name === o.device);
+    if (!dac) return { ok: false, reason: "No USB DAC is connected" };
+    if (!dac.formats.some((f: any) => f.rate === o.rate)) return { ok: false, reason: `${dac.name} does not take ${o.rate / 1000} kHz` };
+    usb.rate = o.rate; usb.queued = 0; usb.playing = usb.started = false; usb.wake = -1;
+    open = { open: true, sdk: 34, device: dac.name, routed: dac.name, rate: o.rate, bits: 32, sourceBits: o.sourceBits, trackRate: o.rate, trackEncoding: 22, accepted: `bit-perfect, ${o.rate} Hz, encoding 22`, bitPerfect: true, underruns: 0, starved: 0, dropped: 0, written: 0, queued: 0 };
+    return { ...open, ok: true };
+  };
   w.Capacitor = {
-    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }],
+    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status"]) }],
     convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
     async nativePromise(plugin: string, method: string, o: any) {
       if (plugin === "Folders") {
@@ -97,10 +141,11 @@ function bridge() {
         return {};
       }
       if (plugin === "PhoneVolume") return w.__phone;
+      if (plugin === "UsbOutput") return usbCall(method, o);
       w.__media.push({ method, ...o });
       return {};
     },
-    nativeCallback(p: string, _m: string, o: any, cb: (e: unknown) => void) { if (p === "PhoneVolume") w.__volume = cb; else w.__action = cb; return Promise.resolve("1"); },
+    nativeCallback(p: string, _m: string, o: any, cb: (e: unknown) => void) { if (p === "PhoneVolume") w.__volume = cb; else if (p === "UsbOutput") usb.on[o.eventName] = cb; else w.__action = cb; return Promise.resolve("1"); },
   };
 }
 
@@ -558,6 +603,121 @@ try {
   check(await now(), "Back from them returns to Now Playing");
   await tap(button("Collapse"));
   await still();
+
+  // USB DAC output (UsbOutput). Off, nothing of it is used and the chain is the website's
+  const dac = () => page.evaluate(() => { const w = window as any, u = w.__usb, c = w.__ctxs.at(-1); return { calls: u.calls.map((x: any) => x.method), opened: u.calls.filter((x: any) => x.method === "open").at(-1), commands: u.commands.join(" "), frames: u.frames, loud: u.loud, contexts: w.__ctxs.length, rate: c?.sampleRate, asked: c?.asked ?? null, state: c?.state }; });
+  const media = () => page.evaluate(() => { const u = (window as any).__media.filter((m: any) => m.method === "update").at(-1); return { state: u.state as string, position: u.position as number }; });
+  const playing = async () => (await media()).state === "playing";
+  const mini$ = async (name: "Play" | "Pause") => { await tap(`.minibar ${button(name)}`); await sleep(500); };
+  if (!(await playing())) await mini$("Play");
+  const before$ = await dac();
+  check(!before$.calls.some((c: string) => c !== "devices") && before$.frames === 0 && before$.contexts === 1 && before$.asked === null, "USB output off: nothing of it is used, one context at the browser's rate", JSON.stringify([before$.calls, before$.contexts, before$.asked]));
+  const settings = async () => {
+    await tap(button("More"));
+    await still();
+    await page.getByRole("menuitem", { name: "Settings" }).tap();
+    await still();
+    await page.locator(".page .item", { hasText: "Headphones & volume" }).tap();
+    await still(); await sleep(600);
+  };
+  const leave = async () => { await tap(".page " + button("Back")); await still(); await tap(".page " + button("Back")); await still(); };
+  const card = page.locator(".page .usb");
+  // not scrollIntoViewIfNeeded: centring would also scroll the shell's clipped frame, which no finger can
+  const into = (l: any) => l.evaluate((e: Element) => e.scrollIntoView({ block: "nearest" }));
+  const press = async (l: any) => { await still(); await into(l); await l.tap(); };
+  const flip = () => press(card.getByRole("switch"));
+  const named = (name: string) => card.getByRole("button", { name });
+  await settings();
+  await into(card);
+  await shot("bp-1-off");
+  await flip();
+  await still();
+  check((await card.innerText()).includes("Turn your DAC or amplifier down first") && !(await dac()).calls.includes("open") && (await playing()), "switching on first warns, and nothing changes yet");
+  await shot("bp-2-warning");
+  await press(named("Cancel"));
+  await still();
+  check((await card.getByRole("switch").getAttribute("aria-checked")) === "false", "Cancel leaves it off");
+  const at = (await media()).position;
+  await flip();
+  await press(named("Turn on"));
+  await sleep(1500);
+  const on = await dac();
+  check(!(await playing()), "turning it on leaves a playing song paused");
+  check(on.opened?.rate === 8000 && on.opened?.sourceBits > 0 && on.rate === 8000 && on.asked === 8000, "the chain runs at the song's rate", JSON.stringify([on.opened, on.rate]));
+  check((await media()).position >= at - 0.5, "where it was", `${at} -> ${(await media()).position}`);
+  await into(card);
+  check((await card.innerText()).includes("Direct to DAC") && (await card.innerText()).includes("Android confirmed"), "the status says what Android confirmed");
+  await shot("bp-3-on");
+  check((await followRow.innerText()).includes("Not used while"), "the phone's volume is not followed for it");
+  await press(named("Diagnostics"));
+  await sleep(1300);
+  await into(card.locator("pre"));
+  check((await card.locator("pre").innerText()).includes("accepted by Android: bit-perfect, 8000 Hz"), "the diagnostics can be read out");
+  await shot("bp-4-diagnostics");
+  await leave();
+  await mini$("Play");
+  const a = await dac();
+  await sleep(3000);
+  const b = await dac();
+  check(b.frames - a.frames > 8000 && b.frames - a.frames < 40000 && !b.loud, "playing sends the chain's samples at the DAC's pace (these songs are silence)", `${b.frames - a.frames} frames in 3 s`);
+  await page.evaluate(() => ((window as any).__usb.speed = 0.3));
+  let held = 0;
+  for (let i = 0; i < 80; i++) { await sleep(100); if ((await dac()).state === "suspended") held++; }
+  const slow = await dac();
+  await sleep(2000);
+  const slower = await dac();
+  check(held > 10 && slower.frames - slow.frames < 12000, "a slower DAC holds the context back", `held ${held}/80, ${slower.frames - slow.frames} frames in 2 s`);
+  await page.evaluate(() => ((window as any).__usb.speed = 1));
+  await sleep(3000);
+  const again = await dac();
+  await sleep(2000);
+  check((await dac()).frames - again.frames > 6000, "and it goes on when the DAC has caught up");
+  await mini$("Pause");
+  const p1 = await dac();
+  await sleep(1200);
+  check((await dac()).frames === p1.frames && /pause/.test(p1.commands), "paused, nothing is sent");
+  await tap(".minibar .what");
+  await still();
+  const flushes = (await dac()).commands.split("flush").length;
+  await tap(`.now ${button("Play")}`).catch(() => {});
+  await sleep(300);
+  const sbar = await centre(".now .seek [role=slider]");
+  await swipe(sbar.x - sbar.width / 4, sbar.y, sbar.x + sbar.width / 4, sbar.y);
+  await sleep(500);
+  check((await dac()).commands.split("flush").length > flushes, "a seek drops what waits");
+  const n = (await dac()).commands.split("flush").length;
+  await tap(`.now ${button("Next track")}`);
+  await sleep(1500);
+  check((await dac()).commands.split("flush").length > n && (await playing()) && (await dac()).contexts === again.contexts, "the next song goes on on the same chain");
+  await tap(button("Collapse"));
+  await still();
+
+  // the DAC is pulled out
+  await page.evaluate(() => { const u = (window as any).__usb; u.dacs = []; u.rate = 0; u.on.lost({ reason: "The DAC was unplugged" }); });
+  await sleep(1500);
+  const gone = await dac();
+  check(!(await playing()) && gone.asked === null, "unplugged: paused, the chain back at the browser's rate", JSON.stringify([gone.rate, gone.asked]));
+  await mini$("Play");
+  await sleep(1000);
+  check((await playing()) && (await dac()).frames === gone.frames, "and plays the normal way when asked to", JSON.stringify([await media(), (await dac()).frames - gone.frames]));
+  await settings();
+  await into(card);
+  check((await card.innerText()).includes("Playing the normal way") && (await card.innerText()).includes("No USB DAC is connected"), "with the reason");
+  await shot("bp-5-no-dac");
+  // and a DAC that cannot take the rate comes
+  await page.evaluate(() => { const u = (window as any).__usb; u.dacs = [{ name: "Test DAC", formats: [{ rate: 44100, bits: 16 }] }]; u.on.devices({}); });
+  await sleep(1500);
+  check(!(await playing()) && (await card.innerText()).includes("does not take 8 kHz") && (await dac()).asked === null, "a rate the DAC does not take plays the normal way, and says so");
+  await into(card);
+  await shot("bp-6-rate");
+  await flip();
+  await sleep(800);
+  await leave();
+  await mini$("Play");
+  const offAgain = await dac();
+  await sleep(1000);
+  check((await playing()) && offAgain.asked === null && (await dac()).frames === offAgain.frames, "switched off it is as before");
+  await mini$("Pause");
 
   // the Atmos song: its mark, the view, the Isolation tab
   await page.getByRole("tab", { name: "Tracks" }).tap();
