@@ -50,7 +50,7 @@
 {#if preview.view === "response"}<div class="volhd">Volume</div>{/if}
 <LevelScale label="Preview level" value={level} min={along[0]} max={along[1]} limit={range[1]} left={preview.view === "volume" ? PL : 9} right={preview.view === "volume" ? PR : 9} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { if (preview.follow) setListeningLevel(v); else preview.slider = v; }} />
 <div class="ctl">
-  {#if inexact}<span class="est" use:tip={features.systemVolume ? "The exact sensitivity and amp output are not set (Volume, under Advanced). The boost works all the same." : "The system volume is not read, so Dreepy estimates how loud it is. The boost works all the same."}>Estimated level</span>{/if}
+  {#if inexact}<span class="est" use:tip={features.systemVolume ? "The exact sensitivity and amp output are not set (Volume, under Headphones). The boost works all the same." : "The system volume is not read, so Dreepy estimates how loud it is. The boost works all the same."}>Estimated level</span>{/if}
   {#if !marks.length}
     <button class="btn" onclick={onsetup}>Set markers</button>
   {/if}

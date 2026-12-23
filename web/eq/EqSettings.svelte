@@ -23,7 +23,6 @@
   import ListeningOn from "./ListeningOn.svelte";
   import LiveMath from "./LiveMath.svelte";
   import LoudnessLab from "./LoudnessLab.svelte";
-  import MagicFinder from "./MagicFinder.svelte";
   import NeedsPlayer from "./NeedsPlayer.svelte";
   import { eqName, mac } from "./globalText";
   import Output from "./Output.svelte";
@@ -90,7 +89,6 @@
         <details><summary><Icon name="chevron-right" size={16} />Fine-tune</summary>
           <div class="fine">
             <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Bands</h3></div><Groups /></section>
-            <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Automatic fit</h3></div><MagicFinder /></section>
           </div></details>
         {#if !nav.standalone && s.earResults.length}<EarHistory />{/if}
       {:else if nav.standalone}
