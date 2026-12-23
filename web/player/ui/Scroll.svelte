@@ -16,7 +16,7 @@
   const pos = $derived(total > height ? (top / (total - height)) * (track - thumb) : 0);
 
   function wake() { busy = true; clearTimeout(timer); timer = setTimeout(() => (busy = false), 1000); }
-  function onscroll() { top = el.scrollTop; left = el.scrollLeft; if (memo) scrollMemo.set(memo, top); wake(); }
+  function onscroll() { if (!el) return; top = el.scrollTop; left = el.scrollLeft; if (memo) scrollMemo.set(memo, top); wake(); }
   export function scrollTo(y: number) { el?.scrollTo({ top: y }); }
 
   $effect(() => {
@@ -29,7 +29,7 @@
   });
   $effect(() => {
     const y = memo ? (scrollMemo.get(memo) ?? 0) : 0;
-    untrack(() => { if (el) el.scrollTop = y; }); // gone when the page closes in the same step
+    untrack(() => { el.scrollTop = y; });
   });
   function down(e: PointerEvent) {
     e.preventDefault();
