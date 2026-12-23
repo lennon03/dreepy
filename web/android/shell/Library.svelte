@@ -72,7 +72,7 @@
   .screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg1); }
   header { flex: none; display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 8px 16px 6px 20px; }
   h1 { flex: 1; min-width: 0; font-size: 32px; font-weight: 800; line-height: 40px; }
-  h1.long { font-size: 24px; }
+  h1.long { font-size: 20px; line-height: 24px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } /* "Recently played" and folder names, beside the buttons */
   .back { margin-left: -6px; }
   .group { flex: none; display: flex; padding: 0 4px; border-radius: 23px; }
   .group button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; }
