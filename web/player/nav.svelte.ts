@@ -25,8 +25,8 @@ export interface Confirm { title: string; message: string; label: string; run: (
 export interface Sort { col: string; desc: boolean }
 
 export const SIZES = { sidebar: [225, 175, 350], queue: [275, 225, 800], left: [275, 150, 500], right: [250, 210, 500] } as const;
-/** What shows at the bottom of the sidebar: the volume picture ("gain", as saved by older versions), or one of the visualiser's looks. */
-export const SIDEBAR_VIS = [["gain", "Volume"], ["bars", "Bars"], ["wave", "Wave"], ["rings", "Rings"], ["orbit", "Orbit"], ["mirror", "Mirror"]] as const;
+/** What shows at the bottom of the sidebar: the boost at this volume ("gain", as saved by older versions), or one of the visualiser's looks. */
+export const SIDEBAR_VIS = [["gain", "Boost"], ["bars", "Bars"], ["wave", "Wave"], ["rings", "Rings"], ["orbit", "Orbit"], ["mirror", "Mirror"]] as const;
 export type SidebarVis = (typeof SIDEBAR_VIS)[number][0];
 type Panel = keyof typeof SIZES;
 interface Saved {
@@ -54,6 +54,8 @@ class Nav {
   main = $state<{ page: MainPage; advanced: "general" | "output" }>({ page: "sound", advanced: "general" });
   /** The Volume page should open Advanced at the markers (true) or the limit when it shows; that page takes the flag. */
   toRange = $state<boolean | "limit">(false);
+  /** Advanced should scroll to the sidebar visualiser; VisPicker takes the flag. */
+  toVis = $state(false);
   searchOpen = $state(false);
   /** Track ids waiting for a playlist to be picked. */
   addTo = $state<number[] | null>(null);
@@ -81,8 +83,6 @@ class Nav {
     if (this.panel !== "queue") this.togglePanel("queue");
   }
   private kept: SettingsTab | null = null;
-  /** The volume picture is on screen (bottom of the sidebar, which settings pages replace with their own nav): the gauges in the player bar then stay hidden. */
-  get bigGainBars() { return !this.settings && !this.phone && !this.ui.collapsed && this.ui.sidebarVis === "gain"; }
 
   constructor() {
     const narrow = matchMedia("(max-width: 700px)"); // the same width as in the styles
@@ -109,7 +109,8 @@ class Nav {
     }
     // back from "Needs the music player" (core/places.svelte.ts openPlayer)
     const to = location.hash.slice(1);
-    if (to === "ear" || to === "spatial" || to === "advanced" || to === "library") {
+    if (to === "visualiser") { this.openVisualiser(); history.replaceState(null, "", location.pathname); }
+    else if (to === "ear" || to === "spatial" || to === "advanced" || to === "library") {
       if (to === "ear") { this.eq.tab = "ear"; this.settings = "equalizer"; }
       else if (to === "library") this.settings = "library";
       else { this.main.page = to; this.settings = "main"; }
@@ -127,6 +128,8 @@ class Nav {
     if (this.settings === t && (!main || this.main.page === "sound")) this.settings = null;
     else { if (main) this.main.page = "sound"; this.openTab(t); }
   }
+  /** The settings at the choice of the sidebar visualiser. */
+  openVisualiser() { this.main.page = "advanced"; this.main.advanced = "general"; this.toVis = true; this.openTab("main"); }
   /** The panel on the right: the queue or the lyrics, one at a time. The button of the one that shows closes it. */
   togglePanel(p: "queue" | "lyrics") {
     const open = this.panel !== p || (this.phone && !!this.settings);

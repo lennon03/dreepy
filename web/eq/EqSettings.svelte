@@ -8,7 +8,8 @@
   import { install, installApp } from "../core/install.svelte";
   import { currentPlace } from "../core/mode.svelte";
   import { reveal } from "../motion";
-  import { SIDEBAR_VIS, nav } from "../player/nav.svelte";
+  import { nav } from "../player/nav.svelte";
+  import VisPicker from "../player/VisPicker.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Scroll from "../player/ui/Scroll.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -72,8 +73,7 @@
       {:else if part === "advanced"}
         {#if !mac}<div class="which"><Seg label="Advanced" value={nav.main.advanced} options={[{ id: "general", label: "General" }, { id: "output", label: eqName() }]} onpick={(v) => (nav.main.advanced = v)} /></div>{/if}
         {#if nav.main.advanced === "output" && !mac}<Output />{:else}
-        {#if there}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser</div>
-          <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
+        {#if there}<VisPicker />{/if}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Loudness lab (experimental)</h3></div>{#if there}<LoudnessLab />{:else}<NeedsPlayer at="advanced" />{/if}</section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Export and reset</h3></div><ExportReset /></section>
         <details><summary><Icon name="chevron-right" size={16} />Live math</summary><div class="fine"><LiveMath /></div></details>
