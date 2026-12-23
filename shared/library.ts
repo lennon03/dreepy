@@ -20,7 +20,7 @@ const CMP: Record<TrackSort, (a: Track, b: Track) => number> = {
   title: (a, b) => coll.compare(a.title, b.title),
   artist: (a, b) => coll.compare(a.artist, b.artist) || albumOrder(a, b),
   album: albumOrder,
-  albumArtist: (a, b) => coll.compare(a.albumArtist, b.albumArtist) || albumOrder(a, b),
+  albumArtist: (a, b) => coll.compare(a.albumArtist, b.albumArtist) || (a.year ?? 0) - (b.year ?? 0) || albumOrder(a, b),
   year: (a, b) => (a.year ?? 0) - (b.year ?? 0) || albumOrder(a, b),
   added: (a, b) => a.addedAt - b.addedAt,
   length: (a, b) => a.durationSec - b.durationSec,

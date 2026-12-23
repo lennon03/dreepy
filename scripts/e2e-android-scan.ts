@@ -123,7 +123,7 @@ async function add(page: any) {
   await page.evaluate(() => (window as any).dreepyBack());
   await sleep(700);
   // the songs are a tap from the library's front page, which is remembered
-  await page.locator(".library .view-row", { hasText: "Songs" }).tap({ timeout: 8000 });
+  await page.locator(".library .view-row", { hasText: "All songs" }).tap({ timeout: 8000 });
 }
 const stored = (page: any): Promise<{ title: string; unread?: boolean; trackGainDb: number | null }[]> => page.evaluate(() => new Promise((done, fail) => {
   const open = indexedDB.open("dreepy");

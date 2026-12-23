@@ -29,10 +29,10 @@
   /** On its way from `level` to `to`: p of the way, the other layout scrolled to `scroll`, the list still at `from`. */
   let move = $state.raw<{ to: number; p: number; from: number; scroll: number; a: number } | null>(null);
   const B = $derived(move ? layout(move.to, usable) : null);
-  let releasing = false;
+  let goal: 0 | 1 | null = null; // where it is let go to; null: the fingers have it
   const anim = sheet((p) => {
     if (move) move = { ...move, p };
-    if (releasing && (p === 0 || p === 1)) finish(p === 1);
+    if (p === goal) finish(p === 1);
   });
   const view_ = () => box.querySelector<HTMLElement>(".view")!;
   /** `x`, `y`: the point that stays put, in the list's box. */
@@ -41,7 +41,7 @@
     move = { to, p: 0, from, scroll: keepInPlace(L, layout(to, usable), a, from, items.length, head, h), a };
   }
   function finish(there: boolean) {
-    releasing = false;
+    goal = null;
     const m = move;
     if (!m) return;
     flushSync(() => { if (there) ui.zoom = { ...ui.zoom, [view]: m.to }; move = null; });
@@ -51,8 +51,8 @@
   export function zoomTo(to: number) {
     if (to === level || move) return;
     begin(to, width / 2, h / 3);
-    releasing = true;
     anim.drag(0);
+    goal = 1;
     anim.to(true);
   }
   // the menu asks by naming the level
@@ -68,7 +68,7 @@
   const spread = (e: TouchEvent) => Math.hypot(e.touches[0]!.clientX - e.touches[1]!.clientX, e.touches[0]!.clientY - e.touches[1]!.clientY);
   function touchstart(e: TouchEvent) {
     if (e.touches.length !== 2) return;
-    if (releasing) finish(true);
+    if (goal !== null) finish(goal === 1);
     const r = box.getBoundingClientRect();
     pinch = { d: spread(e) || 1, x: (e.touches[0]!.clientX + e.touches[1]!.clientX) / 2 - r.left, y: (e.touches[0]!.clientY + e.touches[1]!.clientY) / 2 - r.top };
     // only while two fingers are down: a listener that may stop the scroll would otherwise slow every one
@@ -78,7 +78,7 @@
     if (!pinch || e.touches.length < 2) return;
     if (e.cancelable) e.preventDefault();
     pinched = performance.now();
-    if (releasing) return;
+    if (goal !== null) return;
     const step = pinchStep(spread(e) / pinch.d, level);
     if (step.to === level) { if (move) anim.drag(0); return; }
     if (!move || move.to !== step.to) { move = null; begin(step.to, pinch.x, pinch.y); }
@@ -94,8 +94,8 @@
     pinched = performance.now();
     box.removeEventListener("touchmove", touchmove);
     if (!move) return;
-    releasing = true;
-    anim.to(move.p > 0.35);
+    goal = move.p > 0.35 ? 1 : 0;
+    anim.to(goal === 1);
   }
   /** A finger lifting off a pinch is no tap, nor a hold. */
   const calm = () => !pinch && performance.now() - pinched > 350;

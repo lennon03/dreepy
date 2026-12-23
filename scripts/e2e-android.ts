@@ -198,6 +198,7 @@ const centre = async (sel: string) => { const b = (await page.locator(sel).first
 const tap = async (sel: string) => { const c = await centre(sel); await page.touchscreen.tap(c.x, c.y); };
 const button = (name: string) => `button[aria-label="${name}"]`;
 const still = () => sleep(700);
+const VIEW_ROWS = "All songs,Folders,Folder hierarchy,Albums,Artists,Album artists,Genres,Years,Composers,Playlists,Liked,Queue,Most played,Recently played,Recently added,Long";
 
 let failed = 0;
 const check = (ok: boolean, what: string, extra: unknown = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}${extra === "" ? "" : "  " + extra}`); if (!ok) failed++; };
@@ -223,9 +224,9 @@ const openSettings = async (...names: string[]) => {
   await openRow(...names);
 };
 /** To one of the library's lists, from wherever in the library. */
-const openList = async (name: "Songs" | "Albums" | "Artists" | "Playlists" | null) => {
-  if (await page.locator(".library .screen .back").count()) { await tap(".library .screen .back"); await still(); }
-  if (name) { await page.locator(".library .view-row", { hasText: name }).tap(); await still(); }
+const openList = async (name: "Songs" | "Albums" | "Album artists" | "Playlists" | null) => {
+  for (let i = 0; i < 4 && (await page.locator(".library .screen .back").count()); i++) { await tap(".library .screen .back"); await still(); }
+  if (name) { await page.locator(".library .view-row").filter({ hasText: new RegExp(`^${name === "Songs" ? "All songs" : name}$`) }).tap(); await still(); }
 };
 /** Now Playing's ⋯ menu, or its sound output menu: one of the entries. */
 const nowMenu = async (which: "More" | "Sound output", item: string) => {
@@ -253,7 +254,7 @@ try {
   await still();
   check(!(await visible(".page")), "for the library");
   await shot("01b-library");
-  check((await page.locator(".library .view-row").allInnerTexts()).join() === "Playlists,Artists,Albums,Songs,Liked", "the library's front page: a row for each list, and Liked");
+  check((await page.locator(".library .view-row").allInnerTexts()).join() === VIEW_ROWS, "the library's front page: a row for each view");
   check((await page.evaluate(() => getComputedStyle(document.querySelector(".library .screen")!).backgroundColor)) === "rgb(0, 0, 0)", "on black");
   await openList("Songs");
   await page.locator("section[aria-label=Songs] .row").first().waitFor();
@@ -263,11 +264,11 @@ try {
   check(rows > 5 && rows < 40, "the track list is virtualised", `${rows} rows in the page`);
 
   // the other lists, and back to the front page
-  check((await page.evaluate(() => (window as any).dreepyBack())) && (await sleep(700), (await page.locator(".library .view-row").count()) === 5), "Back from a list returns to the front page");
+  check((await page.evaluate(() => (window as any).dreepyBack())) && (await sleep(700), (await page.locator(".library .view-row").count()) === 16), "Back from a list returns to the front page");
   await openList("Albums");
   await sleep(1500);
   await shot("03-library-albums");
-  await openList("Artists");
+  await openList("Album artists");
   await sleep(1000);
   await shot("04-library-artists");
   await openList("Playlists");
@@ -282,17 +283,78 @@ try {
   await shot("05-library-playlists");
   await openList("Songs");
 
-  // fast scroll
+  // the letters of a list sorted by name, and the handle of one that is not
+  const scrolled = () => page.evaluate(() => (document.querySelector("section[aria-label=Songs] .view") as HTMLElement).scrollTop);
+  const sortBy = async (name: string) => { await tap(button("Sort")); await still(); await page.getByRole("menuitem", { name, exact: true }).tap(); await still(); };
+  const songRows = () => page.locator("section[aria-label=Songs] .row .t").allInnerTexts();
+  await sortBy("Title");
+  const byTitle = await songRows();
+  check(byTitle.every((t, i) => !i || byTitle[i - 1]!.localeCompare(t, undefined, { sensitivity: "base", numeric: true }) <= 0), "sorted by title", byTitle.slice(0, 3).join(" | "));
+  await sortBy("Descending");
+  check((await songRows())[0]! > byTitle[0]!, "and the other way round");
+  await sortBy("Ascending");
+  const strip = await centre("section[aria-label=Songs] .letters");
+  await swipe(strip.x, strip.y - strip.height / 2 + 4, strip.x, strip.y + strip.height / 2 - 4, { steps: 12, hold: true });
+  await sleep(300);
+  await shot("lib-az-slider");
+  const bubble = await page.locator("section[aria-label=Songs] .bubble").innerText().catch(() => "");
+  check((await scrolled()) > 3000 && /^\p{Lu}$/u.test(bubble), "the letter slider runs through the list and says where", `${bubble} at ${await scrolled()}`);
+  await lift();
+  check(!(await visible("section[aria-label=Songs] .bubble")), "the letter goes when the finger does");
+  await page.evaluate(() => (document.querySelector("section[aria-label=Songs] .view")!.scrollTop = 0));
+  await sortBy("Length");
   await swipe(200, 600, 200, 300, { steps: 5 });
   await sleep(150);
   const thumb = await centre("section[aria-label=Songs] .fast > .thumb");
   await swipe(thumb.x, thumb.y, thumb.x, 520, { steps: 10, hold: true });
   await sleep(400);
-  await shot("06-fast-scroll");
-  check(await page.evaluate(() => (document.querySelector("section[aria-label=Songs] .view") as HTMLElement).scrollTop > 3000), "the handle runs through the list");
+  check((await scrolled()) > 3000, "the handle runs through a list sorted by length");
   await lift();
+  await sortBy("Album artist");
   await page.evaluate(() => (document.querySelector("section[aria-label=Songs] .view")!.scrollTop = 0));
   await still();
+
+  // the five densities: by the menu, and by pinching
+  const density = () => page.locator("section[aria-label=Songs] .zoom").getAttribute("data-level").then(Number);
+  const viewAs = async (name: string) => { await tap(button("View")); await still(); await page.getByRole("menuitem", { name, exact: true }).tap(); await still(); };
+  for (const [i, name] of ["Large covers", "Covers and names", "List", "Text only", "Two columns"].entries()) {
+    await viewAs(name);
+    await sleep(900);
+    await shot(`lib-zoom-${i}`);
+    const cells = await page.locator("section[aria-label=Songs] .cell").count();
+    check((await density()) === i && cells > 3 && cells < 80, `density ${i}: ${name}`, `${cells} cells`);
+  }
+  check((await page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).zoom.tracks)) === 4, "the density is remembered for the list");
+  const two = (x: number, d: number) => [{ x: x - d, y: 450, id: 1 }, { x: x + d, y: 450, id: 2 }];
+  const fingers = (type: string, points: object[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points } as any);
+  const pinch = async (from: number, to: number, hold = false) => {
+    await fingers("touchStart", two(195, from));
+    for (let i = 1; i <= 10; i++) { await sleep(20); await fingers("touchMove", two(195, from + ((to - from) * i) / 10)); }
+    if (!hold) { await fingers("touchEnd", []); await still(); }
+  };
+  await viewAs("List");
+  await pinch(100, 120, true);
+  await sleep(100);
+  await shot("lib-zoom-pinching");
+  const part = await page.evaluate(() => document.querySelector("section[aria-label=Songs] .cells.moving") !== null);
+  check(part && (await density()) === 2, "part way: the layout follows the fingers");
+  await fingers("touchEnd", []);
+  await still();
+  check((await density()) === 1, "letting go past the middle takes the next density", await density());
+  await pinch(120, 86);
+  check((await density()) === 2, "fingers together go back to the list", await density());
+  await pinch(100, 104);
+  check((await density()) === 2 && !(await page.locator("section[aria-label=Songs] .cells.moving").count()), "a small pinch springs back");
+  check(!(await visible(".mini")) && !(await visible("[role=menu]")), "a pinch is no tap");
+
+  // picking more than one
+  await page.getByRole("button", { name: "Select", exact: true }).tap();
+  await page.locator("section[aria-label=Songs] .row").nth(0).tap();
+  await page.locator("section[aria-label=Songs] .row").nth(2).tap();
+  await still();
+  await shot("lib-select");
+  check((await page.locator("[aria-label=Selection]").innerText()).includes("2 tracks"), "two rows picked");
+  check((await back()) && (await sleep(500), !(await visible("[aria-label=Selection]"))) && (await visible("section[aria-label=Songs]")), "Back ends the selection, not the list");
 
   // sheets from the bottom
   await tap(button("Sort"));
@@ -683,8 +745,8 @@ try {
   await still();
 
   // ---------- the artist page ----------
-  await openList("Artists");
-  await page.locator("section[aria-label=Artists] .row").first().tap();
+  await openList("Album artists");
+  await page.locator('section[aria-label="Album artists"] .row').first().tap();
   await still(); await sleep(800);
   await shot("4b-artist");
   await back();
@@ -718,7 +780,7 @@ try {
   await still();
   check((await back()) && (await sleep(700), !(await now())) && (await visible(".search")), "Back closes Now Playing over the search");
   check((await back()) && (await sleep(700), !(await visible(".search"))), "Back closes the search");
-  check((await back()) && (await sleep(700), (await page.locator(".library .view-row").count()) === 5), "Back goes from a list to the library's front");
+  check((await back()) && (await sleep(700), (await page.locator(".library .view-row").count()) === 16), "Back goes from a list to the library's front");
   check(!(await back()), "at the root Back is left to Android");
   await openList("Albums");
 
