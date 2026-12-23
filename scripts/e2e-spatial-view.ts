@@ -539,6 +539,23 @@ try {
       check((await page.locator(".room .pad [role=status]").textContent()) === "Facing front", "a double click faces front again");
       await pad.press("ArrowLeft");
       check((await page.locator(".room .pad [role=status]").textContent()) === "10° left", "the arrow keys turn it too");
+      // the same state the other way round: the head stays and the sound goes round it
+      const way = (name: string) => page.locator(".room .pad").getByRole("button", { name, exact: true }).click();
+      const status = () => page.locator(".room .pad [role=status]").textContent();
+      await way("Sound");
+      check((await status()) === "Sound from 10° right", "Sound shows the same pose: head left is sound from the right", (await status()) ?? "");
+      await pad.press("ArrowRight");
+      check((await status()) === "Sound from 20° right", "the right arrow moves the sound right");
+      await pad.dblclick();
+      check((await status()) === "Sound from straight ahead", "a double click puts the sound in front");
+      await drag(112, 0);
+      const ball = await balance();
+      check(Math.abs(ball - 1.7) < 0.4, "dragged to the right, it sounds as the head turned left", `${(await status()) ?? ""}: L over R ${ball.toFixed(1)} dB`);
+      await way("Head");
+      check(/^(89|90|91)° left$/.test((await status()) ?? ""), "back to Head: the same pose", (await status()) ?? "");
+      await way("Sound");
+      check((await page.evaluate(() => JSON.parse(localStorage.getItem("sev-ui") ?? "{}").headView)) === "sound", "the choice is remembered");
+      await way("Head");
       const before = await v(page, "__stalls");
       for (let i = 0; i < 6; i++) await drag(i % 2 ? -100 : 100, i % 2 ? 40 : -40);
       check((await v(page, "__stalls")) === before, "turning it does not stall the song");

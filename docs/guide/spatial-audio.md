@@ -55,7 +55,7 @@ Click the cube button in the player bar, or **Spatial** next to the song's name.
 
 ## Turning your head
 
-While an Atmos song plays on a head model, **Turn head** in the Spatial audio view shows a head under the room. Drag it to turn your head: the sound stays where it is in the room, so what was in front moves to one ear. The arrow keys turn it too. Double-click it, or press **Front**, to face front again. There is no head tracker to set up: the head moves only when you move it.
+While an Atmos song plays on a head model, **Turn head** in the Spatial audio view shows a head under the room. Drag it to turn your head: the sound stays where it is in the room, so what was in front moves to one ear. The arrow keys turn it too. Double-click it, or press **Front**, to face front again. There is no head tracker to set up: the head moves only when you move it. Pick **Sound** beside it to see the same thing the other way round: the head stays still and you drag a ball around it, to where the front of the mix should come from.
 
 - You can turn all the way round, and look up or down as far as 60°.
 - Seen from **Listener**, the picture turns with your head, and dragging the picture turns the head too. The other views stay where they are.
