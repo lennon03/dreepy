@@ -388,7 +388,7 @@ function furnish(scene: Scene, renderer: WebGLRenderer, texel: { value: number }
   // a stereo song's two speakers come closer, and the TV goes between them; from the listener they stay where they are
   let paired = 0, shaped = 1, moved = "";
   function place(t: number): void {
-    const near = paired * (1 - t), side = paired * t, key = `${near} ${side} ${shaped}`;
+    const near = paired * (1 - t), side = paired * t, key = `${near} ${side} ${side && shaped}`; // the picture's shape moves only what stands aside
     if (key === moved) return;
     moved = key; eye.now.pair = near;
     eye.update();

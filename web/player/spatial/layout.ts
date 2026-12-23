@@ -125,11 +125,13 @@ export class Eye {
   private all: Box = { left: 0, right: 0, bottom: 0, top: 0 };
   constructor() { this.update(); }
 
-  resize(w: number, h: number): void {
+  resize(w: number, h: number, reshape = true): void {
     this.width = Math.max(1, w); this.height = Math.max(1, h);
-    // a high picture gets a deeper, higher and narrower room
-    const t = Math.round(clamp((1.75 - w / h) / 0.9, 0, 1) * 8) / 8;
-    this.shape = this.furnished ? { w: 6, d: mix(4.5, 5.3, t), h: mix(1.9, 2.25, t) } : { w: mix(6.2, 4.5, t), d: mix(4.1, 4.9, t), h: mix(1.9, 2.4, t) };
+    // a high picture gets a deeper, higher and narrower room (without `reshape`, the room stays as it is for now)
+    if (reshape) {
+      const t = Math.round(clamp((1.75 - w / h) / 0.9, 0, 1) * 8) / 8;
+      this.shape = this.furnished ? { w: 6, d: mix(4.5, 5.3, t), h: mix(1.9, 2.25, t) } : { w: mix(6.2, 4.5, t), d: mix(4.1, 4.9, t), h: mix(1.9, 2.4, t) };
+    }
     this.update();
   }
   /** Its place in the room, and the way it looks. */
@@ -170,6 +172,8 @@ export class Eye {
     to.y = clamp(to.y + y, -(all.top - all.bottom) * free, (all.top - all.bottom) * free);
   }
   back(): void { this.go(this.spot); }
+  /** Whether it is still on its way. */
+  get moving(): boolean { return (["az", "pitch", "zoom", "x", "y", "pair", "inside"] as const).some((i) => this.to[i] !== this.now[i]); }
   /** Goes on towards `to`. Returns whether it moved. */
   step(dt: number, still: boolean): boolean {
     let moved = false;

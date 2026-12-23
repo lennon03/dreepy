@@ -26,6 +26,8 @@ export interface Look {
   /** Things in the room, drawn in pixels of `texel` room units. `inside`: how far the eye is in, 1 at the listener's head. */ furnish?: (scene: Scene, renderer: WebGLRenderer, texel: { value: number }, shape: Shape, inside: { value: number }) => Furniture;
 }
 export const STUDIO: Look = { bg: "#121213", dim: "#8f8f9b", object: "#f1f2f4", name: "#b1b3b9", colors: BAND_COLORS };
+/** The built app does not ask after each shader's errors: asking waits for the compiler. */
+const BUILT = typeof DREEPY_BUILT !== "undefined";
 const NEAR = 1, FAR = 40;
 const num = (v: number) => v.toFixed(4);
 const vec = (c: string) => { const { r, g, b } = new Color(c); return `vec3(${num(r)},${num(g)},${num(b)})`; };
@@ -149,8 +151,10 @@ export class Room {
     this.colors = look.colors.map((c) => new Color(c));
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
+    this.renderer.debug.checkShaderErrors = !BUILT;
     this.renderer.setClearColor(look.bg, 1);
     this.renderer.info.autoReset = false;
+    canvas.addEventListener("webglcontextrestored", this.restored); // after the renderer's own
 
     const SPK = `uniform vec4 spk[${NCH}];uniform vec2 row[${NCH}];${TURN}`;
     if (!look.furnish) {
@@ -364,16 +368,31 @@ export class Room {
   }
   private setSharpness(dpr: number): void { this.dpr = dpr; this.renderer.setPixelRatio(Math.min(2, dpr) * STEPS[this.sharp.step]!); }
 
+  /** Has the shaders compiled, where the browser can do that without holding the page, before the first picture needs them. */
+  async warm(): Promise<void> {
+    const { renderer, scene, camera, walls, decor } = this, all = [renderer.compileAsync(scene, camera)];
+    if (walls) for (const m of [walls.base, walls.light]) all.push(renderer.compileAsync(m, camera, scene));
+    if (decor) for (const s of [decor.scene, decor.light.scene]) all.push(renderer.compileAsync(s, decor.camera));
+    await Promise.all(all);
+  }
+
   /** Shows or hides parts of the furnished room, from the next picture on. */
-  show(parts: Parts): void { this.parts = parts; if (this.decor?.things) { this.decor.things.show(parts); this.restage(); } }
-  private restage(): void { if (this.walls) this.walls.stale = true; if (this.decor) { this.decor.stale = true; this.renderer.shadowMap.needsUpdate = true; } }
+  show(parts: Parts): void {
+    if (parts.walls === this.parts.walls && parts.speakers === this.parts.speakers) return;
+    this.parts = parts;
+    if (this.decor?.things) { this.decor.things.show(parts); this.restage(); this.renderer.shadowMap.needsUpdate = true; }
+  }
+  /** Draws what stays still anew, with the next picture. Not the shadows: they change only with what casts them. */
+  private restage(): void { if (this.walls) this.walls.stale = true; if (this.decor) this.decor.stale = true; }
+  /** The browser gave the graphics back after taking them: all that was drawn once is gone, the shadows too. */
+  private restored = (): void => { this.restage(); this.renderer.shadowMap.needsUpdate = true; };
 
   /** Fits a picture of this size (css pixels). Returns what a logo takes there, in room units. */
-  resize(eye: Eye, w: number, h: number, dpr: number): number {
+  resize(eye: Eye, w: number, h: number, dpr: number, reshape = true): number {
     this.sharp = resized(this.sharp, w * h * Math.min(2, dpr) ** 2);
     this.setSharpness(dpr);
     this.renderer.setSize(w, h, false);
-    eye.resize(w, h);
+    eye.resize(w, h, reshape);
     const { shape } = eye, key = `${shape.w} ${shape.d} ${shape.h}`;
     if (key !== this.shaped) {
       this.shaped = key;
@@ -385,12 +404,21 @@ export class Room {
         light.geometry = shell(shape, true);
       }
       if (this.decor) {
-        free(this.decor.scene);
-        this.decor.scene.clear();
-        this.decor.scene.background = new Color(this.look.bg);
-        this.decor.things = this.look.furnish!(this.decor.scene, this.renderer, this.decor.texel, shape, this.inside);
-        this.decor.things.show(this.parts);
+        const { decor, renderer } = this, old: Material[] = [];
+        free(decor.scene, old);
+        decor.scene.clear();
+        decor.scene.background = new Color(this.look.bg);
+        decor.things = this.look.furnish!(decor.scene, renderer, decor.texel, shape, this.inside);
+        decor.things.show(this.parts);
+        if (old.length) { // the new room's materials take the old ones' shaders before those are let go: nothing is compiled again
+          renderer.setRenderTarget(decor.plain);
+          renderer.compile(decor.scene, decor.camera);
+          renderer.setRenderTarget(null);
+          old.forEach(drop);
+        }
+        this.paired = -1; // the new things stand apart until they are told
       }
+      this.seenFrom = "";
     }
     this.restage();
     const k = eye.k * eye.now.zoom;
@@ -564,20 +592,26 @@ export class Room {
     if (this.walls) { const { base, light, still, glow } = this.walls; for (const m of [base, light]) { m.geometry.dispose(); (m.material as Material).dispose(); } still.dispose(); glow.dispose(); }
     if (this.decor) { this.decor.plain.depthTexture?.dispose(); this.decor.plain.dispose(); this.decor.lit.dispose(); free(this.decor.scene); free(this.decor.light.scene); }
     free(this.scene);
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.restored);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
 }
 /** Names and logos are a little smaller in a small picture. `k`: room units per css pixel, without zoom. */
 const scaleOf = (k: number): number => Math.min(1, Math.max(0.82, 1 / k / 95));
-function free(scene: Scene): void {
+/** Frees what a scene holds. With `kept`, the materials are put there instead, for the caller to drop. */
+function free(scene: Scene, kept?: Material[]): void {
   scene.traverse((o) => {
     const m = o as Mesh;
     m.geometry?.dispose();
     (o as DirectionalLight).shadow?.dispose();
-    const x = m.material as (Material & { map?: Texture | null; gradientMap?: Texture | null }) | undefined;
-    (x as ShaderMaterial | undefined)?.uniforms?.map?.value?.dispose?.();
-    x?.map?.dispose(); x?.gradientMap?.dispose();
-    x?.dispose();
+    const x = m.material as Material | undefined;
+    if (x) { if (kept) kept.push(x); else drop(x); }
   });
+}
+function drop(material: Material): void {
+  const x = material as Material & { map?: Texture | null; gradientMap?: Texture | null };
+  (material as ShaderMaterial).uniforms?.map?.value?.dispose?.();
+  x.map?.dispose(); x.gradientMap?.dispose();
+  x.dispose();
 }
