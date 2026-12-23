@@ -108,7 +108,7 @@
 <style>
   .change { font-weight: 600; color: var(--link); }
   /* the system bars are outside the page already (Capacitor pads the WebView), so the safe-area variables are only for one that does not */
-  .shell { --bar: 64px; position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .shell { --bar: 60px; position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .main { position: relative; height: 100%; display: flex; flex-direction: column; }
   .stack { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .base, .page { position: absolute; inset: 0; background: var(--bg1); }
@@ -126,5 +126,5 @@
   .minibar { flex: none; border-top: 1px solid var(--border); }
   .minibar:empty { display: none; }
   .cut { flex: none; padding: 6px 12px; font-size: 13px; line-height: 18px; color: var(--error); }
-  :global(.toasts) { bottom: 140px !important; }
+  :global(.toasts) { bottom: 136px !important; }
 </style>
