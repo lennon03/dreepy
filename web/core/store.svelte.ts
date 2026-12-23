@@ -567,9 +567,16 @@ class Player {
     let render: SpatialRender | undefined;
     this.spatialPlay = null;
     // Access first, while the click still counts (the prompt needs one): measuring cannot ask, and without it would guess the gain
-    try { await backend.askAccess(t.id); }
+    let read: Track | void;
+    try { read = await backend.askAccess(t.id); }
     catch (e) { if (token === this.token) { this.gaining = false; this.fail(token, e, (e as Error).message); } return; }
     if (token !== this.token) return;
+    if (read) { // listed before its file was read: gain and Atmos are only known now
+      Object.assign(t, read);
+      const listed = app.tracks.find((x) => x.id === t.id);
+      if (listed) Object.assign(listed, read);
+      this.durationSec = t.durationSec;
+    }
     this.locked.clear();
     void this.measureQueue(); // the songs ahead could not be read before
     if (t.spatial) {

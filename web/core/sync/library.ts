@@ -10,7 +10,7 @@ import { fingerprint, listFiles } from "./files";
 import { key, safePath } from "./paths";
 import { LIKES, applyOp, type ListOp, type Manifest } from "./plan";
 
-interface StoredTrack extends Track { folderId: number; path: string }
+interface StoredTrack extends Track { folderId: number; path: string; unread?: boolean }
 
 /** The library's folders that can be synced, and how many songs were added one by one (they belong to no folder). */
 export async function syncFolders(): Promise<{ folders: { id: number; name: string; handle: DirHandle }[]; singles: number }> {
@@ -36,7 +36,7 @@ export async function localManifest(folderId: number, device: string, writable: 
   const { files, handles, bad } = await listFiles(folder.handle);
   const tracks = await tracksOf(folderId);
   const byPath = new Map(tracks.map((t) => [key(t.path), t])), byId = new Map(tracks.map((t) => [t.id, t.path]));
-  for (const f of files) { const t = byPath.get(key(f.path)); if (t?.durationSec) f.sec = Math.round(t.durationSec); }
+  for (const f of files) { const t = byPath.get(key(f.path)); if (t?.durationSec && !t.unread) f.sec = Math.round(t.durationSec); }
   const playlists = await api.getPlaylists();
   const songs = (p: Playlist) => p.trackIds.flatMap((id) => byId.get(id) ?? []);
   const manifest: Manifest = {

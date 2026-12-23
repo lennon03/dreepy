@@ -2,7 +2,10 @@
 // Read these when something runs, not when a module loads: the host sets them after the imports are done.
 import type { Component } from "svelte";
 import type { ServerMessage, Track } from "../../shared/types";
-import type { DirHandle, FileHandle } from "./web/files";
+import type { DirHandle, FileHandle, Found } from "./web/files";
+
+/** What a host already knows about a song without reading it. Never a gain: the scan reads every file afterwards. */
+export interface QuickTags { title?: string; artist?: string; albumArtist?: string; album?: string; trackNo?: number; discNo?: number; year?: number; durationSec?: number }
 
 export const host = {
   /** The player's screen; null: web/App.svelte. */
@@ -27,6 +30,8 @@ export const host = {
    * but waits for a press of play.
    */
   output: null as null | ((t: Track, src: string) => Promise<{ rate?: number; sink?: (ctx: AudioContext) => Promise<AudioNode>; paused?: boolean }> | null),
+  /** Songs of a folder the host has tags for, by path (the app: Android's media index). `ask`: it may prompt for permission. */
+  quickTags: null as null | ((root: DirHandle, files: Found[], ask: boolean) => Promise<Map<string, QuickTags>>),
   /** A remembered folder was removed from the library. */
   releaseFolder: (_: DirHandle): void => {},
 };
