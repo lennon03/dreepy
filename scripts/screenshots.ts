@@ -271,7 +271,12 @@ export class Cdp {
   }
   send(method: string, params: object = {}, sessionId?: string): Promise<any> {
     const id = ++this.n;
-    return new Promise((ok, no) => { this.waiting.set(id, { ok, no }); this.ws.send(JSON.stringify({ id, method, params, sessionId })); });
+    return new Promise((ok, no) => {
+      // a promise in the page that never settles fails the check, it does not hang it
+      const late = setTimeout(() => { this.waiting.delete(id); no(new Error(`no answer to ${method} in 60 s: ${JSON.stringify(params).slice(0, 160)}`)); }, 60_000);
+      this.waiting.set(id, { ok: (v) => { clearTimeout(late); ok(v); }, no: (e) => { clearTimeout(late); no(e); } });
+      this.ws.send(JSON.stringify({ id, method, params, sessionId }));
+    });
   }
   on(f: (e: Ev) => void) { this.subs.add(f); return () => this.subs.delete(f); }
   close() { try { this.ws.close(); } catch {} }
@@ -310,7 +315,10 @@ export class Page {
     return r.result.value as T;
   }
   async go(path: string) {
-    const loaded = new Promise<void>((ok) => { const off = this.cdp.on((e) => { if (e.sessionId === this.sid && e.method === "Page.loadEventFired") { off(); ok(); } }); });
+    const loaded = new Promise<void>((ok, no) => {
+      const late = setTimeout(() => { off(); no(new Error(`${path} did not load in 60 s`)); }, 60_000);
+      const off = this.cdp.on((e) => { if (e.sessionId === this.sid && e.method === "Page.loadEventFired") { clearTimeout(late); off(); ok(); } });
+    });
     await this.cmd("Page.navigate", { url: this.base + path });
     await loaded;
   }
@@ -734,7 +742,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     });
   // (m) "All effects" off, saved by an older version: nothing is heard that was not, the room file included
   await site("(m) all effects were off", { path: "/seed", seed: true, ...TABS, settings: (s) => { s.eqEnabled = false; s.fixedEnabled = true; s.volumeEqEnabled = true; s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, `document.title === "seed"`, async (p) => {
-    const store = (js: string) => `new Promise((res) => { const r = indexedDB.open("dreepy", 2); r.onsuccess = () => { const t = r.result.transaction("brir", "readwrite"), b = t.objectStore("brir"); const out = (${js})(b); t.oncomplete = () => { r.result.close(); res(out?.result ?? null); }; }; })`;
+    const store = (js: string) => `new Promise((res, rej) => { const r = indexedDB.open("dreepy"); r.onerror = () => rej(r.error); r.onsuccess = () => { const t = r.result.transaction("brir", "readwrite"), b = t.objectStore("brir"); const out = (${js})(b); t.oncomplete = () => { r.result.close(); res(out?.result ?? null); }; }; })`;
     await p.eval(store(`(b) => { b.put({ name: "room.wav", bytes: new ArrayBuffer(44) }, "file"); b.put({ enabled: true, gainDb: 0 }, "opts"); }`));
     await p.go("/settings/spatial"); await p.until(text("room.wav"), "the room file"); await sleep(1500);
     const now = (await lsGet(p, "dreepy:settings")) as Settings, opts = await p.eval<{ enabled: boolean }>(store(`(b) => b.get("opts")`));
@@ -810,7 +818,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     const bass = async () => (await saved(p)).groups[0]!.filters.map((f: { gainDb: number }) => f.gainDb);
     const key = (k: string, n: number) => p.eval(`{ const e = document.querySelector('[aria-label="Bass boost"]'); for (let i = 0; i < ${n}; i++) e.dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", bubbles: true, cancelable: true })); }`);
     const from = await bass();
-    check("(h) band: the groups are on the page, with no Amount and no fold", await p.eval<boolean>(`!document.querySelector("details summary") && !document.querySelector('[aria-label="Boost amount"]')`));
+    check("(h) band: the groups are on the page, with no Amount and no fold", await p.eval<boolean>(`!!document.querySelector(".groups .grp") && !document.querySelector(".groups")?.closest("details") && !__f("summary", "Fine-tune") && !document.querySelector('[aria-label="Boost amount"]')`));
     check("(h) band: closed cards have no filter boxes", await p.eval<boolean>(`!document.querySelector('[aria-label="Bass curve"]')`));
     await key("PageDown", 1); await sleep(900);
     const less = await bass();
