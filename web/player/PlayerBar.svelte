@@ -9,7 +9,6 @@
   import { goArtist, toggleLike } from "./actions";
   import { albumKeyOf, lib } from "./library.svelte";
   import { fmtTime, nav, type Menu } from "./nav.svelte";
-  import GainGauges from "./GainGauges.svelte";
   import Art from "./ui/Art.svelte";
   import Handle from "./ui/Handle.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -106,7 +105,6 @@
       {#if t}<button class="sq" class:cube={t.spatial} class:on={nav.view.kind === "spatial" && !nav.settings} aria-pressed={nav.view.kind === "spatial" && !nav.settings} onclick={() => nav.toggleSpatial()} use:tip={"Visualiser"}><Icon name="cube" size={16} /></button>{/if}
       <button class="sq" class:on={nav.panel === "lyrics"} aria-pressed={nav.panel === "lyrics"} onclick={() => nav.togglePanel("lyrics")} use:tip={"Lyrics"}><Icon name="microphone-2" size={16} /></button>
       <button class="sq" class:on={nav.panel === "queue"} aria-pressed={nav.panel === "queue"} onclick={() => nav.togglePanel("queue")} use:tip={"Queue"}><Icon name="menu-2" size={16} /></button>
-      <GainGauges />
     </div>
   </div>
 </footer>

@@ -26,6 +26,8 @@ A browser can forget picked files when the page reloads. If Dreepy says so, pick
 
 Click an album, then a song. Search, playlists, liked songs and the queue are in the sidebar and the right panel.
 
+At the bottom of the sidebar is a picture of what the volume boost adds or takes away at this volume, with one colour and value per group. Click it to open **Volume boost**. To show something else there, right click it (or press and hold) and choose **Change visualiser…**: the choices are under Settings, **Advanced**, **Sidebar visualiser**.
+
 ## 4. The player volume
 
 The slider in the player bar is the player volume, in %. Without the helper, set your system volume once, to the loudest you would ever want, and use this slider from then on. The more you turn it down, the more bass and treble Dreepy adds. At full volume it adds nothing.
