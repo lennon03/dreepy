@@ -58,6 +58,12 @@ enum Command {
         drain: bool,
     },
     LiveFlush,
+    /// The system volume as a gain on the live sound, for one opening of the device.
+    LiveGain {
+        open: u32,
+        db: f64,
+        mute: bool,
+    },
     Devices,
     Status,
     Quit,
@@ -137,6 +143,7 @@ fn main() {
                 Command::LivePlay => player.live_play(),
                 Command::LiveIdle { drain } => player.live_idle(drain),
                 Command::LiveFlush => player.live_flush(),
+                Command::LiveGain { open, db, mute } => player.live_gain(open, db, mute),
                 Command::Devices => send(&serde_json::json!({ "type": "devices", "devices": player.devices() })),
                 Command::Status => asked = true,
                 Command::Quit => break 'main,
@@ -147,7 +154,7 @@ fn main() {
 
         // say it when something changed, and the position five times a second while playing
         let status = player.status();
-        let key = format!("{:?} {:?} {:?} {:?} {}", status.load, status.state, status.bit_perfect, status.reason, status.error.as_ref().map_or("", |e| e.code));
+        let key = format!("{:?} {:?} {:?} {:?} {} {} {}", status.load, status.state, status.bit_perfect, status.reason, status.error.as_ref().map_or("", |e| e.code), status.open, status.gain_wanted);
         let due = status.state == State::Playing && said_at.elapsed() >= Duration::from_millis(200);
         if asked || due || key != last {
             last = key;

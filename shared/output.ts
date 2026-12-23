@@ -7,6 +7,8 @@
 //                                  -> LiveCommand as text, and the sound as binary messages of 32-bit float, stereo, interleaved,
 //                                     little endian, at the rate given by "open" (at most LIVE_MAX_BYTES each)
 
+import type { LiveVolume } from "./direct";
+
 export interface OutputDevice { id: string; name: string }
 
 export interface OutputStatus {
@@ -15,6 +17,14 @@ export interface OutputStatus {
   /** Live sound: from the page to the device, about. */
   delayMs?: number | null;
   underruns?: number;
+  /** Live sound: who applies the system volume of the device in use, and that volume. Added by the helper. */
+  volume?: LiveVolume;
+  /** From the output program to the helper: the opened device's id, the count of openings, and that it waits for the gain. */
+  endpoint?: string | null;
+  open?: number;
+  gainWanted?: boolean;
+  /** The system's mixer is in the way after all (Linux, a device that is not ALSA): it applies the system volume. */
+  shared?: boolean;
   /** The id the page gave the song; a status for another id is about another page's song. */
   load: string | null;
   state: "idle" | "playing" | "paused" | "ended" | "failed";
@@ -33,6 +43,8 @@ export interface OutputInfo {
   supported: boolean;
   /** This helper can take live sound (Direct to DAC). An older one does not say. */
   live?: boolean;
+  /** It keeps the system volume working in Direct to DAC. A helper that does not say is too old for it. */
+  liveVolume?: boolean;
   problem: string | null;
   devices: OutputDevice[];
   /** The chosen device's id; null is the system's default. */

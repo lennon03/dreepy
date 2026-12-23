@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_SETTINGS, PLAYER_MIN_DB } from "./defaults";
-import { switchCutDb } from "./profiles";
-import { DIRECT_OFF, directStep, heardTime, quieterThanFull, readTakeover, takeOver, volumeOnEntering, volumeOnLeaving, type DirectEffect, type DirectEvent, type DirectState } from "./direct";
+import { PLAYER_MIN_DB } from "./defaults";
+import { DIRECT_OFF, directStep, heardTime, liveVolume, nextGain, openGain, quieterThanFull, standIn, takeoverGiveBack, type DirectEffect, type DirectEvent, type DirectState, type Hardware } from "./direct";
 import { Tap } from "./direct-tap";
 
 function run(events: DirectEvent[], from: DirectState = DIRECT_OFF) {
@@ -14,7 +13,7 @@ function run(events: DirectEvent[], from: DirectState = DIRECT_OFF) {
 describe("Direct to DAC, step by step", () => {
   test("choose, first play, pause, seek, leave", () => {
     const r = run([{ type: "choose" }, { type: "engage" }, { type: "opened" }, { type: "play" }, { type: "flush" }, { type: "idle", drain: false }, { type: "leave" }]);
-    expect(r.names).toEqual(["block", "block", "connect", "shift-volume", "send:open", "send:play", "send:flush", "send:idle", "pause", "send:close", "disconnect", "give-back", "unblock"]);
+    expect(r.names).toEqual(["block", "block", "connect", "send:open", "send:play", "send:flush", "send:idle", "pause", "send:close", "disconnect", "unblock"]);
     expect(r.s).toEqual(DIRECT_OFF);
   });
   test("a dropped connection or an unplugged device pauses, says so and keeps the speakers blocked; the next play tries again", () => {
@@ -23,23 +22,20 @@ describe("Direct to DAC, step by step", () => {
     expect(lost.names).toEqual(["pause", "disconnect", "say"]);
     expect(lost.s.phase).toBe("lost");
     expect(run([{ type: "play" }, { type: "flush" }, { type: "idle", drain: true }, { type: "opened" }], lost.s).all).toEqual([]);
-    // the volume is taken over once, not again
     expect(run([{ type: "engage" }, { type: "opened" }], lost.s).names).toEqual(["block", "connect", "send:open"]);
   });
   test("whatever happens, the speakers come back only by leaving, paused first", () => {
     const events: DirectEvent[] = [{ type: "choose" }, { type: "engage" }, { type: "opened" }, { type: "play" }, { type: "idle", drain: false }, { type: "flush" }, { type: "failed", message: "x" }, { type: "leave" }];
     let seed = 7;
     for (let run_ = 0; run_ < 2000; run_++) {
-      let s = DIRECT_OFF, blocked = false, shifts = 0;
+      let s = DIRECT_OFF, blocked = false;
       for (let i = 0; i < 30; i++) {
         seed = (seed * 1103515245 + 12345) % 2147483648;
         const e = events[(seed >> 16) % events.length]!;
         const [next, fx] = directStep(s, e);
         const names = fx.map((f) => f.do);
         if (names.includes("block")) blocked = true;
-        if (names.includes("unblock")) { expect(e.type).toBe("leave"); expect(names.indexOf("pause")).toBeLessThan(names.indexOf("unblock")); blocked = false; shifts = 0; }
-        if (names.includes("shift-volume")) shifts++;
-        expect(shifts).toBeLessThanOrEqual(1);
+        if (names.includes("unblock")) { expect(e.type).toBe("leave"); expect(names.indexOf("pause")).toBeLessThan(names.indexOf("unblock")); blocked = false; }
         s = next;
         expect(blocked).toBe(s.phase !== "off");
       }
@@ -47,85 +43,78 @@ describe("Direct to DAC, step by step", () => {
   });
 });
 
-describe("the volume on entering", () => {
-  const sys = (db: number, muted = false) => ({ available: true, db, maxDb: 0, muted });
-  test("Dreepy's volume takes the system volume over: what is heard stays the same", () => {
-    expect(volumeOnEntering(0, sys(-18))).toBe(-18);
-    expect(volumeOnEntering(-12, sys(-18))).toBe(-30);
-    expect(volumeOnEntering(-12, sys(0))).toBe(-12);
+const sys = (db: number, muted = false, scalar = 0.5) => ({ available: true, db, maxDb: 0, minDb: -96, scalar, muted });
+const unreadable = { ...sys(0), available: false };
+const hw = (volume: boolean | null, mute: boolean | null): Hardware => ({ volume, mute });
+
+describe("who applies the system volume", () => {
+  test("the decision table: hardware volume and mute, each yes, no or unknown", () => {
+    for (const [volume, db] of [[true, 0], [false, -18], [null, -40]] as const)
+      for (const mute of [true, false, null]) {
+        const s = openGain(hw(volume, mute), sys(-18));
+        expect([s.gain.db, s.gain.mute, s.quiet, liveVolume(s).by]).toEqual([db, false, volume === null, volume ? "dac" : "dreepy"]);
+        // muted: by the device only when it can
+        expect(openGain(hw(volume, mute), sys(-18, true)).gain).toEqual({ db, mute: mute !== true });
+      }
   });
-  test("never louder, whatever is read", () => {
-    for (const player of [0, -5, -30, PLAYER_MIN_DB, NaN, 12])
-      for (const system of [null, sys(-90), sys(6), sys(-10, true), { available: false, db: 0, maxDb: 0, muted: false }, sys(NaN)])
-        expect(volumeOnEntering(player, system)).toBeLessThanOrEqual(Number.isFinite(player) ? Math.min(0, player) : PLAYER_MIN_DB);
+  test("an unreadable volume plays at -40 dB, whatever the device can, and says why", () => {
+    for (const volume of [true, false, null])
+      for (const system of [null, unreadable, sys(NaN)]) {
+        const s = openGain(hw(volume, volume), system);
+        expect([s.gain, s.quiet, liveVolume(s).system]).toEqual([{ db: -40, mute: false }, true, null]);
+        // and stays quiet for that opening, also when a later reading works
+        expect(nextGain(s, sys(0)).gain.db).toBe(-40);
+        expect(nextGain(s, sys(-70)).gain.db).toBe(-70);
+        expect(nextGain(s, sys(0, true)).gain.mute).toBe(volume !== true);
+      }
   });
-  test("muted stays muted, and an unreadable volume means quiet", () => {
-    expect(volumeOnEntering(0, sys(-3, true))).toBe(PLAYER_MIN_DB);
-    expect(volumeOnEntering(0, null)).toBe(-40);
-    expect(volumeOnEntering(-50, null)).toBe(-50);
+  test("never above 0 dB, quiet never louder than the system volume, 0 % is silent", () => {
+    expect(openGain(hw(false, false), sys(6)).gain.db).toBe(0);
+    expect(openGain(hw(null, null), sys(-60)).gain.db).toBe(-60);
+    expect(openGain(hw(false, false), sys(-65, false, 0)).gain.mute).toBe(true);
+    expect(openGain(hw(true, false), sys(-65, false, 0)).gain.mute).toBe(false); // the device's own
+  });
+  test("a changing volume is followed; a reading that fails changes nothing; a new opening decides anew", () => {
+    let s = openGain(hw(false, false), sys(-18));
+    s = nextGain(s, sys(-30));
+    expect(s.gain.db).toBe(-30);
+    for (const bad of [null, unreadable]) expect(nextGain(s, bad)).toBe(s);
+    expect(nextGain(s, sys(-3)).gain.db).toBe(-3);
+    expect(nextGain(s, sys(-30, true)).gain.mute).toBe(true);
+    const dac = openGain(hw(true, true), sys(-18));
+    expect(nextGain(dac, sys(-50, true)).gain).toEqual({ db: 0, mute: false });
+    expect(openGain(hw(false, false), s.system).gain.db).toBe(-30);
+  });
+  test("Linux, the device's own sink gone: the default one is followed down and back, never above the last own reading", () => {
+    const own = sys(-18), first = sys(-10);
+    expect(standIn(own, first, first)).toMatchObject({ db: -18, muted: false });
+    expect(standIn(own, first, sys(-16)).db).toBe(-24);
+    expect(standIn(own, first, sys(0)).db).toBe(-18);
+    expect(standIn(own, first, sys(-10, true)).muted).toBe(true);
+    expect(standIn(own, sys(-10, true), sys(-10, true)).muted).toBe(false); // muted before: another device's business
   });
 });
 
-describe("the volume on leaving", () => {
-  const sys = (db: number, muted = false) => ({ available: true, db, maxDb: 0, muted });
-  /** In with `before` and the system at `then`, the volume set to `used` there (null: untouched), out with the system at `now`. */
-  const round = (before: number, then: ReturnType<typeof sys> | null, used: number | null, now = then) => {
-    const t = takeOver(before, then);
-    return volumeOnLeaving(t, used ?? t.now, now);
-  };
-
-  test("in and out 20 times changes nothing", () => {
-    for (const before of [0, -7.25, -30, -50, -59.9, PLAYER_MIN_DB])
-      for (const system of [0, -0.4, -18.37, -45, -96]) {
-        let v = before;
-        for (let i = 0; i < 20; i++) v = round(v, sys(system), null);
-        expect(v).toBeCloseTo(before, 5);
-      }
+describe("a takeover left by a test build is given back once", () => {
+  const record = (over: object) => JSON.stringify({ before: -6, set: -24, now: -24, system: -18, muted: false, ...over });
+  test("by the old rule", () => {
+    expect(takeoverGiveBack(record({}), sys(-18))).toBe(-6); // untouched: what it was
+    expect(takeoverGiveBack(record({ now: -30 }), sys(-18))).toBe(-12); // turned down stays down
+    expect(takeoverGiveBack(record({ now: 0 }), sys(-18))).toBe(0);
+    expect(takeoverGiveBack(record({}), sys(-10))).toBe(-14);
+    expect(takeoverGiveBack(record({}), null)).toBe(-24); // unreadable: not raised
+    expect(takeoverGiveBack(record({}), sys(-18, true))).toBe(-24);
+    expect(takeoverGiveBack(record({ now: PLAYER_MIN_DB }), sys(-18))).toBe(PLAYER_MIN_DB);
   });
-  test("reloading 20 times changes nothing", () => {
-    let t = { ...takeOver(-6, sys(-18)), now: -31.5 }; // turned down by the person
-    for (let i = 0; i < 20; i++) t = readTakeover(JSON.stringify(t))!;
-    expect(t).toEqual({ before: -6, set: -24, now: -31.5, system: -18, muted: false });
-    for (const bad of [null, "", "{", "3", '{"before":0}', '{"before":0,"set":0,"now":5,"system":0}', '{"before":0,"set":0,"now":0,"system":"x"}']) expect(readTakeover(bad)).toBeNull();
+  test("nothing usable: nothing", () => {
+    for (const bad of [null, "", "{", "3", '{"before":0}', record({ now: 5 }), record({ system: "x" })]) expect(takeoverGiveBack(bad, sys(0))).toBeNull();
   });
-  test("turned down in Direct to DAC: it stays as heard", () => {
-    expect(round(0, sys(-20), -30)).toBe(-10); // heard -30, and -10 with the system's -20 is -30
-    expect(round(-5, sys(-20), -40)).toBe(-20);
-  });
-  test("turned up in Direct to DAC: given back up to what it was before, no further by giving back", () => {
-    expect(round(-10, sys(-20), -20)).toBe(-10);
-    expect(round(-10, sys(-20), 0)).toBe(0); // above even the old slider: left where the person put it
-  });
-  test("the system volume changed in between", () => {
-    expect(round(-6, sys(-20), null, sys(-30))).toBeCloseTo(0, 5); // -30 asks for +4: the range ends at 0, quieter than before
-    expect(round(-16, sys(-20), null, sys(-30))).toBeCloseTo(-6, 5); // as loud as before entering
-    expect(round(-6, sys(-20), null, sys(-10))).toBeCloseTo(-16, 5);
-    expect(round(-6, sys(-20), null, sys(0))).toBeCloseTo(-26, 5);
-  });
-  test("muted, then or now, or by the person: not raised", () => {
-    expect(round(-6, sys(-20, true), null)).toBe(PLAYER_MIN_DB);
-    expect(round(-6, sys(-20), null, sys(-20, true))).toBe(-26);
-    expect(round(-6, sys(-20), PLAYER_MIN_DB)).toBe(PLAYER_MIN_DB);
-    expect(round(PLAYER_MIN_DB, sys(-20), null, sys(-50))).toBe(PLAYER_MIN_DB);
-  });
-  test("a system volume that cannot be read, then or now: never above what the person has", () => {
-    expect(round(0, null, null)).toBe(-40);
-    expect(round(0, sys(-20), null, null)).toBe(-20);
-    expect(round(0, null, null, sys(-20))).toBe(-40);
-    expect(round(-30, null, -10)).toBe(-30);
-  });
-  test("whatever happens: never louder than just heard, and by giving back never louder than before entering", () => {
-    const dbs = [0, -3, -20, -44, PLAYER_MIN_DB], readings = [null, sys(0), sys(-15), sys(-70), sys(-15, true)];
-    for (const before of dbs) for (const then of readings) for (const used of [null, ...dbs]) for (const is of readings) {
-      const t = takeOver(before, then), now = used ?? t.now, out = volumeOnLeaving(t, now, is);
-      expect(out).toBeLessThanOrEqual(0);
-      expect(out).toBeGreaterThanOrEqual(PLAYER_MIN_DB);
-      if (out <= PLAYER_MIN_DB) continue; // silent
-      // what is heard afterwards (the system volume counts again) against what was just heard
-      const heard = out + (is ? (is.muted ? -Infinity : is.db) : 0);
-      if (is) expect(heard).toBeLessThanOrEqual(now + 1e-5);
-      // and against before entering, unless the person's own volume is kept as it is
-      if (then && is && out > now) expect(heard).toBeLessThanOrEqual(before + then.db + 1e-5);
+  test("never louder than just heard, and never above before entering by giving back", () => {
+    const dbs = [0, -3, -20, -44], readings = [null, sys(0), sys(-15), sys(-70)];
+    for (const before of dbs) for (const then of [null, 0, -15, -70]) for (const now of dbs) for (const is of readings) {
+      const out = takeoverGiveBack(record({ before, set: now, now, system: then }), is)!;
+      if (is) expect(out + is.db).toBeLessThanOrEqual(now + 1e-5);
+      if (then !== null && is && out > now) expect(out + is.db).toBeLessThanOrEqual(before + then + 1e-5);
     }
   });
 });
@@ -155,11 +144,4 @@ test("the worklet's chunks: every frame once, in order", () => {
   }
   expect(got.length).toBe(Math.floor((n / 480)) * 960);
   got.forEach((x, i) => expect(x).toBe(i % 2 ? -((i - 1) / 2) : i / 2));
-});
-
-test("a profile switch in Direct to DAC takes every rise of the preamp off the volume", () => {
-  const from = { ...DEFAULT_SETTINGS, preampDb: -6 }, louder = { ...from, preampDb: 0 };
-  expect(switchCutDb(from, louder, 0)).toBeCloseTo(0, 9);
-  expect(switchCutDb(from, louder, 0, true)).toBe(-6);
-  expect(switchCutDb(louder, from, 0, true)).toBeCloseTo(0, 9);
 });

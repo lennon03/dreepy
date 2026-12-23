@@ -36,6 +36,7 @@ namespace Dreepy
             ApoFolder(table);
             Controller(G(vectors, "table"));
             LiveInput();
+            SystemVolumeGain();
             Console.WriteLine(failures == 0 ? "self-test ok: " + checks + " checks" : "self-test FAILED: " + failures + " of " + checks + " checks");
             return failures == 0 ? 0 : 1;
         }
@@ -213,6 +214,32 @@ namespace Dreepy
             Check(Output.LiveLine("no/such", "{\"type\":\"live\",\"cmd\":\"play\"}", null, out open) == null, "a bad page id is refused");
             Check(Output.LiveLine("a", "{\"type\":\"live\",\"cmd\":\"idle\",\"drain\":true}", null, out open) == "{\"cmd\":\"liveidle\",\"drain\":true}", "idle");
             Check(Output.LiveLine("a", "{\"type\":\"live\",\"cmd\":\"close\"}", null, out open) == "{\"cmd\":\"stop\"}", "close");
+        }
+
+        /// <summary>Who applies the system volume in Direct to DAC (the same cases as shared\direct.test.ts).</summary>
+        static void SystemVolumeGain()
+        {
+            Func<float, bool, Volume> v = (db, muted) => new Volume { Available = true, Db = db, Scalar = 0.5f, Muted = muted };
+            var none = new Output.Sound("x", 1, 0, v(-18, false));
+            Check(Near(none.Db, -18, 1e-6) && !none.Mute && !none.Quiet && none.Json().Contains("\"by\":\"dreepy\""), "no hardware volume: applied here");
+            var dac = new Output.Sound("x", 1, 3, v(-18, true));
+            Check(dac.Db == 0 && !dac.Mute && dac.Json().Contains("\"by\":\"dac\""), "hardware volume and mute: nothing here");
+            Check(new Output.Sound("x", 1, 1, v(-18, true)).Mute, "hardware volume, no hardware mute: muted here");
+            var mute = new Output.Sound("x", 1, 2, v(-18, true));
+            Check(Near(mute.Db, -18, 1e-6) && !mute.Mute, "hardware mute only");
+            var unasked = new Output.Sound("x", 1, -1, v(-18, false));
+            Check(unasked.Db == -40 && unasked.Quiet, "support unknown: quiet");
+            Check(new Output.Sound("x", 1, -1, v(-60, false)).Db == -60, "quiet is never louder than the system volume");
+            var unread = new Output.Sound("x", 1, 3, Volume.None);
+            Check(unread.Db == -40 && unread.Quiet && unread.Json().Contains("\"system\":null"), "unreadable: quiet, also with a hardware volume");
+            unread.Next(v(0, false));
+            Check(unread.Db == -40, "a quiet opening stays quiet");
+            Check(new Output.Sound("x", 1, 0, v(6, false)).Db == 0, "never above 0 dB");
+            Check(new Output.Sound("x", 1, 0, new Volume { Available = true, Db = -65, Scalar = 0 }).Mute, "at 0 % it is silent");
+            Check(none.Next(v(-30, false)) && Near(none.Db, -30, 1e-6), "a change is followed");
+            Check(!none.Next(Volume.None) && Near(none.Db, -30, 1e-6), "a failed reading holds");
+            Check(none.Next(v(-30, true)) && none.Mute, "muted");
+            Check(new Output.Sound("x", 7, 0, v(-18, false)).Command() == "{\"cmd\":\"livegain\",\"open\":7,\"db\":-18,\"mute\":false}", "the program's line");
         }
 
         static byte[] Wav(int channels, int rate, int frames)

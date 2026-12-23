@@ -1,6 +1,6 @@
 # Bit-perfect playback through the helper
 
-Status: built (see ARCHITECTURE.md and docs/guide/bit-perfect.md). Tested with the silent device only; **nothing has played on a real DAC**, and the Windows helper has not run on Windows. The UI/UX audit branch (`claude/intelligent-bardeen-ity2t9`) was not merged when this was built: it changes the player engine and store too, so expect conflicts there.
+Status: built (see ARCHITECTURE.md and docs/guide/bit-perfect.md). Tested with the silent device, and briefly on one real DAC on Windows (see Direct to DAC below); **nothing has played on a real DAC on Linux**. The UI/UX audit branch (`claude/intelligent-bardeen-ity2t9`) was not merged when this was built: it changes the player engine and store too, so expect conflicts there.
 
 Open: a run on real hardware (Windows and Linux), gapless playback (the next song is only sent when one ends), media keys and the visualiser while the browser is silent, resampling (Hummingbird has a resampler we do not use), and Android, which needs an output path of its own (the copied code covers Windows and Linux).
 
@@ -34,4 +34,11 @@ The page's finished sound (after every effect and the volume) goes live to the s
 - Measured in simulation (clocks off by up to ±300 ppm, 25 ms jitter, 50 ms stalls, 15 minutes): no underrun or drop after the start, fill 31 to 102 ms. Resampler error at least 108 dB below the tone. About 125 to 135 ms delay with the silent device.
 - Windows exclusive mode goes past Equalizer APO, ALSA `hw` past EasyEffects and PipeWire. Whole computer mode has no player, so effects cannot be applied twice. macOS has no exclusive output here: off.
 
-Open: a real DAC on Windows and Linux; the C# helper compiles (mono `mcs`) and its self-test passes there, but it has not run on Windows; how a browser that freezes a hidden tab behaves.
+**The system volume.** Tested on hardware (Windows, Moondrop DAWN PRO2 USB DAC, 44.1 kHz/24-bit exclusive): a first build lowered Dreepy's own volume by the system volume on entering, assuming the system volume no longer applies. It was much quieter and Dreepy's slider dropped far: the DAC has a hardware volume that Windows keeps driving in exclusive mode (the Windows slider works in Bit-perfect), so it was counted twice. Now the system volume keeps working and Dreepy's slider never moves by itself:
+
+- `IAudioEndpointVolume::QueryHardwareSupport` of the endpoint that was opened (the program says its id). Hardware volume / mute: the device applies it. Else the helper does: the endpoint's dB and mute as a gain in the live path, after the buffer and before dither, ramped, never above 0 dB. Volume and mute are decided apart, anew at every opening; nothing goes out before the gain is known.
+- Cannot be read or asked: -40 dB (or the system volume where that is lower), and the card says so. A reading that fails later holds the gain.
+- Linux: exclusive ALSA goes past PipeWire and whether the card's mixer follows cannot be told, so the helper applies the sink's volume. PipeWire drops the sink while the card is held; the default sink's changes are then followed down and back, not above the last own reading.
+- Strict Bit-perfect has no gain anywhere (tested bit-identical).
+
+Open: the new volume handling on the real PC (does the DAWN PRO2 report a hardware volume; a device without one; a chosen device that is not the default); a real DAC on Linux (finding a chosen card's sink in `pactl list sinks` is untested there); how a browser that freezes a hidden tab behaves.

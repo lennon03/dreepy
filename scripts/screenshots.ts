@@ -18,7 +18,7 @@ const W = 1280, H = 800, SCALE = 2, POPUP_W = 336;
 interface Sc {
   ext: boolean; helper: boolean; vol: number; muted: boolean; volOk: boolean; // system volume 0..1
   global: Record<string, unknown>; webDb: number; live: boolean; tabs: number; oldExt: boolean;
-  output?: "files" | "live"; // the helper's output: song files only, or live sound too (none: a helper from before)
+  output?: "files" | "novolume" | "live"; // the helper's output: song files only, live sound too, and keeping the system volume (none: a helper from before)
 }
 const SC: Sc = { ext: false, helper: false, vol: 0.25, muted: false, volOk: true, global: {}, webDb: -8, live: true, tabs: 1, oldExt: false };
 const READY: Partial<Sc> = { ext: true, helper: true, global: { supported: true } };
@@ -58,7 +58,7 @@ function fakes(sc: Sc) {
       ] } };
     if (path === "/api/global/table") return { http: 200, data: g };
     if (path === "/api/output/song" && sc.output) return { http: 200, data: { ok: true } };
-    if (path === "/api/output" && sc.output) return { http: 200, data: method === "PUT" ? { ok: true } : { supported: true, problem: null, device: null, devices: [{ id: "d1", name: "USB DAC" }], ...(sc.output === "live" ? { live: true } : {}) } };
+    if (path === "/api/output" && sc.output) return { http: 200, data: method === "PUT" ? { ok: true } : { supported: true, problem: null, device: null, devices: [{ id: "d1", name: "USB DAC" }], ...(sc.output !== "files" ? { live: true } : {}), ...(sc.output === "live" ? { liveVolume: true } : {}) } };
     if (path === "/api/system-volume") {
       if (typeof body?.scalar === "number") { vol.scalar = body.scalar; vol.db = dbOf(body.scalar); }
       else if (typeof body?.db === "number") { vol.db = body.db; vol.scalar = Math.pow(10, body.db / 40); }
@@ -914,7 +914,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     check("(u) one control, off, first in Advanced", await chosen(p) === "Off*,Direct to DAC,Bit-perfect" && await p.eval<boolean>(`!document.querySelector("[role=switch][aria-label*='erfect']")`), await chosen(p));
     check("(u) off: the helper is not asked about the output", !(await calls(p)).some((c) => c.path === "/api/output"));
   });
-  for (const [kind, output] of [["from before bit-perfect", undefined], ["without live sound", "files"]] as const)
+  for (const [kind, output] of [["from before bit-perfect", undefined], ["without live sound", "files"], ["that does not keep the system volume", "novolume"]] as const)
     await use(`(u) a helper ${kind}`, advanced(output), async (p) => {
       await direct(p); await sleep(900);
       check(`(u) a helper ${kind}: Direct to DAC needs a newer one, and stays off`, await has(p, "Direct to DAC needs a newer helper.") && await chosen(p) === "Off*,Direct to DAC,Bit-perfect" && (await lsGet(p, "dreepy.output")) === null);

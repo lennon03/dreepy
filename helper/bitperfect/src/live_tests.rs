@@ -3,7 +3,7 @@
 
 use std::{collections::VecDeque, f64::consts::PI};
 
-use crate::live::{Dither, Live, MAX_CORRECTION, TARGET, decode_pcm};
+use crate::live::{Dither, Gain, Live, MAX_CORRECTION, TARGET, decode_pcm};
 
 struct Rng(u64);
 impl Rng {
@@ -232,4 +232,31 @@ fn live_reads_the_samples_the_helper_sends() {
     assert_eq!(decode_pcm("AAAAPwAAgL4="), Some(vec![0.5, -0.25]));
     assert_eq!(decode_pcm("AAAA"), None); // not a whole frame
     assert_eq!(decode_pcm("!!!!"), None);
+}
+
+/// A second of full-scale samples through the gain.
+fn through(gain: &mut Gain, frames: usize) -> Vec<f64> {
+    let mut planes = vec![vec![1.0; frames]; 2];
+    gain.apply(&mut planes);
+    assert_eq!(planes[0], planes[1]);
+    planes.swap_remove(0)
+}
+
+#[test]
+fn live_gain_is_in_force_from_the_first_sample_and_moves_without_steps() {
+    let step = 1.0 / (0.02 * 48_000.0) + 1e-12;
+    let mut gain = Gain::new(-20.0, false, 48_000);
+    assert_eq!(through(&mut gain, 100), vec![0.1; 100]);
+    let mut last = 0.1;
+    for (db, mute, want) in [(0.0, false, 1.0), (-40.0, false, 0.01), (-6.0, true, 0.0), (20.0, false, 1.0), (f64::NAN, false, 0.0)] {
+        gain.set(db, mute);
+        for x in through(&mut gain, 2000) {
+            assert!((x - last).abs() <= step, "{last} -> {x}");
+            assert!((0.0..=1.0).contains(&x), "{x}");
+            last = x;
+        }
+        assert!((last - want).abs() < 1e-9, "{db} {mute}: {last}");
+    }
+    assert_eq!(through(&mut Gain::new(12.0, false, 48_000), 1), vec![1.0]);
+    assert_eq!(through(&mut Gain::new(0.0, true, 48_000), 1), vec![0.0]);
 }

@@ -263,6 +263,7 @@ namespace Dreepy
                         for (var i = Sockets.Count - 1; i >= 0; i--)
                             if (!Send(Sockets[i], 1, Encoding.UTF8.GetBytes(v.Message()))) { Sockets[i].Close(); Sockets.RemoveAt(i); }
                 }
+                Output.VolumeTick();
                 Thread.Sleep(100);
             }
         }
@@ -611,6 +612,7 @@ namespace Dreepy
     {
         int EnumAudioEndpoints();
         [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
     }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -641,21 +643,22 @@ namespace Dreepy
         int GetVolumeStepInfo();
         int VolumeStepUp();
         int VolumeStepDown();
-        int QueryHardwareSupport();
+        [PreserveSig] int QueryHardwareSupport(out int mask);
         [PreserveSig] int GetVolumeRange(out float min, out float max, out float step);
     }
 
     static class Audio
     {
-        /// <summary>The default output, looked up every time, so a switch of device is followed.</summary>
-        static T With<T>(Func<IAudioEndpointVolume, T> use, T otherwise)
+        /// <summary>The device with this id; null: the default output, looked up every time, so a switch of device is followed.</summary>
+        static T With<T>(string id, Func<IAudioEndpointVolume, T> use, T otherwise)
         {
             object enumerator = null, endpoint = null;
             IMMDevice device = null;
             try
             {
                 enumerator = new DeviceEnumerator();
-                if (((IMMDeviceEnumerator)enumerator).GetDefaultAudioEndpoint(0, 1, out device) != 0) return otherwise;
+                var list = (IMMDeviceEnumerator)enumerator;
+                if ((id == null ? list.GetDefaultAudioEndpoint(0, 1, out device) : list.GetDevice(id, out device)) != 0) return otherwise;
                 var iid = typeof(IAudioEndpointVolume).GUID;
                 if (device.Activate(ref iid, 23, IntPtr.Zero, out endpoint) != 0) return otherwise;
                 return use((IAudioEndpointVolume)endpoint);
@@ -689,9 +692,11 @@ namespace Dreepy
             }
         }
 
-        public static Volume Read()
+        public static Volume Read() { return Read(null); }
+
+        public static Volume Read(string id)
         {
-            return With(e =>
+            return With(id, e =>
             {
                 float db, scalar, min, max, step;
                 int muted;
@@ -702,11 +707,15 @@ namespace Dreepy
             }, Volume.None);
         }
 
-        public static bool SetScalar(float scalar) { return With(e => e.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(1, scalar)), IntPtr.Zero) == 0, false); }
+        /// <summary>What the device applies itself (ENDPOINT_HARDWARE_SUPPORT_VOLUME 1, MUTE 2); -1: it cannot be asked.</summary>
+        public static int Hardware(string id) { return With(id, e => { int mask; return e.QueryHardwareSupport(out mask) == 0 ? mask : -1; }, -1); }
+
+        // set where it is read: while Direct to DAC has a device, that one
+        public static bool SetScalar(float scalar) { return With(Output.Endpoint, e => e.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(1, scalar)), IntPtr.Zero) == 0, false); }
 
         public static bool SetDb(float db)
         {
-            return With(e =>
+            return With(Output.Endpoint, e =>
             {
                 float min, max, step;
                 if (e.GetVolumeRange(out min, out max, out step) != 0) return false;

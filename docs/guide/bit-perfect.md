@@ -8,7 +8,7 @@ Normally the system's mixer handles the sound before it reaches your DAC. With t
 | **Direct to DAC** | Past the mixer, with everything Dreepy does: equalizer, volume boost, spatial audio, room file, even loudness, Dreepy's volume |
 | **Bit-perfect** | The song file's own samples at its own sample rate, nothing changed: no effects, no volume, no Atmos |
 
-Both work in Dreepy's player on **Windows and Linux**. They are new: tested with a silent stand-in device, **not yet on a real DAC**.
+Both work in Dreepy's player on **Windows and Linux**. They are new: tried only briefly, on one real DAC on Windows. Linux has only run with a silent stand-in device.
 
 ## Direct to DAC
 
@@ -18,9 +18,10 @@ Both work in Dreepy's player on **Windows and Linux**. They are new: tested with
 2. In **Output**, choose **Direct to DAC**, read the warning and press **Turn on**.
 3. Pick the **Output device**, or leave the system's default. Press play.
 
-- Your computer's volume no longer applies. Dreepy lowers its own volume by as much, so it does not get louder. Where the helper cannot read the computer's volume, Dreepy's volume starts at -40 dB. A lower level for the browser in the system's volume mixer is not counted.
-- Turning it off, or leaving the player, gives the volume back: never louder than before you turned it on, and what you turned down stays down. If the computer's volume is muted or cannot be read, Dreepy's volume is not raised.
-- A profile that would be louder through its preamp lowers Dreepy's volume by as much.
+- Your computer's volume keeps working, so turning Direct to DAC on or off changes nothing you hear, and Dreepy's volume stays where it is. A DAC with a volume control of its own applies the computer's volume itself; for any other device Dreepy applies it. The **Direct** line says which: **Volume by the DAC** or **Volume by Dreepy**. A lower level for the browser in the system's volume mixer is not counted.
+- It is the volume of the device you play to. If you chose another one than the system's default, your volume keys change the default one, not this one.
+- If the volume of the device, or what it can do, cannot be checked, the sound plays at -40 dB and the card says so.
+- On Linux, Dreepy always applies it. While the device is held, the system no longer shows it: turning the system volume down and back up still works, but not above where it was. A sound card whose own mixer also follows the system volume gets it twice, and plays quieter.
 - The sound arrives about an eighth of a second late. The seek bar, lyrics and visualiser wait for it.
 - Other apps cannot use the device while music plays. After 10 seconds of pause it is given back.
 - If the helper stops or the device is taken or unplugged, playback pauses and says so. Nothing moves to the speakers.

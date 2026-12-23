@@ -93,6 +93,29 @@ fn every_sample_of_a_24_bit_song_arrives_unchanged() {
 }
 
 #[test]
+fn a_gain_for_live_sound_never_touches_a_song() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    unsafe { std::env::set_var("HB_DUMMY_SAMPLE_RATE", "96000") };
+    let samples = noise(96_000 * 2, 24);
+    let path = wav("strict", 96_000, 2, 24, &samples);
+    let mut player = player();
+    player.live_open("a".into(), 96_000, None);
+    let open = player.status().open;
+    player.live_gain(open, -30.0, true);
+    let capture = install_capture();
+    player.load("b".into(), &path, 0.0, true, None);
+    assert!(!player.status().gain_wanted);
+    player.live_gain(player.status().open, -30.0, true);
+    play_to_end(&mut player);
+    uninstall_capture();
+    let got = capture.lock().unwrap();
+    for ch in 0..2 {
+        assert_eq!(got[ch], expect(&samples, 24, 2, ch));
+    }
+    std::fs::remove_file(path).ok();
+}
+
+#[test]
 fn a_start_position_and_a_seek_land_on_the_exact_sample() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     unsafe { std::env::set_var("HB_DUMMY_SAMPLE_RATE", "44100") };
@@ -158,6 +181,7 @@ fn a_rate_the_device_cannot_do_and_a_broken_file_are_refused() {
 /// Live sound through the player into the fake device, in real time.
 mod live {
     use std::{
+        sync::atomic::{AtomicU32, Ordering},
         thread,
         time::{Duration, Instant},
     };
@@ -171,13 +195,23 @@ mod live {
         Player::new().unwrap()
     }
 
+    static TONE: AtomicU32 = AtomicU32::new(0);
+
+    /// What the helper does once the program says it wants the gain.
+    fn gain(p: &mut Player, db: f64) {
+        let open = p.status().open;
+        p.live_gain(open, db, false);
+    }
+
     /// Feeds 10 ms chunks of a tone on a steady clock while the player runs.
     fn run(player: &mut Player, seconds: f64, send: bool) {
         let start = Instant::now();
         let mut sent = 0u32;
         while start.elapsed().as_secs_f64() < seconds {
             while send && f64::from(sent) * 0.01 <= start.elapsed().as_secs_f64() {
-                let chunk: Vec<f32> = (0..480).flat_map(|i| [((sent * 480 + i) as f32 * 0.13).sin() * 0.5; 2]).collect();
+                // one tone over every call, so a click would be the program's
+                let n = TONE.fetch_add(1, Ordering::Relaxed);
+                let chunk: Vec<f32> = (0..480).flat_map(|i| [((n * 480 + i) as f32 * 0.13).sin() * 0.5; 2]).collect();
                 player.live_pcm(&chunk);
                 sent += 1;
             }
@@ -192,6 +226,7 @@ mod live {
         let mut p = player("clock,ppm=200,bits=16");
         p.live_open("a".into(), 48_000, None);
         assert_eq!(p.status().state, State::Paused);
+        gain(&mut p, 0.0);
         p.live_play();
         run(&mut p, 1.5, true);
         let s = p.status();
@@ -210,10 +245,56 @@ mod live {
     }
 
     #[test]
+    fn the_gain_is_in_force_from_the_first_sample_and_changes_without_clicks() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let path = std::env::temp_dir().join(format!("dreepy-output-{}-gain.f32", std::process::id()));
+        std::fs::remove_file(&path).ok();
+        let got = || -> Vec<f32> {
+            std::fs::read(&path).unwrap_or_default().chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+        };
+        let peak = |a: &[f32]| a.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        let mut p = player(&format!("clock,bits=32,capture={}", path.display()));
+        p.live_open("a".into(), 48_000, None);
+        assert!(p.status().gain_wanted && p.status().endpoint.as_deref() == Some("fake"));
+        p.live_play();
+        // nothing is let out before the gain is known, and a gain for another opening does not count
+        let open = p.status().open;
+        p.live_gain(open + 1, 0.0, false);
+        run(&mut p, 0.3, true);
+        assert!(got().is_empty() && p.status().gain_wanted);
+        gain(&mut p, -18.0);
+        run(&mut p, 0.6, true);
+        let level = 0.5 * 10f32.powf(-18.0 / 20.0);
+        assert!((peak(&got()) - level).abs() < level * 0.01, "{}", peak(&got()));
+        let from = got().len();
+        gain(&mut p, -30.0);
+        run(&mut p, 0.6, true);
+        let after = got();
+        let low = 0.5 * 10f32.powf(-30.0 / 20.0);
+        assert!((peak(&after[after.len() - 4800..]) - low).abs() < low * 0.01);
+        let step = after[from..].windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+        assert!(step < level * 0.14, "{step}"); // the tone's own steepest step is 0.13 of its peak
+        p.live_gain(p.status().open, 0.0, true);
+        run(&mut p, 0.3, true);
+        let muted = got();
+        assert_eq!(peak(&muted[muted.len() - 4800..]), 0.0);
+        // opened again: it asks again, and waits
+        p.live_open("b".into(), 48_000, None);
+        assert!(p.status().gain_wanted);
+        let from = got().len();
+        p.live_play();
+        run(&mut p, 0.3, true);
+        assert_eq!(got().len(), from);
+        p.stop();
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
     fn an_unplugged_device_fails() {
         let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let mut p = player("clock,die=0.3");
         p.live_open("a".into(), 48_000, None);
+        gain(&mut p, 0.0);
         p.live_play();
         run(&mut p, 0.8, true);
         let s = p.status();
