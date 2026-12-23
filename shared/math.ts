@@ -269,6 +269,13 @@ export function computeLevel(input: LevelInput, boostOverride?: Record<string, n
     levelDb = maxDb;
   }
 
+  // After the cap: the DAC turns down what was cut, and no limit comes from its dB
+  if (input.dacDb !== undefined && Number.isFinite(input.dacDb)) {
+    const system = rows.find((r) => r.id === "windows")!;
+    levelDb += input.dacDb - system.db;
+    system.db = input.dacDb;
+  }
+
   // Distance below flat
   const belowFlatDb = Math.max(0, flatAt(s) - levelDb);
 

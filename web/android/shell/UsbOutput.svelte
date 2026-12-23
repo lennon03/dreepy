@@ -6,7 +6,7 @@
   import Switch from "../../player/ui/Switch.svelte";
   import { enter } from "../../motion";
   import { khz } from "../usb/format";
-  import { allowUsb, refreshDevices, refreshStatus, setDac, setDacVolume, setUsb, usb } from "../usb/usb.svelte";
+  import { allowUsb, refreshDevices, refreshStatus, setDac, setDacVolume, setFollow, setUsb, usb } from "../usb/usb.svelte";
 
   let confirming = $state(false);
   let details = $state(false);
@@ -91,6 +91,10 @@
         <div class="t">DAC volume<small>{s.volume.db.toFixed(0)} dB. The volume keys move it too</small></div>
         <input type="range" aria-label="DAC volume" min={s.volume.min} max={s.volume.max} step="1" value={s.volume.db} oninput={(e) => void setDacVolume(+e.currentTarget.value)} />
       </div>
+      <div class="lab set-row">
+        <div class="t">Follow DAC volume <em>Experimental</em><small>The loudness boost takes the DAC's dB as your volume. Some DACs don't change by the dB they report</small></div>
+        <Switch label="Follow DAC volume" checked={usb.follow} onchange={setFollow} />
+      </div>
     {:else if usb.active && s?.route === "usb"}
       <div class="lab set-row warn" role="alert"><p><b>This DAC has no volume control: it plays at full level.</b> Turn down the amplifier or headphones.</p></div>
     {:else}
@@ -111,6 +115,7 @@
   .btns { display: flex; gap: 8px; }
   .input { max-width: 180px; }
   .vol input { width: 160px; }
+  em { margin-left: 4px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; font-style: normal; color: var(--text2); }
   .more { width: 100%; font-size: 13px; color: var(--text2); text-align: left; }
   pre { margin: 0; padding: 10px 14px; font-size: 11px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; color: var(--text2); }
 </style>

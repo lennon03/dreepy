@@ -98,6 +98,7 @@ class App {
         noCap: player.measuring,
         silent: this.overWarning !== null,
         windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : unreadSystemDb(this.settings),
+        dacDb: host.dacDb?.(),
         track: player.testing ? TEST_TRACK : labTrack(spatialTrack(player.current)),
         sampleRate,
       },

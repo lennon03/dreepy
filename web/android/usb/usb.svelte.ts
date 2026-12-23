@@ -7,6 +7,7 @@ import type { Track } from "../../../shared/types";
 import { host } from "../../core/host";
 import { engine, player } from "../../core/store.svelte";
 import { volumeUnused } from "../shims/volume";
+import { followedDb, heard, type Heard } from "./follow";
 import { formatOf, khz, type SongFormat } from "./format";
 import { TAP } from "./tap";
 
@@ -36,9 +37,9 @@ interface Native {
 interface Pipe { postMessage(data: ArrayBuffer | string): void; onmessage: ((e: { data: string }) => void) | null }
 
 const KEY = "dreepy.usb";
-const saved = (): { on: boolean; device: string | null } => {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return { on: v?.on === true, device: typeof v?.device === "string" ? v.device : null }; }
-  catch { return { on: false, device: null }; }
+const saved = (): { on: boolean; device: string | null; follow: boolean } => {
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return { on: v?.on === true, device: typeof v?.device === "string" ? v.device : null, follow: v?.follow === true }; }
+  catch { return { on: false, device: null, follow: false }; }
 };
 
 export const usb = $state({
@@ -56,11 +57,29 @@ export const usb = $state({
   contextRate: 0,
   silentSink: false,
 });
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: usb.on, device: usb.device })); } catch {} };
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: usb.on, device: usb.device, follow: usb.follow })); } catch {} };
 
 let native: Native;
 const pipe = () => (window as unknown as { dreepyPcm?: Pipe }).dreepyPcm;
 const send = (data: ArrayBuffer | string) => pipe()?.postMessage(data);
+
+const dacDb = () => followedDb(usb.follow, usb.active, usb.status);
+export function setFollow(on: boolean): void {
+  usb.follow = on;
+  keep();
+}
+
+// What the DAC's volume just did. Sound on its way carries the boost for the level before: a large rise drops it.
+let waiting: Heard | null = null;
+function newStatus(s: Status): void {
+  const before = dacDb();
+  usb.status = s;
+  const r = heard(waiting, before, dacDb(), player.playing, performance.now());
+  waiting = r.heard;
+  if (!r.drop) return;
+  link?.node.port.postMessage("flush");
+  send("flush");
+}
 
 // ---------- the running context ----------
 interface Link { ctx: AudioContext; el: HTMLAudioElement; node: AudioWorkletNode }
@@ -234,7 +253,7 @@ export function allowUsb(): void {
 }
 
 export async function setDacVolume(db: number): Promise<void> {
-  try { usb.status = await native.volume({ db }); } catch {}
+  try { newStatus(await native.volume({ db })); } catch {}
 }
 
 export function setDac(name: string | null): void {
@@ -249,11 +268,12 @@ export async function refreshDevices(): Promise<void> {
 }
 
 export async function refreshStatus(): Promise<void> {
-  if (usb.active) try { usb.status = await native.status(); } catch {}
+  if (usb.active) try { newStatus(await native.status()); } catch {}
 }
 
 export function startUsb(): void {
   native = registerPlugin<Native>("UsbOutput");
+  host.dacDb = dacDb;
   const p = pipe();
   if (p) p.onmessage = (e) => answered(e.data);
   used = usb.on;

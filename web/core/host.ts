@@ -30,6 +30,8 @@ export const host = {
    * but waits for a press of play.
    */
   output: null as null | ((t: Track, src: string) => Promise<{ rate?: number; sink?: (ctx: AudioContext) => Promise<AudioNode>; paused?: boolean }> | null),
+  /** The level of a volume control after the chain that the loudness boost follows (the app's DAC), read as part of the level. */
+  dacDb: null as null | (() => number | undefined),
   /** Songs of a folder the host has tags for, by path (the app: Android's media index). `ask`: it may prompt for permission. */
   quickTags: null as null | ((root: DirHandle, files: Found[], ask: boolean) => Promise<Map<string, QuickTags>>),
   /** A remembered folder was removed from the library. */

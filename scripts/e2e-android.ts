@@ -118,14 +118,16 @@ function bridge() {
     if (usb.wake >= 0 && usb.queued <= usb.wake) { usb.wake = -1; answer(`low:${Math.round(usb.queued)}`); }
   }, 50);
   let open: any = null;
+  // a volume key: native moves the DAC and says so
+  (usb as any).key = (db: number) => { open.volume.db = db; usb.on.volume?.({}); };
   const usbCall = (method: string, o: any) => {
     usb.calls.push({ method, ...o });
     if (method === "devices") return { sdk: 34, devices: usb.dacs };
     if (method === "close") { open = null; usb.rate = 0; return {}; }
     // Dreepy's own driver (dac.driver: the rates it has): Android's permission, then the DAC's own volume
     if (method === "permit") { const d = usb.dacs.find((x) => x.driver); if (d && !d.allowed) { d.allowed = true; setTimeout(() => usb.on.devices({})); } return {}; }
-    if (method === "volume") { if (open?.volume) open.volume.db = o.db; return open ?? {}; }
-    if (method === "status") return open ?? { open: false, sdk: 34 };
+    if (method === "volume") { if (open?.volume) open.volume.db = o.db; return structuredClone(open ?? {}); }
+    if (method === "status") return structuredClone(open ?? { open: false, sdk: 34 });
     const dac = usb.dacs.find((d) => !o.device || d.name === o.device);
     if (!dac) return { ok: false, reason: "No USB DAC is connected" };
     const mixed = dac.formats.some((f: any) => f.rate === o.rate);
@@ -730,6 +732,27 @@ try {
   await card.getByRole("slider", { name: "DAC volume" }).fill("-30");
   await sleep(300);
   check((await page.evaluate(() => (window as any).__usb.calls.filter((c: any) => c.method === "volume").at(-1)?.db)) === -30, "the slider moves the DAC's volume");
+  // Follow DAC volume: the DAC's dB is the system volume of the boost's level, and never of the volume limit
+  const follow = card.getByRole("switch", { name: "Follow DAC volume" });
+  // "Level 45%", of the range of levels; "Over 100%" is a level with nothing boosted
+  const lvl = async () => { const t = await level(); return t.includes("Over") ? 101 : t.includes("Below") ? -1 : Number(t.replace(/\D/g, "")); };
+  const key = async (db: number) => { await page.evaluate((db) => (window as any).__usb.key(db), db); await sleep(500); };
+  const unfollowed = await lvl();
+  check((await follow.getAttribute("aria-checked")) === "false" && (await card.innerText()).includes("Experimental"), "Follow DAC volume is off by default, marked experimental", unfollowed);
+  await press(follow);
+  await sleep(500);
+  const followed = await lvl();
+  check(followed < unfollowed - 10 && followed >= 0, "on, the level estimate takes the DAC's dB", `${unfollowed} -> ${followed}`);
+  await into(follow);
+  await shot("dacvol-1");
+  const dropped = (await dac()).commands.split("flush").length;
+  await key(-28);
+  check((await lvl()) > followed && (await dac()).commands.split("flush").length === dropped, "a volume key moves it, a small step keeps what waits");
+  await key(0);
+  check((await dac()).commands.split("flush").length > dropped, "a large rise of the DAC drops what waits");
+  check((await lvl()) >= unfollowed && !(await page.locator(".cut").count()) && (await page.locator(".page .set-hd .warn").count()) === 0, "at full DAC volume: no volume limit cut or warning", await level());
+  await key(-30);
+  check((await page.evaluate(() => (window as any).__usb.calls.filter((c: any) => c.method === "volume").length)) === 1, "following never sets the DAC's volume");
   await leave();
   await mini$("Play");
   const d1 = await dac();
@@ -744,6 +767,12 @@ try {
   check(!(await playing()) && (await dac()).asked === null, "a song the driver cannot take leaves it paused, not on the speaker");
   await tap(button("Collapse"));
   await still();
+  await settings();
+  const rerouted = await lvl();
+  await phone(-30, 0.3);
+  check((await lvl()) < rerouted && !(await card.innerText()).includes("Follow DAC volume"), "off our driver the DAC's level is not used: the phone's is", `${rerouted} -> ${await lvl()}`);
+  await phone(-20, 0.4);
+  await leave();
   await page.evaluate(() => (window as any).__usb.on.lost({ reason: "The DAC was unplugged" }));
   await settings();
   await driven({ allowed: true, noVolume: true });

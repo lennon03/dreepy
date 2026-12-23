@@ -185,6 +185,7 @@ export interface LevelInput {
   sampleRate: number;
   silent?: boolean; // the system volume is over the warning: the sound is cut
   noCap?: boolean; // leave the volume cap out: while a marker is measured, and for what-if levels
+  dacDb?: number; // a DAC's own volume after the whole chain: moves the level (and so the boost), never the volume cap
 }
 export interface LevelRow { id: string; label: string; db: number }
 export interface GroupResult {
