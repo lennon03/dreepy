@@ -20,9 +20,9 @@
   const watch = (n: HTMLElement) => { n.addEventListener("scroll", onscroll, true); return { destroy: () => n.removeEventListener("scroll", onscroll, true) }; };
 </script>
 <header>
-  <button class="nav-btn press" aria-label="Back" onclick={() => ui.back()}><Icon name="arrow-left" size={20} /></button>
+  <button class="circ glass press" aria-label="Back" onclick={() => ui.back()}><Icon name="arrow-left" size={20} /></button>
   <span class="ellipsis small" class:away aria-hidden="true">{name}</span>
-  {@render actions()}
+  <div class="group glass">{@render actions()}</div>
 </header>
 <div class="list" use:watch>
   <VirtualList {items} rowHeight={64} {memo}>
@@ -45,8 +45,10 @@
   </VirtualList>
 </div>
 <style>
-  header { flex: none; display: flex; align-items: center; gap: 2px; height: 56px; padding: 0 4px; }
-  header :global(button) { width: 44px; height: 44px; }
+  header { flex: none; display: flex; align-items: center; gap: 4px; height: 60px; padding: 0 16px; }
+  .group { flex: none; display: flex; padding: 0 4px; border-radius: 23px; }
+  .group:not(:has(button)) { display: none; }
+  .group :global(button) { width: 44px; height: 44px; border-radius: 22px; }
   .small { flex: 1; padding: 0 8px; font-size: 17px; font-weight: 600; opacity: 0; transition: opacity .16s; }
   .small.away { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { .small { transition: none; } }
@@ -59,7 +61,7 @@
   .head > :global(.by) { max-width: 100%; font-size: 15px; line-height: 22px; color: var(--text2); }
   .meta { font-size: 13px; line-height: 20px; color: var(--text2); }
   .buttons { align-self: stretch; display: flex; gap: 8px; margin-top: 14px; }
-  .buttons .btn { flex: 1; justify-content: center; height: 44px; font-weight: 600; }
+  .buttons .btn { flex: 1; justify-content: center; height: 46px; border-radius: 14px; font-weight: 600; }
   h2 { padding: 14px 16px 6px; font-size: 13px; font-weight: 700; color: var(--text2); }
   .none { padding: 24px; text-align: center; font-size: 14px; color: var(--text2); }
 </style>

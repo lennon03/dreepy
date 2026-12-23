@@ -2,6 +2,7 @@
   // The phone's player, in web/App.svelte's place (core/host.ts). Only the arrangement is its own: the lists' data, menus, actions,
   // settings and panels are the web's.
   import "../../theme.css";
+  import "./glass.css";
   import { untrack } from "svelte";
   import { app, init, player } from "../../core";
   import { host } from "../../core/host";
@@ -11,11 +12,11 @@
   import { theatreScreen } from "../shims/media";
   import Overlays from "../../player/ui/Overlays.svelte";
   import Toasts from "../../player/ui/Toasts.svelte";
-  import { enterOver, pageIn, pageOut, pressFeedback, recede, swipeY } from "../../motion";
+  import { enterOver, pageIn, pageOut, pressFeedback, recede, setPace, swipeY } from "../../motion";
   import { DOCS_INDEX, parseRoute } from "../../router";
+  import AddSongs from "./AddSongs.svelte";
   import AlbumPage from "./AlbumPage.svelte";
   import ArtistPage from "./ArtistPage.svelte";
-  import Backdrop from "./Backdrop.svelte";
   import BottomBar from "./BottomBar.svelte";
   import Dialogs from "./Dialogs.svelte";
   import Guide from "./Guide.svelte";
@@ -49,14 +50,15 @@
     const view = ui.detail;
     return view ? { key: "view:" + JSON.stringify(view), depth: Math.max(1, nav.stack.length), view } : null;
   });
-  // the playing cover's colours behind everything; what is covered then has to fade, or it would show through
-  const washed = $derived(ui.backdrop && !!player.current?.hasArt);
   // deeper comes in from the right, shallower goes out to it
   const move = $derived.by(() => {
     const depth = page?.depth ?? 0;
-    const through = washed;
-    return untrack(() => { const dir = depth < was ? -1 : 1; was = depth; return { dir, through }; });
+    return untrack(() => { const dir = depth < was ? -1 : 1; was = depth; return { dir }; });
   });
+  // what floats over the foot of the screen: the lists end above it
+  let dock = $state(0);
+  $effect(() => { document.documentElement.classList.toggle("solid-glass", ui.solid); });
+  $effect(() => setPace(ui.fast ? 2 : 1));
 
   let mini = $state<HTMLDivElement>();
   let now = $state<NowPlaying>();
@@ -78,8 +80,7 @@
 </script>
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="shell" class:washed inert={theatre.open} onclick={link}>
-  {#if washed}<Backdrop id={player.current!.id} faint />{/if}
+<div class="shell" style:--under="{dock}px" inert={theatre.open} onclick={link}>
   <div class="main">
     <div class="stack">
       <div class="base" class:covered={!!page || nav.searchOpen} use:recede={!!page}><Library /></div>
@@ -96,37 +97,37 @@
       {/each}
       {#if nav.searchOpen}<div class="search" transition:enterOver><SearchPage /></div>{/if}
     </div>
-    {#if app.overWarning !== null}<div class="cut" role="alert">Silent: the phone volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%. <button class="change press" onclick={() => ui.openSound("gear")}>Change limit</button></div>{/if}
-    <div class="minibar" bind:this={mini} use:swipeY={swipe}><MiniPlayer label="Open Now Playing" onopen={() => (ui.now = true)} /></div>
-    <BottomBar />
+    <div class="dock" bind:clientHeight={dock}>
+      {#if app.overWarning !== null}<div class="cut glass float" role="alert">Silent: the phone volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%. <button class="change press" onclick={() => ui.openSound("gear")}>Change limit</button></div>{/if}
+      <div class="minibar" bind:this={mini} use:swipeY={swipe}><MiniPlayer label="Open Now Playing" onopen={() => (ui.now = true)} /></div>
+      <BottomBar />
+    </div>
   </div>
   {#if player.current}<NowPlaying bind:this={now} mini={() => mini} />{/if}
 </div>
 {#if theatre.open}<Theatre />{/if}
+{#if ui.adding}<AddSongs />{/if}
 <MenuSheet />
 <Dialogs />
 <Toasts />
 <Overlays menus={false} />
 <style>
   .change { font-weight: 600; color: var(--link); }
-  /* the system bars are outside the page already (Capacitor pads the WebView), so the safe-area variables are only for one that does not */
-  .shell { --bar: 60px; position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  .main { position: relative; height: 100%; display: flex; flex-direction: column; }
-  .stack { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  /* deep black behind the library and its pages. The system bars are outside the page already (Capacitor pads the WebView),
+     so the safe-area variables are only for one that does not */
+  .shell { --bg1: #000; --row-current: #ffffff14; position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .main { position: relative; height: 100%; }
+  .stack { position: absolute; inset: 0; overflow: hidden; }
   .base, .page { position: absolute; inset: 0; background: var(--bg1); }
   .page { display: flex; flex-direction: column; }
-  /* see theme.css for the plain values */
-  .washed { --surface: #12121380; --row-bg: transparent; --panel-bg: #121213a8; --row-current: #ffffff14; --text2: #c3c5cc; --toggled: #8fb4ea; }
-  .washed .base, .washed .page, .washed .search { background: none; }
-  .washed .base, .washed .page { transition: opacity .16s; }
-  .washed .covered { opacity: 0; }
-  .washed :global(.panel) { background: none; }
-  .washed .page > :global(:has(~ .edit)) { visibility: hidden; } /* a playlist being edited covers its page */
-  @media (prefers-reduced-motion: reduce) { .washed .base, .washed .page { transition: none; } }
   .search { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg1); }
-  .page :global(.panel) { border-radius: 0; }
-  .minibar { flex: none; border-top: 1px solid var(--border); }
+  .page :global(.panel) { border-radius: 0; background: var(--bg1); }
+  /* content scrolls under the floating bars; its end rests above them */
+  .stack :global(.view > .in), .stack :global(.results), .stack :global(.front), .stack :global(.doc .page), .stack :global(.body) { padding-bottom: var(--under); }
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; flex-direction: column; gap: 8px; padding: 6px 0 8px; pointer-events: none; }
+  .dock > :global(*) { pointer-events: auto; }
+  .minibar { margin: 0 12px; }
   .minibar:empty { display: none; }
-  .cut { flex: none; padding: 6px 12px; font-size: 13px; line-height: 18px; color: var(--error); }
-  :global(.toasts) { bottom: 136px !important; }
+  .cut { margin: 0 12px; padding: 8px 14px; border-radius: 16px; font-size: 13px; line-height: 18px; color: var(--error); }
+  :global(.toasts) { bottom: 150px !important; }
 </style>

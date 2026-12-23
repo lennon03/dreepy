@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The big buttons at the foot of every screen: Library, Sound, Search, Queue. Icons only: the names are for screen readers.
+  // The floating tab bar of the library's screens: Library, Sound, Search, Queue. Icons only: the names are for screen readers.
   import { player } from "../../core";
   import { nav } from "../../player/nav.svelte";
   import Icon from "../../player/ui/Icon.svelte";
@@ -13,16 +13,16 @@
     { id: "queue", label: "Queue", icon: "playlist", go: () => ui.openQueue() },
   ] as const;
 </script>
-<nav aria-label="Main">
+<nav class="glass float" aria-label="Main">
   {#each items as b (b.id)}
     <button class="press" aria-label={b.id === "sound" ? "Sound settings" : b.label} aria-current={here === b.id ? "page" : undefined} disabled={b.id === "queue" && !player.current} onclick={b.go}>
-      <Icon name={b.icon} size={24} />
+      <Icon name={b.icon} size={25} />
     </button>
   {/each}
 </nav>
 <style>
-  nav { flex: none; position: relative; z-index: 21; display: flex; gap: 4px; height: var(--bar); padding: 5px 8px; background: var(--surface, var(--bg1)); border-top: 1px solid var(--border); }
-  button { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 14px; color: var(--text2); }
-  button[aria-current] { color: var(--text); background: var(--bg3); }
+  nav { display: flex; justify-content: space-around; align-items: center; height: 56px; margin: 0 12px; padding: 0 6px; border-radius: 28px; }
+  button { flex: 1; display: flex; align-items: center; justify-content: center; height: 44px; max-width: 72px; border-radius: 22px; color: #ffffffa8; }
+  button[aria-current] { color: #4da3ff; background: #ffffff1c; box-shadow: inset 0 1px 0 #ffffff24; }
   button:disabled { opacity: .4; }
 </style>

@@ -14,7 +14,7 @@
     list = e.target as HTMLElement;
     if (drag) return;
     max = list.scrollHeight - list.clientHeight;
-    run = list.clientHeight - THUMB - 8;
+    run = list.clientHeight - THUMB - 8 - (parseFloat(getComputedStyle(box).getPropertyValue("--under")) || 0); // not under the floating bars
     long = list.scrollHeight > list.clientHeight * 4;
     if (!long) return;
     thumb.style.transform = at(list.scrollTop / max);

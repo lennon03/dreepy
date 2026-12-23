@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The big seek area: the song's loudness as bars that scroll under a playhead fixed in the middle, or (a setting) a thin line
-  // across. A drag anywhere on it moves through the song and seeks when the finger lets go, the buttons gone meanwhile. Without
-  // levels yet (or ever) the bars are a plain track, never made-up ones.
+  // Where the song is: its loudness as bars that scroll past the middle, or (a setting) a thin line across. A drag anywhere on it
+  // moves through the song and seeks when the finger lets go; meanwhile the time shows big and the bars grow downwards over the
+  // controls, which the player hides. Without levels yet (or ever) the bars are a plain track, never made-up ones.
   import { untrack, type Snippet } from "svelte";
   import { api, player } from "../../core";
   import { barsOf, WAVE_SEC } from "../../core/web/wave";
@@ -9,11 +9,12 @@
   import { reduced } from "../../motion";
   import { ui } from "./state.svelte";
 
-  /** `shown`: it is on screen; nothing is drawn otherwise. */
-  let { shown, children }: { shown: boolean; children: Snippet } = $props();
+  /** `shown`: it is on screen; nothing is drawn otherwise. `badge`: what stands between the two times. */
+  let { shown, badge, seeking = $bindable(false) }: { shown: boolean; badge: Snippet; seeking?: boolean } = $props();
   const PITCH = 8, BAR = 5, MOST = 140; // bars of a long song stand for more seconds
-  const EDGE = 24, LINE_UP = 34; // the thin line: its side margins, and how far above the area's foot it lies
-  const PLAYED = "#507fc480", AHEAD = "#f1f2f4b3", HEAD = "#f1f2f4"; // theme.css --toggled and --text
+  const EDGE = 24; // the thin line's side margins
+  const TALL = 150; // the bars' height while the finger moves them, below where they rest
+  const PLAYED = "#507fc4", AHEAD = "#ffffffa6"; // theme.css --toggled
 
   const t = $derived(player.current!);
   const dur = $derived(player.durationSec || t.durationSec || 0);
@@ -42,20 +43,21 @@
 
   // ---------- drawing ----------
   let canvas: HTMLCanvasElement;
-  let width = $state(0), height = $state(0);
+  let width = $state(0), height = $state(0), rest = $state(0);
   /** The position last reported, and when: between two reports the bars move on by the clock. */
   let anchor = { t: 0, at: 0 };
   function draw(sec: number) {
     const g = canvas.getContext("2d");
     if (!g || !width) return;
-    const dpr = devicePixelRatio, mid = width / 2, px = PITCH / per, middle = height / 2;
+    const dpr = devicePixelRatio, mid = width / 2, px = PITCH / per;
+    const big = scrub !== null && !line, tall = big ? TALL : rest, middle = big ? rest + 8 + TALL / 2 : rest / 2;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, height);
     if (line) {
-      const y = height - LINE_UP, w = width - 2 * EDGE, h = scrub === null ? 4 : 8, played = dur ? (sec / dur) * w : 0;
+      const y = rest / 2, w = width - 2 * EDGE, h = scrub === null ? 7 : 11, played = dur ? (sec / dur) * w : 0;
       const part = (from: number, len: number, fill: string) => { g.fillStyle = fill; g.beginPath(); if (g.roundRect) g.roundRect(from, y - h / 2, len, h, h / 2); else g.rect(from, y - h / 2, len, h); g.fill(); };
-      part(EDGE, w, "#f1f2f440");
-      if (played > 0) part(EDGE, played, HEAD);
+      part(EDGE, w, "#ffffff33");
+      if (played > 0) part(EDGE, played, "#ffffffc8");
       return;
     }
     const bar = (x: number, h: number, w: number) => { g.beginPath(); if (g.roundRect) g.roundRect(x, middle - h / 2, w, h, w / 2); else g.rect(x, middle - h / 2, w, h); g.fill(); };
@@ -64,7 +66,7 @@
         const x = mid + (i * per - sec) * px;
         if (x > width) break;
         g.fillStyle = x + BAR / 2 < mid ? PLAYED : AHEAD;
-        bar(x, bars[i]! * (height - 8), BAR);
+        bar(x, Math.max(BAR, bars[i]! * (tall - 8)), BAR);
       }
     } else {
       const from = mid - sec * px, to = mid + (dur - sec) * px;
@@ -73,8 +75,6 @@
       g.fillStyle = AHEAD;
       g.fillRect(mid, middle - 3, Math.max(0, Math.min(width, to) - mid), 6);
     }
-    g.fillStyle = HEAD;
-    g.fillRect(mid - 1, 0, 2, height);
   }
   $effect(() => {
     if (!width) return;
@@ -84,7 +84,7 @@
   $effect(() => { anchor = { t: player.timeSec, at: performance.now() }; });
   $effect(() => {
     if (!shown) return;
-    width; height; bars; dur; line;
+    width; height; rest; bars; dur; line; scrub;
     // while it plays the loop below draws; this draws every other change
     draw(at);
   });
@@ -124,6 +124,7 @@
     if (e.type === "pointerup") { player.seek(scrub); anchor = { t: scrub, at: performance.now() }; }
     scrub = null;
   }
+  $effect(() => { seeking = scrub !== null; });
   function key(e: KeyboardEvent) {
     const d = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
     if (d === undefined) return;
@@ -132,30 +133,33 @@
   }
 </script>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="area" class:line class:plain={!bars && !line} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
-  <canvas bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height} aria-hidden="true"></canvas>
-  <span class="key" role="slider" tabindex="0" aria-label="Position" aria-valuemin={0} aria-valuemax={dur} aria-valuenow={at} aria-valuetext={fmtTime(at)} onkeydown={key}></span>
-  <div class="over" class:away={scrub !== null}>{@render children()}</div>
-  <span class="time start">{fmtTime(at)}</span>
-  <span class="time end">{fmtTime(dur)}</span>
-  {#if scrub !== null}<span class="seeking">{fmtTime(scrub)}</span>{/if}
+<div class="seeker" class:scrub={scrub !== null} class:line>
+  <div class="area" class:line class:plain={!bars && !line} bind:clientHeight={rest} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+    <canvas bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height} aria-hidden="true"></canvas>
+    <span class="key" role="slider" tabindex="0" aria-label="Position" aria-valuemin={0} aria-valuemax={dur} aria-valuenow={at} aria-valuetext={fmtTime(at)} onkeydown={key}></span>
+    {#if scrub !== null}<span class="seeking">{fmtTime(scrub)}</span>{/if}
+  </div>
+  <div class="times">
+    <span class="time start">{fmtTime(scrub ?? at)}</span>
+    <span class="badge">{@render badge()}</span>
+    <span class="time end">{scrub !== null ? fmtTime(dur) : "-" + fmtTime(Math.max(0, dur - at))}</span>
+  </div>
 </div>
 <style>
-  .area { position: relative; touch-action: none; user-select: none; }
-  canvas { display: block; width: 100%; height: 100%; }
+  .seeker { position: relative; }
+  .area { position: relative; height: var(--seek-h, 72px); touch-action: none; user-select: none; }
+  .area.line { height: 30px; }
+  /* taller than its place: the bars grow into what is below while they are dragged */
+  canvas { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + 170px); pointer-events: none; }
+  .line canvas { height: 100%; }
   .key { position: absolute; inset: 0; pointer-events: none; }
   .key:focus-visible { outline: 2px solid var(--toggled); outline-offset: -2px; }
-  .over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 20px; }
-  .over { transition: opacity .12s, visibility .12s; }
-  .over.away { opacity: 0; visibility: hidden; }
-  .line .over { bottom: 44px; }
-  .line .time { background: none; padding-inline: 0; color: var(--text2); }
-  .line .start { left: 24px; }
-  .line .end { right: 24px; }
-  .time, .seeking { position: absolute; padding: 3px 9px; border-radius: 12px; background: #000000b8; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
-  .time { bottom: 2px; }
-  .start { left: 10px; }
-  .end { right: 10px; }
-  .seeking { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 18px; border-radius: 24px; font-size: 24px; }
-  @media (prefers-reduced-motion: reduce) { .over { transition: none; } }
+  .times { display: flex; align-items: center; justify-content: space-between; height: 22px; padding: 0 24px; font-size: 12px; color: #ffffffa8; font-variant-numeric: tabular-nums; }
+  .time { min-width: 44px; }
+  .end { text-align: right; }
+  .badge { min-width: 0; display: flex; }
+  .scrub .badge { visibility: hidden; }
+  .scrub:not(.line) .times { transform: translateY(162px); }
+  .seeking { position: absolute; left: 0; right: 0; top: 50%; text-align: center; font-size: 52px; font-weight: 800; line-height: 60px; transform: translateY(-50%); pointer-events: none; font-variant-numeric: tabular-nums; }
+  .line .seeking { top: 90px; }
 </style>

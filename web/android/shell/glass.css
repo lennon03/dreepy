@@ -1,0 +1,15 @@
+/* The phone's glass: floating parts are translucent, with a thin light edge. Blur only where something moves behind them
+   (mini player, tab bar, sheets); over black or the player's colour fields a blur would cost and show nothing. */
+.glass { background: linear-gradient(180deg, #ffffff24, #ffffff0f); border: 1px solid #ffffff1f; box-shadow: inset 0 1px 0 #ffffff30, 0 8px 24px #0006; }
+/* dark enough that white text reads over a white cover scrolling under it */
+.glass.float { background: linear-gradient(180deg, #4a4a54b8, #1e1e24c4); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+.sheet.elev { background: linear-gradient(180deg, #3a3a42c4, #1e1e24d8); border-color: #ffffff24; box-shadow: inset 0 1px 0 #ffffff24; -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); border-radius: 26px 26px 0 0; }
+/* "Reduce glass effects", and Android's own setting for it */
+:root.solid-glass .glass.float { background: #2a2a31fa; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root.solid-glass .sheet.elev { background: #232329; -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .glass.float { background: #2a2a31fa; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .sheet.elev { background: #232329; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* a round glass button */
+.circ { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; }

@@ -86,7 +86,7 @@
 {/if}
 <style>
   .box { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 12px; background: var(--art-bg); color: var(--text2); box-shadow: var(--shadow-sm); }
-  .edit { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--row-bg, var(--bg1)); }
+  .edit { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg1); }
   header { flex: none; display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 4px; border-bottom: 1px solid var(--border); }
   header button { width: 44px; height: 44px; }
   h1 { flex: 1; font-size: 18px; font-weight: 600; }

@@ -478,6 +478,9 @@ class Player {
   }
 
   // ----- internals -----
+  /** Played since the queue was made (or since repeat started it over): the phone's queue lists what may still come. */
+  wasHeard(i: number) { return !!this.heard[i]; }
+
   private nextIndex(auto: boolean, skipping: boolean): number | null {
     const n = this.queue.length;
     if (!n) return null;

@@ -1,24 +1,38 @@
 <script lang="ts">
-  // The cover's colours behind the player and the library, fading into the page: a blurred, dimmed copy, so text stays readable
-  // on any cover. `faint`: the library's, behind lists.
+  // Soft colour fields from the cover, behind the player. The colours are read once per song from a few pixels of it and drawn
+  // as gradients: no filter, nothing to redraw. Their brightness is capped, so white text reads on any cover.
   import Art from "../../player/ui/Art.svelte";
   import { fade, reduced } from "../../motion";
-  let { id, faint = false }: { id: number | null; faint?: boolean } = $props();
-  // the new cover fades in over the old one, which stays till then: no dip, and the same cover again is not seen to change
+  let { id }: { id: number | null } = $props();
+  const PLAIN = ["#3a4150", "#2c3038", "#16181d"];
+  let colors = $state.raw(PLAIN);
+  $effect(() => { if (id === null) colors = PLAIN; });
+  // the new colours fade in over the old ones, which stay till then
   const hold = (_: Element) => ({ duration: reduced() ? 0 : 160 });
+
+  function read(e: Event) {
+    const g = Object.assign(document.createElement("canvas"), { width: 3, height: 3 }).getContext("2d");
+    if (!g) return;
+    g.drawImage(e.target as HTMLImageElement, 0, 0, 3, 3);
+    const d = g.getImageData(0, 0, 3, 3).data;
+    // a cell's colour, its hue strengthened, no brighter than `most`
+    const at = (cell: number, most: number) => {
+      const c = [d[cell * 4]!, d[cell * 4 + 1]!, d[cell * 4 + 2]!];
+      const grey = 0.299 * c[0]! + 0.587 * c[1]! + 0.114 * c[2]!;
+      const k = Math.min(1, most / (grey || 1));
+      return `rgb(${c.map((v) => Math.round(Math.max(0, Math.min(255, (grey + (v - grey) * 1.3) * k)))).join(" ")})`;
+    };
+    colors = [at(0, 112), at(5, 96), at(7, 38)];
+  }
 </script>
-<div class="backdrop" class:faint aria-hidden="true">
-  {#key id}
-    <div class="one" in:fade out:hold><Art {id} size={96} radius={0} /></div>
+<div class="backdrop" aria-hidden="true">
+  {#key colors.join()}
+    <div class="fields" in:fade out:hold style:--a={colors[0]} style:--b={colors[1]} style:--c={colors[2]}></div>
   {/key}
-  <div class="shade"></div>
+  {#key id}<div class="probe" onloadcapture={read}><Art {id} size={96} radius={0} /></div>{/key}
 </div>
 <style>
-  /* a layer of its own: scrolling over it paints nothing again */
   .backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transform: translateZ(0); }
-  /* one static layer: blurred once, then only moved with the sheet */
-  .one { position: absolute; inset: -48px; filter: blur(44px) saturate(1.3) brightness(.75); }
-  .one :global(.art) { width: 100% !important; height: 100% !important; background: none; }
-  .shade { position: absolute; inset: 0; background: linear-gradient(#12121399, #121213b8 45%, #121213cc 65%, var(--bg1) 96%); }
-  .faint .shade { background: linear-gradient(#121213c7, #121213d6 50%, #121213f0); }
+  .fields { position: absolute; inset: 0; background: radial-gradient(120% 60% at 15% 0%, var(--a), transparent 75%), radial-gradient(90% 55% at 100% 45%, var(--b), transparent 75%), var(--c); }
+  .probe { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
 </style>

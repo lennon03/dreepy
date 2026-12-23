@@ -3,13 +3,13 @@
 export interface Drag { from: number; to: number; /** The dragged row's top, from the list's top edge. */ y: number }
 
 /** `view`: the list's scrolling element, with no header above the rows. Call from the handle's pointerdown. */
-export function dragRow(e: PointerEvent, i: number, o: { view: HTMLElement; row: number; count: number; set: (d: Drag | null) => void; move: (from: number, to: number) => void }) {
+export function dragRow(e: PointerEvent, i: number, o: { view: HTMLElement; row: number; count: number; /** The first row that may be dragged onto; rows above it are not part of the list. */ first?: number; set: (d: Drag | null) => void; move: (from: number, to: number) => void }) {
   const { view } = o;
   const box = view.getBoundingClientRect();
   const hold = e.clientY - (box.top - view.scrollTop + i * o.row), max = view.scrollHeight - view.clientHeight;
   let scroll = view.scrollTop, y = e.clientY, speed = 0, frame = 0, d: Drag = { from: i, to: i, y: 0 };
   const place = () => {
-    const to = Math.min(o.count - 1, Math.max(0, Math.floor((y - box.top + scroll) / o.row)));
+    const to = Math.min(o.count - 1, Math.max(o.first ?? 0, Math.floor((y - box.top + scroll) / o.row)));
     o.set((d = { from: i, to, y: y - hold - box.top }));
   };
   const run = () => {

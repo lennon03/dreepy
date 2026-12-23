@@ -15,6 +15,10 @@
   </div>
 </div>
 
+<div class="look"><Icon name="eye-off" size={20} /><span>Reduce glass effects</span><Switch label="Reduce glass effects" checked={ui.solid} onchange={(on) => (ui.solid = on)} /></div>
+
+<div class="look"><Icon name="refresh" size={20} /><span>Fast animations</span><Switch label="Fast animations" checked={ui.fast} onchange={(on) => (ui.fast = on)} /></div>
+
 <style>
   .look { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 16px; border-top: 1px solid var(--line); }
   .look > :global(.icon) { color: var(--text2); }

@@ -6,10 +6,22 @@ import { persist } from "../../core/persist.svelte";
 import { current, openEntry } from "../../eq/entries";
 import { nav, type View } from "../../player/nav.svelte";
 import { theatre } from "../../player/theatre/state.svelte";
-import { TABS, VIEWS, type Tab } from "./layout";
+import { LISTS, VIEWS, type List } from "./layout";
+import type { Track } from "../../../shared/types";
+
+const HISTORY = 200;
 
 class Shell {
-  tab = $state<Tab>("tracks");
+  /** The library's list that shows; null: its front page. */
+  list = $state<List | null>(null);
+  /** The search over the queue ("Add songs to queue"). */
+  adding = $state(false);
+  /** What was played this session, oldest first. */
+  history = $state.raw<Track[]>([]);
+  /** No blur behind the floating parts: solid fills, for a phone that lags. */
+  solid = $state(false);
+  /** Every animation in about half the time. */
+  fast = $state(false);
   /** Now Playing is open. */
   now = $state(false);
   /** The queue is pulled up over Now Playing. */
@@ -50,10 +62,21 @@ class Shell {
     // a detail page left from before a restart has no way back: start at the library
     if (this.detail && !nav.stack.length) nav.view = { kind: "albums" };
     if (nav.view.kind === "spatial" && !player.current) nav.closeSpatial();
-    persist("dreepy.shell", () => ({ tab: this.tab, backdrop: this.backdrop, seek: this.seek }), (v) => {
+    persist("dreepy.shell", () => ({ list: this.list, backdrop: this.backdrop, seek: this.seek, solid: this.solid, fast: this.fast }), (v) => {
       if (v.seek === "bars" || v.seek === "line") this.seek = v.seek;
-      if (TABS.some((t) => t.id === v.tab)) this.tab = v.tab;
+      if (v.list === null || LISTS.some((l) => l.id === v.list)) this.list = v.list ?? null;
+      if (typeof v.solid === "boolean") this.solid = v.solid;
+      if (typeof v.fast === "boolean") this.fast = v.fast;
       if (typeof v.backdrop === "boolean") this.backdrop = v.backdrop;
+    });
+    // a song goes to the history when another takes its place, if it was heard at all
+    let last: Track | null = null;
+    $effect(() => {
+      const t = player.current, on = player.playing;
+      untrack(() => {
+        if (last && t?.id !== last.id && (t ? on : true)) { this.history = [...this.history, last].slice(-HISTORY); last = null; }
+        if (on && t) last = t;
+      });
     });
     let seen = nav.went;
     $effect(() => {
@@ -68,7 +91,7 @@ class Shell {
       const panel = nav.panel;
       if (panel) untrack(() => this.panel(panel));
     });
-    $effect(() => { if (!player.current) this.now = this.queue = false; });
+    $effect(() => { if (!player.current) this.now = this.queue = this.adding = false; });
     // also left by the Sound page's "Music" button
     $effect(() => { if (!nav.settings) { this.entry = null; this.fromNow = false; } });
   }
@@ -93,7 +116,7 @@ class Shell {
   private asked() {
     this.guide = null;
     this.sync = false;
-    this.queue = false;
+    this.queue = this.adding = false;
     this.editing = false;
     this.searchFromNow = false;
     if (nav.searchOpen) { // a result, or a menu item over the search, goes somewhere
@@ -108,7 +131,7 @@ class Shell {
     }
     this.fromNow = false;
     const place = VIEWS[nav.view.kind];
-    if (place.at === "tab") this.tab = place.tab;
+    if (place.at === "list") this.list = place.list;
     this.now = place.at === "player";
   }
 
@@ -120,6 +143,9 @@ class Shell {
 
   /** The bottom bar's Library: whatever lies over it is shut. */
   openLibrary() {
+    // tapped on the library itself: back to its front page
+    if (!nav.settings && !nav.searchOpen && !this.sync && this.guide === null && !this.now) this.list = null;
+    this.adding = false;
     nav.menu = nav.popover = nav.confirm = null;
     nav.addTo = null;
     nav.stop?.();
@@ -146,7 +172,7 @@ class Shell {
   }
 
   closeNow() {
-    this.queue = this.queueOnly = false;
+    this.queue = this.queueOnly = this.adding = false;
     this.now = false;
     if (nav.view.kind === "spatial") nav.closeSpatial();
   }
@@ -156,6 +182,7 @@ class Shell {
     if (nav.menu || nav.popover || nav.confirm) nav.menu = nav.popover = nav.confirm = null;
     else if (nav.addTo) nav.addTo = null;
     else if (theatre.open) theatre.close();
+    else if (this.adding) this.adding = false;
     else if (this.queue) this.closeQueue();
     else if (this.now && nav.view.kind === "spatial") nav.closeSpatial();
     else if (this.now) this.now = false;
@@ -181,7 +208,8 @@ class Shell {
       const search = this.found > 0 && this.found === nav.stack.length;
       if (nav.stack.length) nav.back(); else nav.view = { kind: "albums" };
       if (search) { this.found = 0; nav.searchOpen = true; }
-    } else return false;
+    } else if (this.list !== null) this.list = null;
+    else return false;
     return true;
   }
 }

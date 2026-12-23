@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The library: top bar, the four tabs (swipeable), their lists, and the shuffle button. Arranged after Auxio.
+  // The library: its front page (a row per list) and the lists, each with a big title and a glass group of buttons.
   import { app, player } from "../../core";
   import { albumMenu, artistMenu, playlistMenu, shuffle, trackMenu } from "../../player/actions";
   import AlbumGrid from "../../player/AlbumGrid.svelte";
@@ -10,9 +10,9 @@
   import SpatialBadge from "../../player/ui/SpatialBadge.svelte";
   import VirtualList from "../../player/ui/VirtualList.svelte";
   import type { Playlist } from "../../../shared/types";
-  import { reduced } from "../../motion";
+  import { pageIn, pageOut } from "../../motion";
   import FastScroll from "./FastScroll.svelte";
-  import { TABS, type Tab } from "./layout";
+  import { LISTS } from "./layout";
   import Row from "./Row.svelte";
   import { ui } from "./state.svelte";
 
@@ -20,8 +20,8 @@
   const tracks = $derived(sortRows(lib.sortedTracks, trackCols, sortOf("tracks")));
   const albums = $derived(sortRows(lib.albums, albumCols, sortOf("albums")));
   const artists = $derived(sortRows(lib.artists, artistCols, sortOf("artists")));
-  type List = Playlist | "liked" | "new";
-  const lists = $derived<List[]>(["liked", ...app.playlists.filter((p) => p.id !== lib.likedPlaylist?.id), "new"]);
+  type Entry = Playlist | "liked" | "new";
+  const lists = $derived<Entry[]>(["liked", ...app.playlists.filter((p) => p.id !== lib.likedPlaylist?.id), "new"]);
   const songs = (p: Playlist) => p.trackIds.map((i) => lib.trackById.get(i)).filter((t) => !!t);
 
   // the fast scroll's bubble: what the sorted column says at that place, its first letter for a name
@@ -32,37 +32,11 @@
     return typeof c.by(r) === "number" ? s : (Array.from(s)[0] ?? "").toLocaleUpperCase();
   }
 
-  // ---------- tabs: a row of panes that snaps; the underline follows the scroll ----------
-  let pager: HTMLDivElement, line: HTMLSpanElement;
-  let width = $state(0);
-  const index = $derived(TABS.findIndex((t) => t.id === ui.tab));
-  const onscroll = () => {
-    if (!width) return;
-    const x = pager.scrollLeft / width;
-    line.style.transform = `translateX(${x * 100}%)`;
-    const t = TABS[Math.round(x)];
-    if (t && t.id !== ui.tab && !jumping) ui.tab = t.id;
-  };
-  let jumping = false; // a tapped tab passes others on the way
-  function show(t: Tab, smooth = true) {
-    const i = TABS.findIndex((x) => x.id === t);
-    ui.tab = t;
-    if (!width || Math.abs(pager.scrollLeft - i * width) < 2) return;
-    jumping = smooth && !reduced();
-    pager.scrollTo({ left: i * width, behavior: jumping ? "smooth" : "auto" });
-  }
-  // a tab picked elsewhere (a link, a restart) and a turn of the phone: the pager goes there at once
-  $effect(() => {
-    width;
-    const i = index;
-    if (!jumping && width && Math.round(pager.scrollLeft / width) !== i) pager.scrollLeft = i * width;
-  });
-
   // ---------- menus ----------
   const open = (items: Menu) => (nav.menu = { x: 0, y: 0, items });
   function sortMenu() {
-    const id = ui.tab;
-    if (id === "playlists") return;
+    const id = ui.list;
+    if (!id || id === "playlists") return;
     const cols: { id: string; label: string }[] = id === "tracks" ? trackCols : id === "albums" ? albumCols : artistCols;
     const s = sortOf(id);
     const set = (col: string, desc: boolean) => (nav.ui.sort[id] = { col, desc });
@@ -82,26 +56,33 @@
   const newList = () => (nav.popover = { x: 24, y: 200, id: null, value: "", add: [] });
 </script>
 <div class="library">
-  <header>
-    <div class="name">
-      <h1>Dreepy</h1>
-      {#if app.scan.running}<span>Scanning {app.scan.done} / {app.scan.total || "?"}</span>{/if}
-    </div>
-    <button class="nav-btn press" aria-label="Sort" disabled={ui.tab === "playlists"} onclick={sortMenu}><Icon name="selector" size={20} /></button>
-    <button class="nav-btn press" aria-label="More" onclick={overflow}><Icon name="dots-vertical" size={20} /></button>
-  </header>
-  <div class="tabs" role="tablist" aria-label="Library">
-    {#each TABS as t (t.id)}<button class="press" role="tab" aria-selected={ui.tab === t.id} onclick={() => show(t.id)}>{t.label}</button>{/each}
-    <span class="line" bind:this={line}></span>
-  </div>
-  {#if app.ready && !app.tracks.length}
-    <div class="empty">
-      <div>{app.scan.running ? "Scanning your music..." : "No music yet."}</div>
-      <button class="btn primary lg" onclick={() => nav.openTab("library")}><Icon name="circle-plus" size={14} />Add Folders</button>
-    </div>
-  {/if}
-  <div class="pager" class:gone={app.ready && !app.tracks.length} bind:this={pager} bind:clientWidth={width} {onscroll} onscrollend={() => (jumping = false)} ontouchstart={() => (jumping = false)} role="presentation">
-    <section aria-label="Tracks">
+  {#key ui.list}
+  <div class="screen" in:pageIn={{ dir: ui.list ? 1 : -1, through: true }} out:pageOut={{ dir: ui.list ? 1 : -1, through: true }}>
+    <header>
+      {#if ui.list}<button class="circ glass press back" aria-label="Back" onclick={() => ui.back()}><Icon name="arrow-left" size={20} /></button>{/if}
+      <h1 class="ellipsis">{LISTS.find((l) => l.id === ui.list)?.label ?? "Library"}</h1>
+      <div class="group glass">
+        {#if ui.list === null || ui.list === "tracks"}<button class="press" aria-label="Shuffle all" disabled={!app.tracks.length} onclick={() => shuffle(tracks)}><Icon name="arrows-shuffle" size={20} /></button>{/if}
+        {#if ui.list === null}<button class="press" aria-label="Add playlist" onclick={newList}><Icon name="plus" size={20} /></button>
+        {:else if ui.list !== "playlists"}<button class="press" aria-label="Sort" onclick={sortMenu}><Icon name="selector" size={20} /></button>{/if}
+        <button class="press" aria-label="More" onclick={overflow}><Icon name="settings" size={20} /></button>
+      </div>
+    </header>
+    {#if app.scan.running}<div class="scan">Scanning {app.scan.done} / {app.scan.total || "?"}</div>{/if}
+    {#if app.ready && !app.tracks.length}
+      <div class="empty">
+        <div>{app.scan.running ? "Scanning your music..." : "No music yet."}</div>
+        <button class="btn primary lg" onclick={() => nav.openTab("library")}><Icon name="circle-plus" size={14} />Add Folders</button>
+      </div>
+    {:else if ui.list === null}
+      <div class="front">
+        {#each LISTS as l (l.id)}
+          <button class="view-row press" onclick={() => (ui.list = l.id)}><Icon name={l.icon} size={24} /><span><b>{l.label}</b><Icon name="chevron-right" size={18} /></span></button>
+        {/each}
+        <button class="view-row press" onclick={() => nav.go({ kind: "liked" })}><Icon name="star" size={24} /><span><b>Liked</b><Icon name="chevron-right" size={18} /></span></button>
+      </div>
+    {:else if ui.list === "tracks"}
+      <section aria-label="Songs">
       <FastScroll count={tracks.length} label={(i) => letter(tracks, trackCols, sortOf("tracks").col, i)}>
         <VirtualList items={tracks} rowHeight={64} memo="m:tracks">
           {#snippet row(t, i)}
@@ -114,7 +95,8 @@
         </VirtualList>
       </FastScroll>
     </section>
-    <section aria-label="Albums">
+    {:else if ui.list === "albums"}
+      <section aria-label="Albums">
       <FastScroll count={albums.length} label={(i) => letter(albums, albumCols, sortOf("albums").col, i)}>
         {#if nav.ui.albumGrid}<div class="grid"><AlbumGrid {albums} sub={(a) => a.artist} memo="albums-grid" /></div>
         {:else}
@@ -126,7 +108,8 @@
         {/if}
       </FastScroll>
     </section>
-    <section aria-label="Artists">
+    {:else if ui.list === "artists"}
+      <section aria-label="Artists">
       <FastScroll count={artists.length} label={(i) => letter(artists, artistCols, sortOf("artists").col, i)}>
         <VirtualList items={artists} rowHeight={64} memo="m:artists">
           {#snippet row(a)}
@@ -136,7 +119,8 @@
         </VirtualList>
       </FastScroll>
     </section>
-    <section aria-label="Playlists">
+    {:else}
+      <section aria-label="Playlists">
       <VirtualList items={lists} rowHeight={64} memo="m:playlists">
         {#snippet row(p)}
           {#if p === "new"}<Row icon="plus" title="New Playlist" onpick={newList} />
@@ -151,33 +135,31 @@
         {/snippet}
       </VirtualList>
     </section>
+    {/if}
   </div>
-  {#if app.tracks.length}
-    <button class="shuffle press" aria-label="Shuffle all" onclick={() => shuffle(tracks)}><Icon name="arrows-shuffle" size={22} /></button>
-  {/if}
+  {/key}
 </div>
 <style>
-  .library { position: relative; height: 100%; display: flex; flex-direction: column; }
-  header { flex: none; display: flex; align-items: center; gap: 2px; height: 56px; padding: 0 4px 0 16px; }
-  .name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
-  h1 { font-size: 22px; font-weight: 800; }
-  .name span { font-size: 12px; color: var(--text2); }
-  header button { width: 44px; height: 44px; }
-  .tabs { flex: none; position: relative; z-index: 1; display: flex; border-bottom: 1px solid var(--border); }
-  .tabs button { flex: 1; height: 44px; text-align: center; font-size: 14px; font-weight: 600; color: var(--text2); }
-  .tabs [aria-selected=true] { color: var(--text); }
-  .line { position: absolute; left: 0; bottom: -1px; width: 25%; height: 3px; display: flex; justify-content: center; pointer-events: none; }
-  .line::before { content: ""; width: 40%; height: 100%; border-radius: 3px 3px 0 0; background: var(--toggled); }
-  .pager { flex: 1; min-height: 0; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none; }
-  .pager::-webkit-scrollbar { display: none; }
-  .gone { display: none; }
-  section { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
+  .library { position: relative; height: 100%; overflow: hidden; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg1); }
+  header { flex: none; display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 8px 16px 6px 20px; }
+  h1 { flex: 1; min-width: 0; font-size: 32px; font-weight: 800; line-height: 40px; }
+  .back { margin-left: -6px; }
+  .group { flex: none; display: flex; padding: 0 4px; border-radius: 23px; }
+  .group button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; }
+  .group button:disabled { opacity: .4; }
+  .scan { flex: none; padding: 0 20px 6px; font-size: 12px; color: var(--text2); }
+  section { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+  .front { flex: 1; min-height: 0; overflow-y: auto; }
+  .view-row { display: flex; align-items: center; gap: 18px; width: 100%; height: 54px; padding-left: 20px; text-align: left; }
+  .view-row span { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; height: 100%; margin-right: 20px; border-bottom: 1px solid #ffffff24; font-size: 17px; }
+  .view-row b { font-weight: 500; }
+  .view-row span :global(.icon) { color: #ffffff59; }
   .grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .grid :global(.pad) { padding: 8px 8px 88px; }
-  /* room to scroll the last row out from under the shuffle button */
-  section :global(.in) { padding-bottom: 88px; }
-  .grid :global(.in) { padding-bottom: 0; }
-  .foot { padding: 12px 16px; font-size: 12px; color: var(--text2); }
+  .grid :global(.pad) { padding: 0 16px; }
+  .grid :global(.tile) { padding: 0 3px 14px; }
+  .grid :global(.tile .art .art) { border-radius: 10px !important; }
+  .grid :global(.t) { font-weight: 600; }
+  .foot { padding: 12px 20px; font-size: 12px; color: var(--text2); }
   .empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 14px; color: var(--text2); }
-  .shuffle { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 12px; background: var(--primary); color: var(--primary-text); box-shadow: 0 4px 12px #0008; }
 </style>
