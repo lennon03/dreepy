@@ -5,6 +5,7 @@ import { activeLab } from "../../shared/loudness/config";
 import { neutralLevel, originalLevel } from "../../shared/global";
 import { original } from "./original.svelte";
 import { computeLevel, headroomPeakDb, flatAt, unreadSystemDb } from "../../shared/math";
+import { borrowLoud } from "../../shared/loud";
 import { canon, contentOf, exactIds, forkBuiltin, stored, switchCutDb } from "../../shared/profiles";
 import { cleanSettings, mergeSettings } from "../../shared/settings";
 import { hasPlayer, syncGear as syncGearFor } from "../../shared/mode";
@@ -95,7 +96,7 @@ class App {
   peakDb: number = $derived.by(() => {
     const p = player.playPeak, lab = activeLab(this.settings)?.mode;
     if (player.testing || !p || p.id !== player.current?.id) return 0;
-    return headroomPeakDb(p.db, { labGain: lab === "dynamic" || lab === "hybrid", convolution: this.convolving && !player.forHeadphones, solo: !!player.solo });
+    return headroomPeakDb(p.db, { labGain: lab === "dynamic" || lab === "hybrid", convolution: this.convolving && !player.forHeadphones, solo: !!player.solo, multichannel: p.multichannel });
   });
 
   /** What the audio chain is using now. */
@@ -235,6 +236,7 @@ const cents = (db: number) => Math.round(db * 100) / 100;
 /**
  * Every change of the profile in use goes through this. The player is silent while everything changes (no click, and nothing of the old
  * profile on the new one), and what would make it a blast comes off the player volume (switchCutDb); going back gives it back.
+ * Where there is no player volume, a profile without its own loud takes the one in use (borrowLoud).
  */
 export async function changeProfile(change: (s: Settings) => void): Promise<void> {
   if (engine.ready) await engine.hold();
@@ -242,6 +244,9 @@ export async function changeProfile(change: (s: Settings) => void): Promise<void
   app.forked = player.boostOverride = null;
   change(s);
   syncGear();
+  if (!hasPlayer(currentPlace()) && from.profileId !== s.profileId) {
+    borrowLoud(from, s, usesSystemVolume() && app.windowsVolume.available ? app.windowsVolume.db : undefined);
+  }
   if (takenBack && takenBack.volume !== s.playerVolumeDb) takenBack = null;
   if (takenBack && s.profileId === takenBack.id && from.profileId !== s.profileId) {
     s.playerVolumeDb = cents(s.playerVolumeDb - takenBack.by);
@@ -299,7 +304,7 @@ class Player {
   /** The Atmos song that plays: the render it was loaded in and the gain it plays with (provisional until its render is measured). Web only. */
   spatialPlay = $state<{ id: number; render: SpatialRender; gainDb: number } | null>(null);
   /** The peak of the song that was loaded, as known then (app.peakDb). */
-  playPeak = $state.raw<{ id: number; db: number | null } | null>(null);
+  playPeak = $state.raw<{ id: number; db: number | null; multichannel?: boolean } | null>(null);
   private tried = new Set<string>(); // "id:render" of Atmos songs measured (or tried) this session
   private heard: boolean[] = []; // aligned with queue, for shuffle
   private history: number[] = []; // positions played, for prev in shuffle
@@ -648,6 +653,9 @@ class Player {
     try { src = await backend.audioSrc(t.id, render); }
     catch (e) { if (token === this.token) this.fail(token, e, (e as Error).message); return; }
     if (token !== this.token) return;
+    // more than two channels are mixed down here; an Atmos song is rendered to two already
+    const multichannel = !t.spatial && ((await backend.channels(t.id).catch(() => undefined)) ?? 0) > 2;
+    if (token !== this.token) return;
     // An Atmos song in a binaural render is already for headphones: the BRIR convolution is skipped for it. The stream says which render it is.
     let binaural = false;
     if (t.spatial) {
@@ -667,7 +675,7 @@ class Player {
     if (this.resumeAt > 0) { at = this.resumeAt; this.resumeAt = 0; } // moved while it was loading
     const from = at;
     this.loadedId = t.id;
-    this.playPeak = { id: t.id, db: loadPeakDb(t, render ?? null) };
+    this.playPeak = { id: t.id, db: loadPeakDb(t, render ?? null), multichannel };
     engine.el.src = src;
     engine.el.load();
     if (at > 0) engine.el.addEventListener("loadedmetadata", () => { if (token === this.token) this.seek(from); }, { once: true });

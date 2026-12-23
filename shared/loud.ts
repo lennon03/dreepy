@@ -3,9 +3,9 @@
 // (preamp, markers, flat at), so the extension and the helper, older ones too, compute the same sound. Pure functions on settings.
 import { PLAYER_MIN_DB, REFERENCE_LUFS } from "./defaults";
 import { shiftLevels } from "./gear";
-import { flatAt } from "./math";
+import { computeLevel, flatAt, unreadSystemDb } from "./math";
 import { dbToPos } from "./taper";
-import type { MathResult, Settings } from "./types";
+import type { MathResult, ProfileContent, Settings } from "./types";
 
 /** The range offered while setting loud. */
 export const LOUD_GAIN_MIN_DB = -30;
@@ -85,6 +85,33 @@ export function resetLoud(s: Settings, ownVolume = true) {
   if (ownVolume) s.playerVolumeDb = clamp(r2(s.playerVolumeDb + s.preampDb - l.gainDb), PLAYER_MIN_DB, 0);
   s.preampDb = ownVolume ? l.gainDb : Math.min(s.preampDb, l.gainDb); // elsewhere there is no volume to take it up
   delete s.gear.loud;
+}
+
+/**
+ * For Browser and Whole computer, which have no player volume to lower: call after the profile in use changed from `from`. One
+ * without its own loud uses the one that was in use (with what the volume limit cut from it). With no loud on either side it is
+ * only taken when the new profile would be louder. It is borrowed: `dropBorrowed` takes it out before the profile is saved.
+ */
+export function borrowLoud(from: Settings, s: Settings, systemDb = unreadSystemDb(from)) {
+  if (s.gear.loud) return;
+  const typical = { trackGainDb: 0, loudnessLufs: REFERENCE_LUFS };
+  const { capCutDb } = computeLevel({ settings: { ...from, playerVolumeDb: 0 }, windowsVolumeDb: systemDb, track: typical, sampleRate: 48000, peakDb: -60 });
+  const level = r2(from.preampDb + capCutDb);
+  if (s.preampDb === level || (!from.gear.loud && s.preampDb < level)) return;
+  const delta = r2(level - s.preampDb);
+  shiftLevels(s, delta);
+  s.gear.loud = { systemDb: from.gear.loud?.systemDb ?? null, gainDb: s.preampDb, shiftDb: delta, borrowed: true };
+  s.preampDb = level;
+}
+
+/** A borrowed loud comes out again, so the profile is as before. A preamp changed since is the profile's own loud from now on. */
+export function dropBorrowed(c: ProfileContent) {
+  const l = c.gear.loud;
+  if (!l?.borrowed) return;
+  if (Math.abs(c.preampDb - l.gainDb - l.shiftDb) > 0.005) { delete l.borrowed; return; }
+  shiftLevels(c as Settings, -l.shiftDb);
+  c.preampDb = l.gainDb;
+  delete c.gear.loud;
 }
 
 export type PathId = "song" | "even" | "loud" | "system" | "volume" | "limit" | "ceiling";

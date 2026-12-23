@@ -102,7 +102,7 @@ export interface Gear {
   referenceDb: number | null; // the level the gear adds in that mode; null = not set up yet
   comfortDb: number; // the level of the user's loudest comfortable volume, an assumption (50..110)
   /** Set once the user said what loud is (shared/loud.ts): what it takes to go back, and the system volume it was said at. */
-  loud?: { systemDb: number | null; gainDb: number; shiftDb: number };
+  loud?: { systemDb: number | null; gainDb: number; shiftDb: number; borrowed?: boolean };
   /** Estimated only because the system volume is not read: the exact specs come back when it is (shared/mode.ts syncGear). */
   exactLater?: boolean;
 }
