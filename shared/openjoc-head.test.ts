@@ -1,11 +1,12 @@
 // Head turning: the virtual speakers plus OpenJOC's head turner, against the binaural render. Runs on the committed module and head.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { loadOpenJoc, type JocDecoder, type OpenJoc } from "./openjoc";
 import { TruePeak } from "./loudness/truepeak";
 import { PeakGuard } from "./spatial/head-guard";
 import { FRONT, MAX_PITCH, quaternion, type HeadPose } from "./spatial/head-pose";
 
+const SADIE = new URL("../vendor/openjoc/sadie-ii-d1-ku100.ojhrtf", import.meta.url); // not in git
 const file = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 const song = file("./fixtures/openjoc/joc.lifecycle.ec3"), hrtfAsset = file("../web/assets/hrtf/dreepy-default.sofa");
 const load = () => loadOpenJoc(file("../vendor/openjoc/openjoc.wasm"));
@@ -56,8 +57,8 @@ describe("head turning", () => {
     expect(balance(-60)).toBeLessThan(0.5);
   });
 
-  test("turned, it goes past the front's peak, and the guard holds it there", async () => {
-    const joc = await load(), sadie = file("../vendor/openjoc/sadie-ii-d1-ku100.ojhrtf");
+  test.skipIf(!existsSync(SADIE))("turned, it goes past the front's peak, and the guard holds it there", async () => {
+    const joc = await load(), sadie = new Uint8Array(readFileSync(SADIE));
     const speakers = decode(joc.create({ renderer: "virtual" })).map((c) => c.subarray(0, 48000));
     const head = joc.createHead({ hrtf: "ku100", hrtfAsset: sadie, sampleRate: 48000 });
     const peakOf = (pose: HeadPose, guard: PeakGuard | null) => {

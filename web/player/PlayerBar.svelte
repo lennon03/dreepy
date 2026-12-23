@@ -44,7 +44,7 @@
     if (muted) setDb(before);
     else { before = db; app.settings.playerVolumeDb = PLAYER_MIN_DB; }
   }
-  const dbText = $derived(direct ? "Set the volume on your DAC or amplifier" : muted ? "Muted" : fmtPlayerVolume(db));
+  const dbText = $derived(muted ? "Muted" : fmtPlayerVolume(db));
   const win = $derived(app.windowsVolume);
   let volHover = $state(false);
   let volEl = $state<HTMLDivElement>();
@@ -100,11 +100,13 @@
   <div class="panel right" style:width="{nav.ui.size.right + 140}px">
     <div class="in">
       {#if format}<button class="gain" class:good={format.good} onclick={toBit} use:tip={format.long}>{format.short}</button>{/if}
-      {#if !direct}<button class="gain" onclick={openVolume} aria-label="Volume: {loud.spoken}" use:tip={loud.spoken}>{loud.text}</button>{/if}
-      <button class="sq" onclick={mute} disabled={direct} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
-      <div class="vol" class:off={direct} bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
-        <Slider label="Player volume" text={dbText} value={direct ? 1 : dbToPos(db, PLAYER_MIN_DB, 0)} disabled={direct} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
+      {#if !format}<button class="gain" onclick={openVolume} aria-label="Volume: {loud.spoken}" use:tip={loud.spoken}>{loud.text}</button>{/if}
+      {#if direct}<div class="gap"></div>{:else}
+      <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
+      <div class="vol" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
+        <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
       </div>
+      {/if}
       <button class="sq" onclick={() => nav.toggleTab("library")} use:tip={"Library"}><Icon name="books" size={16} /></button>
       <button class="sq" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
       <button class="sq" data-nav="settings" onclick={() => nav.toggleTab("main")} use:tip={"Sound settings"}><Icon name="settings" size={16} /></button>
@@ -115,8 +117,8 @@
     </div>
   </div>
 </footer>
-{#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}{#if !direct}<br />{loud.spoken}{#if usesSystemVolume()}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.live.capCutDb < 0}<br />Held at your volume limit{/if}{/if}</div>
+{#if volHover && !direct}
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{loud.spoken}{#if usesSystemVolume()}<br />{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.live.capCutDb < 0}<br />Held at your volume limit{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>
@@ -162,11 +164,11 @@
   .right { flex: 0 1 auto; min-width: 390px; display: flex; }
   .in { display: flex; align-items: center; gap: 3px; width: 100%; padding: 0 12px; }
   .sq { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; }
-  .gain { flex: none; height: 28px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
+  .gain { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; height: 28px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
   .gain:hover { background: var(--nav-hover); color: var(--text); }
-  .vol.off { opacity: .4; }
+  .gap { flex: 1; } /* no volume in bit-perfect: the buttons stay where they are */
   .gain.good { color: var(--good); }
-  .vol { flex: 1; min-width: 60px; }
+  .vol { flex: 1 0 44px; min-width: 44px; }
   .div { flex: none; width: 1px; height: 24px; background: var(--border); }
   .vt { position: fixed; bottom: 48px; z-index: 80; transform: translateX(-50%); max-width: none; text-align: center; line-height: 20px; white-space: nowrap; }
   .big { position: fixed; left: 12px; bottom: 72px; z-index: 80; pointer-events: none; border-radius: 10px; box-shadow: var(--shadow-md); }
