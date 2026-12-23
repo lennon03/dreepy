@@ -1,0 +1,72 @@
+# Hummingbird's audio output code (Apache-2.0, see LICENSE and UPSTREAM.json). Everything under src/ except standins.rs is a
+# byte-identical copy made by scripts/sync-hummingbird.ts. Do not edit the copies.
+[package]
+name = "hummingbird-output"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+path = "src/standins.rs"
+
+[dependencies]
+# upstream's translation macro: a stand-in that keeps the English text
+cntp_i18n = { path = "i18n" }
+anyhow = "1"
+async-trait = "0.1"
+audioadapter-buffers = "5"
+bitflags = "2"
+cpal = { version = "0.18.2", features = ["pipewire"] }
+derive_more = { version = "2", features = ["debug"] }
+futures = "0.3"
+intx = "0.1"
+rand = "0.10"
+realfft = "3"
+rtrb = "0.4"
+rubato = "5"
+rustc-hash = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+smallvec = "1"
+thiserror = "2"
+tracing = "0.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+alsa = "0.11"
+libc = "0.2"
+pipewire = "0.10"
+zbus = "6"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = [
+    "Devices_Enumeration",
+    "Foundation_Collections",
+    "Media",
+    "Media_Audio",
+    "Media_MediaProperties",
+    "Media_Render",
+    "Storage_Search",
+    "Storage_Streams",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_Multimedia",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_WinRT",
+    "Win32_System_Power",
+    "Win32_System_Recovery",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging"
+] }
