@@ -21,6 +21,7 @@ async function buildWeb(): Promise<Map<string, { type: string; bytes: Uint8Array
     splitting: true, // the player, the hub and the guide are separate chunks, loaded when their page opens
     plugins: [sveltePlugin(false)],
     conditions: ["browser", "svelte"],
+    define: { DREEPY_BUILT: "true" },
   });
   if (!result.success) throw new Error("web build failed:\n" + result.logs.map((l) => String(l.message ?? l)).join("\n"));
   const files = new Map<string, { type: string; bytes: Uint8Array }>();

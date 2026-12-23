@@ -26,6 +26,8 @@ export interface Look {
   /** Things in the room, drawn in pixels of `texel` room units. `inside`: how far the eye is in, 1 at the listener's head. */ furnish?: (scene: Scene, renderer: WebGLRenderer, texel: { value: number }, shape: Shape, inside: { value: number }) => Furniture;
 }
 export const STUDIO: Look = { bg: "#121213", dim: "#8f8f9b", object: "#f1f2f4", name: "#b1b3b9", colors: BAND_COLORS };
+/** The built app does not ask after each shader's errors: asking waits for the compiler. */
+const BUILT = typeof DREEPY_BUILT !== "undefined";
 const NEAR = 1, FAR = 40;
 const num = (v: number) => v.toFixed(4);
 const vec = (c: string) => { const { r, g, b } = new Color(c); return `vec3(${num(r)},${num(g)},${num(b)})`; };
@@ -149,6 +151,7 @@ export class Room {
     this.colors = look.colors.map((c) => new Color(c));
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
+    this.renderer.debug.checkShaderErrors = !BUILT;
     this.renderer.setClearColor(look.bg, 1);
     this.renderer.info.autoReset = false;
     canvas.addEventListener("webglcontextrestored", this.restored); // after the renderer's own
@@ -364,6 +367,14 @@ export class Room {
     this.scene.add(o);
   }
   private setSharpness(dpr: number): void { this.dpr = dpr; this.renderer.setPixelRatio(Math.min(2, dpr) * STEPS[this.sharp.step]!); }
+
+  /** Has the shaders compiled, where the browser can do that without holding the page, before the first picture needs them. */
+  async warm(): Promise<void> {
+    const { renderer, scene, camera, walls, decor } = this, all = [renderer.compileAsync(scene, camera)];
+    if (walls) for (const m of [walls.base, walls.light]) all.push(renderer.compileAsync(m, camera, scene));
+    if (decor) for (const s of [decor.scene, decor.light.scene]) all.push(renderer.compileAsync(s, decor.camera));
+    await Promise.all(all);
+  }
 
   /** Shows or hides parts of the furnished room, from the next picture on. */
   show(parts: Parts): void {

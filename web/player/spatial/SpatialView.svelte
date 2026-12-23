@@ -149,13 +149,18 @@
     el.addEventListener("webglcontextrestored", again);
     leave = monitor.look((d) => { room?.draw(d); if (over && over.object >= 0 && d.drawn[over.object]! < 0.5) over = null; });
     // the names are drawn once, so their font has to be there
-    Promise.all([import("./scene"), light ? import("./living") : null, document.fonts.load('500 12px "Inter"').catch(() => {})]).then(([m, l]) => {
+    Promise.all([import("./scene"), light ? import("./living") : null, document.fonts.load('500 12px "Inter"').catch(() => {})]).then(async ([m, l]) => {
       if (gone) return;
       const look = l?.LIVING ?? m.STUDIO;
       colors = look.colors;
-      try { room = new m.Room(el, devicePixelRatio || 1, look); } catch { error = "This view needs WebGL, which this browser does not offer."; return; }
-      room.show(untrack(parts));
-      made = room;
+      let next: Room;
+      try { next = new m.Room(el, devicePixelRatio || 1, look); } catch { error = "This view needs WebGL, which this browser does not offer."; return; }
+      next.show(untrack(parts));
+      // nothing is drawn until the shaders are there: sized first, so that what is compiled is what will be shown
+      if (box.clientWidth && box.clientHeight) next.resize(eye, box.clientWidth, box.clientHeight, devicePixelRatio || 1);
+      await next.warm().catch(() => {});
+      if (gone) { next.dispose(); return; }
+      made = room = next;
       size.observe(box);
       fit();
       monitor.wake();

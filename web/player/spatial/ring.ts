@@ -251,7 +251,8 @@ function pace(gap) {
   paced = ringPaced(paced, gap, devicePixelRatio || 1);
   if (paced.sharp !== was) { kept = paced.sharp; room.resize(box.clientWidth, box.clientHeight, ratio()); }
 }
-function wake() { raf ||= requestAnimationFrame(frame); }
+let warm = false; // nothing is drawn until the shaders are there
+function wake() { if (warm) raf ||= requestAnimationFrame(frame); }
 function tune() {
   const t = player.current; playing = player.playing;
   if (id === (t?.id ?? -1)) return;
@@ -269,5 +270,6 @@ function frame(now) {
 const size = new ResizeObserver(() => { if (!box.clientWidth || !box.clientHeight) return; room.resize(box.clientWidth, box.clientHeight, ratio()); for (const p of parts) p.w = 0; if (way === 1 && !held) go(spot, true); wake(); });
 tune(); size.observe(box); go(spot, true);
 const leave = monitor.look(wake);
-return { go, wake, stop() { leave(); size.disconnect(); cancelAnimationFrame(raf); raf = 1; room.dispose(); box.textContent = ""; } };
+const warmed = room.warm().catch(() => {}).then(() => { warm = true; wake(); });
+return { go, wake, stop() { leave(); size.disconnect(); cancelAnimationFrame(raf); raf = 1; void warmed.then(() => room.dispose()); box.textContent = ""; } };
 }
