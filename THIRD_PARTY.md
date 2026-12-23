@@ -326,3 +326,35 @@ THE SOFTWARE.
 ## RawAccel (https://github.com/RawAccelOfficial/rawaccel)
 
 The boost curve types in shared/boostcurves.ts (Linear, Classic, Power with an output offset, Natural, Synchronous, Jump, Look up table) are named after and modelled on the acceleration styles described in RawAccel's guide (doc/Guide.md). Only the ideas and formulas were used, written anew for this domain; no RawAccel code was copied.
+
+## BitPerfect-Android-DAC (https://github.com/AnnChongS/BitPerfect-Android-DAC, commit 8f4eedd)
+
+The Android app's own USB DAC driver (android/app/src/main/cpp/engine) is taken from its rootless edition, `bitperfect-usb-bridge`: the USB Audio descriptor parser, the DAC engine, the isochronous streamer and the integer PCM packing, cut down and changed as the top of each file says. android/usb-harness/native_test.cpp takes its parser tests. MIT:
+
+```
+MIT License
+
+Copyright (c) 2026 BitPerfect Audio Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## libusb (https://github.com/libusb/libusb, v1.0.27)
+
+android/app/src/main/cpp/libusb holds the sources the Android build needs, unchanged. It is built as a shared library of its own (libusb-1.0.so) that the app loads, so it can be replaced by another build. Copyright its authors (android/app/src/main/cpp/libusb/AUTHORS). GNU Lesser General Public License 2.1 or later; the full text is android/app/src/main/cpp/libusb/COPYING.

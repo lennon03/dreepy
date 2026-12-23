@@ -159,13 +159,17 @@ final class UsbDriver {
         return device != null;
     }
 
+    boolean holds(UsbDevice d) {
+        return device != null && device.getDeviceId() == d.getDeviceId();
+    }
+
     String name() {
         return device == null ? "" : name(device);
     }
 
     /** Claims the DAC and sets its volume, unless it is the one held. Null, or why not. */
     String open(UsbDevice d) {
-        if (device != null && device.getDeviceId() == d.getDeviceId()) return null;
+        if (holds(d)) return null;
         close();
         UsbDeviceConnection c = usb.openDevice(d);
         if (c == null) return "Android could not open " + name(d);

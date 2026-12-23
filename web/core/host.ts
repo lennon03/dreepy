@@ -23,9 +23,10 @@ export const host = {
   librarySync: null as Component | null,
   /**
    * The host's own way out for the sound (the app's USB output), asked before each song loads with its source. null: nothing to do, the
-   * browser plays as ever. `rate`: the context's; `sink`: what the chain goes into instead of the speakers.
+   * browser plays as ever. `rate`: the context's; `sink`: what the chain goes into instead of the speakers; `paused`: the song loads
+   * but waits for a press of play.
    */
-  output: null as null | ((t: Track, src: string) => Promise<{ rate?: number; sink?: (ctx: AudioContext) => Promise<AudioNode> }> | null),
+  output: null as null | ((t: Track, src: string) => Promise<{ rate?: number; sink?: (ctx: AudioContext) => Promise<AudioNode>; paused?: boolean }> | null),
   /** A remembered folder was removed from the library. */
   releaseFolder: (_: DirHandle): void => {},
 };

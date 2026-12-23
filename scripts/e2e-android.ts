@@ -122,16 +122,22 @@ function bridge() {
     usb.calls.push({ method, ...o });
     if (method === "devices") return { sdk: 34, devices: usb.dacs };
     if (method === "close") { open = null; usb.rate = 0; return {}; }
+    // Dreepy's own driver (dac.driver: the rates it has): Android's permission, then the DAC's own volume
+    if (method === "permit") { const d = usb.dacs.find((x) => x.driver); if (d && !d.allowed) { d.allowed = true; setTimeout(() => usb.on.devices({})); } return {}; }
+    if (method === "volume") { if (open?.volume) open.volume.db = o.db; return open ?? {}; }
     if (method === "status") return open ?? { open: false, sdk: 34 };
     const dac = usb.dacs.find((d) => !o.device || d.name === o.device);
     if (!dac) return { ok: false, reason: "No USB DAC is connected" };
-    if (!dac.formats.some((f: any) => f.rate === o.rate)) return { ok: false, reason: `${dac.name} does not take ${o.rate / 1000} kHz` };
+    const mixed = dac.formats.some((f: any) => f.rate === o.rate);
+    if (!mixed && !dac.driver?.includes(o.rate)) return { ok: false, reason: `${dac.name} does not take ${o.rate / 1000} kHz` };
+    if (!mixed && !dac.allowed) return { ok: false, needsPermission: true, reason: `Dreepy's own USB driver needs your permission to use ${dac.name}` };
     usb.rate = o.rate; usb.queued = 0; usb.playing = usb.started = false; usb.wake = -1;
     open = { open: true, sdk: 34, device: dac.name, routed: dac.name, rate: o.rate, bits: 32, sourceBits: o.sourceBits, trackRate: o.rate, trackEncoding: 22, accepted: `bit-perfect, ${o.rate} Hz, encoding 22`, bitPerfect: true, underruns: 0, starved: 0, dropped: 0, written: 0, queued: 0 };
+    if (!mixed) open = { open: true, sdk: 34, route: "usb", device: dac.name, rate: o.rate, bits: 24, sourceBits: o.sourceBits, confirmed: true, rateRead: true, transfers: 100, errors: 0, underruns: 0, starved: 0, dropped: 0, written: 0, queued: 0, volume: dac.noVolume ? undefined : { db: -20, min: -64, max: 0 } };
     return { ...open, ok: true };
   };
   w.Capacitor = {
-    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status"]) }],
+    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status", "permit", "volume"]) }],
     convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
     async nativePromise(plugin: string, method: string, o: any) {
       if (plugin === "Folders") {
@@ -710,6 +716,41 @@ try {
   check(!(await playing()) && (await card.innerText()).includes("does not take 8 kHz") && (await dac()).asked === null, "a rate the DAC does not take plays the normal way, and says so");
   await into(card);
   await shot("bp-6-rate");
+  // a rate only Dreepy's own driver has: Android's permission first, asked by a tap
+  const driven = (extra: object) => page.evaluate((extra) => { const u = (window as any).__usb; u.dacs = [{ name: "Test DAC", formats: [{ rate: 44100, bits: 16 }], driver: [8000], ...extra }]; u.on.devices({}); }, extra);
+  await driven({});
+  await sleep(1500);
+  check((await card.innerText()).includes("needs your permission") && !(await dac()).calls.includes("permit"), "our own driver says it needs the permission, and does not ask by itself");
+  await press(named("Allow USB access"));
+  await sleep(1500);
+  const own = await card.innerText();
+  check(!(await playing()) && own.includes("Direct to DAC") && own.includes("own USB driver") && own.includes("-20 dB") && (await dac()).asked === 8000, "with it, the song moves to the driver, paused, at the DAC's safe level", own);
+  await into(card);
+  await shot("usb-1-driver");
+  await card.getByRole("slider", { name: "DAC volume" }).fill("-30");
+  await sleep(300);
+  check((await page.evaluate(() => (window as any).__usb.calls.filter((c: any) => c.method === "volume").at(-1)?.db)) === -30, "the slider moves the DAC's volume");
+  await leave();
+  await mini$("Play");
+  const d1 = await dac();
+  await sleep(2000);
+  check((await playing()) && (await dac()).frames - d1.frames > 6000, "and it plays through it");
+  // a rate neither has: off the driver waits for a press of play
+  await page.evaluate(() => { const u = (window as any).__usb; u.dacs[0].driver = []; });
+  await tap(".minibar .what");
+  await still();
+  await tap(`.now ${button("Next track")}`);
+  await sleep(1500);
+  check(!(await playing()) && (await dac()).asked === null, "a song the driver cannot take leaves it paused, not on the speaker");
+  await tap(button("Collapse"));
+  await still();
+  await page.evaluate(() => (window as any).__usb.on.lost({ reason: "The DAC was unplugged" }));
+  await settings();
+  await driven({ allowed: true, noVolume: true });
+  await sleep(1500);
+  check((await card.innerText()).includes("no volume control: it plays at full level"), "a DAC without a volume control is said to play at full level");
+  await into(card);
+  await shot("usb-2-no-volume");
   await flip();
   await sleep(800);
   await leave();

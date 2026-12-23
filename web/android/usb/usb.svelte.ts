@@ -1,5 +1,5 @@
-// The app's sound on a USB DAC without Android resampling, mixing or turning it down (Android 14's bit-perfect mixer;
-// UsbOutputPlugin.java). Dreepy's own processing stays: the chain the website uses runs at the song's sample rate and ends in a
+// The app's sound on a USB DAC without Android resampling, mixing or turning it down: Android 14's bit-perfect mixer, else Dreepy's own
+// USB driver (UsbOutputPlugin.java). Dreepy's own processing stays: the chain the website uses runs at the song's sample rate and ends in a
 // worklet (tap.ts) instead of the speakers, whose samples go to native over the "dreepyPcm" message object. The DAC's clock sets the
 // pace: when native has enough, the audio context is held until native says it has run down.
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
@@ -11,18 +11,25 @@ import { formatOf, khz, type SongFormat } from "./format";
 import { TAP } from "./tap";
 
 export interface Dac { name: string; formats: { rate: number; bits: number }[] }
-export interface Devices { sdk: number; problem?: string; devices: Dac[] }
+/** `problem`: why neither route can run here; `driver`: why our own cannot. `formats` are the mixer's. */
+export interface Devices { sdk: number; problem?: string; driver?: string; devices: Dac[] }
 export interface Status {
   open: boolean; sdk: number; bitPerfect?: boolean; accepted?: string; device?: string; routed?: string;
   rate?: number; bits?: number; sourceBits?: number; trackRate?: number; trackEncoding?: number;
   underruns?: number; starved?: number; dropped?: number; written?: number; queued?: number;
+  route?: "mixer" | "usb";
+  /** Our driver only: the DAC said the rate back and transfers go out; the DAC's volume, absent when it has none. */
+  confirmed?: boolean; rateRead?: boolean; transfers?: number; errors?: number; feedback?: number; report?: string;
+  volume?: { db: number; min: number; max: number };
 }
 interface Native {
   devices(): Promise<Devices>;
-  open(o: { device?: string; rate: number; sourceBits: number }): Promise<Status & { ok: boolean; reason?: string }>;
-  close(): Promise<void>;
+  open(o: { device?: string; rate: number; sourceBits: number }): Promise<Status & { ok: boolean; reason?: string; needsPermission?: boolean }>;
+  close(o?: { forget: boolean }): Promise<void>;
+  permit(o: { device?: string }): Promise<void>;
+  volume(o: { db: number }): Promise<Status>;
   status(): Promise<Status>;
-  addListener(event: "devices", listener: () => void): Promise<PluginListenerHandle>;
+  addListener(event: "devices" | "volume", listener: () => void): Promise<PluginListenerHandle>;
   addListener(event: "lost", listener: (e: { reason: string }) => void): Promise<PluginListenerHandle>;
 }
 /** Native's message object: ArrayBuffers of samples and command strings go in order, its answers come back. */
@@ -40,6 +47,8 @@ export const usb = $state({
   active: false,
   /** Why it does not, while the setting is on. */
   note: null as string | null,
+  /** Our driver could play it, once Android's USB permission is given. */
+  needsPermission: false,
   /** What Android reported for the song that is open. */
   status: null as Status | null,
   list: null as Devices | null,
@@ -135,12 +144,13 @@ async function songFormat(t: Track, src: string): Promise<SongFormat | null> {
 }
 
 // `link` stays: the same context and tap serve the next output, and native drops what comes while none is open
-async function close(): Promise<void> {
+async function close(forget = false): Promise<void> {
   format = "";
   goOn();
   usb.status = null;
+  usb.needsPermission = false;
   setActive(false);
-  await native.close().catch(() => {});
+  await native.close({ forget }).catch(() => {});
 }
 
 function setActive(on: boolean) {
@@ -148,14 +158,19 @@ function setActive(on: boolean) {
   volumeUnused(on); // the phone's volume does nothing to this output, so the boost must not follow it
 }
 
-/** The song plays the normal way, and why. */
-async function normal(reason: string | null): Promise<Record<string, never>> {
+/**
+ * The song plays the normal way, and why. Coming off our own driver it waits for a press of play: Android has to take the DAC back (till
+ * then the sound would come out of the speaker), and the phone's volume, which did nothing until now, counts again.
+ */
+async function normal(reason: string | null): Promise<{ paused?: boolean }> {
+  const paused = usb.status?.route === "usb";
   await close();
   usb.note = reason;
-  return {};
+  return { paused };
 }
 
 let used = false; // once used, a song must be able to take it away again
+let opening = false; // a song is being set up: what arrives meanwhile is not a new DAC
 
 async function prepare(t: Track, src: string) {
   if (!usb.on) { used = false; return normal(null); }
@@ -169,7 +184,12 @@ async function prepare(t: Track, src: string) {
   else if (usb.active && next !== format) await drain(); // the end of the last song, before the DAC changes rate
   ended = false;
   const r = await native.open({ device: usb.device ?? undefined, rate: song.rate, sourceBits: song.bits });
-  if (!r.ok) return normal(r.reason ?? "The DAC could not be opened");
+  if (!r.ok) {
+    const out = await normal(r.reason ?? "The DAC could not be opened");
+    usb.needsPermission = !!r.needsPermission;
+    return out;
+  }
+  usb.needsPermission = false;
   format = next;
   goOn(); // a new output knows nothing of a buffer that was full
   usb.note = null;
@@ -199,13 +219,29 @@ export function setUsb(on: boolean): void {
   else usb.note = null;
   keep();
   pauseAndReload();
-  if (!on) void normal(null);
+  if (!on) void close(true);
+  else askIfNeeded();
+}
+
+// the tap that switched it on (or chose the DAC) is one Android's question can come from; not asked where the mixer offers formats
+function askIfNeeded() {
+  if (!usb.list?.devices.some((d) => (usb.device === null || d.name === usb.device) && d.formats.length)) allowUsb();
+}
+
+/** Android's USB permission, for our own driver. */
+export function allowUsb(): void {
+  void native.permit({ device: usb.device ?? undefined }).catch(() => {});
+}
+
+export async function setDacVolume(db: number): Promise<void> {
+  try { usb.status = await native.volume({ db }); } catch {}
 }
 
 export function setDac(name: string | null): void {
   usb.device = name;
   keep();
-  if (usb.on) pauseAndReload();
+  if (!usb.on) return;
+  void close(true).then(() => { pauseAndReload(); askIfNeeded(); });
 }
 
 export async function refreshDevices(): Promise<void> {
@@ -221,7 +257,12 @@ export function startUsb(): void {
   const p = pipe();
   if (p) p.onmessage = (e) => answered(e.data);
   used = usb.on;
-  host.output = (t, src) => (usb.on || used ? prepare(t, src) : null);
+  host.output = (t, src) => {
+    if (!usb.on && !used) return null;
+    opening = true;
+    return prepare(t, src).finally(() => (opening = false));
+  };
+  void native.addListener("volume", () => void refreshStatus());
   void native.addListener("lost", ({ reason }) => {
     if (player.playing) player.toggle(); // never on to the speaker
     void normal(reason).then(() => player.reloadOutput());
@@ -229,6 +270,6 @@ export function startUsb(): void {
   void native.addListener("devices", () => void refreshDevices().then(() => {
     // a DAC arrived: the song moves to it, paused
     const there = usb.list?.devices.some((d) => usb.device === null || d.name === usb.device);
-    if (usb.on && !usb.active && there && !usb.list?.problem) pauseAndReload();
+    if (usb.on && !usb.active && !opening && there && !usb.list?.problem) pauseAndReload();
   }));
 }

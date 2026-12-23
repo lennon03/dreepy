@@ -1,11 +1,12 @@
 <script lang="ts">
   // USB DAC output (usb/usb.svelte.ts): the switch behind a loud-volume warning, the DAC, what the song gets and why, and the figures
-  // to read out when something is wrong. It says "bit-perfect mixer" only when Android has confirmed it.
+  // to read out when something is wrong. It says "bit-perfect mixer" only when Android has confirmed it, "direct" through our own driver
+  // only with the DAC's word for the rate.
   import { untrack } from "svelte";
   import Switch from "../../player/ui/Switch.svelte";
   import { enter } from "../../motion";
   import { khz } from "../usb/format";
-  import { refreshDevices, refreshStatus, setDac, setUsb, usb } from "../usb/usb.svelte";
+  import { allowUsb, refreshDevices, refreshStatus, setDac, setDacVolume, setUsb, usb } from "../usb/usb.svelte";
 
   let confirming = $state(false);
   let details = $state(false);
@@ -24,6 +25,12 @@
     if (!usb.on) return null;
     if (usb.active && s?.rate) {
       const what = `${khz(s.rate)}, ${s.bits}-bit to ${s.device}`;
+      if (s.route === "usb") {
+        const own = `${what}, through Dreepy's own USB driver: Android's mixer and volume are not in the way. Dreepy's equalizer, gain and volume still apply.`;
+        return s.confirmed
+          ? { short: "Direct to DAC", long: `${own} The DAC reported ${khz(s.rate)} and is taking the sound.` }
+          : { short: "Sent to the DAC", long: `${own} ${s.rateRead ? "Nothing has gone out yet: play a song." : "The DAC has not reported its rate back."}` };
+      }
       return s.bitPerfect
         ? { short: "Direct to DAC", long: `${what}. Android confirmed its bit-perfect mixer: no resampling, mixing or Android volume. Dreepy's equalizer, gain and volume still apply.` }
         : { short: "Sent to the DAC", long: `${what}. Android has not confirmed the bit-perfect mixer yet: play a song.` };
@@ -33,14 +40,18 @@
   const offered = $derived(list?.devices.map((d) => `${d.name}: ${d.formats.length ? d.formats.map((f) => `${f.rate}/${f.bits}`).join(" ") : "no bit-perfect format"}`).join("\n") ?? "");
   const figures = $derived([
     `Android API ${list?.sdk ?? "?"}`,
+    `route: ${!s?.open ? "none" : s.route === "usb" ? "Dreepy's USB driver" : "Android's bit-perfect mixer"}`,
+    `own driver: ${list?.driver ?? "available"}`,
     offered || "no USB DAC",
     `open: ${s?.open ? `${s.rate} Hz, ${s.bits}-bit (file ${s.sourceBits || "-"}), track ${s.trackRate} Hz encoding ${s.trackEncoding}` : "no"}`,
-    `accepted by Android: ${s?.accepted ?? "-"}`,
-    `routed to: ${s?.routed || "-"}`,
+    s?.route === "usb"
+      ? `rate reported by the DAC: ${s.rateRead ? "yes" : "no"}, transfers: ${s.transfers}, errors: ${s.errors}${s.feedback ? `, DAC asks ${s.feedback} Hz` : ""}\nDAC volume: ${s.volume ? `${s.volume.db} dB (${s.volume.min} to ${s.volume.max})` : "no control"}`
+      : `accepted by Android: ${s?.accepted ?? "-"}\nrouted to: ${s?.routed || "-"}`,
     `underruns: ${s?.underruns ?? "-"}, ran empty: ${s?.starved ?? "-"}, dropped: ${s?.dropped ?? "-"}`,
     `sent: ${s?.written ?? "-"} frames, waiting: ${s?.queued ?? "-"}`,
     `page: ${usb.contextRate || "-"} Hz, ${usb.silentSink ? "no output of its own" : "silent output"}`,
     `note: ${usb.note ?? "-"}`,
+    ...(s?.report ? [s.report] : []),
   ].join("\n"));
 
   function flip(on: boolean) {
@@ -60,7 +71,7 @@
   </div>
   {#if confirming}
     <div class="set-row warn" role="alert" use:enter>
-      <p><b>Turn your DAC or amplifier down first.</b> The phone's volume and volume keys do nothing to this output, so songs can be far louder than you are used to. Set the volume on the DAC. A song that is playing will pause.</p>
+      <p><b>Turn your DAC or amplifier down first.</b> The phone's volume does nothing to this output, so songs can be far louder than you are used to. With Android's bit-perfect mixer, the volume keys do nothing either: set the volume on the DAC. Where Android cannot do it, Dreepy drives the DAC itself: the volume keys then move the DAC's own volume, which starts at -20 dB. <b>A DAC without a volume control of its own plays at full level.</b> A song that is playing will pause.</p>
       <div class="btns"><button class="btn primary press" onclick={confirm}>Turn on</button><button class="btn press" onclick={() => (confirming = false)}>Cancel</button></div>
     </div>
   {/if}
@@ -74,7 +85,17 @@
       </select>
     </div>
     {#if now}<div class="lab set-row" role="status"><div class="t">{now.short}<small>{now.long}</small></div></div>{/if}
-    <div class="lab set-row"><div class="t">Volume<small>Set it on the DAC or amplifier</small></div></div>
+    {#if usb.needsPermission}<div class="set-row"><button class="btn primary press" onclick={allowUsb}>Allow USB access</button></div>{/if}
+    {#if usb.active && s?.route === "usb" && s.volume}
+      <div class="lab set-row vol">
+        <div class="t">DAC volume<small>{s.volume.db.toFixed(0)} dB. The volume keys move it too</small></div>
+        <input type="range" aria-label="DAC volume" min={s.volume.min} max={s.volume.max} step="1" value={s.volume.db} oninput={(e) => void setDacVolume(+e.currentTarget.value)} />
+      </div>
+    {:else if usb.active && s?.route === "usb"}
+      <div class="lab set-row warn" role="alert"><p><b>This DAC has no volume control: it plays at full level.</b> Turn down the amplifier or headphones.</p></div>
+    {:else}
+      <div class="lab set-row"><div class="t">Volume<small>Set it on the DAC or amplifier</small></div></div>
+    {/if}
   {/if}
   <button class="set-row more press" aria-expanded={details} onclick={() => (details = !details)}>Diagnostics</button>
   {#if details}<pre use:enter>{figures}</pre>{/if}
@@ -89,6 +110,7 @@
   .warn b { color: var(--text); }
   .btns { display: flex; gap: 8px; }
   .input { max-width: 180px; }
+  .vol input { width: 160px; }
   .more { width: 100%; font-size: 13px; color: var(--text2); text-align: left; }
   pre { margin: 0; padding: 10px 14px; font-size: 11px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; color: var(--text2); }
 </style>

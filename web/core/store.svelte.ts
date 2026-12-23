@@ -602,10 +602,12 @@ class Player {
       if (token !== this.token) return;
     }
     const way = host.output?.(t, src);
+    let held = false; // the host's output wants a press of play first
     if (way) {
       // the host's own output: the chain is set up for it while nothing sounds yet
-      const out = await way.catch(() => ({ rate: undefined, sink: undefined }));
+      const out = await way.catch(() => ({ rate: undefined, sink: undefined, paused: false }));
       if (token !== this.token) return;
+      held = !!out.paused;
       // rebuilt: the chain is up again before the element gets a song, or it would play past every gain
       if (engine.retune(out.rate, !!out.sink)) { this.wire(); startEngine(); }
       if (out.sink) {
@@ -632,7 +634,7 @@ class Player {
     // the new song's ReplayGain and clip cut are set while the output is still silent
     if (engine.ready) { engine.applyDirect(app.audio); labTick(true); }
     this.syncMediaSession();
-    if (!autoplay) return;
+    if (!autoplay || held) return;
     await this.resume();
   }
 

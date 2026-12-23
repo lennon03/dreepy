@@ -334,6 +334,14 @@ public class UsbOutputPlugin extends Plugin {
     }
 
     private String openDriver(UsbDevice device, int rate, int sourceBits) {
+        // the next song in the same format goes on on the same stream
+        if (open != null && open.track == null && driver.holds(device) && open.rate == rate) {
+            Formats.Format same = Formats.choose(driver.formats(), rate, sourceBits);
+            if (same != null && same.bits == open.bits) {
+                open.sourceBits = sourceBits;
+                return null;
+            }
+        }
         closeStream(); // the DAC itself stays claimed over a change of rate
         quietUntil = SystemClock.elapsedRealtime() + 3000;
         String error = driver.open(device);
