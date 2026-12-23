@@ -1,5 +1,5 @@
 import { applyMagic, findMagicValues, MAGIC_DEFAULT_DB, type MagicResult } from "../../shared/magic";
-import { boostAmountOf, flatAt, fullAtDbOf } from "../../shared/math";
+import { flatAt, fullAtDbOf } from "../../shared/math";
 import type { VolumeGroup } from "../../shared/types";
 import { app } from "../core";
 import { canUndoChange, changeGroups, undoChange, type GroupChange } from "./groupChange.svelte";
@@ -23,44 +23,33 @@ export function groupWords(g: Pick<VolumeGroup, "curve" | "power" | "params" | "
 }
 
 const boosts = () => new Map(loud.r.groups.map((g) => [g.id, g.boostDb]));
-let ramp: { timer: ReturnType<typeof setInterval>; to: number; profileId: string } | null = null;
-/** Ends a running ease: the amount is where it was heading, also in a profile that was left meanwhile. */
+let ramp: ReturnType<typeof setInterval> | null = null;
 function settle() {
-  if (!ramp) return;
-  clearInterval(ramp.timer);
-  const s = app.settings, p = s.profiles.find((x) => x.id === ramp!.profileId);
-  if (s.profileId === ramp.profileId) s.boostAmount = ramp.to;
-  else if (p) p.boostAmount = ramp.to;
+  if (ramp) clearInterval(ramp);
   ramp = null;
+  delete app.settings.boostEase;
 }
 /**
- * Runs a change that may raise the boost at this volume. What it adds then comes in over 3 seconds, never at once. Moving the
- * Boost slider meanwhile ends it.
+ * Runs a change that may raise the boost at this volume. What it adds then comes in over 3 seconds, never at once. The share that
+ * is in is never kept (cleanSettings), so closing the app meanwhile leaves the new values.
  */
 export function easeIn(change: () => void) {
   const before = boosts();
   settle(); // in the same task as the change: nothing is heard of it
   change();
-  const s = app.settings, to = boostAmountOf(s);
   let share = 1;
   for (const [id, db] of boosts()) {
     const was = Math.max(0, before.get(id) ?? 0);
     if (db > was + 1) share = Math.min(share, was / db);
   }
   if (share === 1) return;
-  const from = to * share, profileId = s.profileId;
-  let step = 0, put = (s.boostAmount = from);
-  ramp = {
-    to, profileId,
-    timer: setInterval(() => {
-      if (app.settings.profileId !== profileId || app.settings.boostAmount !== put) {
-        if (app.settings.profileId === profileId) { clearInterval(ramp!.timer); ramp = null; } else settle();
-        return;
-      }
-      app.settings.boostAmount = put = from + ((to - from) * ++step) / 30;
-      if (step >= 30) settle();
-    }, 100),
-  };
+  const profileId = app.settings.profileId;
+  let step = 0;
+  app.settings.boostEase = share;
+  ramp = setInterval(() => {
+    if (app.settings.profileId !== profileId || ++step >= 30) return settle();
+    app.settings.boostEase = share + ((1 - share) * step) / 30;
+  }, 100);
 }
 
 export const refDb = () => app.settings.magicRefDb ?? MAGIC_DEFAULT_DB;

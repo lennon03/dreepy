@@ -12,7 +12,7 @@ function full(): Settings {
   s.groups[1]!.fullAtMarker = "low";
   s.fixedFilters = [{ freq: 105.5, q: 0.707, gainDb: -3.4, type: "lsq", enabled: false }];
   duplicateProfile(s, "g2");
-  s.gear.referenceDb = 101.5; s.gear.unknown = true; s.preampDb = -12.5; s.boostAmount = 1.2; s.magicRefDb = 70; s.abIds = [3, 1];
+  s.gear.referenceDb = 101.5; s.gear.unknown = true; s.preampDb = -12.5; s.magicRefDb = 70; s.abIds = [3, 1];
   s.earResults = [{ id: "e1", at: 1, song: "A - B", names: { bass: "Bass" }, points: [{ levelDb: 50, name: "Quiet", boosts: { bass: 9 } }, { levelDb: 60, marker: "low", name: "Low", boosts: { bass: 4 } }] }];
   return synced(s);
 }

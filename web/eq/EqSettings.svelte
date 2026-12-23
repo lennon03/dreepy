@@ -3,7 +3,6 @@
   // (way back) and the page.
   // "main": Sound, Loudness, Magic finder, Spatial audio, Visualiser, Export and reset, Loudness lab, Advanced and its pages.
   // "tweak": Volume boost, Equalizer, Set by ear.
-  import { MAX_BOOST_AMOUNT, boostAmountOf } from "../../shared/math";
   import { hasPlayer } from "../../shared/mode";
   import { app } from "../core";
   import { mobile } from "../core/mobile";
@@ -16,7 +15,6 @@
   import Seg from "../player/ui/Seg.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
-  import Range from "../ui/Range.svelte";
   import AbStrip from "./AbStrip.svelte";
   import EarHistory from "./EarHistory.svelte";
   import ExportReset from "./ExportReset.svelte";
@@ -37,7 +35,6 @@
   import Sound from "./Sound.svelte";
   import Spatial from "./Spatial.svelte";
   import { loud } from "./loud.svelte";
-  import { amountWord } from "./util";
 
   let { page }: { page: "main" | "tweak" } = $props();
   const part = $derived(page === "tweak" ? null : nav.main.page);
@@ -82,12 +79,9 @@
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">What works where</h3></div>{#if mobile}<p class="sec-sub">Browser and Whole computer need a computer.</p>{/if}<div class="set-card pad"><EffectsTable on={currentPlace()} /></div></section>
       {:else if tab === "preview"}
         <section class="set-sec"><div class="set-card"><ListeningOn /></div></section>
-        <section use:reveal class="set-sec"><div class="set-card"><div class="set-row amount"><b>Amount</b><div><Range label="Boost amount" value={boostAmountOf(s)} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(boostAmountOf(s))} disabled={loud.direct} oninput={(v) => (s.boostAmount = v)} /></div><output>{amountWord(boostAmountOf(s))}</output><Switch label="Volume boost" checked={s.volumeEqEnabled} disabled={loud.direct} onchange={(v) => (s.volumeEqEnabled = v)} /></div></div></section>
         <section use:reveal class="set-sec"><Preview onsetup={toRange} /></section>
-        <details><summary><Icon name="chevron-right" size={16} />Fine-tune</summary>
-          <div class="fine">
-            <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Bands</h3></div><Groups /></section>
-          </div></details>
+        <section class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Bands</h3>
+          <span class="by"><span aria-hidden="true">By volume</span><Switch label="By volume: volume boost" checked={s.volumeEqEnabled} disabled={loud.direct} onchange={(v) => (s.volumeEqEnabled = v)} /></span></div><Groups /></section>
         {#if !nav.standalone && s.earResults.length}<EarHistory />{/if}
       {:else if nav.standalone}
         <section use:reveal class="set-sec"><NeedsPlayer at="ear" /></section>
@@ -105,14 +99,5 @@
   .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .warn { display: flex; flex: none; color: var(--error); }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-  details > summary { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); font-size: 14px; font-weight: 500; line-height: 20px; cursor: pointer; list-style: none; }
-  summary::-webkit-details-marker { display: none; }
-  summary > :global(.icon) { color: var(--text2); transition: transform .15s; }
-  details[open] > summary > :global(.icon) { transform: rotate(90deg); }
-  summary:hover { background: var(--row-hover); }
-  .fine { display: flex; flex-direction: column; gap: 32px; margin-top: 24px; }
-  .amount { display: flex; align-items: center; gap: 16px; }
-  .amount > div { flex: 1; min-width: 60px; }
-  .amount output { min-width: 3.5em; text-align: right; font-weight: 600; }
-  .amount b { font-weight: 500; }
+  .by { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; color: var(--text2); }
 </style>

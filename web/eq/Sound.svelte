@@ -2,7 +2,6 @@
   // Sound: where the settings open, and the way to every other settings page. Left: the graph, the volume, the boost and "Hold for
   // original". Right: the place, then every page as a row (rows with little content open here).
   import { onDestroy } from "svelte";
-  import { MAX_BOOST_AMOUNT, boostAmountOf } from "../../shared/math";
   import { hasPlayer, placeInfo } from "../../shared/mode";
   import { cleanSpatialMode, renderName } from "../../shared/spatial/config";
   import { app } from "../core";
@@ -17,7 +16,6 @@
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
   import HoldButton from "../ui/HoldButton.svelte";
-  import Range from "../ui/Range.svelte";
   import { openEntry } from "./entries";
   import EqRows from "./EqRows.svelte";
   import ListeningOn from "./ListeningOn.svelte";
@@ -25,11 +23,13 @@
   import Preview from "./Preview.svelte";
   import SoundVolume from "./SoundVolume.svelte";
   import SpatialRows from "./SpatialRows.svelte";
-  import { amountWord } from "./util";
+  import { groupColor } from "./util";
+  import GroupSlider from "./GroupSlider.svelte";
 
   const s = $derived(app.settings);
   const place = $derived(currentPlace());
-  const amount = $derived(boostAmountOf(s));
+  const boosted = $derived(s.groups.filter((g) => g.enabled !== false));
+  const SHOWN = 4; // the rest are on the Volume boost page
   const bands = $derived(s.fixedFilters.filter((f) => f.enabled !== false).length);
   // the place that was picked but lacks something, else the present one when it has lost something
   const short = $derived(wanted.place && wanted.place !== place ? wanted.place : needsSetup() ? place : null);
@@ -70,10 +70,13 @@
           <div class="set-card stage">
             <div class="graph"><Preview bare height={230} onsetup={toRange} /></div>
             {#if nav.standalone}<SoundVolume />{/if}
-            <div class="boost">
+            <div class="boost" role="group" aria-label="Boost">
               <b>Boost</b>
-              <div class="grow"><Range label="Boost amount" value={amount} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(amount)} disabled={!s.volumeEqEnabled || bit.using} oninput={(v) => (s.boostAmount = v)} /></div>
-              <output>{amountWord(amount)}</output>
+              {#each boosted.slice(0, SHOWN) as g (g.id)}
+                <div class="gain"><i style:background={groupColor(s.groups.indexOf(g))}></i><span class="ellipsis" title={g.name}>{g.name}</span>
+                  <GroupSlider {g} disabled={!s.volumeEqEnabled || bit.using} /></div>
+              {/each}
+              {#if boosted.length > SHOWN || !boosted.length}<button class="btn minimal more" onclick={() => openEntry("preview")}>All groups</button>{/if}
             </div>
           </div>
           {#if canHold}<HoldButton />{/if}
@@ -131,10 +134,11 @@
   .cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .left, .right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .stage { overflow: hidden; }
-  .boost { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 20px; border-top: 1px solid var(--line); }
+  .boost { display: grid; gap: 4px; padding: 12px 20px; border-top: 1px solid var(--line); }
   .boost b { font-weight: 500; }
-  .grow { flex: 1; min-width: 0; }
-  output { flex: none; min-width: 3em; text-align: right; font-weight: 500; }
+  .gain { display: grid; grid-template-columns: 10px minmax(0, 5.5em) minmax(0, 1fr); align-items: center; gap: 10px; min-height: 32px; }
+  .gain i { width: 10px; height: 10px; border-radius: 50%; }
+  .more { justify-self: start; margin-left: -8px; color: var(--text2); }
   .seg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--row-alt); }
   .seg3 button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 68px; border-radius: 9px; font-weight: 500; text-align: center; color: var(--text2); }
   .seg3 button:hover { color: var(--text); }

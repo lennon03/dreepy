@@ -264,9 +264,6 @@ export function earInUse(r: EarResult): boolean {
 export const earLabel = (r: { name?: string; at: number; song: string }) => r.name || `${(dates ??= new Intl.DateTimeFormat([], { dateStyle: "medium", timeStyle: "short" })).format(r.at)}${r.song ? ` · ${r.song}` : ""}`;
 let dates: Intl.DateTimeFormat | undefined; // making one is slow
 
-/** The boost amount in words, with the share: the slider's text. */
-export const amountWord = (a: number) => (a < 0.025 ? "Off" : `${Math.round(a * 100)}%`);
-
 /** Level at the ear that the player volume alone can reach now: from almost muted to full, at most the volume cap. */
 export function reachDb(): [number, number] {
   const at0 = app.live.levelDb - app.live.capCutDb - app.settings.playerVolumeDb;

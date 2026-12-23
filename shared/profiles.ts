@@ -3,6 +3,7 @@
 // away from it, and when the settings are saved.
 import { BUILTIN_ID, DEFAULT_FIXED, DEFAULT_GEAR, DEFAULT_GROUPS, DEFAULT_MARKERS, DEFAULT_PROFILE_NAME, DEFAULT_SETTINGS } from "./defaults";
 import { dropBorrowed } from "./loud";
+import { boostAmountOf } from "./math";
 import type { Profile, ProfileContent, Settings } from "./types";
 
 /** Limits adding only: the built-in profile does not count, and a fork or a migration ignores it. */
@@ -73,6 +74,24 @@ export function removeProfile(s: Settings) {
   s.profiles.splice(i, 1);
   load(s, s.profiles.find((p) => p.id === BUILTIN_ID) ?? s.profiles[0]!);
 }
+
+/**
+ * The "Amount" of older versions goes into the gains of the groups, and the sound stays. An amount of about 0 switches the boost off
+ * and keeps the gains. A gain that would pass what a filter can hold leaves the amount in effect (false), unless `cut`.
+ */
+export function foldAmount(c: Pick<ProfileContent, "groups" | "boostAmount" | "volumeEqEnabled">, cut = false): boolean {
+  const a = boostAmountOf(c);
+  if (a < 0.025) c.volumeEqEnabled = false;
+  else if (a !== 1) {
+    const filters = c.groups.flatMap((g) => g.filters);
+    if (!cut && filters.some((f) => Math.abs(f.gainDb * a) > MAX_FILTER_DB)) return false;
+    for (const f of filters) f.gainDb = Math.min(MAX_FILTER_DB, Math.max(-MAX_FILTER_DB, f.gainDb * a));
+  }
+  c.boostAmount = 1;
+  return true;
+}
+/** The most a filter of a volume group can add or take, dB. */
+export const MAX_FILTER_DB = 20;
 
 /** A copy of the settings with the active profile's saved entry up to date. */
 export function synced(s: Settings): Settings {
