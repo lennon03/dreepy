@@ -12,8 +12,8 @@
 
 > [!IMPORTANT]
 > **THE DESKTOP APP (THE WINDOW APP, `Dreepy.exe` / AppImage) HAS BEEN REMOVED FROM THIS REPOSITORY. DO NOT BRING IT BACK AND DO NOT ADD DESKTOP-APP CODE.**
-> **THE PRODUCT IS: THE PWA (WEB VERSION) + THE CHROME EXTENSION + THE HELPER.**
-> **AGENTS AND CONTRIBUTORS: TARGET THE PWA, THE EXTENSION AND THE HELPER ONLY.**
+> **THE PRODUCT IS: THE PWA (WEB VERSION) + THE CHROME EXTENSION + THE HELPER, AND THE ANDROID APP (THE PWA'S OWN PAGES IN CAPACITOR, NOT A DESKTOP APP).**
+> **AGENTS AND CONTRIBUTORS: TARGET THE PWA, THE EXTENSION, THE HELPER AND THE ANDROID APP ONLY.**
 
 ![The album grid](docs/screenshots/albums.webp)
 
@@ -71,6 +71,7 @@ bun run build:pwa       # the web version, in dist/pwa
 bun run build:helper    # dist/DreepyHelper.exe (Windows, needs the C# compiler of Windows)
 bun run build:extension # extension/dist
 bun run zip:extension   # dist/dreepy-extension-<version>.zip
+bun run apk             # the Android app (needs Java 21 and ANDROID_HOME): android/app/build/outputs/apk/debug/app-debug.apk
 bun scripts/screenshots.ts   # the guide's screenshots, with invented demo data
 ```
 

@@ -105,7 +105,7 @@
       <div class="what"><b>Now playing</b><span class="ellipsis">{t.album}</span></div>
       <button class="nav-btn press" aria-label="Sound settings" onclick={() => ui.openSound()}><Icon name="adjustments" size={22} /></button>
     </header>
-    {#if app.overWarning !== null}<div class="cut fade" role="alert"><Icon name="alert-triangle" size={16} /><span>Silent: the system volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</span></div>{/if}
+    {#if app.overWarning !== null}<div class="cut fade" role="alert"><Icon name="alert-triangle" size={16} /><span>Silent: the phone volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</span><button class="press change" onclick={() => ui.openSound("gear")}>Change limit</button></div>{/if}
     <div class="stage">
       <div class="square">
         <div class="cover" class:hidden={ui.lyrics && ui.now} bind:this={cover}><Art id={t.hasArt ? t.id : null} size={384} radius={12} /></div>
@@ -162,6 +162,7 @@
   .what span { max-width: 100%; font-size: 12px; color: var(--text2); }
   .cut { flex: none; display: flex; gap: 8px; margin: 0 16px; font-size: 13px; line-height: 18px; }
   .cut > :global(.icon) { color: var(--error); }
+  .change { flex: none; font-weight: 600; color: var(--link); }
   .stage { flex: 1; min-height: 0; position: relative; margin: 8px 24px; }
   /* the cover is the largest square that fits; its own box, so the sheet can measure it */
   .square { height: 100%; container-type: size; }

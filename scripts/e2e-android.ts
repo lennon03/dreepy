@@ -83,10 +83,11 @@ const listing = (id: string) => {
 function bridge() {
   const w = window as any;
   w.__media = [];
+  w.__phone = { available: true, db: -20, scalar: 0.4, muted: false, minDb: -58, maxDb: 0 };
   const methods = (names: string[]) => [...names.map((name) => ({ name, rtype: "promise" })), { name: "addListener", rtype: "callback" }, { name: "removeListener", rtype: "promise" }];
   w.androidBridge = {};
   w.Capacitor = {
-    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }],
+    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }],
     convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
     async nativePromise(plugin: string, method: string, o: any) {
       if (plugin === "Folders") {
@@ -95,10 +96,11 @@ function bridge() {
         if (method === "check") return { granted: true };
         return {};
       }
+      if (plugin === "PhoneVolume") return w.__phone;
       w.__media.push({ method, ...o });
       return {};
     },
-    nativeCallback(_p: string, _m: string, o: any, cb: (e: unknown) => void) { w.__action = cb; return Promise.resolve("1"); },
+    nativeCallback(p: string, _m: string, o: any, cb: (e: unknown) => void) { if (p === "PhoneVolume") w.__volume = cb; else w.__action = cb; return Promise.resolve("1"); },
   };
 }
 
@@ -111,6 +113,8 @@ page.on("pageerror", (e: Error) => errors.push("pageerror: " + e.message));
 page.on("console", (m: any) => { if (m.type() === "error" || m.type() === "warning") errors.push(`${m.type()}: ${m.text()}`); });
 page.on("requestfailed", (r: any) => { if (!r.url().includes("/_file/")) errors.push(`request failed: ${r.url()}`); });
 page.on("response", (r: any) => { if (r.status() >= 400) errors.push(`${r.status()}: ${r.url()}`); });
+const spatial: any[] = [];
+page.on("response", (r: any) => { if (r.url().includes("/spatial/")) spatial.push(r); });
 await page.exposeFunction("__list", listing);
 await page.addInitScript(bridge);
 const cdp = await ctx.newCDPSession(page);
@@ -484,6 +488,48 @@ try {
     await tap(".page " + button("Back"));
     await still();
   }
+
+  // the phone's volume (PhoneVolume): the level and with it the boost follow it, until the switch is off
+  await page.locator(".page .item", { hasText: "Headphones & volume" }).tap();
+  await still(); await sleep(600);
+  const level = async () => (await page.locator(".page .set-hd .now").innerText()).trim();
+  const phone = async (db: number, scalar: number) => {
+    await page.evaluate((v) => { const w = window as any; Object.assign(w.__phone, v); w.__volume?.({ ...w.__phone }); }, { db, scalar });
+    await sleep(400);
+  };
+  const followRow = page.locator(".page .set-row", { hasText: "Follow the phone volume" }).first();
+  const page$ = () => page.locator(".page").innerText();
+  const at40 = await level();
+  check((await followRow.innerText()).includes("Now 40%"), "the phone's volume is read");
+  check(!(await page$()).includes("Reminder only"), "no note to write the volume down where it is read");
+  await followRow.scrollIntoViewIfNeeded();
+  await shot("31b-phone-volume");
+  await phone(-40, 0.2);
+  const at20 = await level();
+  check(at20 !== at40 && (await followRow.innerText()).includes("Now 20%"), "a change of the phone's volume moves the level", `${at40} -> ${at20}`);
+  await followRow.getByRole("switch").tap();
+  await still();
+  const off = await level();
+  await phone(-10, 0.5);
+  check((await level()) === off && (await followRow.innerText()).includes("Off."), "with the switch off the phone's volume is not followed", off);
+  await followRow.getByRole("switch").tap();
+  await still();
+  check((await level()) !== off && (await followRow.innerText()).includes("Now 50%"), "and with it on again it is", await level());
+  await phone(-4, 0.8);
+  check((await page$()).includes("Level") && (await page.locator(".page .set-hd .warn").count()) === 1, "over the volume limit the page warns");
+  await tap(".page " + button("Back"));
+  await still();
+  await tap(".page " + button("Back"));
+  await still();
+  check((await page.locator(".cut").first().innerText()).includes("the phone volume is 80%"), "the cut is said in the phone's words");
+  await page.locator(".minibar").scrollIntoViewIfNeeded();
+  await shot("31c-cut");
+  await page.locator(".main .cut").getByRole("button", { name: "Change limit" }).tap();
+  await still();
+  check(await followRow.isVisible(), "Change limit opens the page with the limit");
+  await phone(-20, 0.4);
+  await tap(".page " + button("Back"));
+  await still();
   await tap(".page " + button("Back"));
   await still();
   await tap(".minibar .what");
@@ -512,7 +558,15 @@ try {
   const atmos = page.locator("section[aria-label=Tracks] .row", { hasText: "Lifecycle" });
   await atmos.scrollIntoViewIfNeeded();
   await atmos.tap();
-  await sleep(1500);
+  await sleep(2500);
+  const wav = spatial.find((r) => r.fromServiceWorker() && r.status() < 300);
+  check(!!wav, "the Atmos song plays from the service worker's WAV", spatial.map((r) => r.status()).join());
+  const head = wav && await page.evaluate(async (url) => {
+    const res = await fetch(url, { headers: { range: "bytes=0-400043" } });
+    const b = new Uint8Array(await res.arrayBuffer());
+    return { render: res.headers.get("x-spatial-render"), riff: String.fromCharCode(...b.subarray(0, 4)), sound: new Float32Array(b.buffer.slice(44)).some((x) => x !== 0) };
+  }, wav.url());
+  check(!!head && head.riff === "RIFF" && head.sound, "OpenJOC (WASM) decodes it there", JSON.stringify(head));
   await tap(".minibar .what");
   await still();
   await shot("34-now-atmos");

@@ -1,6 +1,6 @@
 # Architecture contract
 
-**THE DESKTOP APP (THE WINDOW APP, `Dreepy.exe` / AppImage) HAS BEEN REMOVED. DO NOT BRING IT BACK AND DO NOT ADD DESKTOP-APP CODE. THE PRODUCT IS THE PWA + THE CHROME EXTENSION + THE HELPER. BUILD NEW FEATURES FOR THOSE ONLY.** The helper is built from this repo: `helper/` on Windows (C#), `server/` on Linux and macOS (a slim Bun executable, `DreepyHelper-<os>-<arch>`).
+**THE DESKTOP APP (THE WINDOW APP, `Dreepy.exe` / AppImage) HAS BEEN REMOVED. DO NOT BRING IT BACK AND DO NOT ADD DESKTOP-APP CODE. THE PRODUCT IS THE PWA + THE CHROME EXTENSION + THE HELPER, AND THE ANDROID APP (THE PWA'S PAGES IN CAPACITOR, SEE BELOW). BUILD NEW FEATURES FOR THOSE ONLY.** The helper is built from this repo: `helper/` on Windows (C#), `server/` on Linux and macOS (a slim Bun executable, `DreepyHelper-<os>-<arch>`).
 
 `roadmap.txt` is the spec. This file says who owns what and how the parts talk.
 
@@ -43,6 +43,16 @@
 | `shared/profiles.ts`, `shared/gear.ts` | EQ and gear profiles (one generic implementation), the built-in profile fork; unknown-gear calibration. |
 
 Svelte 5 with runes. Stores are `.svelte.ts` files.
+
+## Android app
+
+The web app in a Capacitor WebView (`android/`, `capacitor.config.ts`, `build-android.ts` -> `dist/android`; `web/android/`). The website has no Capacitor code.
+
+**Parity rule: shared code does not fork.** The app fills in the browser APIs the web app already uses (`web/android/shims/`): `showDirectoryPicker` over the Storage Access Framework, `navigator.mediaSession` and `MediaMetadata`, and the phone's volume, sent as the helper's `windowsVolume` message (read only: nothing ever sets the phone's volume). What a host can replace is in `web/core/host.ts`, the switchboard; the website runs on its defaults. Only the screen is the app's own (`web/android/shell/`). Its `VIEWS` (`state.svelte.ts`) and `SHOWN` (`SettingsPages.svelte`) are exhaustive Records, so `tsc` fails when the web adds a view or a settings page until someone places it.
+
+Native plugins, in `android/app/src/main/java/app/dreepy/player/`: `FoldersPlugin`, `MediaControlsPlugin` with `PlaybackService`, `PhoneVolumePlugin`. Atmos songs use the service worker here too (`web/android/sw.js`: the spatial WAV only, nothing precached).
+
+Build: `bun run apk` (Java 21, `ANDROID_HOME`; minSdk 26). Test: `bun test`, `bun run check`, then `bun run build:android && bun scripts/e2e-android.ts` (the screens in Chromium at a phone's size, the native plugins faked).
 
 ## Web backend routes
 

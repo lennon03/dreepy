@@ -7,6 +7,7 @@
   import { DEFAULT_MARKERS } from "../../shared/defaults";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { features } from "../core/platform";
   import { nav, type Menu } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -280,7 +281,7 @@
 {:else}
   <div class="set-card pad">
     <LevelSlider label="Volume" text={fmtLevel(lvl)} value={lvl} min={scale[0]} max={scale[1]} limit={reach[1]} step={1} marks={list.map((m) => ({ value: m.db, name: m.name, color: m.color }))} oninput={goLevel} />
-    {#if reach[1] < scale[1] - 0.5 && lvl > reach[1] - 1}<p class="muted">The player is at its loudest. Turn up the system volume to go further.</p>{/if}
+    {#if reach[1] < scale[1] - 0.5 && lvl > reach[1] - 1}<p class="muted">The player is at its loudest. Turn up the {features.volumeName} to go further.</p>{/if}
     {@render offNote()}
     {#if app.globalNeutral}<p class="warn">Whole computer is on, so changes made here are only heard once they are in use.</p>{/if}
     {#if untagged}<p class="warn">This song could not be measured. Pick another one.</p>{/if}

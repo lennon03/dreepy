@@ -29,7 +29,7 @@
 
   const shownEar = $derived(previewEar());
   const tooLoud = $derived(!preview.follow && app.live.levelDb > range[1] + 0.05); // the playing level is above what the slider can set: syncing to it is not possible
-  const inexact = $derived(!features.systemVolume || !!app.settings.gear.estimated || app.settings.gear.maxFrom === "db"); // the level is a guess, not a measurement
+  const inexact = $derived(!features.volumeRead || !!app.settings.gear.estimated || app.settings.gear.maxFrom === "db"); // the level is a guess, not a measurement
   const ovr = $derived(preview.follow ? undefined : null);
 </script>
 
@@ -45,7 +45,7 @@
 {#if preview.view === "response"}<div class="volhd">Volume</div>{/if}
 <LevelScale label="Preview level" value={level} min={along[0]} max={along[1]} limit={range[1]} left={preview.view === "volume" ? PL : 9} right={preview.view === "volume" ? PR : 9} {step} marks={marks.map((m) => ({ ...m, text: fmtLevel(m.db) }))} text={fmtLevel(level)} oninput={(v) => { if (preview.follow) setListeningLevel(v); else preview.slider = v; }} />
 <div class="ctl">
-  {#if inexact}<span class="est" use:tip={features.systemVolume ? "The exact sensitivity and amp output are not set (Headphones & volume). The boost works all the same." : "The system volume is not read, so Dreepy estimates how loud it is. The boost works all the same."}>Estimated level</span>{/if}
+  {#if inexact}<span class="est" use:tip={features.volumeRead ? "The exact sensitivity and amp output are not set (Headphones & volume). The boost works all the same." : `The ${features.volumeName} is not read, so Dreepy estimates how loud it is. The boost works all the same.`}>Estimated level</span>{/if}
   {#if !marks.length}
     <button class="btn" onclick={onsetup}>Set markers</button>
   {/if}

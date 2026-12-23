@@ -21,6 +21,7 @@
   import EarHistory from "./EarHistory.svelte";
   import ExportReset from "./ExportReset.svelte";
   import GainCard from "./GainCard.svelte";
+  import { features } from "../core/platform";
   import Gear from "./Gear.svelte";
   import Groups from "./Groups.svelte";
   import LiveMath from "./LiveMath.svelte";
@@ -56,7 +57,7 @@
   function toRange() { nav.toRange = true; nav.openTab("main"); }
 
   const volPct = $derived(app.overWarning);
-  const warnText = $derived(`System volume is over your limit: ${volPct}% (limit ${s.volumeWarnPercent}%). The sound is cut.`);
+  const warnText = $derived(`Your ${features.volumeName} is over your limit: ${volPct}% (limit ${s.volumeWarnPercent}%). The sound is cut.`);
   const effectPage = $derived(page === "tweak" || part === "sound" || part === "spatial" || part === "gear");
 </script>
 <svelte:window onkeydown={(e) => nav.escape(e)} />
@@ -78,7 +79,7 @@
       {:else if part === "where"}<Places />
       {:else if part === "spatial"}<Spatial />
       {:else if part === "gear"}
-        <section use:reveal class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Volume</h3></div><GainCard /></section>
+        <section use:reveal class="set-sec" data-tour="gain-card"><div class="set-sec-hd"><h3 class="sec-title">Volume</h3></div><GainCard />{#if host.volumeSettings}<host.volumeSettings />{/if}</section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Headphones</h3></div><Gear /></section>
         <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">Volume markers</h3></div><p class="sec-sub">Quiet, normal and loud, as you hear them.</p><Markers /></section>
       {:else if part === "advanced"}

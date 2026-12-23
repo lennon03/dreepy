@@ -6,6 +6,7 @@
   import { flatAt } from "../../shared/math";
   import type { EarResult } from "../../shared/types";
   import { app, player } from "../core";
+  import { features } from "../core/platform";
   import { nav } from "../player/nav.svelte";
   import Icon from "../player/ui/Icon.svelte";
   import Seg from "../player/ui/Seg.svelte";
@@ -153,7 +154,7 @@
     <LevelSlider label="Quiet volume" text={fmtLevel(quiet)} value={quiet} min={lo} max={chartRange()[1]} limit={loud - GAP} step={1} {marks} oninput={(v) => (quietAt = v)} />
     <h4 class="vol">Loud</h4>
     <LevelSlider label="Loud volume" text={fmtLevel(loud)} value={loud} min={lo} max={chartRange()[1]} limit={hi} step={1} {marks} oninput={(v) => { quietAt = Math.min(quiet, v - GAP); loudAt = v; }} />
-    {#if !possible}<p class="warn">Turn up the system volume: the player cannot reach a loud volume now.</p>{/if}
+    {#if !possible}<p class="warn">Turn up the {features.volumeName}: the player cannot reach a loud volume now.</p>{/if}
     {#if !groups.length}<p class="warn">No group in this profile has a filter that is on and not 0 dB, so there is nothing to tune.</p>{/if}
     <div class="row"><button class="btn primary" onclick={start} disabled={!cur || !on || app.globalNeutral || !groups.length || !possible}><Icon name="player-play" size={14} />Play, up to {fmtLevel(loud)}</button>{#if !cur}<span class="muted">Play a song first</span>{/if}</div>
   </div>

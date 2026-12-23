@@ -82,7 +82,7 @@
       {/each}
       {#if nav.searchOpen}<div class="search" transition:enterOver><SearchPage /></div>{/if}
     </div>
-    {#if app.overWarning !== null}<div class="cut" role="alert">Silent: the system volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%.</div>{/if}
+    {#if app.overWarning !== null}<div class="cut" role="alert">Silent: the phone volume is {app.overWarning}%, over your limit of {app.settings.volumeWarnPercent}%. <button class="change press" onclick={() => ui.openSound("gear")}>Change limit</button></div>{/if}
     <div class="minibar" bind:this={mini} use:swipeY={swipe}><MiniPlayer label="Open Now Playing" onopen={() => (ui.now = true)} /></div>
   </div>
   {#if player.current}<NowPlaying bind:this={now} mini={() => mini} />{/if}
@@ -92,6 +92,7 @@
 <Toasts />
 <Overlays menus={false} />
 <style>
+  .change { font-weight: 600; color: var(--link); }
   /* the system bars are outside the page already (Capacitor pads the WebView), so the safe-area variables are only for one that does not */
   .shell { position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .main { height: 100%; display: flex; flex-direction: column; }

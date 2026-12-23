@@ -6,8 +6,11 @@ import { mount } from "svelte";
 import Root from "../Root.svelte";
 import { host } from "../core/host";
 import { install } from "../core/install.svelte";
+import PhoneVolume from "./shell/PhoneVolume.svelte";
+import { startPhoneVolume } from "./shims/volume";
 
-Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte") });
+Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte"), volumeSettings: PhoneVolume });
+startPhoneVolume();
 install.show = false;
 
 mount(Root, { target: document.getElementById("app")! });

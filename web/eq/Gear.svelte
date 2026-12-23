@@ -3,6 +3,7 @@
   import { addGear, removeGear, switchGear } from "../../shared/profiles";
   import { api, app, player } from "../core";
   import { features } from "../core/platform";
+  import { host } from "../core/host";
   import { usesSystemVolume } from "../core/mode.svelte";
   import { forgetExactGear } from "../core/store.svelte";
   import { nav } from "../player/nav.svelte";
@@ -83,7 +84,7 @@
       <button class="btn" onclick={() => file.click()}><Icon name="folder-search" size={14} />Choose file</button>
       <input bind:this={file} hidden type="file" accept=".csv,.txt,text/*" onchange={onFile} /></div></div>
   {#if !exactUsed}
-    <div class="lab set-row"><div class="t">Max volume<small>Estimated. Exact values need the helper</small></div></div>
+    <div class="lab set-row"><div class="t">Max volume<small>Estimated. {host.app ? "Exact values need Follow the phone volume" : "Exact values need the helper"}</small></div></div>
   {:else}
   <div class="lab set-row"><div class="t">Max volume<small>The loudest your gear can play</small></div>
     <Seg label="Max volume from" value={estimated ? "none" : (g.maxFrom ?? "specs")} options={maxOptions} onpick={(v) => pickMax(v as "specs" | "db" | "none")} /></div>
@@ -99,7 +100,7 @@
     <NumRow title="Max volume" sub="dB SPL, the most the gear can reach at full volume." value={g.startingGainDb} min={0} max={300} step={0.5} onchange={setMax} />
   {/if}
   {/if}
-  {#if !features.systemVolume}<Reminder />{/if}
+  {#if !features.volumeRead}<Reminder />{/if}
 </div>
 
 <style>

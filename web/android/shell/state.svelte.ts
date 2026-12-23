@@ -91,10 +91,10 @@ class Shell {
     this.now = place.at === "player";
   }
 
-  /** The sound settings, from Now Playing: the Sound page, with the settings list under it. */
-  openSound() {
+  /** The sound settings, from Now Playing: the Sound page (or the one with the volume limit), with the settings list under it. */
+  openSound(page: "sound" | "gear" = "sound") {
     this.settings = true;
-    nav.main.page = "sound"; // not through SettingsPages.svelte: tsc knows no named exports of a component
+    nav.main.page = page; // not through SettingsPages.svelte: tsc knows no named exports of a component
     nav.openTab("main");
   }
 

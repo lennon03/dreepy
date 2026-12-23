@@ -548,5 +548,6 @@ export const webBackend: Backend = {
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lookAtSettings(); });
     on({ type: "scan", status: scanStatus });
     startHelper(on);
+    host.listen(on);
   },
 };
