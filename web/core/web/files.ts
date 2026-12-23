@@ -73,18 +73,30 @@ export async function allowed(handle: DirHandle, ask: boolean): Promise<boolean>
   return ask && !!handle.requestPermission && (await handle.requestPermission({ mode: "read" })) === "granted";
 }
 
+/** Runs at most `n` of the jobs it is given at a time. */
+function limit(n: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(job: () => Promise<T>): Promise<T> => {
+    while (running >= n) await new Promise<void>((r) => waiting.push(r));
+    running++;
+    try { return await job(); } finally { running--; waiting.shift()?.(); }
+  };
+}
+
 /** Every song under a remembered folder, and the cover pictures by folder path. */
 export async function walk(root: DirHandle): Promise<{ files: Found[]; covers: Map<string, Found> }> {
-  const files: Found[] = [], all: Found[] = [];
-  const go = async (dir: DirHandle, at: string) => {
-    for await (const h of dir.values()) {
+  const slot = limit(4); // folders are listed side by side: a phone's storage answers slowly, one question at a time
+  const go = async (dir: DirHandle, at: string): Promise<Found[]> => {
+    const entries = await slot(async () => { const out: (DirHandle | FileHandle)[] = []; for await (const h of dir.values()) out.push(h); return out; });
+    const parts = await Promise.all(entries.map(async (h) => {
       const path = at ? `${at}/${h.name}` : h.name;
-      if (h.kind === "directory") await go(h, path);
-      else { const f = { path, handle: h }; all.push(f); if (isAudio(h.name)) files.push(f); }
-    }
+      return h.kind === "directory" ? go(h, path) : [{ path, handle: h }];
+    }));
+    return parts.flat(); // in the order of the listings, whichever answered first
   };
-  await go(root, "");
-  return { files, covers: coversOf(all) };
+  const all = await go(root, "");
+  return { files: all.filter((f) => isAudio(f.handle!.name)), covers: coversOf(all) };
 }
 
 /** The best cover picture of each folder (cover.jpg first). */
