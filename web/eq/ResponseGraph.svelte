@@ -12,8 +12,8 @@
   let { level, override = null, height = 280 }: { level: number; override?: Record<string, number> | null; height?: number } = $props();
 
   const freqs = logFreqs(260, 20, 20000);
-  let iem = $state<CurveData | null>(null);
-  let target = $state<CurveData | null>(null);
+  let iem = $state.raw<CurveData | null>(null); // raw: hundreds of points, read over and over
+  let target = $state.raw<CurveData | null>(null);
   let loadError = $state("");
   $effect(() => {
     const a = app.settings.gear.iemCurveId, b = app.settings.gear.targetCurveId;

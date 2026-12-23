@@ -62,7 +62,7 @@
 {/snippet}
 
 <section class="panel sound">
-  <Scroll memo="eq:main:sound">
+  <Scroll memo="eq:main:sound" later>
     <div class="page" use:enter>
       <header>
         <svelte:element this={nav.standalone ? "a" : "span"} class="brand" href={nav.standalone ? "/" : undefined}><img src="/icon.svg" alt="" width="24" height="24"><h2>Sound</h2></svelte:element>

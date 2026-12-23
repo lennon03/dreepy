@@ -259,7 +259,8 @@ export function earInUse(r: EarResult): boolean {
 }
 
 /** What a Set by ear result is called: its name, else the date and the song. */
-export const earLabel = (r: { name?: string; at: number; song: string }) => r.name || `${new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}${r.song ? ` · ${r.song}` : ""}`;
+export const earLabel = (r: { name?: string; at: number; song: string }) => r.name || `${(dates ??= new Intl.DateTimeFormat([], { dateStyle: "medium", timeStyle: "short" })).format(r.at)}${r.song ? ` · ${r.song}` : ""}`;
+let dates: Intl.DateTimeFormat | undefined; // making one is slow
 
 /** The boost amount in words, with the share: the slider's text. */
 export const amountWord = (a: number) => (a < 0.025 ? "Off" : `${Math.round(a * 100)}%`);
