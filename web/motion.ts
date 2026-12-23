@@ -57,21 +57,3 @@ export function thumbTo(node: HTMLElement, on: boolean) {
   if (still()) { node.style.transform = `translateX(${on ? 12 : 0}px)`; return; }
   animate(node, { x: on ? 12 : 0 }, { type: "spring", stiffness: 560, damping: 34 });
 }
-
-export type Fill = { bottom: number; height: number; from?: { bottom: number; height: number } };
-
-/** A gauge or bar fill (bottom and height, in %) springs to its new place. `from` is where it grows from on mount; without it, it starts in place. */
-export function fillTo(node: HTMLElement, p: Fill) {
-  let at = p.from ?? p, run: { stop: () => void } | null = null;
-  const set = () => { node.style.bottom = `${at.bottom}%`; node.style.height = `${at.height}%`; };
-  const go = (to: Fill) => {
-    // live updates come often with the same gain: only a new target starts a spring (Motion carries the speed over)
-    if (Math.abs(at.bottom - to.bottom) < 0.01 && Math.abs(at.height - to.height) < 0.01) return;
-    at = to;
-    if (still()) { run?.stop(); run = null; set(); }
-    else run = animate(node, { bottom: `${to.bottom}%`, height: `${to.height}%` }, { type: "spring", stiffness: 260, damping: 34 }); // damped enough not to overshoot
-  };
-  set();
-  go(p);
-  return { update: go, destroy: () => run?.stop() };
-}
