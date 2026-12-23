@@ -28,6 +28,7 @@ interface WebTrack extends Track {
   art: string | null; // key in the art store
   handle?: FileHandle; trackPeak: number | null; measured: boolean;
   unread?: boolean; // the host's quick tags only: the file is read before the song is played or measured
+  unreadable?: boolean; // and it could not be: a launch does not try again by itself (a scan or a press of play does)
   coverDue?: boolean; // read on demand, without a picture of its own: the next scan looks for a cover beside it
   webLyrics?: string; // the text lrclib.net gave, kept with the song
   profile?: LoudnessProfile; // the loudness lab's analysis, kept with the song; a changed file is a new record without it
@@ -67,7 +68,7 @@ const load = () => (loading ??= (async () => {
 /** Songs a scan did not get to read before the app was closed. */
 function finishReading() {
   for (const f of folders.values()) {
-    if (!f.handle || ![...tracks.values()].some((t) => t.folderId === f.id && (t.unread || t.coverDue))) continue;
+    if (!f.handle || ![...tracks.values()].some((t) => t.folderId === f.id && ((t.unread && !t.unreadable) || t.coverDue))) continue;
     // nothing is dropped here: only a scan the user asked for does that
     void runScan(async () => { if (!(await allowed(f.handle!, false))) return; const list = await walk(f.handle!); await scanFolder(f, list.files, list.covers, false); });
   }
@@ -184,6 +185,7 @@ async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string,
       await keepSong(folder, f, r, was, covers);
     } catch (e) {
       if (was) old.set(f.path, was);
+      if (was?.unread && tracks.get(was.id) === was) { was.unreadable = true; await idb.put("tracks", was); }
       if (!scanStatus.error) setScan({ error: `${f.path}: ${e instanceof Error ? e.message : String(e)}` });
     }
     setScan({ done: scanStatus.done + 1 });

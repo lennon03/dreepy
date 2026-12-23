@@ -29,7 +29,7 @@ const entries = (id: string) => id === "primary:Music"
 const rows = names.map((name, i) => ({ path: `Album/${name}`, size: stat(name).size + (i === 5 ? 1 : 0), mtime: Math.floor(stat(name).mtimeMs / 1000), title: `Quick 0${i + 1}`, artist: "Someone", duration: 20_000 }));
 
 // reads wait while `held`, except of the files let through
-let held = false, granted = true;
+let held = false, granted = true, broken = "", fileRequests = 0;
 const through = new Set<string>(), asked: boolean[] = [];
 let waiting: (() => void)[] = [];
 const release = (path?: string) => { if (path) through.add(path); else held = false; for (const w of waiting.splice(0)) w(); };
@@ -39,7 +39,9 @@ const server = Bun.serve({
     const p = decodeURIComponent(new URL(r.url).pathname);
     if (p.startsWith("/_file/")) {
       const path = p.slice("/_file/".length);
+      fileRequests++;
       while (held && !through.has(path)) await new Promise<void>((done) => waiting.push(done));
+      if (path === broken) return new Response("gone", { status: 500 });
       const f = Bun.file(join(LIB, path)), m = r.headers.get("range")?.match(/bytes=(\d+)-(\d*)/);
       if (!m) return new Response(f);
       const from = Number(m[1]), to = Math.min(f.size, m[2] ? Number(m[2]) + 1 : f.size);
@@ -166,8 +168,27 @@ try {
     check((await stored(page)).every((t) => !t.unread) && asked.every((a) => !a), "without asking for the permission at launch", asked);
     await ctx.close();
   }
+  { // a scan cut off, and one of its files cannot be read when it goes on
+    held = true; through.clear();
+    const { ctx, page } = await install();
+    await add(page);
+    await shown(page, "Quick 01").waitFor({ timeout: 8000 });
+    broken = "Album/03.flac";
+    await page.reload();
+    await shown(page, "Quick 01").waitFor({ timeout: 8000 });
+    release();
+    check(await until(async () => (await stored(page)).some((t: any) => t.unreadable)), "a listed file that cannot be read is marked", await titles(page));
+    await sleep(800);
+    fileRequests = 0;
+    await page.reload();
+    await shown(page, "Real 01").waitFor({ timeout: 8000 });
+    await sleep(1000);
+    check(fileRequests === 0, "and does not start a scan at the next launch", fileRequests);
+    broken = "";
+    await ctx.close();
+  }
   // the reload cuts off reads that were waiting, which is no error of the app's
-  check(!errors.filter((e) => !/Failed to fetch|ERR_ABORTED/.test(e)).length, "no errors", errors);
+  check(!errors.filter((e) => !/Failed to fetch|ERR_ABORTED|status of 500/.test(e)).length, "no errors", errors);
 } finally {
   release();
   await browser.close();
