@@ -35,12 +35,12 @@
 
   // the file's kind, and what the DAC was opened with while the song goes there
   const dac = $derived(usb.active ? usb.status : null);
-  const badge = $derived([
+  const kind = $derived([
     t.format.toUpperCase() + (dac?.rate && dac.sourceBits ? ` ${dac.sourceBits}/${khz(dac.rate).replace(" kHz", "")}` : ""),
     ...(dac?.bitPerfect ? ["bit-perfect"] : []),
   ].join(" · "));
   /** Under the output button: the DAC the song goes to, else the loudness gain. */
-  const out = $derived(dac?.device ?? (usb.on ? "Normal output" : loud.text));
+  const out = $derived(dac?.device ?? (usb.on ? "Normal output" : loud.spoken));
 
   const more = (e: MouseEvent) => nav.openMenu(e, [...trackMenu(t), "sep",
     { label: "Visualiser", icon: "cube", run: () => nav.toggleSpatial() },
@@ -145,7 +145,7 @@
   <button class="circ glass press like" class:liked aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} onclick={() => toggleLike([t.id])}><Icon name={liked ? "star-filled" : "star"} size={21} /></button>
   <button class="circ glass press" aria-label="More" onclick={more}><Icon name="dots-vertical" size={21} /></button>
 {/snippet}
-<div class="now {mode}" class:seeking bind:this={root} inert={!ui.now} use:swipeY={swipe} role="dialog" aria-label="Now Playing">
+<div class="now m-{mode}" class:seeking bind:this={root} inert={!ui.now} use:swipeY={swipe} role="dialog" aria-label="Now Playing">
   <div class="bg" bind:this={bg}>{#if ui.backdrop}<Backdrop id={t.hasArt ? t.id : null} />{/if}</div>
   <div class="body">
     <button class="grab fade" aria-label="Collapse" onclick={() => ui.closeNow()}><span></span></button>
@@ -168,7 +168,7 @@
     {#if mode === "art"}<div class="meta fade">{@render who()}</div>{/if}
     <div class="seek fade">
       <SeekBar shown={ui.now && !ui.spatial} bind:seeking>
-        {#snippet badge()}<span class="format glass">{badge}</span>{/snippet}
+        {#snippet badge()}<span class="format glass">{kind}</span>{/snippet}
       </SeekBar>
     </div>
     <div class="transport fade">
@@ -244,7 +244,7 @@
   .volume :global(.track) { height: 7px; border-radius: 4px; background: #ffffff33; }
   .volume :global(.fill) { background: #ffffffc8; }
   .foot { flex: none; display: flex; align-items: flex-start; justify-content: space-around; height: 70px; padding: 4px 16px 0; }
-  .foot button { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 108px; min-height: 48px; color: #ffffffc8; }
+  .foot button { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 116px; min-height: 48px; color: #ffffffc8; }
   .ic { display: flex; align-items: center; justify-content: center; width: 46px; height: 38px; border-radius: 10px; }
   [aria-pressed=true] .ic { background: #ffffffd8; color: #222; }
   .name { max-width: 100%; font-size: 12px; font-weight: 600; line-height: 16px; }
