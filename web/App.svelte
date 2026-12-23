@@ -1,8 +1,6 @@
 <script lang="ts">
   import "./theme.css";
   import { app, init, player } from "./core";
-  import TourOverlay from "./tour/TourOverlay.svelte";
-  import { tour } from "./tour/tour.svelte";
   import AddTo from "./player/AddTo.svelte";
   import EqSettings from "./eq/EqSettings.svelte";
   import AlbumView from "./player/AlbumView.svelte";
@@ -23,8 +21,6 @@
   import { enter, pressFeedback } from "./motion";
 
   void init();
-  // the tour shows once, on the first launch, when the app is loaded
-  $effect(() => { if (app.ready && !nav.sent) tour.startOnce(); });
   $effect(() => pressFeedback()); // Motion: buttons squeeze under the pointer
   const v = $derived(nav.view);
 
@@ -82,7 +78,6 @@
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
 <Toasts />
 <Overlays />
-{#if tour.open}<TourOverlay />{/if}
 <style>
   .app { height: 100vh; height: 100dvh; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
   .shade { position: fixed; inset: 0; z-index: 60; background: #0000009e; }

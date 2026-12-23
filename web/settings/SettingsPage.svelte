@@ -2,7 +2,7 @@
   // `/settings` and `/settings/<section>`: the sound settings on a page of their own, without the player. The same pages as in the
   // player (EqSettings), so a change reaches the extension and the helper the same way: init() starts the store, which pushes the
   // settings to the extension and the table to the helper. Nothing here plays a song. Left out: Library, the results of Set by ear,
-  // the song strip, the tour (they need the player or a playing song); Set by ear says what it needs. Outside the player's place this page
+  // the song strip (they need the player or a playing song); Set by ear says what it needs. Outside the player's place this page
   // also stands in for the player (Root.svelte).
   import { hiddenEntries } from "../../shared/mode";
   import { init } from "../core";

@@ -4,7 +4,7 @@ The extension puts your Dreepy profile and EQ on other tabs, such as YouTube. It
 
 ## Install
 
-1. In Dreepy, open the setup or Settings, **Advanced**, **Where it works**, choose **Browser** and press **Download the extension**.
+1. In Dreepy, open Settings, **Advanced**, **Where it works**, choose **Browser** and press **Download the extension**.
 2. Unpack it into a folder you keep.
 3. Open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the folder.
 4. Open Dreepy's web version once, so it can send your profile and settings to the extension.

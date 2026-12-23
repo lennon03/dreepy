@@ -107,7 +107,7 @@ try {
   for (const [name, view] of views) {
     const p = await Page.open(cdp, base, 1280, 800);
     const ls = {
-      "dreepy:tour-done": "1", "dreepy:settings": JSON.stringify(DEFAULT_SETTINGS), "dreepy.mode": "\"music\"",
+      "dreepy:settings": JSON.stringify(DEFAULT_SETTINGS), "dreepy.mode": "\"music\"",
       "dreepy.nav": JSON.stringify({ view, stack: [], ahead: [], settings: null, eqTab: "preview", mainPage: "gear" }),
     };
     await p.go("/seed");

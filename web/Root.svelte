@@ -6,7 +6,7 @@
   import { currentPlace } from "./core/mode.svelte";
   import { parseRoute, settingsPath } from "./router";
   import { route, standalone } from "./router.svelte";
-  import { isNew } from "./start/done";
+  import { isNew } from "./start/first";
 
   // the Settings button of older extensions opens /#extension
   if (route.now.view === "hub" && location.hash === "#extension") { history.replaceState(null, "", "/settings/where"); route.now = parseRoute("/settings/where"); }
@@ -30,7 +30,7 @@
 {:else if r.view === "settings"}
   {#await import("./settings/SettingsPage.svelte") then m}<m.default section={r.section} {instead} />{/await}
 {:else if r.view === "start"}
-  {#await import("./start/Start.svelte") then m}<m.default />{/await}
+  {#await import("./start/Hear.svelte") then m}<m.default />{/await}
 {:else if r.view === "docs"}
   {#await import("./docs/Docs.svelte") then m}<m.default page={r.page} />{/await}
 {:else}

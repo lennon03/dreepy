@@ -14,7 +14,6 @@
   import Seg from "../player/ui/Seg.svelte";
   import Switch from "../player/ui/Switch.svelte";
   import { tip } from "../player/ui/tip.svelte";
-  import { tour } from "../tour/tour.svelte";
   import Range from "../ui/Range.svelte";
   import AbStrip from "./AbStrip.svelte";
   import EarHistory from "./EarHistory.svelte";
@@ -80,8 +79,6 @@
         {/if}
       {:else if part === "about"}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Dreepy</h3></div><div class="set-card">
-          <div class="lab set-row"><div class="t">Setup</div><a class="btn" href="/start">Open setup</a></div>
-          {#if !nav.standalone}<div class="lab set-row"><div class="t">Player tour</div><button class="btn" onclick={() => tour.start()}>Start</button></div>{/if}
           {#if install.show}<div class="lab set-row"><div class="t">Install Dreepy</div><button class="btn primary" onclick={installApp}>Install</button></div>{/if}
           <div class="lab set-row"><div class="t">Guide</div><a class="btn" href="/docs">Open guide</a></div>
         </div></section>

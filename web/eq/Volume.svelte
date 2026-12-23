@@ -84,7 +84,7 @@
 </script>
 
 <div class="vol">
-  <div class="set-card" use:reveal data-tour="gain-card">
+  <div class="set-card" use:reveal>
     {#if setting}
       <div class="block">
         <label for="loud-gain">Turn up until it is loud</label>
@@ -113,7 +113,7 @@
 
   <div class="set-card" use:reveal>
     <div class="row">
-      <span class="t grow">Follow system volume{#if !can}<small>Needs the helper</small>{:else if whole}<small>Whole computer always does</small>{/if}</span>
+      <span class="t grow">Follow system volume{#if whole}<small>Whole computer always does</small>{:else if !usesSystemVolume()}<small>{can ? "" : "Needs the helper. "}Without it, set the system volume once, to the loudest you want</small>{/if}</span>
       <Switch label="Follow system volume" checked={whole || (can && modeState.follow)} disabled={whole || !can} onchange={setFollow} />
     </div>
     {#if usesSystemVolume() && app.windowsVolume.available}

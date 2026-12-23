@@ -6,19 +6,19 @@
   import { Tween } from "svelte/motion";
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { originalLevel } from "../../shared/global";
+  import { hasPlayer } from "../../shared/mode";
   import { boostAmountOf, combinedResponseDb, computeLevel, logFreqs, unreadSystemDb } from "../../shared/math";
   import { posToDb } from "../../shared/taper";
   import { app, init } from "../core";
   import { Engine } from "../core/engine";
+  import { currentPlace } from "../core/mode.svelte";
   import { original, release } from "../core/original.svelte";
   import { testSong } from "../core/testsong";
   import { reduced } from "../motion";
   import Icon from "../player/ui/Icon.svelte";
   import HoldButton from "../ui/HoldButton.svelte";
   import Range from "../ui/Range.svelte";
-  import { markHeard } from "./done";
-
-  let { onnext }: { onnext: () => void } = $props();
+  import { markHeard } from "./first";
 
   void init();
   $effect(() => { document.title = "Hear the difference"; return () => { document.title = "Dreepy"; }; });
@@ -72,15 +72,14 @@
   const hidden = () => { if (document.visibilityState === "hidden") void stop(); };
   onDestroy(() => { gone = true; release(); void engine.hold().then(() => engine.close()); });
 
-  /** Continue and Skip: the sound fades out before the page goes. */
+  /** Continue and Skip go to the music, or to the Sound page where Dreepy works elsewhere. The sound fades out before the page goes. */
+  const to = $derived(hasPlayer(currentPlace()) ? "/player" : "/settings");
   async function leave(e: MouseEvent) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
     markHeard();
     await stop();
-  }
-  async function next(e: MouseEvent) {
-    await leave(e);
-    onnext();
+    location.assign(to);
   }
 
   // ----- the picture -----
@@ -108,7 +107,7 @@
 <div class="page hear">
   <header>
     <a class="brand" href="/" onclick={markHeard}><img src="/icon.svg" alt="" width="24" height="24">Dreepy</a>
-    <a class="skip" href="/player" onclick={leave}>Skip</a>
+    <a class="skip" href={to} onclick={leave}>Skip</a>
   </header>
   <main>
     <h1>Hear the difference</h1>
@@ -136,7 +135,7 @@
         {#if started}<HoldButton />
         {:else}<button class="play" disabled={starting || !app.ready} onclick={() => void play()}><Icon name="player-play" size={16} />Play</button>{/if}
       </div>
-      <button class="continue" class:tried onclick={next}>Continue</button>
+      <a class="continue" class:tried href={to} onclick={leave}>Continue</a>
     </div>
     <p class="status" role="status">{failed ? "Sound could not start. You can continue." : heard.silent ? "Silent: the system volume is over your limit." : ""}</p>
     <p class="sr" role="status">{original.held ? "Original" : tried ? "Boost on" : ""}</p>
@@ -172,6 +171,7 @@
   .act { display: flex; gap: 10px; margin-top: 14px; }
   .main { flex: 1; min-width: 0; }
   .play, .continue { display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 9px; font-size: 15px; font-weight: 500; }
+  .continue { color: var(--text); text-decoration: none; }
   .play { width: 100%; background: var(--primary); }
   .play:hover { background: var(--primary-hover); }
   .play:disabled { opacity: .5; }
