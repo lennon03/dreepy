@@ -12,6 +12,7 @@
   import Switch from "./ui/Switch.svelte";
   import SyncPhone from "./SyncPhone.svelte";
   const Sync = host.librarySync ?? SyncPhone;
+  const Report = host.libraryReport;
   if (host.lastfm) void lastfm.check();
   let busy = $state(false);
   async function pick() { busy = true; try { await api.pickFolder(); } catch (e) { report(e); } busy = false; }
@@ -62,6 +63,7 @@
     {/if}
   </div>
 </section>
+{#if Report}<Report />{/if}
 <Sync />
 <!-- only where the site has a key; somebody already connected keeps a way out when it is gone -->
 {#if host.lastfm && (lastfm.key || (lastfm.name && lastfm.asked))}

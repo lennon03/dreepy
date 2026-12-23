@@ -74,7 +74,7 @@ export async function allowed(handle: DirHandle, ask: boolean): Promise<boolean>
 }
 
 /** Runs at most `n` of the jobs it is given at a time. */
-function limit(n: number) {
+export function limit(n: number) {
   let running = 0;
   const waiting: (() => void)[] = [];
   return async <T>(job: () => Promise<T>): Promise<T> => {

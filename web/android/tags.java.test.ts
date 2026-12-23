@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tagsOf } from "../../shared/tags";
 import { readTags } from "../core/web/readtags";
+import { waveWriter } from "../core/web/wave";
 import { toMetadata } from "./shims/nativetags";
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -43,7 +44,7 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "dreepy-tags-"));
   classes = join(dir, "classes");
   const src = join(ROOT, "android", "app", "src", "main", "java", "app", "dreepy", "player", "media");
-  run(["javac", "-encoding", "utf8", "-d", classes, join(src, "Source.java"), join(src, "Tags.java"), join(ROOT, "android", "tags-harness", "Harness.java")]);
+  run(["javac", "-encoding", "utf8", "-d", classes, join(src, "Source.java"), join(src, "Tags.java"), join(src, "Levels.java"), join(ROOT, "android", "tags-harness", "Harness.java")]);
   run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-frames:v", "1", join(dir, "cover.jpg")]);
   for (const [name, args] of FILES) {
     const more = args.map((a) => (a === "cover.jpg" ? join(dir, a) : a));
@@ -89,4 +90,14 @@ test.skipIf(!able)("what it cannot read is left to the web reader", () => {
   writeFileSync(join(dir, "junk.m4a"), new Uint8Array(200));
   writeFileSync(join(dir, "raw.ec3"), new Uint8Array([0x0b, 0x77, 0, 0]));
   expect(native(join(dir, "junk.flac"), join(dir, "junk.m4a"), join(dir, "raw.ec3"))).toEqual(["null", "null", "null"]);
+});
+
+test.skipIf(!able)("the native levels are the page's", () => {
+  const w = waveWriter(64);
+  w.push([Float32Array.from({ length: 32 }, (_, i) => (i % 2 ? -0.5 : 0.5))]);
+  const want = w.finish()[0]!;
+  const [a, b, c, spread, places] = native("--levels", "0.5");
+  expect([a, b, c].map(Number)).toEqual([want, want, want]);
+  expect(spread).toBe("240 240 0 0 216 216"); // three places over six half seconds
+  expect(places).toBe("40 140");
 });

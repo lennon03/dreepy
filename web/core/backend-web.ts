@@ -13,9 +13,9 @@ import { MIN_THUMB_BYTES, THUMB_SIZES, makeQueue, parseThumbKey, pickSize, thumb
 import { helperGlobal, helperOutput, helperPutVolume, startHelper } from "./helper.svelte";
 import type { CurveData, CurveInfo, Folder, LoudnessProfile, Playlist, ReplayGainStatus, ScanStatus, ServerMessage, Settings, Track } from "../../shared/types";
 import type { Backend, GainResult } from "./backend";
-import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
+import { allowed, dirOf, ext, limit, pickDirectory, pickSongs, read, walk, type DirHandle, type FileHandle, type Found } from "./web/files";
 import { idb } from "./web/idb";
-import { host, type QuickTags } from "./host";
+import { host, type QuickIndex, type ScanReport } from "./host";
 import { failureMemory, knownPeakDb, measuredPeakDb } from "./web/measuring";
 import { waveOfFile, waveOfProfile } from "./web/wave";
 import { measureSong, measureSongFirst } from "./web/measure-client";
@@ -37,6 +37,7 @@ interface WebTrack extends Track {
   webMiss?: number; // when it had none: asked again after a week
   profile?: LoudnessProfile; // the loudness lab's analysis, kept with the song; a changed file is a new record without it
   wave?: Uint8Array; // the seek bars' levels (web/wave.ts)
+  artFile?: FileHandle; // host.coverUrl: the folder's cover file
 }
 interface WebCurve { id: string; name: string; kind: "iem" | "target"; text: string }
 
@@ -65,7 +66,10 @@ const stem = (path: string) => path.replace(/\.[^.]+$/, "");
 
 let loading: Promise<void> | null = null;
 const load = () => (loading ??= (async () => {
-  const [f, t, p, keys] = await Promise.all([idb.all<WebFolder>("folders"), idb.all<WebTrack>("tracks"), idb.all<Playlist>("playlists"), idb.keys("art")]);
+  const [f, t, p, all] = await Promise.all([idb.all<WebFolder>("folders"), idb.all<WebTrack>("tracks"), idb.all<Playlist>("playlists"), idb.keys("art")]);
+  // the host draws embedded pictures itself: none of those kept by an older version is read in
+  if (host.coverUrl) for (const x of t) if (x.handle && x.art?.startsWith("album:")) x.art = HOSTED;
+  const used = new Set(t.map((x) => x.art)), keys = host.coverUrl ? all.filter((k) => used.has(String(k))) : all;
   for (const x of f) { if (x.handle) x.handle = host.reviveHandle(x.handle); folders.set(x.id, x); }
   for (const x of t) { if (x.handle) x.handle = host.reviveHandle(x.handle); tracks.set(x.id, x); if (x.unread) quickIds.add(x.id); }
   for (const x of p) playlists.set(x.id, x);
@@ -78,7 +82,7 @@ function finishReading() {
   for (const f of folders.values()) {
     if (!f.handle || ![...tracks.values()].some((t) => t.folderId === f.id && ((t.unread && !t.unreadable) || t.coverDue))) continue;
     // nothing is dropped here: only a scan the user asked for does that
-    void runScan(async () => { if (!(await allowed(f.handle!, false))) return; const list = await walk(f.handle!); await scanFolder(f, list.files, list.covers, false); });
+    void runScan(async () => { if (await allowed(f.handle!, false)) await scanTree(f, false); });
   }
 }
 
@@ -96,18 +100,35 @@ let scanStatus: ScanStatus = { running: false, done: 0, total: 0, error: null };
 function setScan(s: Partial<ScanStatus>) { scanStatus = { ...scanStatus, ...s }; push({ type: "scan", status: scanStatus }); }
 
 // ---------- scanning ----------
-/** How many files a scan reads at once. */
-const AHEAD = 4;
-type Read = { file: File; md: Awaited<ReturnType<typeof readTags>> | null }; // md null: unchanged
+/** How many files a scan reads at once: as the web reader takes them, and as the host's (which queues them itself). */
+const AHEAD = 4, HOST_AHEAD = 32;
+const webSlot = limit(AHEAD);
+type Read = { file: File; md: Awaited<ReturnType<typeof readTags>> | null; by?: "native" | "web"; ms?: number }; // md null: unchanged
+/** The art key of a cover the host makes (host.coverUrl). */
+const HOSTED = "host";
+const hosted = (t: WebTrack) => !!host.coverUrl && !!t.handle && t.art === HOSTED;
 
 const same = (t: WebTrack, file: File) => !t.unread && t.size === file.size && t.mtime === file.lastModified;
 
 /** The reading half of a scan, which runs beside others: nothing is stored here. */
 async function readSong(f: Found, was: WebTrack | undefined): Promise<Read> {
-  const file = await (f.handle?.peek?.() ?? read(f));
   // a record from before E-AC-3 support (no `spatial`) of a song without a gain is read again once
   const stale = was && was.spatial === undefined && was.trackGainDb === null && (was.format === "m4a" || was.format === "webm");
-  return { file, md: was && !stale && same(was, file) ? null : await readTags(file, ext(f.path)) };
+  const { size = 0, mtime = 0 } = (f.handle ?? {}) as { size?: number; mtime?: number };
+  const since = performance.now();
+  if (host.readTags && f.handle && size > 0) {
+    const file = { size, lastModified: mtime } as File; // only these are kept of it
+    if (was && !stale && same(was, file)) return { file, md: null };
+    const md = await host.readTags(f.handle, ext(f.path)).catch(() => null);
+    if (md) return { file, md, by: "native", ms: performance.now() - since };
+  }
+  const got = async (): Promise<Read> => {
+    const from = performance.now();
+    const file = await (f.handle?.peek?.() ?? read(f));
+    if (was && !stale && same(was, file)) return { file, md: null };
+    return { file, md: await readTags(file, ext(f.path)), by: "web", ms: performance.now() - from };
+  };
+  return host.readTags ? webSlot(got) : got(); // a scan of many at once reads few of them the slow way side by side
 }
 
 /** Stores what was read. `covers` null: the folder's cover files are not known (a song read on demand). */
@@ -116,17 +137,21 @@ async function keepSong(folder: WebFolder, f: Found, { file, md }: Read, was: We
   let t: WebTrack;
   if (now && (!md || same(now, file))) {
     t = { ...now, handle: f.handle };
+    const found = host.coverUrl && f.handle && covers ? covers.get(dirOf(f.path))?.handle : undefined;
+    if (found) Object.assign(t, { artFile: found, art: HOSTED, hasArt: true, coverDue: undefined });
     if (t.coverDue && covers) { t.art = await storeArt(folder, f.path, t.albumArtist, t.album, undefined, covers); t.hasArt = t.art !== null; delete t.coverDue; }
   } else {
     const tags = tagsOf(md!, f.path.slice(f.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, ""), ext(f.path));
     const pic = md!.common.picture?.[0];
-    const key = await storeArt(folder, f.path, tags.albumArtist, tags.album, pic, covers ?? new Map());
+    const byHost = !!host.coverUrl && !!f.handle;
+    const artFile = byHost ? (covers ? covers.get(dirOf(f.path))?.handle : now?.artFile) : undefined;
+    const key = byHost ? (pic || artFile ? HOSTED : null) : await storeArt(folder, f.path, tags.albumArtist, tags.album, pic, covers ?? new Map());
     const rec = {
       folderId: folder.id, path: f.path, size: file.size, mtime: file.lastModified, title: tags.title, artist: tags.artist,
       albumArtist: tags.albumArtist, album: tags.album, trackNo: tags.trackNo, discNo: tags.discNo, year: tags.year, genre: tags.genre,
       durationSec: tags.durationSec, spatial: tags.spatial, trackGainDb: tags.trackGainDb, albumGainDb: tags.albumGainDb, trackPeak: tags.trackPeak, channels: tags.channels,
       hasArt: key !== null, art: key, format: ext(f.path), addedAt: now?.addedAt ?? Date.now(), loudnessLufs: null, measured: false, handle: f.handle,
-      ...(!covers && !pic ? { coverDue: true } : {}),
+      ...(!covers && !pic && !key ? { coverDue: true } : {}), ...(artFile ? { artFile } : {}),
     };
     t = (now ? { ...rec, id: now.id } : rec) as WebTrack; // a new record gets its id from the store
     if (now) for (const k of [`${now.id}`, `${now.id}:${targetRender()}`]) unmeasurable.delete(k); // a changed file is tried again
@@ -154,59 +179,96 @@ function ensureRead(id: number): Promise<void> {
 /** The pushed status has no "more songs": the page reads the library again when a scan stops. */
 const showSoFar = () => { setScan({ running: false }); setScan({ running: true }); };
 
-/** Lists new songs right away from what the host knows of them; the scan then reads them like any other. */
-async function addQuick(folder: WebFolder, found: Found[], old: Map<string, WebTrack>, ask: boolean): Promise<boolean> {
+const stemName = (path: string) => stem(path.slice(path.lastIndexOf("/") + 1));
+
+/**
+ * Lists new songs at once, before any file is read: by their names, then with what the host's index knows of them. The scan then
+ * reads them like any other.
+ */
+async function addQuick(folder: WebFolder, found: Found[], covers: Map<string, Found>, old: Map<string, WebTrack>, ask: boolean, report: ScanReport): Promise<boolean> {
   const fresh = found.filter((f) => f.handle && !old.has(f.path));
   if (!folder.handle || !host.quickTags || !fresh.length) return false;
-  const quick = await host.quickTags(folder.handle, fresh, ask).catch(() => new Map<string, QuickTags>());
-  const records = fresh.flatMap((f) => {
-    const q = quick.get(f.path);
-    if (!q) return [];
-    const artist = q.artist || q.albumArtist || "Unknown Artist";
-    return [{
-      folderId: folder.id, path: f.path, size: 0, mtime: 0, title: q.title || f.path.slice(f.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, ""), artist,
-      albumArtist: q.albumArtist || artist, album: q.album || "Unknown Album", trackNo: q.trackNo ?? null, discNo: q.discNo ?? null, year: q.year ?? null,
-      genre: null, durationSec: q.durationSec ?? 0, trackGainDb: null, albumGainDb: null, trackPeak: null, hasArt: false, art: null, format: ext(f.path),
-      addedAt: Date.now(), loudnessLufs: null, measured: false, handle: f.handle, unread: true,
-    } as unknown as WebTrack];
-  });
-  if (!records.length) return false;
+  const since = performance.now();
+  const records = fresh.map((f) => ({
+    folderId: folder.id, path: f.path, size: 0, mtime: 0, title: stemName(f.path), artist: "Unknown Artist", albumArtist: "Unknown Artist", album: "Unknown Album",
+    trackNo: null, discNo: null, year: null, genre: null, durationSec: 0, trackGainDb: null, albumGainDb: null, trackPeak: null,
+    // whether it has a picture is not known yet: the host is asked, and says so
+    hasArt: !!host.coverUrl, art: host.coverUrl ? HOSTED : null, artFile: host.coverUrl ? covers.get(dirOf(f.path))?.handle : undefined,
+    format: ext(f.path), addedAt: Date.now(), loudnessLufs: null, measured: false, handle: f.handle, unread: true,
+  }) as unknown as WebTrack);
   const ids = await idb.addAll("tracks", records);
   for (const [i, t] of records.entries()) { t.id = Number(ids[i]); tracks.set(t.id, t); quickIds.add(t.id); old.set(t.path, t); }
   showSoFar();
+  report.ms.rows = performance.now() - since;
+  const asked = performance.now();
+  const index = await host.quickTags(folder.handle, fresh, ask).catch((): QuickIndex => ({ tags: new Map(), state: "failed", rows: 0 }));
+  report.ms.index = performance.now() - asked;
+  report.index = { state: index.state, rows: index.rows, matched: index.tags.size };
+  const better: [number, WebTrack][] = [];
+  for (const t of records) {
+    const q = index.tags.get(t.path);
+    if (!q || tracks.get(t.id) !== t) continue; // read meanwhile: the file knows better
+    const artist = q.artist || q.albumArtist || "Unknown Artist";
+    Object.assign(t, {
+      title: q.title || t.title, artist, albumArtist: q.albumArtist || artist, album: q.album || t.album, trackNo: q.trackNo ?? null,
+      discNo: q.discNo ?? null, year: q.year ?? null, durationSec: q.durationSec ?? 0,
+    });
+    better.push([t.id, t]);
+  }
+  if (better.length) { await idb.putAll("tracks", better); showSoFar(); }
   return true;
 }
 
 /** Reads the tags of new or changed songs. `complete`: the list is the whole folder, so songs not in it are dropped. `ask`: the user is there. */
-async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string, Found>, complete: boolean, ask = false): Promise<void> {
+async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string, Found>, complete: boolean, ask = false, listMs = 0): Promise<void> {
+  const since = performance.now();
   const old = new Map([...tracks.values()].filter((t) => t.folderId === folder.id).map((t) => [t.path, t]));
   setScan({ total: scanStatus.total + found.length });
-  const quick = await addQuick(folder, found, old, ask);
+  const report: ScanReport = {
+    folder: folder.path, found: found.length, fresh: found.filter((f) => !old.has(f.path)).length, unchanged: 0, native: 0, web: 0, failed: [], index: null,
+    ms: { list: listMs, rows: 0, index: 0, read: 0, native: 0, web: 0, total: 0 },
+  };
+  const quick = await addQuick(folder, found, covers, old, ask, report);
+  const started = performance.now();
+  let shown = started;
   // several files are read at once, and stored one by one in the order of the list
   const pending: { f: Found; was: WebTrack | undefined; got: Promise<Read | { error: unknown }> }[] = [];
-  let stored = 0;
   const storeNext = async () => {
     const { f, was, got } = pending.shift()!;
     try {
       const r = await got;
       if ("error" in r) throw r.error;
       await keepSong(folder, f, r, was, covers);
+      if (r.by) { report[r.by]++; report.ms[r.by] += r.ms ?? 0; } else report.unchanged++;
     } catch (e) {
       if (was) old.set(f.path, was);
       if (was?.unread && tracks.get(was.id) === was) { was.unreadable = true; await idb.put("tracks", was); }
-      if (!scanStatus.error) setScan({ error: `${f.path}: ${e instanceof Error ? e.message : String(e)}` });
+      const said = `${f.path}: ${e instanceof Error ? e.message : String(e)}`;
+      report.failed.push(said);
+      if (!scanStatus.error) setScan({ error: said });
     }
     setScan({ done: scanStatus.done + 1 });
-    if (quick && ++stored % 200 === 0) showSoFar(); // their covers, a batch at a time
+    if (quick && performance.now() - shown > 2000) { showSoFar(); shown = performance.now(); } // their tags, a batch at a time
   };
+  const ahead = host.readTags ? HOST_AHEAD : AHEAD;
   for (const f of found) {
     const was = old.get(f.path);
     old.delete(f.path);
     pending.push({ f, was, got: readSong(f, was).catch((error: unknown) => ({ error })) });
-    if (pending.length >= AHEAD) await storeNext();
+    if (pending.length >= ahead) await storeNext();
   }
   while (pending.length) await storeNext();
   if (complete) for (const t of old.values()) await dropTrack(t.id);
+  report.ms.read = performance.now() - started;
+  report.ms.total = listMs + performance.now() - since;
+  host.scanned?.(report);
+}
+
+/** A remembered folder's scan: what is in it, then their tags. */
+async function scanTree(folder: WebFolder, complete: boolean, ask = false): Promise<void> {
+  const since = performance.now();
+  const list = await walk(folder.handle!);
+  await scanFolder(folder, list.files, list.covers, complete, ask, performance.now() - since);
 }
 
 /** The cover of a song: its own picture (kept once per album), else a cover file in its folder. Returns the art key. */
@@ -283,7 +345,7 @@ export async function rescanFolder(id: number): Promise<void> {
   await load();
   const f = folders.get(id);
   if (!f?.handle) return;
-  await runScan(async () => { const list = await walk(f.handle!); await scanFolder(f, list.files, list.covers, true); });
+  await runScan(() => scanTree(f, true));
 }
 
 async function addFolder(f: Omit<WebFolder, "id">): Promise<WebFolder> {
@@ -341,7 +403,7 @@ const peaking = new Map<number, Promise<void>>(); // peaks still being worked ou
 
 /** Measures a song the browser decodes. The loudness comes first; its peak is saved when it follows. */
 function decoded(t: WebTrack, file: File, profile: boolean) {
-  const { loudness, peakDb } = measureSong(t.id, file, profile, host.app); // (the app's seek bars: no second decode)
+  const { loudness, peakDb } = measureSong(t.id, file, profile, host.app && host.seekLevels()); // (the app's seek bars: no second decode)
   const saved = peakDb.then(async (db) => {
     const now = tracks.get(t.id);
     if (!now || db === null) return;
@@ -427,10 +489,11 @@ function trackWave(id: number): Promise<Uint8Array | null> {
     const t = tracks.get(id);
     if (!t || t.wave) return t?.wave ?? null;
     if (noWave.has(id) || (t.spatial && !t.profile)) return null; // not remembered for Atmos: its measure may still come
-    const wave = t.spatial ? waveOfProfile(t.profile!) : await waveOfFile(await (t.handle?.peek?.() ?? fileOf(id, false)), t.format, t.durationSec).catch((e) => {
+    const byHost = !t.spatial && t.handle && host.waveform ? await host.waveform(t.handle, t.durationSec).catch(() => null) : null;
+    const wave = byHost ?? (t.spatial ? waveOfProfile(t.profile!) : await waveOfFile(await (t.handle?.peek?.() ?? fileOf(id, false)), t.format, t.durationSec).catch((e) => {
       if ((e as Error)?.name === "NoAccess") throw e;
       return null;
-    });
+    }));
     if (!wave) { noWave.add(id); return null; }
     const now = tracks.get(id);
     if (now) { now.wave = wave; await idb.put("tracks", now); }
@@ -521,10 +584,7 @@ export const webBackend: Backend = {
     folder ??= await addFolder({ path: got.name, ...(got.handle ? { handle: got.handle } : {}) });
     const f = folder;
     for (const e of [...LYRIC_EXTS].reverse()) for (const l of got.lyrics ?? []) if (ext(l.path) === e && l.file) pickedLyrics.set(`${f.id}:${stem(l.path)}`, l.file); // .lrc wins
-    void runScan(async () => {
-      const list = got.handle ? await walk(got.handle) : { files: got.files ?? [], covers: got.covers };
-      await scanFolder(f, list.files, list.covers, true, true);
-    });
+    void runScan(() => (got.handle ? scanTree(f, true, true) : scanFolder(f, got.files ?? [], got.covers, true, true)));
     return publicFolder(f);
   },
   async pickFiles() {
@@ -556,8 +616,7 @@ export const webBackend: Backend = {
     void runScan(async () => {
       for (const [i, f] of remembered.entries()) {
         if (!ok[i]) { setScan({ error: `No access to "${f.path}"` }); continue; }
-        const list = await walk(f.handle!);
-        await scanFolder(f, list.files, list.covers, true, true);
+        await scanTree(f, true, true);
       }
       const forgotten = [...folders.values()].find((f) => !f.handle && [...tracks.values()].some((t) => t.folderId === f.id && !picked.has(t.id)));
       if (forgotten && !scanStatus.error) setScan({ error: host.app ? "Single songs are forgotten when the app closes. Add them again to play them." : `Pick "${forgotten.path}" again to read it: this browser forgets picked files when the page reloads.` });
@@ -665,7 +724,9 @@ export const webBackend: Backend = {
     const found = parseLyrics(t.webLyrics, "web");
     return local && !found?.synced ? local : found;
   },
-  artUrl(id) {
+  artUrl(id, size) {
+    const t = tracks.get(id);
+    if (t && hosted(t)) return host.coverUrl!(t.handle!, t.artFile, pickSize(size, devicePixelRatio));
     const key = tracks.get(id)?.art;
     const blob = key ? art.get(key) : undefined;
     if (!key || !blob) return "";
@@ -675,6 +736,8 @@ export const webBackend: Backend = {
   },
 
   artThumb(id, size, retry) {
+    const t = tracks.get(id);
+    if (t && hosted(t)) return webBackend.artUrl(id, size);
     const key = tracks.get(id)?.art, blob = key ? art.get(key) : undefined;
     if (!key || !blob) return "";
     if (retry || blob.size < MIN_THUMB_BYTES || typeof OffscreenCanvas === "undefined") return webBackend.artUrl(id, size);
