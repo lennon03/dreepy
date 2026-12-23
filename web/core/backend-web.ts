@@ -16,6 +16,7 @@ import { allowed, dirOf, ext, pickDirectory, pickSongs, read, walk, type DirHand
 import { idb } from "./web/idb";
 import { host, type QuickTags } from "./host";
 import { asHeard, failureMemory } from "./web/measuring";
+import { waveOfFile, waveOfProfile, waveWriter } from "./web/wave";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
 import { parseLyrics, type Lyrics } from "../../shared/lyrics";
 import { spatialMeasurer } from "./web/spatial-client";
@@ -33,6 +34,7 @@ interface WebTrack extends Track {
   webLyrics?: string; // the text lrclib.net gave, kept with the song
   webMiss?: number; // when it had none: asked again after a week
   profile?: LoudnessProfile; // the loudness lab's analysis, kept with the song; a changed file is a new record without it
+  wave?: Uint8Array; // the seek bars' levels (web/wave.ts)
 }
 interface WebCurve { id: string; name: string; kind: "iem" | "target"; text: string }
 
@@ -309,7 +311,7 @@ async function fileOf(id: number, ask: boolean): Promise<File> {
 }
 
 /** Songs OpenJOC decodes (E-AC-3) are measured in a worker, in the render that will play; the rest are decoded by the browser. `render` is set for the first only. */
-async function measureFile(file: File, t: WebTrack): Promise<{ gain: number; lufs: number; render?: Track["spatialRender"]; profile?: LoudnessProfile }> {
+async function measureFile(file: File, t: WebTrack): Promise<{ gain: number; lufs: number; render?: Track["spatialRender"]; profile?: LoudnessProfile; wave?: Uint8Array }> {
   if (t.spatial) {
     return spatialMeasurer.measure(t.id, file, targetRender(), t.title);
   }
@@ -318,7 +320,10 @@ async function measureFile(file: File, t: WebTrack): Promise<{ gain: number; luf
   const { default: replaygain } = await import("@audio/loudness-replaygain");
   const r = replaygain(channels, { fs: audio.sampleRate });
   if (!r) throw new Error("the song is silent");
-  return r;
+  if (!host.app) return r;
+  const w = waveWriter(audio.sampleRate); // the file is decoded anyway: the seek bars need no second time
+  w.push(channels);
+  return { ...r, wave: w.finish() };
 }
 
 /** A song without a gain, or an Atmos song whose gain is not of the render that plays now: it has to be measured (again). */
@@ -342,7 +347,7 @@ function measureTrack(id: number): Promise<GainResult> {
       const r2 = (x: number) => Math.round(x * 100) / 100;
       const now = tracks.get(id);
       if (now && needsGain(now)) {
-        Object.assign(now, { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), measured: true, ...(r.render ? { spatialRender: r.render } : {}), ...(r.profile ? { profile: r.profile } : {}) });
+        Object.assign(now, { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), measured: true, ...(r.render ? { spatialRender: r.render } : {}), ...(r.profile ? { profile: r.profile } : {}), ...(r.wave ? { wave: r.wave } : {}) });
         await idb.put("tracks", now);
       }
       return { trackGainDb: r2(r.gain), loudnessLufs: r2(r.lufs), ...(r.render ? { spatialRender: r.render } : {}) };
@@ -383,6 +388,28 @@ function trackProfile(id: number): Promise<LoudnessProfile> {
     profiling.set(id, p);
   }
   return p;
+}
+
+const noWave = new Set<number>();
+let waveTurn: Promise<unknown> = Promise.resolve(); // one decode at a time
+/** The seek bars' levels, kept with the song. null: they cannot be had (an Atmos song not measured yet, a file too big or unreadable). */
+function trackWave(id: number): Promise<Uint8Array | null> {
+  const run = waveTurn.then(async () => {
+    await ensureRead(id);
+    const t = tracks.get(id);
+    if (!t || t.wave) return t?.wave ?? null;
+    if (noWave.has(id) || (t.spatial && !t.profile)) return null; // not remembered for Atmos: its measure may still come
+    const wave = t.spatial ? waveOfProfile(t.profile!) : await waveOfFile(await (t.handle?.peek?.() ?? fileOf(id, false)), t.format, t.durationSec).catch((e) => {
+      if ((e as Error)?.name === "NoAccess") throw e;
+      return null;
+    });
+    if (!wave) { noWave.add(id); return null; }
+    const now = tracks.get(id);
+    if (now) { now.wave = wave; await idb.put("tracks", now); }
+    return wave;
+  });
+  waveTurn = run.catch(() => {});
+  return run.catch(() => null);
 }
 
 let measuring = { running: false, done: 0, total: 0, failed: [] as string[] };
@@ -543,6 +570,7 @@ export const webBackend: Backend = {
   measureFirst: (id) => spatialMeasurer.first(id),
   onMeasuring: (f) => { spatialMeasurer.onProgress = f; },
   loudnessProfile: async (id) => { await load(); return trackProfile(id); },
+  waveform: async (id) => { await load(); return trackWave(id); },
   songFile: async (id) => { await load(); return fileOf(id, false); },
   async audioSrc(id, render, solo = null) {
     await load();

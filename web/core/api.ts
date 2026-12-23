@@ -39,6 +39,7 @@ export const api = {
   artThumbLoad: (id: number, size: number) => backend.artThumbLoad(id, size),
 
   lyrics: (id: number, web: boolean) => backend.lyrics(id, web),
+  waveform: (id: number) => backend.waveform(id),
 
   getPlaylists: () => backend.getPlaylists(),
   async createPlaylist(name: string) {

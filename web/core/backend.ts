@@ -37,6 +37,8 @@ export interface Backend {
   onMeasuring(f: (id: number, part: number | null) => void): void;
   /** Experimental loudness lab: the scan-ahead profile of a song (cached, analysed first if needed). Asked for only while the lab is on. */
   loudnessProfile(id: number): Promise<LoudnessProfile>;
+  /** A song's level per half second (web/wave.ts), for seek bars; null when it cannot be had. */
+  waveform(id: number): Promise<Uint8Array | null>;
   /** What the audio element plays. For an Atmos song, the render it is wanted in (default: the one the setting gives) and what is isolated. */
   audioSrc(id: number, render?: SpatialRender, solo?: Solo | null): Promise<string>;
   /** The song's file for reading it, without asking for access: throws when that is needed first (after a reload, until it plays). */
