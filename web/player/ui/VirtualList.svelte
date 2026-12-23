@@ -19,7 +19,7 @@
     if (y < top || y + rowHeight > top + h) scroll.scrollTo(Math.max(0, y - h / 2));
   }
 </script>
-<Scroll bind:this={scroll} bind:top bind:left bind:height={h} {memo} {x} later>
+<Scroll bind:this={scroll} bind:top bind:left bind:height={h} {memo} {x}>
   <div style:min-width={width ? `${width}px` : null}>
     {#if header}<div bind:offsetHeight={head}>{@render header()}</div>{/if}
     <div style="height:{items.length * rowHeight}px;position:relative">

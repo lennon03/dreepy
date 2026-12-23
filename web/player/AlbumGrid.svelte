@@ -30,7 +30,7 @@
     </div>
   </div>
 {/snippet}
-{#if plain}{@render grid()}{:else}<Scroll bind:top bind:height={h} {memo} later>{@render grid()}</Scroll>{/if}
+{#if plain}{@render grid()}{:else}<Scroll bind:top bind:height={h} {memo}>{@render grid()}</Scroll>{/if}
 <style>
   .pad { padding: 4px; }
   .plain { padding: 2px 4px 10px; }
