@@ -133,13 +133,20 @@
     const light = untrack(() => living);
     let room: Room | null = null; made = null;
     let gone = false, leave = () => {};
-    const fit = () => {
+    // While the size changes a little at a time (a panel's edge is dragged) the furnished room stays as it is and is only fitted; it takes
+    // its new shape once the size has rested. A jump (a panel opens, full screen) and the first fit take it at once.
+    const RESTED_MS = 250, JUMP = 100;
+    let was = [0, 0], later = 0;
+    const fit = (rested = false) => {
       if (!room || !box.clientWidth || !box.clientHeight) return;
-      display.logoSize = room.resize(eye, box.clientWidth, box.clientHeight, devicePixelRatio || 1);
+      const { clientWidth: w, clientHeight: h } = box, by = Math.abs(w - was[0]!) + Math.abs(h - was[1]!);
+      const reshape = !light || rested || !was[0] || by > JUMP;
+      if (by) { was = [w, h]; clearTimeout(later); if (!reshape) later = window.setTimeout(() => fit(true), RESTED_MS); }
+      display.logoSize = room.resize(eye, w, h, devicePixelRatio || 1, reshape);
       room.draw(display);
     };
-    const size = new ResizeObserver(fit);
-    el.addEventListener("webglcontextrestored", fit);
+    const size = new ResizeObserver(() => fit()), again = () => fit();
+    el.addEventListener("webglcontextrestored", again);
     leave = monitor.look((d) => { room?.draw(d); if (over && over.object >= 0 && d.drawn[over.object]! < 0.5) over = null; });
     // the names are drawn once, so their font has to be there
     Promise.all([import("./scene"), light ? import("./living") : null, document.fonts.load('500 12px "Inter"').catch(() => {})]).then(([m, l]) => {
@@ -157,7 +164,8 @@
       gone = true;
       leave();
       size.disconnect();
-      el.removeEventListener("webglcontextrestored", fit);
+      el.removeEventListener("webglcontextrestored", again);
+      clearTimeout(later);
       room?.dispose();
       made = null;
       display.hot = null;

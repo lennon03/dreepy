@@ -3,7 +3,7 @@
 // The ground falls away behind the wall, so that from above one still looks out over it to the sky, as one does from eye height. With the
 // brick of one wall and the sun on the floor, it is what the room shows that keeps its own paint.
 import {
-  AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, ShaderMaterial,
+  AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, ShaderMaterial, Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { tint } from "./kit";
@@ -98,12 +98,13 @@ export function garden(door: Door): { mesh: Mesh; fall(part: number): void } {
   for (const g of parts) g.dispose();
   geo.applyMatrix4(new Matrix4().makeTranslation(mid, 0, door.z - 0.09));
   // only what is seen through the door: where the eye's line to it crosses the wall. Alpha 0: the room's lights leave it be
-  const f = (v: number) => v.toFixed(4), fall = { value: FALL };
+  // (the door's measures are uniforms, not part of the shader's text: a room of another size needs no new shader)
+  const fall = { value: FALL }, wall = { value: door.z }, hole = { value: new Vector3(door.left, door.right, door.top) };
   const mesh = new Mesh(geo, new ShaderMaterial({
-    vertexColors: true, uniforms: { fall },
-    vertexShader: `uniform float fall;varying vec3 c;varying vec3 p;void main(){c=color;p=(modelMatrix*vec4(position,1.)).xyz;p.y-=fall*(${f(door.z - 0.09)}-p.z);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-    fragmentShader: `varying vec3 c;varying vec3 p;void main(){float t=(${f(door.z)}-cameraPosition.z)/(p.z-cameraPosition.z);vec2 h=mix(cameraPosition,p,t).xy;
-      if(h.x<${f(door.left)}||h.x>${f(door.right)}||h.y<0.||h.y>${f(door.top)})discard;gl_FragColor=vec4(c,0.);}`,
+    vertexColors: true, uniforms: { fall, wall, hole },
+    vertexShader: "uniform float fall,wall;varying vec3 c;varying vec3 p;void main(){c=color;p=(modelMatrix*vec4(position,1.)).xyz;p.y-=fall*(wall-.09-p.z);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}",
+    fragmentShader: `uniform float wall;uniform vec3 hole;varying vec3 c;varying vec3 p;void main(){float t=(wall-cameraPosition.z)/(p.z-cameraPosition.z);vec2 h=mix(cameraPosition,p,t).xy;
+      if(h.x<hole.x||h.x>hole.y||h.y<0.||h.y>hole.z)discard;gl_FragColor=vec4(c,0.);}`,
   }));
   mesh.frustumCulled = false;
   return { mesh, fall: (part) => { fall.value = FALL * part; } };
