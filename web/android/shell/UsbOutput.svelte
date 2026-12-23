@@ -5,10 +5,13 @@
   import { untrack } from "svelte";
   import Switch from "../../player/ui/Switch.svelte";
   import { enter } from "../../motion";
+  import { player } from "../../core";
   import { khz } from "../usb/format";
-  import { allowUsb, refreshDevices, refreshStatus, setDac, setDacVolume, setFollow, setUsb, usb } from "../usb/usb.svelte";
+  import { bitPerfect, exact } from "../usb/pure";
+  import { allowUsb, refreshDevices, refreshStatus, setDac, setDacVolume, setFollow, setPure, setRoute, setUsb, usb, type Route } from "../usb/usb.svelte";
 
-  let confirming = $state(false);
+  /** What waits for the warning to be confirmed: the switch, a change of route, or Pure. */
+  let asking = $state<"on" | "pure" | Route | null>(null);
   let details = $state(false);
 
   $effect(() => {
@@ -18,6 +21,7 @@
   });
 
   const list = $derived(usb.list);
+  const ROUTES: [Route, string][] = [["auto", "Automatic"], ["mixer", "Android's bit-perfect mixer"], ["usb", "Dreepy's USB driver"]];
   // why it cannot be switched on here at all
   const problem = $derived(!list ? "Not available here" : list.problem ?? (list.devices.length ? null : "No USB DAC is connected"));
   const s = $derived(usb.status);
@@ -25,21 +29,37 @@
     if (!usb.on) return null;
     if (usb.active && s?.rate) {
       const what = `${khz(s.rate)}, ${s.bits}-bit to ${s.device}`;
+      // what happens to the samples on the way
+      const chain = player.pure ? "Pure: none of Dreepy's processing applies." : "Dreepy's equalizer, loudness and volume still apply.";
       if (s.route === "usb") {
-        const own = `${what}, through Dreepy's own USB driver: Android's mixer and volume are not in the way. Dreepy's equalizer, loudness and volume still apply.`;
+        const own = `${what}, through Dreepy's own USB driver: Android's mixer and volume are not in the way. ${chain}`;
         return s.confirmed
           ? { short: "Direct to DAC", long: `${own} The DAC reported ${khz(s.rate)} and is taking the sound.` }
           : { short: "Sent to the DAC", long: `${own} ${s.rateRead ? "Nothing has gone out yet: play a song." : "The DAC has not reported its rate back."}` };
       }
       return s.bitPerfect
-        ? { short: "Direct to DAC", long: `${what}. Android confirmed its bit-perfect mixer: no resampling, mixing or Android volume. Dreepy's equalizer, loudness and volume still apply.` }
+        ? { short: "Direct to DAC", long: `${what}. Android confirmed its bit-perfect mixer: no resampling, mixing or Android volume. ${chain}` }
         : { short: "Sent to the DAC", long: `${what}. Android has not confirmed the bit-perfect mixer yet: play a song.` };
     }
     return usb.note ? { short: "Playing the normal way", long: usb.note } : { short: "Waiting", long: "Applies to the next song you play." };
   });
+  const LIMITS = "A 32-bit integer file is carried with 24-bit precision, Opus is always decoded at 48 kHz, and Atmos plays as a processed render.";
+  /** What Pure does to the song at hand, and only as far as that is true. */
+  const pureNow = $derived.by(() => {
+    if (!usb.active) return "Applies only while the sound goes to the DAC. Right now songs are processed as usual.";
+    if (!player.pure) return "Not for this song: an Atmos render plays processed.";
+    const skipped = "On: equalizer, boost, ReplayGain, preamp, loudness, volume limit, player volume and spatial sound are skipped.";
+    if (s?.sourceBits === 32) return `${skipped} This 32-bit integer file is carried with 24-bit precision: not bit-perfect.`;
+    if (!s?.sourceBits) return `${skipped} This file has no integer samples of its own, so there is nothing to keep bit for bit.`;
+    if (!exact(s, usb.contextRate)) return `${skipped} This file's samples are not kept exactly.`;
+    return bitPerfect(s, usb.contextRate)
+      ? `${skipped} The file's ${s.sourceBits}-bit samples reach the DAC unchanged (bit-perfect).`
+      : `${skipped} The file's ${s.sourceBits}-bit samples leave unchanged; the route to the DAC is not confirmed yet.`;
+  });
   const offered = $derived(list?.devices.map((d) => `${d.name}: ${d.formats.length ? d.formats.map((f) => `${f.rate}/${f.bits}`).join(" ") : "no bit-perfect format"}`).join("\n") ?? "");
   const figures = $derived([
     `Android API ${list?.sdk ?? "?"}`,
+    `route chosen: ${usb.route}, Pure: ${usb.pure ? (player.pure ? "on" : "waiting") : "off"}`,
     `route: ${!s?.open ? "none" : s.route === "usb" ? "Dreepy's USB driver" : "Android's bit-perfect mixer"}`,
     `own driver: ${list?.driver ?? "available"}`,
     offered || "no USB DAC",
@@ -55,26 +75,42 @@
   ].join("\n"));
 
   function flip(on: boolean) {
-    confirming = on;
+    asking = on ? "on" : null;
     if (!on) setUsb(false);
   }
+  function pick(select: HTMLSelectElement) {
+    const route = select.value as Route;
+    select.value = usb.route; // it moves once confirmed
+    asking = route === usb.route ? null : route;
+  }
+  function flipPure(on: boolean) {
+    asking = on ? "pure" : null;
+    if (!on) void setPure(false);
+  }
   function confirm() {
-    confirming = false;
-    setUsb(true);
+    const what = asking;
+    asking = null;
+    if (what === "on") setUsb(true);
+    else if (what === "pure") void setPure(true);
+    else if (what) void setRoute(what);
   }
 </script>
 
 <div class="set-card usb">
   <div class="lab set-row">
     <div class="t">USB DAC output<small>{!usb.on && problem ? problem : "Send the sound to the DAC without Android resampling, mixing or turning it down"}</small></div>
-    <span class:off={!usb.on && !!problem} inert={!usb.on && !!problem}><Switch label="USB DAC output" checked={usb.on || confirming} onchange={flip} /></span>
+    <span class:off={!usb.on && !!problem} inert={!usb.on && !!problem}><Switch label="USB DAC output" checked={usb.on || asking === "on"} onchange={flip} /></span>
   </div>
-  {#if confirming}
+  {#snippet ask(go: string)}
+    <div class="btns"><button class="btn primary press" onclick={confirm}>{go}</button><button class="btn press" onclick={() => (asking = null)}>Cancel</button></div>
+  {/snippet}
+  {#snippet loudWarning(go: string)}
     <div class="set-row warn" role="alert" use:enter>
       <p><b>Turn your DAC or amplifier down first.</b> The phone's volume does nothing to this output, so songs can be far louder than you are used to. With Android's bit-perfect mixer, the volume keys do nothing either: set the volume on the DAC. Where Android cannot do it, Dreepy drives the DAC itself: the volume keys then move the DAC's own volume, which starts at -20 dB. <b>A DAC without a volume control of its own plays at full level.</b> A song that is playing will pause.</p>
-      <div class="btns"><button class="btn primary press" onclick={confirm}>Turn on</button><button class="btn press" onclick={() => (confirming = false)}>Cancel</button></div>
+      {@render ask(go)}
     </div>
-  {/if}
+  {/snippet}
+  {#if asking === "on"}{@render loudWarning("Turn on")}{/if}
   {#if usb.on}
     <div class="lab set-row">
       <div class="t">DAC<small>A chosen DAC is never replaced by another one</small></div>
@@ -84,6 +120,25 @@
         {#if usb.device && !list?.devices.some((d) => d.name === usb.device)}<option value={usb.device}>{usb.device} (not connected)</option>{/if}
       </select>
     </div>
+    <div class="lab set-row">
+      <div class="t">Route<small>A chosen route that cannot be used plays the normal way</small></div>
+      <select class="input" aria-label="Route" value={usb.route} onchange={(e) => pick(e.currentTarget)}>
+        {#each ROUTES as [value, label] (value)}<option {value}>{label}</option>{/each}
+      </select>
+    </div>
+    {#if asking === "auto" || asking === "mixer" || asking === "usb"}{@render loudWarning("Change route")}{/if}
+    <div class="lab set-row">
+      <div class="t">Pure<small>Send the file's samples to the DAC with none of Dreepy's processing</small></div>
+      <Switch label="Pure" checked={usb.pure || asking === "pure"} onchange={flipPure} />
+    </div>
+    {#if asking === "pure"}
+      <div class="set-row warn" role="alert" use:enter>
+        <p><b>Turn your DAC or amplifier down first.</b> Songs are no longer matched in loudness, and Dreepy cannot turn anything down: no equalizer, boost, ReplayGain, volume limit or player volume. {LIMITS} A song that is playing will pause.</p>
+        {@render ask("Turn on Pure")}
+      </div>
+    {:else if usb.pure}
+      <div class="lab set-row pure" role="status"><div class="t">{player.pure ? "Pure is on" : "Pure is waiting"}<small>{pureNow} {LIMITS}</small></div></div>
+    {/if}
     {#if now}<div class="lab set-row" role="status"><div class="t">{now.short}<small>{now.long}</small></div></div>{/if}
     {#if usb.needsPermission}<div class="set-row"><button class="btn primary press" onclick={allowUsb}>Allow USB access</button></div>{/if}
     {#if usb.active && s?.route === "usb" && s.volume}
@@ -112,6 +167,8 @@
   .warn p { font-size: 13px; line-height: 18px; color: var(--text2); }
   .warn b { color: var(--text); }
   .btns { display: flex; gap: 8px; }
+  .pure .t { color: var(--accent); }
+  .pure small { color: var(--text2); }
   .input { max-width: 180px; }
   .vol input { width: 160px; }
   em { margin-left: 4px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; font-style: normal; color: var(--text2); }

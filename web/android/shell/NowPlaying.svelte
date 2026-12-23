@@ -19,6 +19,7 @@
   import SpatialBadge from "../../player/ui/SpatialBadge.svelte";
   import { fade, flip, rise, sheet, swipeY } from "../../motion";
   import { khz } from "../usb/format";
+  import { bitPerfect } from "../usb/pure";
   import { usb } from "../usb/usb.svelte";
   import Backdrop from "./Backdrop.svelte";
   import Queue from "./Queue.svelte";
@@ -37,7 +38,7 @@
   const dac = $derived(usb.active ? usb.status : null);
   const kind = $derived([
     t.format.toUpperCase() + (dac?.rate && dac.sourceBits ? ` ${dac.sourceBits}/${khz(dac.rate).replace(" kHz", "")}` : ""),
-    ...(dac?.bitPerfect ? ["bit-perfect"] : []),
+    ...(player.pure ? [bitPerfect(dac, usb.contextRate) ? "Pure · bit-perfect" : "Pure"] : []),
   ].join(" · "));
   /** Under the output button: the DAC the song goes to, else the loudness gain. */
   const out = $derived(dac?.device ?? (usb.on ? "Normal output" : loud.spoken));
@@ -176,7 +177,10 @@
       <button class="press play" aria-label={player.playing ? "Pause" : "Play"} onclick={() => player.toggle()}><Icon name={player.playing ? "player-pause" : "player-play"} size={48} /></button>
       <button class="press" aria-label="Next track" onclick={() => player.next()}><Icon name="player-track-next" size={38} /></button>
     </div>
-    {#if mode !== "queue"}
+    {#if mode !== "queue" && player.pure}
+      <!-- the slider would do nothing: it says so instead -->
+      <div class="volume fade pure" role="status">Pure is on: Dreepy's volume is off. Set it on the DAC</div>
+    {:else if mode !== "queue"}
       <div class="volume fade">
         <button class="press mute" aria-label={volume.muted ? "Unmute" : "Mute"} onclick={() => volume.mute()}><Icon name="volume-off" size={18} /></button>
         <div class="vol"><Slider label="Player volume" text={volume.text} value={volume.pos} min={0} max={1} step={0.005} oninput={(p) => volume.setPos(p)} /></div>
@@ -267,4 +271,5 @@
     .foot button { gap: 0; min-height: 44px; }
     .ic { height: 34px; }
   }
+  .volume.pure { justify-content: center; font-size: 12px; color: var(--text2); text-align: center; }
 </style>

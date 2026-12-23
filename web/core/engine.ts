@@ -43,6 +43,7 @@ export class Engine {
   /** A host's own output (core/host.ts): the context's rate, and a node between the chain and the destination. */
   private rate: number | undefined;
   private sink: AudioNode | null = null;
+  private pure = false;
   private rg!: GainNode;
   private lab!: GainNode; // the loudness lab's gain; 1 when the lab is off
   private labFilters: BiquadFilterNode[] = []; // its adaptive EQ (native shelves have the fixed Q the lab's shelves use)
@@ -115,6 +116,25 @@ export class Engine {
     this.rewire();
   }
 
+  /**
+   * The song goes to the host's sink as it is, past every gain and filter (the app's Pure). Only ever into the sink, never to the
+   * speakers: without one this does nothing, and retune() drops the sink, so a fallback always has the whole chain.
+   */
+  setPure(on: boolean): void {
+    if (on === this.pure) return;
+    this.pure = on;
+    this.output();
+  }
+
+  private output() {
+    const { ctx, src, sink } = this;
+    if (!ctx || !this.volume) return;
+    try { this.volume.disconnect(); } catch {}
+    if (src && sink) { try { src.disconnect(sink); } catch {} }
+    if (this.pure && src && sink) src.connect(sink);
+    else this.volume.connect(sink ?? ctx.destination);
+  }
+
   get ready() { return this.ctx !== null; }
   get sampleRate() { return this.ctx?.sampleRate ?? 48000; }
 
@@ -155,7 +175,6 @@ export class Engine {
       this.volume.gain.value = 0;
       src.connect(this.rg);
       this.rewire();
-      this.volume.connect(ctx.destination);
       this.analyser = ctx.createAnalyser();
       this.analyser.fftSize = 1024;
       this.analyser.smoothingTimeConstant = 0.8;
@@ -241,7 +260,7 @@ export class Engine {
     for (const [, out] of nodes) { try { out.disconnect(); } catch {} }
     for (let i = 0; i < nodes.length - 1; i++) nodes[i][1].connect(nodes[i + 1][0]);
     // the last node is connected to the destination by start()
-    if (this.ctx && this.volume) { try { this.volume.connect(this.sink ?? this.ctx.destination); } catch {} }
+    this.output();
     if (this.analyser) { try { this.brirOut.connect(this.analyser); } catch {} }
   }
 

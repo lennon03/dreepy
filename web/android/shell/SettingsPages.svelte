@@ -22,16 +22,22 @@
 </script>
 <script lang="ts">
   // One settings page: the web's own page components.
+  import { player } from "../../core";
   import EqSettings from "../../eq/EqSettings.svelte";
   import LibraryPage from "../../player/LibraryPage.svelte";
-  import type { SettingsTab } from "../../player/nav.svelte";
+  import { nav, type SettingsTab } from "../../player/nav.svelte";
 
   let { page }: { page: SettingsTab } = $props();
+  // Pure skips what the sound pages set: they say so and are greyed (still usable, for the speaker)
+  const skipped = $derived(player.pure && page !== "library" && !(page === "main" && ["advanced", "about", "export"].includes(nav.main.page)));
 </script>
-<div class="shared">
+{#if skipped}<p class="pure" role="status">Pure is on: the DAC gets the song without any of these</p>{/if}
+<div class="shared" class:skipped>
   {#if page === "library"}<LibraryPage />{:else}<EqSettings page={page === "equalizer" ? "tweak" : "main"} />{/if}
 </div>
 <style>
   .shared { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
   .shared :global(b) { font-weight: 600; }
+  .skipped { opacity: .45; }
+  .pure { flex: none; padding: 8px 16px; font-size: 13px; color: var(--accent); }
 </style>

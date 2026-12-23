@@ -25,7 +25,7 @@ export interface Status {
 }
 interface Native {
   devices(): Promise<Devices>;
-  open(o: { device?: string; rate: number; sourceBits: number }): Promise<Status & { ok: boolean; reason?: string; needsPermission?: boolean }>;
+  open(o: { device?: string; rate: number; sourceBits: number; route: Route }): Promise<Status & { ok: boolean; reason?: string; needsPermission?: boolean }>;
   close(o?: { forget: boolean }): Promise<void>;
   permit(o: { device?: string }): Promise<void>;
   volume(o: { db: number }): Promise<Status>;
@@ -37,9 +37,12 @@ interface Native {
 interface Pipe { postMessage(data: ArrayBuffer | string): void; onmessage: ((e: { data: string }) => void) | null }
 
 const KEY = "dreepy.usb";
-const saved = (): { on: boolean; device: string | null; follow: boolean } => {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return { on: v?.on === true, device: typeof v?.device === "string" ? v.device : null, follow: v?.follow === true }; }
-  catch { return { on: false, device: null, follow: false }; }
+export type Route = "auto" | "mixer" | "usb";
+const saved = (): { on: boolean; device: string | null; follow: boolean; route: Route; pure: boolean } => {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    return { on: v?.on === true, device: typeof v?.device === "string" ? v.device : null, follow: v?.follow === true, route: v?.route === "mixer" || v?.route === "usb" ? v.route : "auto", pure: v?.pure === true };
+  } catch { return { on: false, device: null, follow: false, route: "auto", pure: false }; }
 };
 
 export const usb = $state({
@@ -57,7 +60,7 @@ export const usb = $state({
   contextRate: 0,
   silentSink: false,
 });
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: usb.on, device: usb.device, follow: usb.follow })); } catch {} };
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: usb.on, device: usb.device, follow: usb.follow, route: usb.route, pure: usb.pure })); } catch {} };
 
 let native: Native;
 const pipe = () => (window as unknown as { dreepyPcm?: Pipe }).dreepyPcm;
@@ -202,7 +205,7 @@ async function prepare(t: Track, src: string) {
   if (link && !ended) send("flush");
   else if (usb.active && next !== format) await drain(); // the end of the last song, before the DAC changes rate
   ended = false;
-  const r = await native.open({ device: usb.device ?? undefined, rate: song.rate, sourceBits: song.bits });
+  const r = await native.open({ device: usb.device ?? undefined, rate: song.rate, sourceBits: song.bits, route: usb.route });
   if (!r.ok) {
     const out = await normal(r.reason ?? "The DAC could not be opened");
     usb.needsPermission = !!r.needsPermission;
@@ -242,9 +245,33 @@ export function setUsb(on: boolean): void {
   else askIfNeeded();
 }
 
-// the tap that switched it on (or chose the DAC) is one Android's question can come from; not asked where the mixer offers formats
+// the tap that switched it on (or chose the DAC or route) is one Android's question can come from; not asked where the mixer is
+// meant to take it
 function askIfNeeded() {
-  if (!usb.list?.devices.some((d) => (usb.device === null || d.name === usb.device) && d.formats.length)) allowUsb();
+  if (usb.route === "mixer") return;
+  if (usb.route === "usb" || !usb.list?.devices.some((d) => (usb.device === null || d.name === usb.device) && d.formats.length)) allowUsb();
+}
+
+/** Another way to the DAC: stop, give the DAC back, load again paused. */
+export async function setRoute(route: Route): Promise<void> {
+  usb.route = route;
+  keep();
+  if (!usb.on) return;
+  const driven = usb.status?.route === "usb";
+  await player.halt();
+  await close(true);
+  // Android needs a moment to have the DAC back before its mixer can take it
+  if (driven) await new Promise((r) => setTimeout(r, 1500));
+  player.reloadOutput();
+  askIfNeeded();
+}
+
+/** Both ways stop first: the chain and the bare file must not follow each other while playing. */
+export async function setPure(on: boolean): Promise<void> {
+  if (usb.on) await player.halt();
+  usb.pure = on;
+  keep();
+  if (usb.on) player.reloadOutput(); // what waits was made the other way
 }
 
 /** Android's USB permission, for our own driver. */
@@ -274,6 +301,7 @@ export async function refreshStatus(): Promise<void> {
 export function startUsb(): void {
   native = registerPlugin<Native>("UsbOutput");
   host.dacDb = dacDb;
+  host.pure = () => usb.pure && usb.active;
   const p = pipe();
   if (p) p.onmessage = (e) => answered(e.data);
   used = usb.on;

@@ -466,6 +466,7 @@ class Player {
     if (this.deck === helperAudio) await this.leaveHelper(); // the test song is made by the browser
     else engine.wake();
     this.testing = true;
+    engine.setPure(false); // the test song goes through the chain
     engine.applyDirect(app.audio); // still silent
     engine.playTest(testSong(engine.sampleRate));
     engine.release(app.audio);
@@ -476,6 +477,11 @@ class Player {
     engine.stopTest();
     this.testing = false;
   }
+
+  /** The host's Pure applies to the song at hand. Never to an Atmos render or the test song. */
+  get pure(): boolean { return !!host.pure?.() && !this.testing && !this.current?.spatial; }
+  /** Stops, and is done once nothing sounds (before the host changes where the sound goes). */
+  async halt() { if (this.playing || this.wantsPlay) await this.pause(); }
 
   // ----- internals -----
   /** Played since the queue was made (or since repeat started it over): the phone's queue lists what may still come. */
@@ -711,6 +717,7 @@ class Player {
         if (token !== this.token) return;
       }
     }
+    engine.setPure(this.pure); // before the element gets the song
     engine.setBrirBypass(this.forHeadphones = binaural);
     lab.off(); // silent here
     if (activeLab(app.settings) && t.spatial) void this.wantProfile(t); // it takes a while for an Atmos song: the lab joins in when it is there
@@ -1051,6 +1058,7 @@ export async function init(): Promise<void> {
       untrackedUpdate(live);
     });
     $effect(() => engine.setBrirHeld(original.held));
+    $effect(() => engine.setPure(player.pure));
     $effect(() => headPeakDb(app.peakDb));
     // songs in the queue without a gain are measured in the background
     $effect(() => {
