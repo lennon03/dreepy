@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Hear the difference", the first thing somebody new sees. It runs by itself: the volume glides from loud to quiet and back, and the
+  // "An equalizer that follows your volume", the first thing somebody new sees. It runs by itself: the volume glides from loud to quiet and back, and the
   // graph and the numbers are what computeLevel gives at that volume. "Play with sound" adds a short loop of our own (core/testsong.ts)
   // through an engine of its own, in step with the glide. The settings are this screen's own (below): nothing is read or saved.
   import { onDestroy } from "svelte";
@@ -17,7 +17,7 @@
   import { markHeard } from "./first";
 
   void init();
-  $effect(() => { document.title = "Hear the difference"; return () => { document.title = "Dreepy"; }; });
+  $effect(() => { document.title = "An equalizer that follows your volume"; return () => { document.title = "Dreepy"; }; });
 
   // The default bass and treble groups, and softer upper mids when loud. Groups fade to nothing at the loud end, so a cut there is a
   // fixed EQ cut plus a group that gives it back as the volume goes down.
@@ -71,11 +71,9 @@
       mids: dB(gain("upper-mids") + (r.fixed[0]?.gainDb ?? 0)),
       treble: dB(gain("treble")),
       percent: Math.round(dbToPos(volumeDb, PLAYER_MIN_DB, 0) * 100),
-      quiet: volumeDb < QUIET_DB / 2,
     };
   }
   const dB = (v: number) => `${v >= 0.05 ? "+" : v <= -0.05 ? "−" : ""}${Math.abs(v).toFixed(1)} dB`;
-  const LOUD = "Loud: softer upper mids", QUIET = "Quiet: more bass and treble";
   const at = (f: number) => `${(Math.log10(f / 20) / 3) * 100}%`;
 
   // ----- the sound -----
@@ -134,7 +132,6 @@
 {#snippet card(volumeDb: number, id: string, current: boolean)}
   {@const p = picture(volumeDb)}
   <section class="card" class:current aria-hidden="true">
-    <p class="line">{p.quiet ? QUIET : LOUD}</p>
     <div class="vals">
       <span class="bass"><i></i>Bass<b>{p.bass}</b></span>
       <span class="mids"><i></i>Upper mids<b>{p.mids}</b></span>
@@ -161,8 +158,8 @@
     <a class="skip" href={to} onclick={leave}>Skip</a>
   </header>
   <main class:two={still.current}>
-    <h1>Hear the difference</h1>
-    <p class="sr">The volume goes from loud to quiet and back. {QUIET}. {LOUD}.</p>
+    <h1>An equalizer that follows your volume</h1>
+    <p class="sr">The volume goes from loud to quiet and back: quiet gets more bass and treble, loud gets softer upper mids.</p>
     {#if still.current}
       <div class="pair">
         {@render card(0, "hear-loud", playing && db >= QUIET_DB / 2)}
@@ -193,8 +190,7 @@
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .card { min-width: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--frame); }
   .card.current { border-color: var(--text2); }
-  .line { padding: 16px 20px 0; font-size: 18px; line-height: 26px; font-weight: 600; }
-  .vals { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 12px 20px 0; color: var(--text2); }
+  .vals { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 16px 20px 0; color: var(--text2); }
   .vals span:nth-child(2) { text-align: center; }
   .vals span:last-child { text-align: right; }
   .vals i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
@@ -229,8 +225,7 @@
     header { min-height: 52px; padding-block: 10px; }
     main { padding-top: 0; }
     h1 { margin-bottom: 8px; font-size: 22px; line-height: 28px; }
-    .line { padding-top: 10px; }
-    .vals { padding-top: 6px; }
+    .vals { padding-top: 10px; }
     .vals b { font-size: 18px; line-height: 24px; }
     .volume { height: 40px; }
     .act { margin-top: 10px; }
@@ -239,7 +234,6 @@
     header { min-height: 60px; padding: 14px 12px; }
     main { padding: 8px 12px 32px; }
     h1 { font-size: 26px; line-height: 32px; }
-    .line { padding-inline: 14px; font-size: 16px; }
     .vals { padding-inline: 14px; }
     .volume { gap: 10px; padding-inline: 14px; }
     .act { flex-direction: column; }
