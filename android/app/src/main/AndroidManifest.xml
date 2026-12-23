@@ -41,6 +41,9 @@
         </provider>
     </application>
 
+    <!-- a USB DAC for Dreepy's own driver (UsbDriver); phones without USB host still install -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

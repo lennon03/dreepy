@@ -14,6 +14,8 @@ import android.media.AudioTrack;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.hardware.usb.UsbDevice;
 import android.util.Log;
 import androidx.annotation.RequiresApi;
 import androidx.core.content.ContextCompat;
@@ -21,6 +23,9 @@ import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import app.dreepy.player.usb.DacVolume;
+import app.dreepy.player.usb.Engine;
+import app.dreepy.player.usb.EngineOutput;
 import app.dreepy.player.usb.Formats;
 import app.dreepy.player.usb.MixerOutput;
 import app.dreepy.player.usb.Pcm;
@@ -57,12 +62,18 @@ public class UsbOutputPlugin extends Plugin {
     private float[] floats = new float[0];
     private byte[] pcm = new byte[0];
 
-    /** The output that is open. */
+    private UsbDriver driver;
+    private static UsbOutputPlugin running;
+    /** While Android's audio comes and goes because we took or gave back the DAC, that is not a DAC plugged or pulled. */
+    private long quietUntil;
+
+    /** The output that is open: Android's mixer (track, device, mixer) or our driver (none of those). */
     private static final class Open {
         Stream stream;
         AudioTrack track;
         AudioDeviceInfo device;
         AudioMixerAttributes mixer; // Android 14 route only
+        String name;
         int rate, bits, sourceBits;
         volatile boolean confirmed;
     }
@@ -70,15 +81,15 @@ public class UsbOutputPlugin extends Plugin {
     private final AudioDeviceCallback devices = new AudioDeviceCallback() {
         @Override
         public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
-            if (anyUsb(added)) notifyListeners("devices", new JSObject());
+            if (anyUsb(added) && !ours()) notifyListeners("devices", new JSObject());
         }
 
         @Override
         public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
             for (AudioDeviceInfo d : removed) {
-                if (open != null && d.getId() == open.device.getId()) lost("The DAC was unplugged");
+                if (open != null && open.device != null && d.getId() == open.device.getId()) lost("The DAC was unplugged");
             }
-            if (anyUsb(removed)) notifyListeners("devices", new JSObject());
+            if (anyUsb(removed) && !ours()) notifyListeners("devices", new JSObject());
         }
     };
 
@@ -86,7 +97,7 @@ public class UsbOutputPlugin extends Plugin {
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (open != null) open.stream.pause();
+            if (open != null && !ours()) open.stream.pause(); // our driver sends to the DAC or nowhere
         }
     };
 
@@ -94,6 +105,28 @@ public class UsbOutputPlugin extends Plugin {
     public void load() {
         audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
         audio.registerAudioDeviceCallback(devices, main);
+        driver = new UsbDriver(getContext(), new UsbDriver.Events() {
+            @Override
+            public void attached() {
+                notifyListeners("devices", new JSObject());
+            }
+
+            @Override
+            public void detached(boolean ours) {
+                quietUntil = 0;
+                if (ours) {
+                    lost("The DAC was unplugged");
+                    close(); // also with nothing playing
+                }
+                notifyListeners("devices", new JSObject());
+            }
+
+            @Override
+            public void allowed() {
+                notifyListeners("devices", new JSObject());
+            }
+        });
+        running = this;
         ContextCompat.registerReceiver(getContext(), noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED);
         // before the page loads (Capacitor loads plugins first), for the object to be there
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)) {
@@ -110,6 +143,8 @@ public class UsbOutputPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         close();
+        driver.destroy();
+        running = null;
         audio.unregisterAudioDeviceCallback(devices);
         getContext().unregisterReceiver(noisy);
     }
@@ -140,21 +175,31 @@ public class UsbOutputPlugin extends Plugin {
         if (page != null) page.postMessage(text);
     }
 
-    /** {sdk, problem?, devices: [{name, formats: [{rate, bits}]}]} */
+    /** {sdk, problem?, driver?: why our driver cannot run, devices: [{name, formats: [{rate, bits}]}]} (formats: Android's mixer's) */
     @PluginMethod
     public void devices(PluginCall call) {
         main.post(() -> {
             JSObject result = new JSObject().put("sdk", Build.VERSION.SDK_INT);
             JSArray list = new JSArray();
             result.put("devices", list);
-            String problem = unsupported();
-            if (problem != null) result.put("problem", problem);
+            String driverProblem = driver.problem();
+            if (driverProblem != null) result.put("driver", driverProblem);
+            if (!binary) result.put("problem", OLD_WEBVIEW);
+            else if (Build.VERSION.SDK_INT < 34 && driverProblem != null) result.put("problem", driverProblem);
+            List<String> names = new ArrayList<>();
             for (AudioDeviceInfo device : usb()) {
                 JSArray formats = new JSArray();
                 if (Build.VERSION.SDK_INT >= 34) {
                     for (Formats.Format f : offered(device).keySet()) formats.put(new JSObject().put("rate", f.rate).put("bits", f.bits));
                 }
+                names.add(name(device));
                 list.put(new JSObject().put("name", name(device)).put("formats", formats));
+            }
+            // a DAC our driver holds is gone from Android's list
+            for (UsbDevice d : driver.dacs()) {
+                if (names.stream().noneMatch(n -> UsbDriver.same(n, UsbDriver.name(d)))) {
+                    list.put(new JSObject().put("name", UsbDriver.name(d)).put("formats", new JSArray()));
+                }
             }
             call.resolve(result);
         });
@@ -175,17 +220,71 @@ public class UsbOutputPlugin extends Plugin {
             }
             if (reason != null) {
                 close();
-                call.resolve(new JSObject().put("ok", false).put("reason", reason));
+                UsbDevice d = driver.problem() == null ? driver.find(wanted) : null;
+                call.resolve(new JSObject().put("ok", false).put("reason", reason).put("needsPermission", d != null && !driver.permitted(d)));
             } else call.resolve(state().put("ok", true));
         });
     }
 
+    /** {forget?}: the user switched it off or chose another DAC, so the next song starts at Android's mixer again. */
     @PluginMethod
     public void close(PluginCall call) {
+        boolean forget = Boolean.TRUE.equals(call.getBoolean("forget", false));
         main.post(() -> {
             close();
+            if (forget) driver.forget();
             call.resolve();
         });
+    }
+
+    /** {device?}: asks Android's USB permission for our driver. Called on something the user did. */
+    @PluginMethod
+    public void permit(PluginCall call) {
+        String wanted = call.getString("device");
+        main.post(() -> {
+            UsbDevice d = driver.problem() == null ? driver.find(wanted) : null;
+            if (d != null && !driver.permitted(d)) driver.ask(d);
+            call.resolve();
+        });
+    }
+
+    /** {db}: the DAC's volume, from the slider. */
+    @PluginMethod
+    public void volume(PluginCall call) {
+        Double db = call.getDouble("db");
+        main.post(() -> {
+            DacVolume v = driver.volume();
+            if (v != null && db != null) chosen(v.snap(db));
+            call.resolve(state());
+        });
+    }
+
+    private void chosen(int q) {
+        driver.choose(q);
+        PlaybackService.volumeChanged();
+        notifyListeners("volume", new JSObject());
+    }
+
+    /** A volume key while our driver has a DAC with a volume control: true if it moved that. */
+    static boolean volumeKey(int direction) {
+        UsbOutputPlugin p = running;
+        DacVolume v = p == null ? null : p.driver.volume();
+        if (v == null) return false;
+        p.chosen(v.step(p.driver.level(), direction));
+        return true;
+    }
+
+    static boolean hasVolume() {
+        return running != null && running.driver.volume() != null;
+    }
+
+    /** The sound is on our driver (or just left it): what Android says about its own audio devices is not about it. */
+    static boolean driving() {
+        return running != null && running.ours();
+    }
+
+    private boolean ours() {
+        return driver.isOpen() || SystemClock.elapsedRealtime() < quietUntil;
     }
 
     @PluginMethod
@@ -193,29 +292,96 @@ public class UsbOutputPlugin extends Plugin {
         main.post(() -> call.resolve(state()));
     }
 
-    private String unsupported() {
-        if (Build.VERSION.SDK_INT < 34) return "Needs Android 14 or newer";
-        if (!binary) return "This phone's Android System WebView is too old. Update it";
-        return null;
-    }
+    private static final String OLD_WEBVIEW = "This phone's Android System WebView is too old. Update it";
 
     /**
-     * Opens the way to the DAC, or says why not. A second route (a USB driver of our own, for phones without the bit-perfect mixer)
-     * is tried here when this one gives a reason: it only has to make a usb.Output.
+     * Opens the way to the DAC, or says why not: Android 14's bit-perfect mixer first, else our own USB driver. A DAC that once needed
+     * the driver keeps it until unplugged, so one song is not louder than the next.
      */
     private String openRoute(String wanted, int rate, int sourceBits) {
-        String problem = unsupported();
-        if (problem != null) return problem;
+        if (!binary) return OLD_WEBVIEW;
+        String mixer = null;
+        if (!driver.needed(wanted)) {
+            mixer = Build.VERSION.SDK_INT < 34 ? "Android's bit-perfect mixer needs Android 14 or newer" : tryMixer(wanted, rate, sourceBits);
+            if (mixer == null) return null;
+        }
+        String why = driver.problem();
+        if (why != null) return mixer == null ? why : mixer + ". " + why;
+        UsbDevice device = driver.find(wanted);
+        if (device == null) return wanted == null ? "No USB DAC is connected" : wanted + " is not connected";
+        if (!driver.permitted(device)) {
+            return "Dreepy's own USB driver needs your permission to use " + UsbDriver.name(device) + (mixer == null ? "" : " (" + mixer + ")");
+        }
+        return openDriver(device, rate, sourceBits);
+    }
+
+    private String tryMixer(String wanted, int rate, int sourceBits) {
         AudioDeviceInfo device = null;
         for (AudioDeviceInfo d : usb()) {
             // a chosen DAC that is not there is never replaced by another one
-            if (wanted == null || name(d).equals(wanted)) {
+            if (wanted == null || UsbDriver.same(wanted, name(d))) {
                 device = d;
                 break;
             }
         }
         if (device == null) return wanted == null ? "No USB DAC is connected" : wanted + " is not connected";
-        return openMixer(device, rate, sourceBits);
+        try {
+            return openMixer(device, rate, sourceBits);
+        } catch (RuntimeException e) { // still worth a try with our driver
+            Log.w(TAG, "mixer route not opened", e);
+            return "Android could not open the DAC: " + e.getMessage();
+        }
+    }
+
+    private String openDriver(UsbDevice device, int rate, int sourceBits) {
+        closeStream(); // the DAC itself stays claimed over a change of rate
+        quietUntil = SystemClock.elapsedRealtime() + 3000;
+        String error = driver.open(device);
+        if (error != null) return error;
+        List<Formats.Format> formats = driver.formats();
+        Formats.Format chosen = Formats.choose(formats, rate, sourceBits);
+        if (chosen == null) {
+            return formats.isEmpty() ? driver.name() + " offers no stereo format the driver can send" : Formats.why(formats, rate, sourceBits, driver.name());
+        }
+        error = Engine.nativeConfigure(rate, chosen.bits);
+        if (error != null) return driver.name() + ": " + error;
+        Open next = new Open();
+        next.name = driver.name();
+        next.rate = rate;
+        next.bits = chosen.bits;
+        next.sourceBits = sourceBits;
+        next.stream = new Stream(new EngineOutput(), rate, 2 * Pcm.bytes(chosen.bits), listener(next));
+        open = next;
+        driver.keep();
+        PlaybackService.remote(remote());
+        return null;
+    }
+
+    /** The DAC's volume as the media session's, so the volume keys move it with the screen off too. */
+    private PlaybackService.Remote remote() {
+        DacVolume v = driver.volume();
+        if (v == null) return null;
+        return new PlaybackService.Remote() {
+            @Override
+            public int max() {
+                return v.steps();
+            }
+
+            @Override
+            public int current() {
+                return v.index(driver.level());
+            }
+
+            @Override
+            public void set(int index) {
+                if (driver.volume() == v) chosen(v.at(index));
+            }
+
+            @Override
+            public void step(int direction) {
+                if (driver.volume() == v) chosen(v.step(driver.level(), direction));
+            }
+        };
     }
 
     @RequiresApi(34)
@@ -224,7 +390,7 @@ public class UsbOutputPlugin extends Plugin {
         List<Formats.Format> formats = new ArrayList<>(offered.keySet());
         Formats.Format chosen = Formats.choose(formats, rate, sourceBits);
         if (chosen == null) return Formats.why(formats, rate, sourceBits, name(device));
-        if (open != null && open.device.getId() == device.getId() && open.rate == rate && open.bits == chosen.bits) {
+        if (open != null && open.device != null && open.device.getId() == device.getId() && open.rate == rate && open.bits == chosen.bits) {
             open.sourceBits = sourceBits;
             return null;
         }
@@ -235,6 +401,7 @@ public class UsbOutputPlugin extends Plugin {
         if (!audio.setPreferredMixerAttributes(media, device, mixer)) return "Android did not accept bit-perfect output for " + name(device);
         Open next = new Open();
         next.device = device;
+        next.name = name(device);
         next.mixer = mixer;
         next.rate = rate;
         next.bits = chosen.bits;
@@ -283,6 +450,7 @@ public class UsbOutputPlugin extends Plugin {
 
             @Override
             public boolean routed() {
+                if (of.track == null) return true; // our driver: there is nowhere else it could go
                 AudioDeviceInfo now = of.track.getRoutedDevice(); // null until Android has decided
                 if (now == null) return true;
                 if (now.getId() != of.device.getId()) return false;
@@ -299,22 +467,41 @@ public class UsbOutputPlugin extends Plugin {
     }
 
     private void close() {
+        closeStream();
+        if (!driver.isOpen()) return;
+        driver.close(); // Android gets the DAC back
+        quietUntil = SystemClock.elapsedRealtime() + 3000;
+        PlaybackService.remote(null);
+    }
+
+    private void closeStream() {
         if (open == null) return;
         Open was = open;
         open = null;
         was.stream.close();
-        if (Build.VERSION.SDK_INT >= 34) audio.clearPreferredMixerAttributes(media(), was.device);
+        if (was.device != null && Build.VERSION.SDK_INT >= 34) audio.clearPreferredMixerAttributes(media(), was.device);
     }
 
     /** What the page shows and the user reads out. */
     private JSObject state() {
         JSObject s = new JSObject().put("open", open != null).put("sdk", Build.VERSION.SDK_INT);
         if (open == null) return s;
-        AudioDeviceInfo routed = open.track.getRoutedDevice();
-        s.put("device", name(open.device)).put("rate", open.rate).put("bits", open.bits).put("sourceBits", open.sourceBits);
-        s.put("routed", routed == null ? "" : name(routed));
-        s.put("underruns", open.track.getUnderrunCount()).put("starved", open.stream.starved()).put("dropped", open.stream.framesDropped());
+        s.put("route", open.track == null ? "usb" : "mixer");
+        s.put("device", open.name).put("rate", open.rate).put("bits", open.bits).put("sourceBits", open.sourceBits);
+        s.put("starved", open.stream.starved()).put("dropped", open.stream.framesDropped());
         s.put("written", open.stream.framesWritten()).put("queued", open.stream.queued());
+        if (open.track == null) {
+            long[] e = Engine.nativeStats();
+            // claimed only with the DAC's word for the rate, and transfers that went out
+            s.put("confirmed", e[1] != 0 && e[2] > 0);
+            s.put("rateRead", e[1] != 0).put("transfers", e[2]).put("errors", e[3]).put("underruns", e[4]).put("feedback", e[6]);
+            s.put("report", Engine.nativeReport());
+            DacVolume v = driver.volume();
+            if (v != null) s.put("volume", new JSObject().put("db", driver.levelDb()).put("min", v.bottomDb()).put("max", v.topDb()));
+            return s;
+        }
+        AudioDeviceInfo routed = open.track.getRoutedDevice();
+        s.put("routed", routed == null ? "" : name(routed)).put("underruns", open.track.getUnderrunCount());
         s.put("trackRate", open.track.getSampleRate()).put("trackEncoding", open.track.getFormat().getEncoding());
         if (Build.VERSION.SDK_INT >= 34) {
             AudioMixerAttributes now = audio.getPreferredMixerAttributes(media(), open.device);

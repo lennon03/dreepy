@@ -1,4 +1,5 @@
 // The plain classes of the app's USB output, on this machine's JVM (web/android/usb.java.test.ts). Silent: nothing plays.
+import app.dreepy.player.usb.DacVolume;
 import app.dreepy.player.usb.Formats;
 import app.dreepy.player.usb.Output;
 import app.dreepy.player.usb.Pcm;
@@ -96,6 +97,18 @@ public class Harness {
     }
 
     public static void main(String[] args) throws Exception {
+        // a DAC's volume in 1/256 dB: -127..0 dB in 1 dB steps, then one that also amplifies, one that stops early
+        DacVolume v = new DacVolume(-127 * 256, 0, 256);
+        check(v.snap(DacVolume.NEW_DB) == -20 * 256, "a new DAC starts at -20 dB");
+        check(v.snap(5) == 0 && v.snap(-200) == -127 * 256 && v.snap(-20.4) == -20 * 256, "levels stay in range, on the DAC's steps");
+        check(v.step(-20 * 256, 1) == -18 * 256 && v.step(-256, 1) == 0 && v.step(0, 1) == 0, "a key press is 2 dB and ends at 0 dB");
+        check(v.step(-64 * 256, -1) == -64 * 256 && v.step(-100 * 256, -1) == -100 * 256, "the keys never raise it going down");
+        check(v.steps() == 32 && v.index(0) == 32 && v.at(32) == 0 && v.at(0) == -64 * 256 && v.at(v.index(-20 * 256)) == -20 * 256, "the system slider's steps");
+        DacVolume loud = new DacVolume(-60 * 256, 12 * 256, 128);
+        check(loud.snap(12) == 0 && loud.step(0, 1) == 0 && loud.topDb() == 0, "never above 0 dB, also where the DAC could");
+        DacVolume narrow = new DacVolume(-12 * 256, -256, 384);
+        check(narrow.snap(DacVolume.NEW_DB) == -12 * 256 && narrow.snap(0) <= -256 && narrow.at(narrow.steps()) == narrow.snap(0), "a narrow range with odd steps");
+
         check(exact(16, 16, false), "every 16-bit sample into 16 bits");
         check(exact(16, 24, false), "every 16-bit sample into 24 bits");
         check(exact(16, 32, false), "every 16-bit sample into 32 bits");

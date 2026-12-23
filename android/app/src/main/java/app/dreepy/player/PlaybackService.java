@@ -13,8 +13,10 @@ import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
+import android.media.VolumeProvider;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
@@ -47,6 +49,17 @@ public class PlaybackService extends Service {
         void send(String action, double seekTime);
     }
 
+    /** The USB DAC's volume, while our driver has it (UsbOutputPlugin). */
+    interface Remote {
+        int max();
+
+        int current();
+
+        void set(int index);
+
+        void step(int direction);
+    }
+
     /** What the page says is playing. */
     static final class Now {
         String state = "none", title = "", artist = "", album = "", art = "";
@@ -63,6 +76,8 @@ public class PlaybackService extends Service {
     private static final long LINGER_MS = 60_000;
 
     static Page page;
+    private static Remote remote;
+    private VolumeProvider provider;
     private static Now now = new Now();
     private static Bitmap picture;
     private static String pictureKey = "";
@@ -76,13 +91,45 @@ public class PlaybackService extends Service {
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            send("pause", -1); // headphones unplugged or out of range: not on the speaker
+            // headphones unplugged or out of range: not on the speaker. A DAC our USB driver takes is announced the same way
+            if (!UsbOutputPlugin.driving()) send("pause", -1);
         }
     };
 
     static void update(Context context, Now next) {
         now = next;
         sync(context);
+    }
+
+    static void remote(Remote next) {
+        remote = next;
+        if (running != null) running.volumeRoute();
+    }
+
+    static void volumeChanged() {
+        if (remote != null && running != null && running.provider != null) running.provider.setCurrentVolume(remote.current());
+    }
+
+    /** The volume keys and the system's slider go to the DAC while it has a volume of its own, else to the phone as ever. */
+    private void volumeRoute() {
+        Remote to = remote;
+        if (to == null) {
+            provider = null;
+            session.setPlaybackToLocal(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build());
+            return;
+        }
+        provider = new VolumeProvider(VolumeProvider.VOLUME_CONTROL_ABSOLUTE, to.max(), to.current()) {
+            @Override
+            public void onSetVolumeTo(int volume) {
+                to.set(volume);
+            }
+
+            @Override
+            public void onAdjustVolume(int direction) {
+                if (direction != 0) to.step(Integer.signum(direction));
+            }
+        };
+        session.setPlaybackToRemote(provider);
     }
 
     static void artwork(String key, Bitmap bitmap) {
@@ -165,6 +212,7 @@ public class PlaybackService extends Service {
             }
         );
         session.setActive(true);
+        if (remote != null) volumeRoute();
 
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Dreepy:playback");
         awake.setReferenceCounted(false);

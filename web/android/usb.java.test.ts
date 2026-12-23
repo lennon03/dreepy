@@ -10,7 +10,7 @@ const SRC = join(ROOT, "android", "app", "src", "main", "java", "app", "dreepy",
 test.skipIf(!Bun.which("javac"))("the USB output's Java", () => {
   const out = mkdtempSync(join(tmpdir(), "dreepy-usb-"));
   try {
-    const plain = ["Pcm", "Ring", "Output", "Stream", "Formats"].map((n) => join(SRC, `${n}.java`));
+    const plain = ["Pcm", "Ring", "Output", "Stream", "Formats", "DacVolume"].map((n) => join(SRC, `${n}.java`));
     const javac = Bun.spawnSync(["javac", "-d", out, ...plain, join(ROOT, "android", "usb-harness", "Harness.java")]);
     expect(javac.stderr.toString()).not.toContain("error");
     expect(javac.exitCode).toBe(0);
