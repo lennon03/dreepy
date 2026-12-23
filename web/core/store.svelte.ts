@@ -1111,6 +1111,12 @@ export async function init(): Promise<void> {
       untrackedUpdate(live);
       untrack(() => { if (player.playing) player.noteLevel(); });
     });
+    // Direct to DAC: however the music stopped (an error, say), the device is not kept on silence
+    $effect(() => {
+      if (direct.phase !== "open" || player.playing || player.testing) return;
+      const t = setTimeout(() => directIdle(), 2000);
+      return () => clearTimeout(t);
+    });
     $effect(() => engine.setBrirHeld(original.held));
     $effect(() => headPeakDb(app.peakDb));
     // songs in the queue without a gain are measured in the background
