@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { loadOpenJoc, type JocDecoder, type OpenJoc } from "./openjoc";
 import { TruePeak } from "./loudness/truepeak";
 import { PeakGuard } from "./spatial/head-guard";
-import { FRONT, MAX_PITCH, quaternion, type HeadPose } from "./spatial/head-pose";
+import { FRONT, headFor, MAX_PITCH, quaternion, type HeadPose } from "./spatial/head-pose";
 
 const SADIE = new URL("../vendor/openjoc/sadie-ii-d1-ku100.ojhrtf", import.meta.url); // not in git
 const file = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
@@ -55,6 +55,16 @@ describe("head turning", () => {
     const balance = (yaw: number) => { const [l, r] = ears(joc, centre, { yaw, pitch: 0 }); return power(l!) / power(r!); };
     expect(balance(60)).toBeGreaterThan(2); // turned right: the sound is on the left
     expect(balance(-60)).toBeLessThan(0.5);
+  });
+
+  test("a sound put on a side of the head is louder in that ear", async () => {
+    const joc = await load();
+    const centre = Array.from({ length: 12 }, (_, c) => Float32Array.from({ length: 24000 }, (_, i) => (c === 2 ? Math.sin(i * 0.9) * 0.5 : 0)));
+    const balance = (az: number, el: number) => { const [l, r] = ears(joc, centre, headFor({ az, el })); return power(l!) / power(r!); };
+    expect(balance(90, 0)).toBeLessThan(0.5); // on the right
+    expect(balance(-90, 0)).toBeGreaterThan(2);
+    expect(balance(45, 30)).toBeLessThan(0.7);
+    expect(balance(-45, -30)).toBeGreaterThan(1.4);
   });
 
   test.skipIf(!existsSync(SADIE))("turned, it goes past the front's peak, and the guard holds it there", async () => {

@@ -1,12 +1,13 @@
 // The head of head turning, drawn small: the same measuring head as the Ring look, seen from behind and above, on a floor ring with an arrow
-// for the front and a mark that goes where the head faces. Loaded only when head turning opens (three.js).
-import { BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, Mesh, PerspectiveCamera, Scene, ShaderMaterial, WebGLRenderer } from "three";
-import type { HeadPose } from "../../../shared/spatial/head-pose";
+// for the front and a mark that goes where the head faces. Or the head stays and a ball goes round it, where the sound comes from, with an
+// arrow to the head. Loaded only when head turning opens (three.js).
+import { BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer } from "three";
+import { soundFrom, type HeadPose } from "../../../shared/spatial/head-pose";
 import { headGeometry } from "./ringHead";
 
 const RAD = Math.PI / 180, FLOOR = -0.66, AROUND = 0.82, HIGH = -0.62;
 
-export function mount(canvas: HTMLCanvasElement): { show(p: HeadPose): void; dispose(): void } {
+export function mount(canvas: HTMLCanvasElement): { show(p: HeadPose, sound: boolean): void; dispose(): void } {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   const camera = new PerspectiveCamera(30, 1, 0.1, 20);
@@ -32,10 +33,42 @@ export function mount(canvas: HTMLCanvasElement): { show(p: HeadPose): void; dis
   const facing = line([0, HIGH, -0.3, 0, HIGH, -AROUND, -0.07, HIGH, -AROUND + 0.1, 0, HIGH, -AROUND, 0.07, HIGH, -AROUND + 0.1], 0x6c9be0);
   lines.push(facing);
 
-  let pose: HeadPose = { yaw: 0, pitch: 0 };
+  // the sound: a ball, an arrow from it to the head, and a drop to the level ring when it is above or below. Drawn over everything: the
+  // head never hides it, and further from the eye it is smaller and dimmer.
+  const BLUE = 0x6c9be0;
+  const paint = new MeshBasicMaterial({ color: BLUE, transparent: true, depthTest: false }), stroke = new LineBasicMaterial({ color: BLUE, transparent: true, depthTest: false });
+  const ball = new Mesh(new SphereGeometry(0.15, 24, 16), paint), tip = new Mesh(new ConeGeometry(0.075, 0.16, 16), paint);
+  const two = () => new BufferGeometry().setFromPoints([new Vector3(), new Vector3()]);
+  const shaft = new Line(two(), stroke), drop = new Line(two(), stroke);
+  const source = new Group();
+  for (const o of [drop, shaft, tip, ball]) { o.renderOrder = 1; o.frustumCulled = false; source.add(o); }
+  scene.add(source);
+  const at = new Vector3(), UP = new Vector3(0, 1, 0), inward = new Vector3();
+  const span = (l: Line, a: Vector3, x: number, y: number, z: number) => {
+    const p = l.geometry.getAttribute("position");
+    p.setXYZ(0, a.x, a.y, a.z); p.setXYZ(1, x, y, z); p.needsUpdate = true;
+  };
+
+  let pose: HeadPose = { yaw: 0, pitch: 0 }, sound = false;
   const draw = () => {
-    head.rotation.set(pose.pitch * RAD, -pose.yaw * RAD, 0);
+    head.rotation.set(sound ? 0 : pose.pitch * RAD, sound ? 0 : -pose.yaw * RAD, 0);
     facing.rotation.y = head.rotation.y;
+    facing.visible = !sound;
+    source.visible = sound;
+    // the ring lies on the floor under a head that turns, and at the ears' height for the ball to go round on
+    lines[0]!.position.y = lines[1]!.position.y = sound ? -FLOOR : 0;
+    if (sound) {
+      const { az, el } = soundFrom(pose), flat = Math.cos(el * RAD);
+      at.set(Math.sin(az * RAD) * flat, Math.sin(el * RAD), -Math.cos(az * RAD) * flat).multiplyScalar(AROUND);
+      ball.position.copy(at);
+      const far = Math.max(0, -at.z / AROUND); // the eye is behind the listener
+      ball.scale.setScalar(1 - 0.25 * far);
+      paint.opacity = stroke.opacity = 1 - 0.35 * far;
+      tip.position.copy(at).multiplyScalar(0.58);
+      tip.quaternion.setFromUnitVectors(UP, inward.copy(at).normalize().negate());
+      span(shaft, at, tip.position.x, tip.position.y, tip.position.z);
+      span(drop, at, at.x, 0, at.z);
+    }
     renderer.render(scene, camera);
   };
   const size = new ResizeObserver(() => {
@@ -47,12 +80,15 @@ export function mount(canvas: HTMLCanvasElement): { show(p: HeadPose): void; dis
   });
   size.observe(canvas);
   return {
-    show(p) { pose = p; draw(); },
+    show(p, s) { pose = p; sound = s; draw(); },
     dispose() {
       size.disconnect();
       head.geometry.dispose();
       skin.dispose();
       for (const l of lines) { l.geometry.dispose(); (l.material as LineBasicMaterial).dispose(); }
+      for (const o of [ball, tip, shaft, drop]) o.geometry.dispose();
+      paint.dispose();
+      stroke.dispose();
       renderer.dispose();
     },
   };
