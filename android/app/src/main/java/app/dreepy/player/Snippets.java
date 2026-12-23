@@ -143,6 +143,7 @@ final class Snippets {
     private static int width(MediaFormat f) {
         int encoding = f.containsKey(MediaFormat.KEY_PCM_ENCODING) ? f.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
         if (encoding == AudioFormat.ENCODING_PCM_FLOAT) return -4;
+        if (encoding == AudioFormat.ENCODING_PCM_8BIT) throw new IllegalStateException(); // the web reader's
         if (encoding == 21) return 3; // ENCODING_PCM_24BIT_PACKED
         return encoding == 22 ? 4 : 2; // ENCODING_PCM_32BIT
     }

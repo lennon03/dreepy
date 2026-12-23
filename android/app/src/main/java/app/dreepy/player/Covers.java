@@ -48,7 +48,7 @@ final class Covers {
         }
         int px = size;
         Map<String, String> headers = new HashMap<>();
-        headers.put("Cache-Control", "max-age=31536000, immutable"); // the address changes with the file
+        headers.put("Cache-Control", "no-store"); // kept here (the cache folder); a failure is tried again
         headers.put("Access-Control-Allow-Origin", "*");
         // made when first read: that is off the thread requests are taken on
         InputStream body = new InputStream() {
@@ -95,6 +95,8 @@ final class Covers {
     private static void make(Context context, String song, String folder, int size, File file) throws IOException {
         long start = SystemClock.elapsedRealtime();
         Bitmap bitmap = null;
+        // a file that cannot be opened now is not one without a picture: nothing is written
+        context.getContentResolver().openFileDescriptor(Uri.parse(song), "r").close();
         byte[] embedded = embedded(context, Uri.parse(song));
         if (embedded != null) bitmap = decode(embedded, size);
         if (bitmap == null && folder != null) {
