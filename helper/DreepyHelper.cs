@@ -441,13 +441,24 @@ namespace Dreepy
             else lock (Sockets) { Send(s, 1, Encoding.UTF8.GetBytes(volume.Message())); Send(s, 1, Encoding.UTF8.GetBytes(Global.I.Message())); Sockets.Add(s); }
             try
             {
-                while (true) // nothing is expected from the page: answer pings, leave on close
+                while (true) // pings and close; a page that plays through the helper also sends live commands and sound
                 {
                     var b0 = s.ReadByte();
                     var b1 = s.ReadByte();
                     if (b0 < 0 || b1 < 0) break;
                     var len = b1 & 0x7f;
-                    if (len > 125) break; // control frames are short, and nothing else is expected
+                    var op = b0 & 0x0f;
+                    var live = client != null && (op == 1 || op == 2);
+                    if (len == 126 && live)
+                    {
+                        var hi = s.ReadByte();
+                        var lo = s.ReadByte();
+                        if (hi < 0 || lo < 0) break;
+                        len = (hi << 8) | lo;
+                    }
+                    // control frames are short; a live message is whole, masked and at most 64 KB; nothing else is expected
+                    else if (len > 125) break;
+                    if (live && ((b0 & 0x80) == 0 || (b1 & 0x80) == 0 || len > Output.LiveMax)) break;
                     var rest = new byte[((b1 & 0x80) != 0 ? 4 : 0) + len];
                     for (var got = 0; got < rest.Length;)
                     {
@@ -455,14 +466,13 @@ namespace Dreepy
                         if (r <= 0) return;
                         got += r;
                     }
-                    var op = b0 & 0x0f;
                     if (op == 8) break;
-                    if (op == 9)
-                    {
-                        var data = new byte[len];
-                        for (var i = 0; i < len; i++) data[i] = (byte)(rest[4 + i] ^ rest[i % 4]);
-                        Send(s, 10, data);
-                    }
+                    if (op != 9 && !live) continue;
+                    var data = new byte[len];
+                    for (var i = 0; i < len; i++) data[i] = (b1 & 0x80) != 0 ? (byte)(rest[4 + i] ^ rest[i % 4]) : rest[i];
+                    if (op == 9) Send(s, 10, data);
+                    else if (op == 2) Output.LiveSound(client, data);
+                    else Output.LiveCommand(client, Encoding.UTF8.GetString(data));
                 }
             }
             catch (IOException) { } // cut off
