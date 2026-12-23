@@ -7,12 +7,12 @@
   let { ids }: { ids: number[] } = $props();
   let query = $state("");
   const groups: PaletteGroup[] = $derived.by(() => {
-    const q = query.trim();
+    const q = query.trim(), songs = ids; // read now: picking closes the box, which clears the ids
     const items: PaletteGroup["items"] = app.playlists.filter((p) => p.name.toLowerCase().includes(q.toLowerCase())).map((p) => ({
       key: String(p.id), title: p.name, right: plural(p.trackIds.length, "track"),
-      icon: p.id === lib.likedPlaylist?.id ? ("star" as const) : ("playlist" as const), pick: () => void addToPlaylist(p.id, ids),
+      icon: p.id === lib.likedPlaylist?.id ? ("star" as const) : ("playlist" as const), pick: () => void addToPlaylist(p.id, songs),
     }));
-    if (q && !app.playlists.some((p) => p.name.toLowerCase() === q.toLowerCase())) items.push({ key: "new", title: `Create "${q}"`, icon: "plus", pick: () => void createPlaylist(q, ids) });
+    if (q && !app.playlists.some((p) => p.name.toLowerCase() === q.toLowerCase())) items.push({ key: "new", title: `Create "${q}"`, icon: "plus", pick: () => void createPlaylist(q, songs) });
     return [{ items }];
   });
 </script>
