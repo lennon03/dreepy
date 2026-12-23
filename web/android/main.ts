@@ -7,7 +7,7 @@ import Root from "../Root.svelte";
 import { host } from "../core/host";
 import { install } from "../core/install.svelte";
 
-Object.assign(host, { app: true, onboarding: false, lastfm: false });
+Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte") });
 install.show = false;
 
 mount(Root, { target: document.getElementById("app")! });

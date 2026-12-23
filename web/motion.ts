@@ -31,11 +31,14 @@ export function reveal(node: HTMLElement) {
 export function pressFeedback() {
   if (still()) return () => {};
   let el: HTMLElement | null = null;
-  const target = (t: EventTarget | null) => (t as HTMLElement | null)?.closest?.<HTMLElement>(".btn, .nav-btn, .tile, .sw") ?? null;
+  // .press: the phone's rows and buttons. A row is wide, so it gives way less, and only after a moment: a scroll starts on one too.
+  const target = (t: EventTarget | null) => (t as HTMLElement | null)?.closest?.<HTMLElement>(".btn, .nav-btn, .tile, .sw, .press") ?? null;
   const down = (e: PointerEvent) => {
     if (e.button !== 0) return;
     el = target(e.target);
-    if (el) animate(el, { scale: 0.97 }, { duration: 0.08 });
+    if (!el) return;
+    const phone = el.classList.contains("press");
+    animate(el, { scale: !phone ? 0.97 : el.offsetWidth > 200 ? 0.985 : 0.94 }, { duration: 0.08, delay: phone && e.pointerType === "touch" ? 0.05 : 0 });
   };
   const up = () => {
     if (!el) return;
@@ -74,4 +77,136 @@ export function fillTo(node: HTMLElement, p: Fill) {
   set();
   go(p);
   return { update: go, destroy: () => run?.stop() };
+}
+
+// ---------- the phone (web/android/shell): sheets that follow the finger, pages, bottom sheets ----------
+// Transform and opacity only. Nothing in a move handler reads the layout: what is needed is measured when the finger goes down.
+
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+
+/** A sheet's openness, 0 to 1: set by the finger, or sprung to an end. `apply` draws it. */
+export function sheet(apply: (p: number) => void) {
+  let p = 0, run: { stop: () => void } | null = null;
+  const set = (v: number) => { p = clamp(v); apply(p); };
+  const stop = () => { run?.stop(); run = null; };
+  return {
+    get p() { return p; },
+    /** Draw again (the sizes changed). */
+    refresh: () => apply(p),
+    drag(v: number) { stop(); set(v); },
+    /** `velocity`: in openness per second, the finger's when it let go. No overshoot, which would show what is behind. */
+    to(open: boolean, velocity = 0) {
+      stop();
+      const end = open ? 1 : 0;
+      if (still() || p === end) { set(end); return; }
+      run = animate(p, end, { type: "spring", stiffness: 380, damping: 40, velocity, restDelta: 0.001, restSpeed: 0.01, onUpdate: set, onComplete: () => set(end) });
+    },
+  };
+}
+
+export interface Swipe {
+  /** The finger moved up or down far enough; false: not for us. */
+  start: (down: boolean) => boolean;
+  /** Pixels from where it took over, down is positive. */
+  move: (dy: number) => void;
+  /** `vy`: pixels per second. */
+  end: (dy: number, vy: number) => void;
+}
+
+/** A vertical swipe on the element (which needs touch-action: none or pan-x). Sliders and `.noswipe` keep their own touches. */
+export function swipeY(node: HTMLElement, h: Swipe) {
+  let o = h, id: number | null = null, on = false, x0 = 0, y0 = 0, dy = 0;
+  let seen: { y: number; t: number }[] = [];
+  const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
+  function down(e: PointerEvent) {
+    if (!e.isPrimary || e.button !== 0) return;
+    // what keeps its own touches, inside this element (an outer mark is for the swipes further out)
+    const own = (e.target as HTMLElement).closest("[role=slider], input, .noswipe");
+    if (own && own !== node && node.contains(own)) return;
+    id = e.pointerId; on = false; x0 = e.clientX; y0 = e.clientY; dy = 0; seen = [];
+  }
+  function move(e: PointerEvent) {
+    if (e.pointerId !== id) return;
+    if (!on) {
+      const x = e.clientX - x0, y = e.clientY - y0;
+      if (Math.abs(x) > 10 && Math.abs(x) > Math.abs(y)) { id = null; return; }
+      if (Math.abs(y) < 8) return;
+      if (!o.start(y > 0)) { id = null; return; }
+      on = true;
+      y0 = e.clientY;
+      node.setPointerCapture(e.pointerId);
+    }
+    dy = e.clientY - y0;
+    seen.push({ y: e.clientY, t: e.timeStamp });
+    if (seen.length > 5) seen.shift();
+    o.move(dy);
+  }
+  function up(e: PointerEvent) {
+    if (e.pointerId !== id) return;
+    id = null;
+    if (!on) return;
+    const a = seen[0], b = seen.at(-1);
+    const vy = a && b && b.t > a.t && e.timeStamp - b.t < 80 ? ((b.y - a.y) / (b.t - a.t)) * 1000 : 0;
+    o.end(dy, e.type === "pointercancel" ? 0 : vy);
+    // the finger's release is not a tap on what it started on
+    node.addEventListener("click", swallow, { capture: true, once: true });
+    setTimeout(() => node.removeEventListener("click", swallow, true), 50);
+  }
+  node.addEventListener("pointerdown", down);
+  node.addEventListener("pointermove", move);
+  node.addEventListener("pointerup", up);
+  node.addEventListener("pointercancel", up);
+  return {
+    update(v: Swipe) { o = v; },
+    destroy() {
+      node.removeEventListener("pointerdown", down);
+      node.removeEventListener("pointermove", move);
+      node.removeEventListener("pointerup", up);
+      node.removeEventListener("pointercancel", up);
+    },
+  };
+}
+
+/** A critically damped spring as an easing, for Svelte's transitions. */
+const spring = (t: number) => (1 - Math.exp(-8 * t) * (1 + 8 * t)) / (1 - Math.exp(-8) * 9);
+
+type Transition = { duration: number; easing?: (t: number) => number; css?: (t: number, u: number) => string };
+const transition = (duration: number, css: (t: number, u: number) => string): Transition => (still() ? { duration: 0 } : { duration, easing: spring, css });
+
+/** A page comes: over the old one from the right (`dir` 1), or back from under it (-1). */
+export const pageIn = (_: Element, o: { dir: number }) =>
+  transition(380, (t, u) => (o.dir > 0 ? `transform: translateX(${u * 100}%); z-index: 2` : `transform: translateX(${-u * 25}%); opacity: ${0.4 + 0.6 * t}; z-index: 1`));
+/** And the one it replaces goes the opposite way. */
+export const pageOut = (_: Element, o: { dir: number }) =>
+  transition(380, (t, u) => (o.dir > 0 ? `transform: translateX(${-u * 25}%); opacity: ${0.4 + 0.6 * t}; z-index: 1` : `transform: translateX(${u * 100}%); z-index: 2`));
+/** A bottom sheet rises and falls; --drag is where the finger left it. */
+export const rise = (_: Element) => transition(340, (_t, u) => `transform: translateY(calc(${u * 100}% + var(--drag, 0px)))`);
+export const fade = (_: Element) => transition(240, (t) => `opacity: ${t}`);
+
+/** What a page covers steps a quarter aside, and comes back when the page leaves. */
+export function recede(node: HTMLElement, away: boolean) {
+  let at = false;
+  const go = (to: boolean) => {
+    node.inert = to;
+    if (to === at) return;
+    at = to;
+    if (still()) { node.style.transform = ""; return; }
+    animate(node, { x: to ? "-25%" : "0%" }, { type: "spring", stiffness: 300, damping: 34 });
+  };
+  go(away);
+  return { update: go };
+}
+
+/** A list row makes room for the one being dragged; back at once when the drag ends, as the list has its new order then. */
+export function shift(node: HTMLElement, p: { y: number; dragging: boolean }) {
+  let at = 0, run: { stop: () => void } | null = null;
+  const go = ({ y, dragging }: { y: number; dragging: boolean }) => {
+    if (y === at && dragging) return;
+    run?.stop(); run = null;
+    at = y;
+    if (!dragging || still()) node.style.transform = y ? `translateY(${y}px)` : "";
+    else run = animate(node, { y }, { type: "spring", stiffness: 600, damping: 45 });
+  };
+  go(p);
+  return { update: go };
 }
