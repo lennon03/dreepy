@@ -253,6 +253,17 @@ try {
   await still();
   check(await now(), "a tap on the mini player opens it");
 
+  // a flick leaves nothing behind that would take the next tap (it did, for about one in three)
+  let lost = 0;
+  for (let i = 0; i < 10; i++) {
+    await swipe(195, 250, 195, 650, { steps: 8 });
+    await still();
+    await tap(".minibar .what");
+    await still();
+    if (!(await now())) { lost++; await tap(".minibar .what"); await still(); }
+  }
+  check(lost === 0, "a tap right after a flick is not lost", `${lost} of 10`);
+
   // the controls
   await tap(`.now ${button("Next track")}`);
   await tap(`.now ${button("Pause")}`);

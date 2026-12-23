@@ -152,6 +152,9 @@ export function swipeY(node: HTMLElement, h: Swipe) {
     node.addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => node.removeEventListener("click", swallow, true), 50);
   }
+  // Once the swipe is ours the browser gets no gesture from it: a flick left it "flinging", and the next tap only stopped that.
+  const ours = (e: Event) => { if (on && e.cancelable) e.preventDefault(); };
+  node.addEventListener("touchmove", ours, { passive: false });
   node.addEventListener("pointerdown", down);
   node.addEventListener("pointermove", move);
   node.addEventListener("pointerup", up);
@@ -159,6 +162,7 @@ export function swipeY(node: HTMLElement, h: Swipe) {
   return {
     update(v: Swipe) { o = v; },
     destroy() {
+      node.removeEventListener("touchmove", ours);
       node.removeEventListener("pointerdown", down);
       node.removeEventListener("pointermove", move);
       node.removeEventListener("pointerup", up);
