@@ -2,9 +2,9 @@
 
 ## 1. Open it and install it
 
-Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. The first time, **Hear the difference** comes up: the volume goes up and down by itself, and the graph shows what changes with it: more bass and treble when quiet, softer upper mids when loud. **Play with sound** plays a short loop along with it. It is an example: nothing there is saved. **Continue** or **Skip** opens the music player. To see it again, open Settings, **Advanced**, **Hear the difference**.
+Open [dreepy-inky.vercel.app](https://dreepy-inky.vercel.app) in Chrome or Edge. The first time, **An equalizer that follows your volume** comes up: the volume goes up and down by itself, and the graph shows what changes with it: more bass and treble when quiet, softer upper mids when loud. **Play with sound** plays a short loop along with it. It is an example: nothing there is saved. **Continue** or **Skip** opens the music player. To see it again, open Settings, **Advanced**, **An equalizer that follows your volume**.
 
-![Hear the difference](../screenshots/hear.webp)
+![An equalizer that follows your volume](../screenshots/hear.webp)
 
 After that the address shows the home page: press **Open** under **Music player** to play music. If you picked Browser or Whole computer before, this switches back to Dreepy player. Your music is read in the browser and stays on your device.
 
@@ -26,7 +26,9 @@ A browser can forget picked files when the page reloads. If Dreepy says so, pick
 
 Click an album, then a song. Search, playlists, liked songs and the queue are in the sidebar and the right panel.
 
-At the bottom of the sidebar is a picture of what the volume boost adds or takes away at this volume, with one colour and value per group. Click it to open **Volume boost**. To show something else there, right click it (or press and hold) and choose **Change visualiser…**: the choices are under Settings, **Advanced**, **Sidebar visualiser**.
+At the bottom of the sidebar is a picture of what the volume boost adds or takes away at this volume, with one colour and value per group. To show something else there, click it: that opens the choices, under Settings, **Advanced**, **Sidebar visualiser**.
+
+**Theatre mode** fills the screen with the cover, the song and the controls, with the lyrics and the queue beside them or on their own. Open it with the button to the right of the volume, with Alt+T, or with a right click on the song in the player bar. Escape or Back closes it.
 
 ## 4. The player volume
 

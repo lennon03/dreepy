@@ -73,6 +73,26 @@ The app never sets a rem size, so gpui's default of 16 px applies: `text_xs` 12,
 | Band editor | src/ui/equalizer/band_editor.rs:96 | 260 wide, padding 10, gap 10, under the handle by 10, 8 from the edges, delete 12 px icon, "Band N" |
 | Knob | src/ui/components/knob.rs:16-29 | 56x88, arc radius 17.5, 270 degrees, 200 px per full turn, wheel 1 %, right click default, double click types |
 
+## Theatre mode
+
+From commit 9affb90. `web/player/theatre/layout.ts` is `compute_layout` with the same numbers.
+
+| Part | Source | Values |
+|---|---|---|
+| Layout | src/ui/theater.rs:47-224 | window less 6 each side; one column under 3:4 or 760 wide, two up to 3:2 or under 1100, else three; padding 28 (20 under 520 wide or 420 high); art 160 to 560, else a 56 thumbnail row; playback column at least 300; three columns: 32% (300-560), lyrics, 26% (280-480); two: panels 42% of the width (300-560); gaps 32, 16 |
+| Title row | src/ui/theater.rs:636-690, window_header.rs:51 | 30 high, mark 18, exit button; right: Album art (one column), Lyrics, Queue, gap 4, lit #507FC4 |
+| Switches | src/ui/models.rs:503 | queue off, lyrics on, their own, kept while the app runs |
+| Art | src/ui/theater/track.rs | radius 2.5% (5 to 12), #313135, note icon 30% without a cover, click goes to the album |
+| Title, artist | src/ui/theater/track.rs | 22 bold over 17 (16 over 14 in the thumbnail row), line 1.3, one line, star 34 |
+| Controls | src/ui/theater/playback.rs | rows 60, 34, 64, 34, gap 10; sliders 6 high on the text colour at .18 and .85; times 13 semibold `mm:ss`, `-mm:ss` at right; buttons 34/18, 48/26, 64/36, gap 14, hover #ACACEC20 |
+| Colour | managed_image.rs:500-604, theater/background.rs | the cover's main hue, lightness .13 to .24, saturation at most .55, #121213 without; fades 450 ms |
+| Queue | src/ui/queue.rs (flat) | no header, rows 60, radius 6, washes of the text colour .08 .10 .14 .18, 64 px edge fades |
+| Lyrics | src/ui/lyrics.rs (flat, scale 1.4) | 30.8/33.6 bold, now 35/37 weight 800, nothing dimmed as past, 88% wide until lit, 180 ms, follows again after 2 s |
+| Ways in | info_section.rs, assets/keybinds.json | the song's right-click menu, a key |
+| Ways out | src/ui/theater.rs | the exit button, the key, Escape, going anywhere in the library |
+
+Different in the browser: the key is Alt+T (Ctrl+T is a new tab); it also has a button in the player bar (beside the title on a phone); it asks for full screen, and leaving that or Back leaves theatre mode; the menu has no "Show in file manager"; the seek bar seeks on release, as in the player bar; no "Stop after current" and no double click to full volume (Dreepy has neither); no volume in bit-perfect; the lines about measuring loudness and the volume limit are shown, as they are in the player bar.
+
 ## Left out or different on purpose
 
 - File, Edit and other menus, Files, Services, Interface, Update, lyrics, label column, filters and filter types, per-band power: the app has no such feature.
