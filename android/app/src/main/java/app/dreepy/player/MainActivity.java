@@ -3,21 +3,34 @@ package app.dreepy.player;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(FoldersPlugin.class);
+        registerPlugin(MediaScanPlugin.class);
         registerPlugin(MediaControlsPlugin.class);
         registerPlugin(PhoneVolumePlugin.class);
         registerPlugin(SongIndexPlugin.class);
         registerPlugin(SyncPlugin.class);
         registerPlugin(UsbOutputPlugin.class);
         super.onCreate(savedInstanceState);
+        // covers are pictures the app makes when the page asks for them (Covers)
+        bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                WebResourceResponse cover = Covers.serve(getApplicationContext(), request);
+                return cover != null ? cover : super.shouldInterceptRequest(view, request);
+            }
+        });
         EdgeToEdge.enable(this);
         // the volume keys move the media volume, also while nothing plays
         setVolumeControlStream(AudioManager.STREAM_MUSIC);

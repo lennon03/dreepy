@@ -33,20 +33,21 @@ public class SongIndexPlugin extends Plugin {
     @PluginMethod
     public void songs(PluginCall call) {
         String dir = directory(call.getString("tree"), call.getString("id"));
-        if (dir == null) none(call);
+        if (dir == null) none(call, "no-path");
         else if (getPermissionState(alias()) == PermissionState.GRANTED) query(call, dir);
         else if (call.getBoolean("ask", false)) requestPermissionForAlias(alias(), call, "answered");
-        else none(call);
+        else none(call, "not-asked");
     }
 
     @PermissionCallback
     private void answered(PluginCall call) {
         if (getPermissionState(alias()) == PermissionState.GRANTED) query(call, directory(call.getString("tree"), call.getString("id")));
-        else none(call);
+        else none(call, "denied");
     }
 
-    private static void none(PluginCall call) {
-        call.resolve(new JSObject().put("songs", new JSArray()));
+    /** `state`: why there is nothing, for the scan report. */
+    private static void none(PluginCall call, String state) {
+        call.resolve(new JSObject().put("songs", new JSArray()).put("state", state));
     }
 
     /** The path of a folder of the phone's storage or its SD card; null for any other provider. */
@@ -72,7 +73,8 @@ public class SongIndexPlugin extends Plugin {
         try (Cursor c = getContext().getContentResolver().query(Media.EXTERNAL_CONTENT_URI, columns, Media.DATA + " LIKE ? ESCAPE '\\'", new String[] { like }, null)) {
             while (c != null && c.moveToNext()) {
                 String path = c.getString(0);
-                if (path == null || !path.startsWith(dir + "/")) continue; // LIKE ignores case
+                // an SD card is FAT: the index may spell a folder in other case than the picker does
+                if (path == null || !path.regionMatches(true, 0, dir + "/", 0, dir.length() + 1)) continue;
                 JSObject song = new JSObject()
                     .put("path", path.substring(dir.length() + 1))
                     .put("size", c.getLong(1))
@@ -87,9 +89,9 @@ public class SongIndexPlugin extends Plugin {
                 songs.put(song);
             }
         } catch (RuntimeException e) {
-            none(call); // the scan reads the files instead
+            none(call, "failed"); // the scan reads the files instead
             return;
         }
-        call.resolve(new JSObject().put("songs", songs));
+        call.resolve(new JSObject().put("songs", songs).put("state", "granted"));
     }
 }
