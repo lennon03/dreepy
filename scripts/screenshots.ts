@@ -431,6 +431,7 @@ const SCENES: Scene[] = [
   whole("where-web", modePage("web", { ...READY, helper: false, webDb: -8 }), "Even loudness"),
   whole("where-computer", modePage("computer", COMPUTER), "Gain applied"),
   whole("where-computer-even", modePage("computer", { ...COMPUTER, global: { ...COMPUTER.global, loudness: false, lufs: null, correctionDb: 0 } }), "Already evened out"),
+  { name: "theatre", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { lyricsWeb: true } } }, run: async (p) => { await ready(p); await p.click("footer [data-theatre]"); await p.until(`document.querySelectorAll(".theatre button.line").length > 5`, "the lyrics"); await p.click(".theatre header button[aria-label='Queue']"); await p.mouse("mouseMoved", 3, 3); await full(p); } },
   { name: "lyrics", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { queueOpen: false, lyricsOpen: true, lyricsWeb: true } } }, run: async (p) => { await ready(p); await p.until(`document.querySelectorAll("button.line").length > 5`, "the lyrics"); await full(p); } },
   whole("spatial", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "spatial" }) } }, "KEMAR head"),
   whole("about", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "about" }) } }, "Open guide"),
@@ -479,7 +480,7 @@ SCENES.push(
 );
 
 /** What docs/screenshots holds: the scenes the guide and the README use. The others run by name. */
-const DOC_SCENES = ["albums", "lyrics", "library", "volume", "place-menu", "place-menu-ready", "hub", "hear", "sound", "sound-need", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
+const DOC_SCENES = ["albums", "theatre", "lyrics", "library", "volume", "place-menu", "place-menu-ready", "hub", "hear", "sound", "sound-need", "where-tabs", "where-web", "where-computer", "where-computer-even", "spatial", "boost-fine", "boost-edit",
   "boost", "boost-out", "response", "markers", "ear-start", "ear-markers", "ear-map", "ear-result", "ear-saved", "popup-web", "popup-system"];
 
 // ---------- running ----------
@@ -501,7 +502,7 @@ export function serve() {
 }
 
 /** Opens a page for a scene: fakes and seed in place, the app (or popup) loaded. */
-async function open(cdp: Cdp, base: string, o: Partial<Opts>, popup?: Scene["popup"]): Promise<Page> {
+export async function open(cdp: Cdp, base: string, o: Partial<Opts>, popup?: Scene["popup"]): Promise<Page> {
   const opts: Opts = { sc: {}, ls: {}, settings: () => {}, seed: true, ...o };
   const sc: Sc = { ...SC, ...opts.sc };
   const p = await Page.open(cdp, base, popup ? POPUP_W : opts.width ?? W, popup ? 900 : opts.height ?? H);
@@ -591,20 +592,22 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   const only = process.env.CHECK ? new RegExp(process.env.CHECK) : null; // CHECK="^\\((a|b)\\)": only these, so the groups can run side by side
   const pick = async (p: Page, title: string) => { await openMenu(p); await p.click("[role=menuitemradio]", title); await sleep(900); };
 
-  // (a) the bottom of the sidebar: the boost picture opens Volume boost, a right click leads to the choice of looks, and no button of
-  // the player bar moves on the way
+  // (a) the bottom of the sidebar: one click leads to the choice of looks, a double click does no more, and no button of the player bar
+  // moves on the way
   await use("(a) sidebar visualiser", { ...TABS, ls: { ...TABS.ls, ...play } }, async (p) => {
     const bar = () => p.eval<string>(`[...document.querySelectorAll("footer .right button")].map((b) => Math.round(b.getBoundingClientRect().x)).join()`);
     const before = await bar();
-    await p.click("nav .vis");
-    check("(a) a click on the boost picture opens Volume boost", await p.eval<boolean>(`!document.querySelector("nav .vis") && !!__f(".page-title", "Volume boost")`) && (await bar()) === before);
+    const atChoice = () => p.eval<boolean>(`(() => { const r = document.querySelector("#visualiser [role=radiogroup]")?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })()`);
     const leave = async () => { await p.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }))`); await sleep(600); };
-    await leave();
-    await p.eval(`(() => { const e = document.querySelector("nav .vis"), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + 20, clientY: r.y + 20 })); })()`); await sleep(300);
-    await p.click("[role=menuitem]", "Change visualiser"); await sleep(900);
-    check("(a) its menu leads to the choice", await p.eval<boolean>(`(() => { const r = document.querySelector("#visualiser [role=radiogroup]")?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })()`));
+    check("(a) the label says what a click does", await p.eval<boolean>(`document.querySelector("nav .vis").getAttribute("aria-label").startsWith("Change visualiser")`));
+    await p.click("nav .vis"); await sleep(900);
+    check("(a) a click on the boost picture leads to the choice", await atChoice() && (await bar()) === before);
     await p.click("[data-look=wave]"); await leave();
     check("(a) the chosen look is in the sidebar", await p.eval<boolean>(`!!document.querySelector("nav .vis canvas")`));
+    const [x, y] = await p.center("nav .vis");
+    for (const n of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await p.cmd("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: n });
+    await sleep(900);
+    check("(a) a double click on a look leads to the choice, no further", await atChoice() && await p.eval<boolean>(`!document.querySelector("[role=menu], dialog")`) && (await lsGet(p, "sev-ui")).sidebarVis === "wave");
   });
 
   // (b) a place that lacks something shows its steps on the Sound page and the present place stays; the sound settings stay as they are and nothing is switched on
@@ -848,6 +851,80 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
       const r = await p.eval<{ path: string; title: string }>(`({ path: location.pathname, title: document.querySelector(".page-title").textContent.trim() })`);
       check(`(h) ${path} opens ${title}`, r.path === at && r.title === title, `${r.path} "${r.title}"`);
     });
+  // (t) theatre mode
+  const inTheatre = (p: Page) => p.eval<boolean>(`!!document.querySelector(".theatre")`);
+  const press = async (p: Page, key: string, code: string, vk: number, modifiers = 0) => {
+    for (const type of ["rawKeyDown", "keyUp"]) await p.cmd("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers });
+    await sleep(500);
+  };
+  const escape = (p: Page) => press(p, "Escape", "Escape", 27);
+  const altT = (p: Page) => press(p, "t", "KeyT", 84, 1);
+  const enter = async (p: Page) => { await p.click("footer [data-theatre]"); await sleep(700); };
+  const view = (p: Page, label: string) => p.click(`.theatre header button[aria-label='${label}']`);
+  const panes = (p: Page) => p.eval<string>(`[...document.querySelectorAll(".theatre .pane")].map((e) => e.classList[1]).join()`);
+  // every button and slider of the player bar, but the one for theatre mode
+  const others = (p: Page) => p.eval<string>(`[...document.querySelectorAll("footer button:not([data-theatre]), footer [role=slider]:not([aria-label='Player volume'])")].map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.x) + ":" + Math.round(r.width); }).join()`);
+  for (const [width, height] of [[1280, 800], [1000, 700], [800, 600], [390, 844]] as const)
+    await site(`(t) theatre button at ${width}`, { path: "/player", seed: true, width, height, ...MUSIC, ls: { ...MUSIC.ls, ...play } }, `__f("footer .tx") && __f("footer [data-theatre]")`, async (p) => {
+      const shown = await others(p);
+      await p.eval(`document.querySelector("footer [data-theatre]").style.display = "none"`);
+      const without = await others(p);
+      await p.eval(`document.querySelector("footer [data-theatre]").style.display = ""`);
+      check(`(t) ${width}: the theatre button moves no other button`, shown === without, `${shown} / ${without}`);
+      check(`(t) ${width}: it all fits the player bar`, await p.eval<boolean>(`[...document.querySelectorAll("footer button")].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }) && (() => { const g = document.querySelector("footer .gain"); return g.scrollWidth <= g.clientWidth; })()`));
+      await enter(p);
+      check(`(t) ${width}: nothing is wider or taller than the window`, await p.eval<boolean>(`(() => { const t = document.querySelector(".theatre"); return !!t && [...t.querySelectorAll("button, [role=slider]")].filter((e) => !e.closest(".pane")).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }); })()`));
+    });
+  await use("(t) theatre mode", { ...MUSIC, ls: { ...MUSIC.ls, ...play } }, async (p) => {
+    const before = await others(p);
+    await enter(p);
+    check("(t) it opens over the player, with the focus in it", await inTheatre(p) && await p.eval<boolean>(`document.querySelector(".app").inert && document.querySelector(".theatre").contains(document.activeElement)`));
+    check("(t) full screen", await p.eval<boolean>(`!!document.fullscreenElement`));
+    check("(t) lyrics at first, no queue", await panes(p) === "lyrics", await panes(p));
+    await escape(p);
+    check("(t) Escape leaves it, and full screen", !await inTheatre(p) && await p.eval<boolean>(`!document.fullscreenElement && !document.querySelector(".app").inert`));
+    check("(t) the player bar is as it was", await others(p) === before);
+    await enter(p);
+    await view(p, "Queue"); await view(p, "Lyrics");
+    check("(t) the switches change the panels", await panes(p) === "queue", await panes(p));
+    await p.eval(`history.back()`); await sleep(600);
+    check("(t) Back leaves it", !await inTheatre(p) && await p.eval<boolean>(`location.pathname === "/player" && !!__f("main")`));
+    check("(t) the player's own queue is untouched", await p.eval<boolean>(`!!document.querySelector("aside[aria-label=Queue] header, aside.panel[aria-label=Queue]")`));
+    await altT(p);
+    check("(t) Alt+T opens it, the switches remembered", await inTheatre(p) && await panes(p) === "queue", await panes(p));
+    await p.eval(`document.exitFullscreen()`); await sleep(500);
+    check("(t) leaving full screen leaves it", !await inTheatre(p));
+    await enter(p);
+    const level = () => p.eval<number>(`+document.querySelector("footer [aria-label='Player volume']").getAttribute("aria-valuenow")`);
+    const was = await level();
+    await p.eval(`document.querySelector(".theatre [aria-label='Player volume']").focus()`);
+    await press(p, "PageDown", "PageDown", 34); await press(p, "PageDown", "PageDown", 34);
+    check("(t) its volume is the player's", await level() < was, `${was} -> ${await level()}`);
+    await altT(p);
+    check("(t) Alt+T closes it", !await inTheatre(p));
+    await enter(p);
+    await p.click(".theatre .title"); await sleep(600);
+    check("(t) the title leads to the album and leaves it", !await inTheatre(p) && await p.eval<boolean>(`!!__f("main h1", "Low Tide Letters")`));
+    await p.eval(`(() => { const e = document.querySelector("footer .left"), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + 60, clientY: r.y + 10 })); })()`); await sleep(300);
+    await p.click("[role=menuitem]", "Theatre mode"); await sleep(600);
+    check("(t) the song's menu opens it", await inTheatre(p));
+    await escape(p);
+    await p.click("footer [aria-label='Sound settings']"); await sleep(600);
+    await altT(p);
+    const over = await inTheatre(p);
+    await escape(p);
+    const back = await p.eval<boolean>(`!!document.querySelector(".app .tabpage")`);
+    check("(t) over the settings, and back to them", over && !await inTheatre(p) && back, `over=${over} open=${await inTheatre(p)} page=${back}`);
+  });
+  await use("(t) nothing playing", { ...MUSIC, ls: { ...MUSIC.ls } }, async (p) => {
+    await altT(p);
+    check("(t) nothing playing: the name, a note for a cover, no star", await p.eval<boolean>(`(() => { const t = document.querySelector(".theatre"); return t.querySelector(".title").textContent === "Dreepy" && !!t.querySelector(".art .icon") && !t.querySelector(".like"); })()`));
+  });
+  await site("(t) a long title on a phone", { path: "/player", seed: true, width: 320, height: 568, ...MUSIC, ls: { ...MUSIC.ls, "dreepy.playback": { ...play["dreepy.playback"], ids: [9], index: 0 } } }, `__f("footer .tx")`, async (p) => {
+    await altT(p);
+    check("(t) a long title is cut, not wider than the window", await p.eval<boolean>(`(() => { const t = document.querySelector(".theatre .title"); return t.textContent.length > 80 && t.scrollWidth > t.clientWidth && t.getBoundingClientRect().right <= innerWidth; })()`));
+  });
+
   await site("(h) lyrics", { path: "/player", seed: true, ...MUSIC, ls: { ...MUSIC.ls, ...play, "sev-ui": { queueOpen: false, lyricsOpen: true, lyricsWeb: true } } }, `__f("button.line.now")`, async (p) => {
     check("(h) lyrics: the line at 1:23 is lit", await p.eval<boolean>(`__f("button.line.now").textContent === "Paper boats on silver rain"`));
     await p.click("button.line", "Take the long way home again");

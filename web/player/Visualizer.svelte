@@ -5,6 +5,7 @@
   import { animate } from "motion";
   import { getAnalyser, player } from "../core";
   import { reduced } from "../motion";
+  import { theatre } from "./theatre/state.svelte";
   import { ease, fit, newShown, paint, type Look } from "./visualiser";
 
   let { mode }: { mode: Look } = $props();
@@ -23,6 +24,7 @@
     if (!c || !g) return;
     let raf = 0, last = 0, w = 0, h = 0;
     const draw = (t: number) => {
+      if (theatre.open) { last = 0; raf = requestAnimationFrame(draw); return; } // covered
       const an = playing ? getAnalyser() : null;
       if (an) { an.getByteFrequencyData(freq); an.getByteTimeDomainData(wave); } else { freq.fill(0); wave.fill(128); }
       const change = ease(shown, last ? Math.min(0.1, (t - last) / 1000) : 0.016, freq, wave, { calm: reduced(), live: !!an, turning: playing });

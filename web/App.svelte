@@ -15,6 +15,8 @@
   import Search from "./player/Search.svelte";
   import LibraryPage from "./player/LibraryPage.svelte";
   import Sidebar from "./player/Sidebar.svelte";
+  import Theatre from "./player/theatre/Theatre.svelte";
+  import { theatre } from "./player/theatre/state.svelte";
   import Handle from "./player/ui/Handle.svelte";
   import Overlays from "./player/ui/Overlays.svelte";
   import Toasts from "./player/ui/Toasts.svelte";
@@ -36,6 +38,8 @@
   };
   function onkey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "f")) { e.preventDefault(); nav.searchOpen = true; }
+    // Hummingbird's Ctrl+T opens a tab in a browser: Alt+T, by the key (a Mac types another letter with Alt)
+    else if (e.altKey && e.code === "KeyT" && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); if (!e.repeat) theatre.toggle(); }
     else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e.target) && !pressing(e.target)) { e.preventDefault(); if (!e.repeat) player.toggle(); }
     else if (e.key === "Escape" && nav.drawer) nav.drawer = false;
     else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); nav.back(); }
@@ -43,8 +47,9 @@
   }
 </script>
 <svelte:window onkeydown={onkey} onpointerdowncapture={(e) => (down = e.target as Node)}
-  onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) nav.back(); else if (e.button === 4) nav.forward(); }} />
-<div class="app">
+  onfocusin={(e) => { clicked = down && (e.target as Node).contains(down) ? e.target : null; down = null; }} onmouseup={(e) => { if (e.button === 3) { if (!theatre.open) nav.back(); } // in theatre mode the browser's own Back leaves it
+     else if (e.button === 4) nav.forward(); }} />
+<div class="app" inert={theatre.open}>
   <!-- The settings are whole pages of their own, reached from the Sound page; the player bar stays. -->
   {#snippet page()}{#if nav.settings === "equalizer"}<EqSettings page="tweak" />{:else if nav.settings === "main"}<EqSettings page="main" />{:else}<LibraryPage />{/if}{/snippet}
   {#if nav.settings}
@@ -74,6 +79,7 @@
   <button class="shade" aria-label="Close menu" onclick={() => (nav.drawer = false)}></button>
   <div class="drawer"><Sidebar /></div>
 {/if}
+{#if theatre.open}<Theatre />{/if}
 {#if nav.searchOpen}<Search />{/if}
 {#if nav.addTo}<AddTo ids={nav.addTo} />{/if}
 <Toasts />

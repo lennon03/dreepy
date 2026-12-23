@@ -1,5 +1,6 @@
 // The levels of the song that plays, read once for everyone who shows them (the Spatial audio view and the Isolation tab): one worker and
 // one frame loop, which run only while somebody looks.
+import { theatre } from "../theatre/state.svelte";
 import { untrack } from "svelte";
 import { player } from "../../core";
 import { isWide } from "../../../shared/spatial/config";
@@ -65,6 +66,7 @@ class Monitor {
   private frame = (now: number): void => {
     this.raf = 0;
     if (!this.feed) return;
+    if (theatre.open) return this.wake(); // covered: nothing is drawn
     if (this.seen) { this.gaps.push(now - this.seen); if (this.gaps.length > 30) this.gaps.shift(); }
     this.seen = now;
     // on a fast display not every frame is drawn; while the eye turns, every one

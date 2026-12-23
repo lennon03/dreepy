@@ -34,8 +34,6 @@ setTimeout(() => (grace.on = false), 3000);
 /** The current place lacks something now (its helper or extension went away). */
 export const needsSetup = (): boolean => !grace.on && lacks(currentPlace()) !== null;
 
-/** Opens the Sound page, with the choice of the place at its top. */
-export function openPlaces(): void { nav.main.page = "sound"; nav.openTab("main"); }
 
 /** A place picked that lacks something: the present one stays in use and the page shows what is needed (eq/PlaceNeeds.svelte). */
 export const wanted = $state({ place: null as Place | null });

@@ -4,7 +4,7 @@
   import { tick } from "svelte";
   import { placeInfo, type Place } from "../../shared/mode";
   import { currentPlace } from "../core/mode.svelte";
-  import { PLACE_ICON, lacks, needsSetup, openPlaces, pickPlace, places } from "../core/places.svelte";
+  import { PLACE_ICON, lacks, needsSetup, pickPlace, places } from "../core/places.svelte";
   import { watchExtension } from "../core/ext.svelte";
   import { nav } from "./nav.svelte";
   import { pop } from "../motion";
@@ -69,7 +69,6 @@
         {#if !ok}<span class="su">Set up</span>{/if}
       </button>
     {/each}
-    <button class="item more" role="menuitem" data-nav onclick={() => { close(false); openPlaces(); }}><span class="mi"><Icon name="settings" size={18} /></span><span class="tx"><span class="t">Where it works</span></span></button>
   </div>
 {/if}
 
@@ -88,7 +87,6 @@
   .menu:focus { outline: none; }
   .cap { padding: 6px 8px 4px; font-size: 12px; line-height: 16px; color: var(--text2); }
   .su { flex: none; align-self: center; margin-left: 8px; font-size: 12px; color: var(--link); }
-  .more { margin-top: 2px; border-top-color: var(--elev-border); border-radius: 0 0 4px 4px; }
   .item { flex: none; width: 100%; display: flex; align-items: flex-start; padding: 6px 5px; border: 1px solid transparent; border-radius: 4px; text-align: left; font-size: 14px; line-height: 18px; }
   .item:hover, .item:focus-visible { background: var(--nav-hover); }
   .mi { width: 18px; height: 18px; margin: 0 7px 0 0; flex: none; color: var(--text2); }

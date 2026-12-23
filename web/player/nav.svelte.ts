@@ -1,6 +1,7 @@
 // UI-only state: current page, history, windows, menus and popovers. Panel sizes are kept in localStorage.
 import type { IconName } from "./ui/icons";
 import { persist } from "../core/persist.svelte";
+import { theatre } from "./theatre/state.svelte";
 
 /** Fingers, no mouse: one tap opens or plays what takes a double click with a mouse. */
 export const touch = () => matchMedia("(hover: none)").matches;
@@ -120,7 +121,7 @@ class Nav {
   /** /settings: the player keeps the page it was left on (this page does not save its own). */
   enterStandalone() { this.kept = this.settings; this.standalone = true; }
   /** Show a settings page in the Settings window, as it was left. */
-  openTab(t: SettingsTab) { this.settings = t; this.drawer = false; }
+  openTab(t: SettingsTab) { theatre.close(); this.settings = t; this.drawer = false; }
   /** For the player bar buttons: open a settings page as it was left, or leave it when it is already shown.
    *  "main" means the Sound page. */
   toggleTab(t: SettingsTab) {
@@ -138,6 +139,7 @@ class Nav {
     this.ui.lyricsOpen = open && p === "lyrics";
   }
   go(v: View) {
+    theatre.close(); // going somewhere leaves it, as in Hummingbird
     this.menu = null;
     this.settings = null; // leave the settings
     this.sheet = null;
@@ -149,6 +151,7 @@ class Nav {
     this.view = v;
   }
   back() {
+    if (theatre.open) return theatre.close();
     if (this.settings) { this.settings = null; return; }
     const v = this.stack.pop();
     if (v) { this.ahead.push(this.view); this.view = v; }
@@ -161,6 +164,7 @@ class Nav {
   }
   closeSpatial() { if (this.stack.length) this.back(); else this.view = { kind: "albums" }; }
   forward() {
+    if (theatre.open) return;
     const v = this.ahead.pop();
     if (v) { this.stack.push(this.view); this.view = v; }
   }

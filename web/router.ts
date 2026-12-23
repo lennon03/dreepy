@@ -1,5 +1,5 @@
 // The web version's few pages, by path (History API; vercel.json sends every path to index.html):
-// `/` the hub, `/start` "Hear the difference", `/player` the player, `/settings` and `/settings/<section>` the sound settings, `/docs` and `/docs/<page>` the guide.
+// `/` the hub, `/start` "An equalizer that follows your volume", `/player` the player, `/settings` and `/settings/<section>` the sound settings, `/docs` and `/docs/<page>` the guide.
 // Pure, so it can be tested.
 export type Route = { view: "hub" } | { view: "start" } | { view: "player" } | { view: "settings"; section: string | null } | { view: "docs"; page: string };
 
