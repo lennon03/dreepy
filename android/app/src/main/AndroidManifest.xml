@@ -24,6 +24,12 @@
 
         </activity>
 
+        <!-- keeps the music playing in the background and owns the media notification -->
+        <service
+            android:name=".PlaybackService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -38,4 +44,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- PlaybackService (Android 9 up, and its type from 14). No POST_NOTIFICATIONS: media session notifications are exempt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- the CPU stays awake with the screen off while the next song is read and measured -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 </manifest>
