@@ -22,6 +22,12 @@ export interface Track {
   hasArt: boolean;
   format: string; // "flac", "mp3", ...
   addedAt: number; // epoch ms
+  /** undefined: not read yet (a song scanned before composers were). */
+  composer?: string | null;
+  /** The folder it is in, from the added folder's name. */
+  dir?: string;
+  plays?: number;
+  playedAt?: number; // epoch ms
   /**
    * The song's true peak (4x oversampled) in dBFS, null when not known; above 0 for some lossy songs. From the tags
    * where the gain is from the tags. For an Atmos song it is the peak of the render in `spatialRender`.
