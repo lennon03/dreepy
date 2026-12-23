@@ -163,6 +163,7 @@
   .row + .row, .block + .row { border-top: 1px solid var(--line); }
   .t { font-weight: 500; }
   .t small { display: block; font-size: var(--fs-hint); font-weight: 400; color: var(--text2); }
+  .lab .t { flex: 1; min-width: 0; }
   .row .t:not(.grow) { flex: none; width: 118px; }
   .grow { flex: 1; min-width: 0; }
   .v { flex: none; min-width: 3em; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
