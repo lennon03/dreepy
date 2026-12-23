@@ -84,7 +84,8 @@ final class UsbDriver {
     String problem() {
         if (usb == null) return "This phone has no USB host support";
         // reported to hang the phone when an app takes the DAC from its audio offload (BitPerfect-Android-DAC)
-        if (Build.VERSION.SDK_INT >= 31 && (Build.SOC_MODEL + Build.HARDWARE).toLowerCase().contains("xring")) {
+        if (Build.VERSION.SDK_INT >= 31 && (Build.SOC_MANUFACTURER.equalsIgnoreCase("Xiaomi") // the chip's maker, not the phone's
+            || (Build.SOC_MANUFACTURER + Build.SOC_MODEL + Build.HARDWARE).toLowerCase().contains("xring"))) {
             return "Dreepy's USB driver is off on this phone: its chip has been seen to freeze when an app takes the DAC";
         }
         return Engine.load();
