@@ -152,39 +152,57 @@ namespace Dreepy
             return null;
         }
 
-        /// <summary>Live sound of this page: 32-bit float, stereo, interleaved (shared\output.ts).</summary>
+        /// <summary>The program's line for live sound (32-bit float, stereo, interleaved: shared\output.ts), or null when it is refused.</summary>
+        internal static string PcmLine(byte[] data)
+        {
+            if (data.Length == 0 || data.Length > LiveMax || data.Length % 8 != 0) return null;
+            return "{\"cmd\":\"pcm\",\"d\":\"" + Convert.ToBase64String(data) + "\"}";
+        }
+
+        /// <summary>The program's line for a live command of a page, or null when it is refused. `open`: it takes the device.</summary>
+        internal static string LiveLine(string client, string message, string deviceId, out bool open)
+        {
+            open = false;
+            Dictionary<string, object> d = null;
+            try { d = Json.Obj(Json.Parse(message)); } catch (Exception) { }
+            if (d == null || Json.Get(d, "type") as string != "live" || !Id.IsMatch(client)) return null;
+            var cmd = Json.Get(d, "cmd") as string;
+            if (cmd == "play") return "{\"cmd\":\"liveplay\"}";
+            if (cmd == "idle") return "{\"cmd\":\"liveidle\",\"drain\":" + (Json.Get(d, "drain") is bool && (bool)Json.Get(d, "drain") ? "true" : "false") + "}";
+            if (cmd == "flush") return "{\"cmd\":\"liveflush\"}";
+            if (cmd == "close") return "{\"cmd\":\"stop\"}";
+            if (cmd != "open") return null;
+            var id = Json.Get(d, "id") as string;
+            var m = Regex.Match(message, "\"rate\"\\s*:\\s*(\\d{1,6})\\s*[,}]");
+            int rate;
+            if (id == null || !Id.IsMatch(id) || !m.Success || !int.TryParse(m.Groups[1].Value, out rate) || rate < 8000 || rate > 384000) return null;
+            open = true;
+            return "{\"cmd\":\"liveopen\",\"load\":" + Json.Q(id) + ",\"rate\":" + rate + ",\"device\":" + (deviceId == null ? "null" : Json.Q(deviceId)) + "}";
+        }
+
+        /// <summary>Live sound of this page's socket, taken from the page that opened.</summary>
         public static void LiveSound(string client, byte[] data)
         {
-            if (data.Length == 0 || data.Length > LiveMax || data.Length % 8 != 0) return;
-            var line = "{\"cmd\":\"pcm\",\"d\":\"" + Convert.ToBase64String(data) + "\"}";
-            lock (Gate) if (client == livePage && child != null) Tell(line);
+            var line = PcmLine(data);
+            if (line != null) lock (Gate) if (client == livePage && child != null) Tell(line);
         }
 
         /// <summary>A live command of this page's socket. Anything else is ignored.</summary>
         public static void LiveCommand(string client, string message)
         {
-            Dictionary<string, object> d = null;
-            try { d = Json.Obj(Json.Parse(message)); } catch (Exception) { }
-            if (d == null || Json.Get(d, "type") as string != "live" || !Id.IsMatch(client)) return;
-            var cmd = Json.Get(d, "cmd") as string;
             lock (Gate)
             {
-                if (cmd == "open")
+                bool open;
+                var line = LiveLine(client, message, device, out open);
+                if (line == null) return;
+                if (open)
                 {
-                    var id = Json.Get(d, "id") as string;
-                    var m = Regex.Match(message, "\"rate\"\\s*:\\s*(\\d{1,6})\\s*[,}]");
-                    int rate;
-                    if (id == null || !Id.IsMatch(id) || !m.Success || !int.TryParse(m.Groups[1].Value, out rate) || rate < 8000 || rate > 384000) return;
                     if (!Running()) return;
                     owner = livePage = client;
-                    Tell("{\"cmd\":\"liveopen\",\"load\":" + Json.Q(id) + ",\"rate\":" + rate + ",\"device\":" + (device == null ? "null" : Json.Q(device)) + "}");
-                    return;
                 }
-                if (client != livePage || child == null) return;
-                if (cmd == "play") Tell("{\"cmd\":\"liveplay\"}");
-                else if (cmd == "idle") Tell("{\"cmd\":\"liveidle\",\"drain\":" + (Json.Get(d, "drain") is bool && (bool)Json.Get(d, "drain") ? "true" : "false") + "}");
-                else if (cmd == "flush") Tell("{\"cmd\":\"liveflush\"}");
-                else if (cmd == "close") { livePage = null; Tell("{\"cmd\":\"stop\"}"); }
+                else if (client != livePage || child == null) return;
+                if (line == "{\"cmd\":\"stop\"}") livePage = null;
+                Tell(line);
             }
         }
 

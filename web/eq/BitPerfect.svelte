@@ -72,7 +72,7 @@
     {#if confirming}
       <div class="set-row warn" role="alert">
         {#if confirming === "direct"}
-          <p><b>Turn your DAC or amplifier down first.</b> Your computer's volume no longer applies, so Dreepy's volume is lowered to match it. A lower level for the browser in the volume mixer is not counted. Other apps cannot use the device while Dreepy plays.</p>
+          <p><b>Turn your DAC or amplifier down first.</b> Your computer's volume no longer applies, so Dreepy's volume is lowered to match it, and raised back when you turn this off. A lower level for the browser in the volume mixer is not counted. Other apps cannot use the device while Dreepy plays.</p>
         {:else}
           <p><b>Turn your DAC or amplifier down first.</b> Songs play at full level: much louder than you may be used to. Your computer's volume may not apply, and Dreepy's volume, volume limit, boost, equalizer and room file do not. Equalizer APO is skipped, and other apps cannot use the device while Dreepy has it.</p>
         {/if}

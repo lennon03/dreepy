@@ -2,7 +2,7 @@
 // plays it on the device in exclusive mode (shared/output.ts has the protocol, shared/direct.ts the order of things). The browser's
 // own output is set to "none" and the graph is never connected to the speakers while this is in use.
 import { TAP_FRAMES } from "../../shared/direct-tap";
-import { DIRECT_OFF, directStep, type DirectEffect, type DirectEvent, type DirectState, type Phase } from "../../shared/direct";
+import { DIRECT_OFF, directStep, readTakeover, takeOver, volumeOnLeaving, type DirectEffect, type DirectEvent, type DirectState, type Phase, type Takeover } from "../../shared/direct";
 import { HELPER_PORT } from "../../shared/helper";
 import type { OutputInfo, OutputStatus } from "../../shared/output";
 import type { WindowsVolume } from "../../shared/types";
@@ -28,7 +28,9 @@ export interface DirectHost {
   say(message: string): void;
   /** What the helper reads as the system volume; null when it cannot. */
   systemVolume(): Promise<WindowsVolume | null>;
-  takeOverVolume(system: WindowsVolume | null): void;
+  volume(): number;
+  /** Sets the player volume while nothing sounds. */
+  setVolume(db: number): void;
 }
 
 type Sink = AudioContext & { setSinkId?: (id: string | { type: "none" }) => Promise<void> };
@@ -45,6 +47,14 @@ export function directProblem(info: OutputInfo | "none" | "old"): string | null 
   return info.live ? null : "Direct to DAC needs a newer helper.";
 }
 
+/** The takeover's record, from the shift until Direct to DAC is left (shared/direct.ts): a reload goes on from it. */
+const RECORD = "dreepy.takeover";
+let record: Takeover | null = (() => { try { return readTakeover(localStorage.getItem(RECORD)); } catch { return null; } })();
+function keep(next: Takeover | null) {
+  record = next;
+  try { if (next) localStorage.setItem(RECORD, JSON.stringify(next)); else localStorage.removeItem(RECORD); } catch {}
+}
+let leaving: Promise<void> | null = null;
 let host: DirectHost;
 let state: DirectState = DIRECT_OFF;
 let system: WindowsVolume | null = null;
@@ -66,7 +76,15 @@ function perform(f: DirectEffect): void {
   if (f.do === "block") host.engine.setOutput("silent");
   else if (f.do === "pause") void host.pause();
   else if (f.do === "say") { if (f.message) host.say((direct.error = f.message)); }
-  else if (f.do === "shift-volume") host.takeOverVolume(system);
+  else if (f.do === "shift-volume") {
+    keep(takeOver(host.volume(), system));
+    host.setVolume(record!.set);
+  } else if (f.do === "give-back") {
+    if (!record) return;
+    const db = volumeOnLeaving(record, host.volume(), system);
+    keep(null);
+    host.setVolume(db);
+  }
   else if (f.do === "disconnect") {
     host.engine.setOutput("silent");
     node?.disconnect();
@@ -120,6 +138,20 @@ const within = <T>(ms: number, message: string, f: (done: (v: T) => void, fail: 
     const t = setTimeout(() => fail(new Error(message)), ms);
     f((v) => { clearTimeout(t); done(v); }, (e) => { clearTimeout(t); fail(e); });
   });
+
+/** After a reload, with Direct to DAC still chosen: the volume is as the person left it, and counts as taken over. */
+export function restoreDirect(): void {
+  if (!record || state.shifted) return;
+  state = { ...state, shifted: true };
+  direct.shifted = true;
+  host.setVolume(record.now);
+}
+/** A record that no choice belongs to is dropped; nothing is raised for it. */
+export const forgetDirect = () => keep(null);
+/** The person's volume while it is taken over, for the record. */
+export function directVolume(db: number): void {
+  if (state.shifted && record && db !== record.now) keep({ ...record, now: db });
+}
 
 /** Blocks the speakers at once; the helper is asked when something is to sound. */
 export function chooseDirect(): void { apply({ type: "choose" }); }
@@ -180,6 +212,7 @@ async function connect(): Promise<boolean> {
 
 /** The sound goes to the helper from here on; false when it cannot (why has been said, and nothing sounds). */
 export function engageDirect(): Promise<boolean> {
+  if (leaving) return leaving.then(engageDirect);
   chooseDirect();
   if (state.phase === "open") return Promise.resolve(true);
   attempt ??= connect().finally(() => (attempt = null));
@@ -192,14 +225,18 @@ export const directFlush = () => apply({ type: "flush" });
 /** Lets the device go and keeps the choice: the next play takes it again. */
 export const directDrop = (message = "") => { if (state.phase !== "off" && state.phase !== "cold") apply({ type: "failed", message }); };
 
-/** The browser plays again (the setting was changed): paused and silent first, and it stays paused. */
-export async function leaveDirect(): Promise<void> {
-  if (state.phase === "off") return;
-  await host.pause();
-  await host.engine.hold();
-  const ctx = host.engine.ctx as Sink | null;
-  apply({ type: "leave" });
-  direct.error = null;
-  try { await ctx?.setSinkId?.(""); } catch {} // should it refuse, the browser stays silent
-  host.engine.setOutput("speakers");
+/** The browser plays again (another choice, or the player went away): paused and silent first, the volume given back, and it stays paused. */
+export function leaveDirect(): Promise<void> {
+  if (state.phase === "off" && !state.shifted) return Promise.resolve();
+  leaving ??= (async () => {
+    await host.pause();
+    await host.engine.hold();
+    const ctx = host.engine.ctx as Sink | null;
+    system = state.shifted ? await host.systemVolume() : null;
+    apply({ type: "leave" });
+    direct.error = null;
+    try { await ctx?.setSinkId?.(""); } catch {} // should it refuse, the browser stays silent
+    host.engine.setOutput("speakers");
+  })().finally(() => (leaving = null));
+  return leaving;
 }

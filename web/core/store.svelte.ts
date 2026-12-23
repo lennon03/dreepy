@@ -21,8 +21,8 @@ import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 import { bit, helperAudio, outputMode, setOutputMode } from "./output.svelte";
-import { heardTime, quieterThanFull, volumeOnEntering, type OutputMode } from "../../shared/direct";
-import { chooseDirect, direct, directDrop, directFlush, directHost, directIdle, directPlay, engageDirect, leaveDirect } from "./direct.svelte";
+import { heardTime, quieterThanFull, type OutputMode } from "../../shared/direct";
+import { chooseDirect, direct, directDrop, directFlush, directHost, directIdle, directPlay, directVolume, engageDirect, forgetDirect, leaveDirect, restoreDirect } from "./direct.svelte";
 import { mobile } from "./mobile";
 import { renderOf } from "./web/spatial-sw";
 import { headPeakDb, headUi, useHead } from "./head-turn.svelte";
@@ -275,7 +275,7 @@ export async function changeProfile(change: (s: Settings) => void): Promise<void
     s.playerVolumeDb = cents(s.playerVolumeDb - takenBack.by);
     takenBack = null;
   } else if (hasPlayer(currentPlace()) && canon(contentOf(from)) !== canon(contentOf($state.snapshot(s) as Settings))) {
-    const volume = cents(Math.max(PLAYER_MIN_DB, s.playerVolumeDb + switchCutDb(from, s, cap)));
+    const volume = cents(Math.max(PLAYER_MIN_DB, s.playerVolumeDb + switchCutDb(from, s, cap, direct.shifted)));
     if (volume < s.playerVolumeDb) {
       takenBack = { id: takenBack?.id ?? from.profileId, by: (takenBack?.by ?? 0) + volume - s.playerVolumeDb, volume };
       s.playerVolumeDb = volume;
@@ -904,7 +904,9 @@ class Player {
 
   /** The player came or went with the place (shared/mode.ts): without it nothing of the queue plays, and the media keys are not ours. */
   placeChanged(there: boolean) {
-    if (!there) directDrop();
+    // Direct to DAC is the player's: elsewhere the browser plays as before, with the volume given back
+    if (!there) void leaveDirect();
+    else if (directWanted() && settingsLoaded) restoreDirect();
     if (!there && this.deck === helperAudio) { this.playing = this.wantsPlay = false; void this.leaveHelper(); this.syncMediaSession(); }
     else if (!there && this.playing) void this.pause();
     else this.syncMediaSession();
@@ -1077,11 +1079,12 @@ export async function init(): Promise<void> {
     say: (message) => { app.error = message; },
     async systemVolume() {
       // the helper says it on connect: a moment may pass
-      for (let i = 0; i < 20 && !app.systemReading.available; i++) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 20 && !app.systemReading.available && direct.phase !== "lost"; i++) /* (lost: likely the helper itself) */ await new Promise((r) => setTimeout(r, 100));
       return app.systemReading.available ? app.systemReading : null;
     },
-    takeOverVolume(system) {
-      app.settings.playerVolumeDb = volumeOnEntering(app.settings.playerVolumeDb, system);
+    volume: () => app.settings.playerVolumeDb,
+    setVolume(db) {
+      app.settings.playerVolumeDb = db;
       engine.applyDirect(app.audio); // silent here
     },
   });
@@ -1110,6 +1113,10 @@ export async function init(): Promise<void> {
       const live = app.audio;
       untrackedUpdate(live);
       untrack(() => { if (player.playing) player.noteLevel(); });
+    });
+    $effect(() => {
+      const db = app.settings.playerVolumeDb;
+      if (direct.shifted) untrack(() => directVolume(db));
     });
     // Direct to DAC: however the music stopped (an error, say), the device is not kept on silence
     $effect(() => {
@@ -1183,6 +1190,8 @@ export async function init(): Promise<void> {
   backend.listen(onMessage, onReconnect);
 
   while (!(await loadSettings())) await new Promise((r) => setTimeout(r, 2000));
+  if (directWanted()) restoreDirect();
+  else if (!bit.direct) forgetDirect();
   await Promise.allSettled([refreshLibrary(), refreshCurves()]);
   void import("./brir.svelte").then((b) => b.loadBrir()).catch(() => {}).then(() => import("./convolution.svelte")).then((c) => c.startConvolution()).catch(() => {}); // convolution is optional; no file or no server answer leaves it off
   restorePlayback();

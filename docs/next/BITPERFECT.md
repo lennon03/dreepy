@@ -34,4 +34,4 @@ The page's finished sound (after every effect and the volume) goes live to the s
 - Measured in simulation (clocks off by up to ±300 ppm, 25 ms jitter, 50 ms stalls, 15 minutes): no underrun or drop after the start, fill 31 to 102 ms. Resampler error at least 108 dB below the tone. About 125 to 135 ms delay with the silent device.
 - Windows exclusive mode goes past Equalizer APO, ALSA `hw` past EasyEffects and PipeWire. Whole computer mode has no player, so effects cannot be applied twice. macOS has no exclusive output here: off.
 
-Open: a real DAC on Windows and Linux; the C# helper has not been compiled with these changes; how a browser that freezes a hidden tab behaves.
+Open: a real DAC on Windows and Linux; the C# helper compiles (mono `mcs`) and its self-test passes there, but it has not run on Windows; how a browser that freezes a hidden tab behaves.

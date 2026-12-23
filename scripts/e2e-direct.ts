@@ -1,13 +1,15 @@
 // `bun run build:pwa && (cd helper/bitperfect && cargo build --release) && bun scripts/e2e-direct.ts`
 // Direct to DAC end to end on Linux, with no sound card: the built page in Chromium, the real helper on its port (4478, which
 // must be free) and the real output program with its silent, clocked device (DREEPY_OUTPUT_DUMMY=clock), which writes what a
-// DAC would get to a file. Checks: the browser's own output stays off, the song arrives whole and at the right level, pause,
+// DAC would get to a file. The system volume is a stand-in `pactl` (-18 dB). Checks: the volume over a reload and in and out, the browser's own output stays off, the song arrives whole and at the right level, pause,
 // seek, a helper that dies, the guard before a bit-perfect song, and turning it off. Exits 1 if a check fails.
 // Needs `playwright` and Chrome as scripts/e2e-spatial.ts does. PICTURES=<folder> also saves the control at 1280 and 390.
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PLAYER_MIN_DB } from "../shared/defaults";
+import { posToDb } from "../shared/taper";
 
 const ROOT = join(import.meta.dir, "..");
 const PWA = join(ROOT, "dist", "pwa");
@@ -34,8 +36,14 @@ const server = Bun.serve({
 const base = `http://127.0.0.1:${server.port}`;
 const dir = mkdtempSync(join(tmpdir(), "dreepy-direct-"));
 const capture = join(dir, "capture.f32");
+// the system volume the helper reads
+mkdirSync(join(dir, "bin"));
+writeFileSync(join(dir, "bin", "pactl"), `#!/bin/sh
+case "$1" in get-sink-volume) echo "Volume: front-left: 32768 /  50% / -18.00 dB,   front-right: 32768 /  50% / -18.00 dB";; get-sink-mute) echo "Mute: no";; esac
+`);
+chmodSync(join(dir, "bin", "pactl"), 0o755);
 const helper = Bun.spawn(["bun", join(ROOT, "server", "main.ts")], {
-  env: { ...process.env, DREEPY_HELPER_DATA: join(dir, "data"), DREEPY_HELPER_ORIGINS: base, DREEPY_OUTPUT_DUMMY: `clock,ppm=200,bits=32,capture=${capture}` },
+  env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, DREEPY_HELPER_DATA: join(dir, "data"), DREEPY_HELPER_ORIGINS: base, DREEPY_OUTPUT_DUMMY: `clock,ppm=200,bits=32,capture=${capture}` },
   stdout: "ignore", stderr: "inherit",
 });
 
@@ -133,8 +141,8 @@ try {
   await page.waitForFunction(() => (window as any).__el?.currentTime > 2, null, { timeout: 20000 });
   const speakers = await page.evaluate(() => (window as any).__speakers());
   check(speakers.join() === "AudioWorkletNode", "only the tap is wired to the context's end", speakers.join());
-  // the system volume cannot be read here (no desktop), so Dreepy's volume starts low: -40 dB
-  const expected = 0.5 * 10 ** (-40 / 20);
+  // Dreepy's volume takes the system's -18 dB over
+  const expected = 0.5 * 10 ** (-18 / 20);
   const playing = got(Math.max(0, size() - 48000 * 8));
   // (the volume boost follows that quiet volume and adds a little at 440 Hz: within 1 dB)
   const level = peakOf(playing), rate = await page.evaluate(() => (window as any).__ctx.sampleRate as number);
@@ -190,6 +198,54 @@ try {
   await sleep(1000);
   check(peakOf(got(again)) > level * 0.9 && peakOf(got(again)) < level * 1.01, "back to Direct to DAC: at the quiet volume again", `peak ${peakOf(got(again)).toFixed(6)}`);
 
+  // the volume: as left over a reload, given back on leaving, and in and out changes nothing
+  // (read from the player bar's slider: the saved settings' volume is not what a page starts with)
+  const slider = page.locator("footer").getByRole("slider", { name: "Player volume" });
+  const volume = async () => {
+    await sleep(900);
+    // to the player without loading the page again (a fresh page in Off starts at full volume)
+    if (!page.url().endsWith("/player")) { await page.evaluate(() => { history.pushState(null, "", "/player"); dispatchEvent(new PopStateEvent("popstate")); }); await sleep(600); }
+    return Math.round(posToDb(Number(await slider.getAttribute("aria-valuenow")), PLAYER_MIN_DB, 0) * 100) / 100;
+  };
+  const go = async (path: string) => { await page.evaluate((p) => { history.pushState(null, "", p); dispatchEvent(new PopStateEvent("popstate")); }, path); await sleep(600); };
+  const setMode = async (name: string) => {
+    await go("/settings/advanced");
+    await output.getByRole("button", { name }).click();
+    if (name !== "Off") await page.getByRole("button", { name: "Turn on", exact: true }).click();
+    await sleep(900);
+  };
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
+  check(near(await volume(), -18), "in Direct to DAC Dreepy's volume holds the system's -18 dB", String(await volume()));
+  await slider.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+  const turned = await volume();
+  check(turned < -19, "turned down by hand", `${turned} dB`);
+  for (let i = 0; i < 3; i++) await page.goto(base + "/player");
+  const reloaded = await volume(), from = size();
+  await page.getByText("Tracks", { exact: true }).first().click();
+  await page.locator(".row", { hasText: "A tone" }).first().dblclick();
+  await page.waitForFunction(() => (window as any).__ctx?.sinkId?.type === "none" && !(window as any).__el.paused, null, { timeout: 20000 });
+  await sleep(1500);
+  const heard = peakOf(got(from)), want = 0.5 * 10 ** (turned / 20);
+  check(near(reloaded, turned) && near(await volume(), turned) && Math.abs(20 * Math.log10(heard / want)) < 1, "after reloads the volume is as it was left, at the device too", `${reloaded} dB, peak ${heard.toFixed(5)} for ${want.toFixed(5)}`);
+  await setMode("Off");
+  const given = await volume();
+  check(near(given, turned + 18), "leaving gives the system's share back: as loud as it was heard", `${turned} -> ${given} dB`);
+  const rounds: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    await setMode("Direct to DAC");
+    rounds.push(await volume());
+    if (i === 1) await page.goto(base + "/player"); // a reload inside one round
+    await setMode("Off");
+    rounds.push(await volume());
+  }
+  check(rounds.every((v, i) => near(v, i % 2 ? given : turned)), "in and out three times changes nothing", `${given} | ${rounds.join(", ")}`);
+  await setMode("Direct to DAC");
+  await page.goto(base + "/player");
+  await page.getByText("Tracks", { exact: true }).first().click();
+  await page.locator(".row", { hasText: "A tone" }).first().dblclick();
+  await page.waitForFunction(() => (window as any).__ctx?.sinkId?.type === "none" && !(window as any).__el.paused, null, { timeout: 20000 });
+
   // the helper dies under it
   helper.kill();
   await helper.exited;
@@ -201,10 +257,10 @@ try {
   await page.getByRole("button", { name: "Play", exact: true }).first().click();
   await sleep(1500);
   check(await page.evaluate(() => (window as any).__el.paused && (window as any).__ctx.sinkId?.type === "none"), "play without the helper stays paused and silent");
-  await page.goto(base + "/settings/advanced");
-  await output.getByRole("button", { name: "Off" }).click();
-  await sleep(500);
-  check(await page.evaluate(() => localStorage.getItem("dreepy.output") === "off"), "off again");
+  const without = await volume();
+  await setMode("Off");
+  check(await page.evaluate(() => localStorage.getItem("dreepy.output") === "off" && !localStorage.getItem("dreepy.takeover")), "off again, with the helper gone");
+  check(near(await volume(), without), "and the volume is not raised, since the system's cannot be read", `${without} dB`);
   check(errors.length === 0, "no errors in the page", errors.join(" | "));
 } finally {
   await browser.close().catch(() => {});
