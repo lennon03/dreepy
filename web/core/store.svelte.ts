@@ -20,7 +20,9 @@ import { Engine } from "./engine";
 import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
-import { bit, helperAudio } from "./output.svelte";
+import { bit, helperAudio, outputMode, setOutputMode } from "./output.svelte";
+import { heardTime, quieterThanFull, volumeOnEntering, type OutputMode } from "../../shared/direct";
+import { chooseDirect, direct, directDrop, directFlush, directHost, directIdle, directPlay, engageDirect, leaveDirect } from "./direct.svelte";
 import { mobile } from "./mobile";
 import { renderOf } from "./web/spatial-sw";
 import { headPeakDb, headUi, useHead } from "./head-turn.svelte";
@@ -37,8 +39,14 @@ const TEST_TRACK = { trackGainDb: 0 };
 let sampleRate = $state(48000);
 let spatialTick = $state(0); // counts the changes of the Atmos render (a head model downloaded)
 
+/** Direct to DAC is in use here: chosen, in the player, not on a phone. */
+const directWanted = () => bit.direct && !mobile && hasPlayer(currentPlace());
+/** What was heard last was quieter than a file at full level: bit-perfect asks before it starts (the guard). */
+let quieter = false;
+
 /** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
 function startEngine() {
+  if (directWanted()) chooseDirect(); // before the chain: it must never reach the speakers
   // while the helper plays, the browser must not take the sound output again (the chain is still made, within a click)
   if (player.viaHelper && engine.ready) return;
   engine.start(app.audio);
@@ -80,7 +88,9 @@ class App {
   /** The last volume message, as it came. It only counts while the system volume is followed (mode.svelte.ts). */
   private rawVolume = $state<WindowsVolume>(NO_VOLUME);
   /** The system volume the app uses: the real one (while it is followed), else "not available". Assignable (an optimistic value while dragging). */
-  get windowsVolume(): WindowsVolume { return usesSystemVolume() ? this.rawVolume : NO_VOLUME; }
+  get windowsVolume(): WindowsVolume { return usesSystemVolume() && !direct.shifted ? this.rawVolume : NO_VOLUME; }
+  /** The system volume as the helper reads it, whether it is followed or not. */
+  get systemReading(): WindowsVolume { return this.rawVolume; }
   set windowsVolume(v: WindowsVolume) { this.rawVolume = v; }
   scan = $state<ScanStatus>({ running: false, done: 0, total: 0, error: null });
   folders = $state<Folder[]>([]);
@@ -115,7 +125,8 @@ class App {
         settings: activeLab(this.settings)?.mode === "hybrid" && !!player.labProfile && player.labProfile.id === player.current?.id ? { ...this.settings, volumeEqEnabled: false } : this.settings,
         noCap: player.measuring,
         silent: this.overWarning !== null,
-        windowsVolumeDb: this.windowsVolume.available ? this.windowsVolume.db : unreadSystemDb(this.settings),
+        // Direct to DAC: the device is taken for itself, so no system volume is between Dreepy and the DAC
+        windowsVolumeDb: direct.shifted ? 0 : this.windowsVolume.available ? this.windowsVolume.db : unreadSystemDb(this.settings),
         track: player.testing ? TEST_TRACK : labTrack(spatialTrack(player.current)),
         sampleRate,
         peakDb: this.peakDb,
@@ -125,7 +136,7 @@ class App {
   );
 
   /** All system sound is really applying: the helper's own EQ and gain are on everything this app plays, so its own chain is neutral (the settings stay). */
-  globalNeutral: boolean = $derived(globalTakesOver());
+  globalNeutral: boolean = $derived(globalTakesOver() && !direct.shifted); // (an exclusive device goes past Equalizer APO)
 
   /** What the audio chain is given: `live`, or the neutral chain while all system sound is active (player volume stays). In "Already
    * evened out" the helper leaves the loudness alone, so the song's ReplayGain stays here, up to what cannot clip. */
@@ -338,6 +349,7 @@ class Player {
   private loadingToken = -1; // the token of the load that is on its way; one that was overtaken no longer counts
   private get loading() { return this.loadingToken === this.token; }
   private fallback: { id: number; reason: string } | null = null; // the helper could not play this one: the element does
+  private fromSec = 0; // where playing last started or jumped to (Direct to DAC: the position heard never goes before it)
 
   /** After a reload: the saved queue, song and position, paused. Nothing loads until play is pressed. */
   restore(saved: { ids: number[]; index: number; timeSec: number; shuffle?: boolean; repeat?: "off" | "all" | "one"; loop?: { startSec: number; endSec: number } | null }, all: Track[]) {
@@ -367,6 +379,7 @@ class Player {
     this.heard = tracks.map(() => false);
     this.history = [];
     this.fails = 0;
+    directFlush();
     void this.load(Math.min(Math.max(0, startIndex), tracks.length - 1), true);
   }
   playNext(t: Track[]) { this.insert(this.index + 1, t); }
@@ -412,6 +425,7 @@ class Player {
   }
   clear() {
     this.token++;
+    directIdle();
     void engine.hold();
     this.deck.pause();
     this.deck.removeAttribute("src");
@@ -425,6 +439,7 @@ class Player {
     if (i < 0 || i >= this.queue.length) return;
     startEngine();
     this.fails = 0;
+    directFlush();
     void this.load(i, true);
   }
   toggle() {
@@ -434,7 +449,7 @@ class Player {
     if (this.loadedId !== this.current.id) { void this.load(this.index, true); return; }
     void this.resume();
   }
-  next() { this.advance(false, false); }
+  next() { directFlush(); this.advance(false, false); }
   prev() {
     if (!this.current) return;
     if (this.timeSec > 3) return this.seek(0);
@@ -444,13 +459,15 @@ class Player {
     else if (this.repeat === "all") target = this.queue.length - 1;
     if (target === null || target === this.index) return this.seek(0);
     startEngine();
+    directFlush();
     void this.load(target, true);
   }
   seek(sec: number) {
     if (!this.current || !Number.isFinite(sec)) return;
     const dur = this.loadedId === this.current.id && Number.isFinite(this.deck.duration) ? this.deck.duration : this.current.durationSec;
     const t = Math.min(Math.max(0, sec), dur > 0 ? dur : sec);
-    this.timeSec = t;
+    this.timeSec = this.fromSec = t;
+    directFlush();
     if (this.loadedId !== this.current.id) { this.resumeAt = t; return; } // not loaded yet (after a reload, or still loading): it starts there
     if (this.reloadAt !== null) { this.reloadAt = t; return; } // its stream is loading again
     try { this.deck.currentTime = t; } catch {}
@@ -459,6 +476,7 @@ class Player {
   /** Pauses the queue and loops the test song. Call from a user gesture. */
   async startTest() {
     startEngine();
+    if (directWanted() && !(await engageDirect())) return;
     if (this.playing) await this.pause();
     else await engine.hold();
     if (this.deck === helperAudio) await this.leaveHelper(); // the test song is made by the browser
@@ -473,6 +491,7 @@ class Player {
     await engine.hold();
     engine.stopTest();
     this.testing = false;
+    if (!this.playing) directIdle();
   }
 
   // ----- internals -----
@@ -506,22 +525,46 @@ class Player {
   }
 
   private stopAtEnd() {
-    void this.pause();
+    void this.pause(true);
     this.seek(0);
   }
 
-  private async pause() {
+  /** `ended`: the song is over, and what is still on its way to the DAC is heard. */
+  private async pause(ended = false) {
+    const was = this.playing;
     this.playing = this.wantsPlay = false;
+    // Direct to DAC: the device goes quiet at once, and the song stays at what was heard, not at what was sent
+    const back = !ended && was && direct.phase === "open" && this.deck === engine.el && direct.delaySec > 0 ? heardTime(engine.el.currentTime, direct.delaySec, true, this.fromSec) : null;
+    directIdle(ended);
     await engine.hold();
-    if (!this.playing) this.deck.pause();
+    if (!this.playing) {
+      this.deck.pause();
+      if (back !== null && this.loadedId === this.current?.id && this.reloadAt === null) { try { this.deck.currentTime = back; } catch {} }
+    }
     this.syncMediaSession();
   }
+
+  /** Stops the player and resolves once it is silent. */
+  quiet(): Promise<void> { return this.playing || this.wantsPlay ? this.pause() : engine.hold(); }
 
   private async resume() {
     if (!hasPlayer(currentPlace())) return; // a song that was still loading when the player went away
     this.wantsPlay = true;
     await this.stopTest();
     const token = this.token;
+    if (directWanted() && this.deck === engine.el && !(await engageDirect())) {
+      if (token === this.token) { this.playing = this.wantsPlay = false; this.syncMediaSession(); }
+      return;
+    }
+    if (token !== this.token || !this.wantsPlay) return;
+    // the guard: a bit-perfect song is at full level, so it does not follow quieter sound without being asked for
+    if (this.deck === helperAudio && quieter) {
+      this.playing = this.wantsPlay = false;
+      bit.warn = true;
+      this.syncMediaSession();
+      return;
+    }
+    this.fromSec = this.deck.currentTime || this.timeSec;
     try {
       await this.deck.play();
     } catch (e) {
@@ -531,8 +574,35 @@ class Player {
     if (token !== this.token) return;
     if (!hasPlayer(currentPlace())) return void this.pause();
     this.playing = true;
-    engine.release(app.audio);
+    if (this.deck === helperAudio) quieter = false;
+    else engine.release(app.audio);
     this.syncMediaSession();
+  }
+
+  /** The person answered the guard: play at full level. */
+  playFull() {
+    quieter = false;
+    this.toggle();
+  }
+
+  /** What the browser is about to sound (or sounds) with, for the guard of bit-perfect. */
+  noteLevel() {
+    if (this.deck === helperAudio) return;
+    const v = app.systemReading, l = app.audio;
+    // a system volume that cannot be read may be low: counted as quieter
+    const systemDb = direct.shifted ? 0 : v.available ? (v.muted ? -100 : v.db - v.maxDb) : -1;
+    if (quieterThanFull({ playerDb: l.playerVolumeDb, replayGainDb: l.replayGainDb, cutDb: Math.min(0, l.capCutDb) + Math.min(0, l.clipCutDb), systemDb, silent: l.silent })) quieter = true;
+  }
+
+  /** Off, Direct to DAC or bit-perfect (the setting in Advanced). The music pauses: what comes next is played by a click. */
+  async chooseOutput(mode: OutputMode): Promise<void> {
+    if (mode === outputMode()) return;
+    if (mode === "direct") startEngine(); // within the click
+    await this.quiet();
+    await this.stopTest();
+    if (bit.direct) await leaveDirect();
+    setOutputMode(mode);
+    if (directWanted()) { startEngine(); await engageDirect(); }
   }
 
   /** Keeps a measured gain on a song that has none, here and in the library list. Never changes a gain that is there (an Atmos song's gain of another render is replaced). */
@@ -638,6 +708,7 @@ class Player {
     this.timeSec = at;
     this.durationSec = t.durationSec;
     this.failedToken = -1;
+    this.fromSec = at;
     this.recoveries = 0;
     this.switching = null;
     this.solo = null;
@@ -828,6 +899,7 @@ class Player {
 
   /** The player came or went with the place (shared/mode.ts): without it nothing of the queue plays, and the media keys are not ours. */
   placeChanged(there: boolean) {
+    if (!there) directDrop();
     if (!there && this.deck === helperAudio) { this.playing = this.wantsPlay = false; void this.leaveHelper(); this.syncMediaSession(); }
     else if (!there && this.playing) void this.pause();
     else this.syncMediaSession();
@@ -875,11 +947,14 @@ class Player {
     setInterval(() => {
       if (!this.current || this.loadedId !== this.current.id) return; // not loaded: the element says nothing about this song
       if (this.reloadAt !== null) return; // nor while its stream is loaded again
-      const el = this.deck, t = el.currentTime;
-      if (this.loop && loopOk(this.loop) && this.playing && t >= this.loop.endSec) {
+      const el = this.deck, sent = el.currentTime;
+      if (this.loop && loopOk(this.loop) && this.playing && sent >= this.loop.endSec) {
         el.currentTime = this.loop.startSec;
-        this.timeSec = this.loop.startSec;
-      } else if (Math.abs(t - this.timeSec) > 0.04) this.timeSec = t;
+        this.timeSec = this.fromSec = this.loop.startSec;
+        return;
+      }
+      const t = el === engine.el ? heardTime(sent, direct.delaySec, this.playing, this.fromSec) : sent;
+      if (Math.abs(t - this.timeSec) > 0.04) this.timeSec = t;
     }, 50);
     const ms = "mediaSession" in navigator ? navigator.mediaSession : null;
     if (ms) {
@@ -894,6 +969,7 @@ class Player {
 
   private advanceOrRepeat() {
     if (this.repeat === "one") {
+      this.fromSec = 0;
       this.deck.currentTime = 0;
       void this.deck.play().catch(() => {});
       return;
@@ -990,6 +1066,21 @@ export async function init(): Promise<void> {
   await null;
 
   player.attach();
+  directHost({
+    engine,
+    pause: () => player.quiet(),
+    say: (message) => { app.error = message; },
+    async systemVolume() {
+      // the helper says it on connect: a moment may pass
+      for (let i = 0; i < 20 && !app.systemReading.available; i++) await new Promise((r) => setTimeout(r, 100));
+      return app.systemReading.available ? app.systemReading : null;
+    },
+    takeOverVolume(system) {
+      app.settings.playerVolumeDb = volumeOnEntering(app.settings.playerVolumeDb, system);
+      engine.applyDirect(app.audio); // silent here
+    },
+  });
+  engine.onRelease = () => { player.noteLevel(); directPlay(); };
   backend.onMeasuring((id, part) => { if (part === null) delete player.measured[id]; else player.measured[id] = part; });
 
   $effect.root(() => {
@@ -1003,13 +1094,17 @@ export async function init(): Promise<void> {
       bit.on; bit.borrowed;
       const changed = bit.device !== device;
       device = bit.device;
-      untrack(() => player.switchOutput(changed));
+      untrack(() => {
+        if (changed && bit.direct) void player.quiet().then(() => directDrop()); // the next play opens the new device
+        player.switchOutput(changed);
+      });
     });
     $effect(() => { if (!player.testing) untrack(() => player.afterTest()); });
     // audio follows app.live and nothing else
     $effect(() => {
       const live = app.audio;
       untrackedUpdate(live);
+      untrack(() => { if (player.playing) player.noteLevel(); });
     });
     $effect(() => engine.setBrirHeld(original.held));
     $effect(() => headPeakDb(app.peakDb));

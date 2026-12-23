@@ -1,21 +1,33 @@
-// Bit-perfect playback: the setting, what the helper says about it, and HelperAudio, which the player uses in place of its
+// Bit-perfect playback: the setting (with Direct to DAC, whose page side is direct.svelte.ts), what the helper says about it, and HelperAudio, which the player uses in place of its
 // <audio> element while the helper plays the song (shared/output.ts has the protocol). It talks to the helper on localhost
 // directly, not through the extension: song files are too big for its messages.
 import { untrack } from "svelte";
+import { isOutputMode, type OutputMode } from "../../shared/direct";
 import { HELPER_PORT } from "../../shared/helper";
 import type { OutputCommand, OutputInfo, OutputStatus } from "../../shared/output";
 import { useHelper } from "./helper.svelte";
 
 const BASE = `127.0.0.1:${HELPER_PORT}`;
-const KEY = "dreepy.bitperfect";
-const saved = (): boolean => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
+const KEY = "dreepy.output", OLD = "dreepy.bitperfect"; // the old one is still written: bit-perfect stays bit-perfect
+const saved = (): OutputMode => {
+  try {
+    const mode = localStorage.getItem(KEY);
+    return isOutputMode(mode) ? mode : localStorage.getItem(OLD) === "1" ? "exact" : "off";
+  } catch { return "off"; }
+};
+const first = saved();
 
 export const bit = $state({
-  on: saved(),
+  /** Bit-perfect is chosen. */
+  on: first === "exact",
+  /** Direct to DAC is chosen. */
+  direct: first === "direct",
   /** Tools that work on the browser's sound (Set by ear, Compare, the markers) take it back while they run. */
   borrowed: 0,
   /** Counts the changes of the output device: the song has to be loaded again. */
   device: 0,
+  /** The guard: a song would start at full level after quieter sound. Set by the player; the dialog takes it. */
+  warn: false,
   /** The song of the player is in the helper. */
   using: false,
   /** Why the song of the player is not in the helper, while bit-perfect is on. */
@@ -23,10 +35,13 @@ export const bit = $state({
   status: null as OutputStatus | null,
 });
 
-export function setBitPerfect(on: boolean): void {
-  if (on) useHelper();
-  try { localStorage.setItem(KEY, on ? "1" : "0"); } catch {}
-  bit.on = on;
+export const outputMode = (): OutputMode => (bit.on ? "exact" : bit.direct ? "direct" : "off");
+
+export function setOutputMode(mode: OutputMode): void {
+  if (mode !== "off") useHelper();
+  try { localStorage.setItem(KEY, mode); localStorage.setItem(OLD, mode === "exact" ? "1" : "0"); } catch {}
+  bit.on = mode === "exact";
+  bit.direct = mode === "direct";
 }
 
 /** Until the returned function is called, songs play through the browser. Safe to call in an effect. */

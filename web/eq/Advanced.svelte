@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Advanced: bit-perfect playback first, then the pages fewer people want, and Live math.
+  // Advanced: the output (Direct to DAC, bit-perfect) first, then the pages fewer people want, and Live math.
   import { hasPlayer } from "../../shared/mode";
   import { install, installApp } from "../core/install.svelte";
   import { mobile } from "../core/mobile";
@@ -19,7 +19,7 @@
 
 {#if !mobile}
   {#if hasPlayer(currentPlace())}<BitPerfect />
-  {:else}<section class="set-sec" use:reveal><div class="set-sec-hd"><h3 class="sec-title">Bit-perfect playback</h3></div><NeedsPlayer at="advanced" /></section>{/if}
+  {:else}<section class="set-sec" use:reveal><div class="set-sec-hd"><h3 class="sec-title">Output</h3></div><NeedsPlayer at="advanced" /></section>{/if}
 {/if}
 <section class="set-sec" use:reveal>
   <div class="set-card">

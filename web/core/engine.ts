@@ -75,6 +75,12 @@ export class Engine {
   private held = true; // output kept silent until release()
   private lastCutDb = 0;
   private test: AudioBufferSourceNode | null = null;
+  // Direct to DAC (direct.svelte.ts): where the finished sound goes. As long as that is not used, it is the speakers.
+  private sink: AudioNode | "speakers" | "silent" = "speakers";
+  private viewDelay: DelayNode | null = null; // before the analyser, so the visualiser shows what is heard now
+  private viewDelaySec = 0;
+  /** Called when the output starts to sound (release). */
+  onRelease: (() => void) | null = null;
 
   constructor() {
     this.el = new Audio();
@@ -122,7 +128,7 @@ export class Engine {
       this.volume.gain.value = 0;
       src.connect(this.rg);
       this.rewire();
-      this.volume.connect(ctx.destination);
+      this.connectOutput();
       this.analyser = ctx.createAnalyser();
       this.analyser.fftSize = 1024;
       this.analyser.smoothingTimeConstant = 0.8;
@@ -138,7 +144,44 @@ export class Engine {
   }
 
   /** How long after `el.currentTime` a sample is heard, in seconds. */
-  get outputLatency(): number { return this.ctx ? fin(this.ctx.baseLatency, 0) + fin(this.ctx.outputLatency, 0) : 0; }
+  get outputLatency(): number {
+    if (typeof this.sink !== "string") return this.viewDelaySec;
+    return this.ctx ? fin(this.ctx.baseLatency, 0) + fin(this.ctx.outputLatency, 0) : 0;
+  }
+
+  /** Where the finished sound goes: the speakers, nowhere, or a node of this context. */
+  setOutput(to: AudioNode | "speakers" | "silent"): void {
+    if (to === this.sink) return;
+    this.sink = to;
+    if (!this.ctx) return;
+    try { this.volume.disconnect(); } catch {}
+    this.connectOutput();
+  }
+
+  private connectOutput(): void {
+    if (this.sink !== "silent") this.volume.connect(this.sink === "speakers" ? this.ctx!.destination : this.sink);
+  }
+
+  /** The sound is heard this much after it leaves the graph: the visualiser waits as long. 0: no wait, no extra node. */
+  setViewDelay(seconds: number): void {
+    const s = Math.min(1, Math.max(0, fin(seconds, 0)));
+    this.viewDelaySec = s;
+    const ctx = this.ctx;
+    if (!ctx || !this.analyser) return;
+    if (s > 0 && !this.viewDelay) {
+      this.viewDelay = ctx.createDelay(1);
+      this.viewDelay.delayTime.value = s;
+      this.viewDelay.connect(this.analyser);
+      try { this.brirOut.disconnect(this.analyser); } catch {}
+      this.brirOut.connect(this.viewDelay);
+    } else if (s > 0) this.viewDelay!.delayTime.value = s;
+    else if (this.viewDelay) {
+      try { this.brirOut.disconnect(this.viewDelay); } catch {}
+      this.viewDelay.disconnect();
+      this.viewDelay = null;
+      this.brirOut.connect(this.analyser);
+    }
+  }
 
   /** Two analysers (left, right) on the song itself, before any gain or filter, for the Spatial audio view. Null before start(). stop() takes them off again. */
   tapSong(fftSize: number): { left: AnalyserNode; right: AnalyserNode; stop(): void } | null {
@@ -208,8 +251,8 @@ export class Engine {
     for (const [, out] of nodes) { try { out.disconnect(); } catch {} }
     for (let i = 0; i < nodes.length - 1; i++) nodes[i][1].connect(nodes[i + 1][0]);
     // the last node is connected to the destination by start()
-    if (this.ctx && this.volume) { try { this.volume.connect(this.ctx.destination); } catch {} }
-    if (this.analyser) { try { this.brirOut.connect(this.analyser); } catch {} }
+    if (this.ctx && this.volume) { try { this.connectOutput(); } catch {} }
+    if (this.analyser) { try { this.brirOut.connect(this.viewDelay ?? this.analyser); } catch {} }
   }
 
   private newShelf(ctx: AudioContext): Shelf {
@@ -548,6 +591,8 @@ export class Engine {
     this.stream = null;
     void this.ctx?.close().catch(() => {});
     this.ctx = null;
+    this.sink = "speakers";
+    this.viewDelay = null;
   }
 
   /** Fade the output to silence; resolves once it is silent. */
@@ -567,5 +612,6 @@ export class Engine {
     this.held = false;
     if (!this.ctx) return;
     this.rampTo(this.volume.gain, this.targets(live).vol, 0);
+    this.onRelease?.();
   }
 }

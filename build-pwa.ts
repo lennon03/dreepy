@@ -81,6 +81,12 @@ write("/head-worklet.js", new Uint8Array(await head.outputs[0]!.arrayBuffer()));
 const levels = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-levels.ts")], target: "browser", format: "esm", minify: true });
 if (!levels.success) throw new Error("levels worker build failed:\n" + levels.logs.map((l) => String(l.message ?? l)).join("\n"));
 write("/spatial-levels.js", new Uint8Array(await levels.outputs[0]!.arrayBuffer()));
+// Direct to DAC (web/core/direct.svelte.ts): the worklet that hands out the finished sound and the worker that sends it
+for (const name of ["direct-worklet", "direct-worker"]) {
+  const built = await Bun.build({ entrypoints: [join(root, "web", "pwa", `${name}.ts`)], target: "browser", format: "esm", minify: true });
+  if (!built.success) throw new Error(`${name} build failed:\n` + built.logs.map((l) => String(l.message ?? l)).join("\n"));
+  write(`/${name}.js`, new Uint8Array(await built.outputs[0]!.arrayBuffer()));
+}
 // the guide (docs/guide/*.md, the source of truth) as JSON pages loaded on demand by /docs: { title, html }, and the list of pages;
 // README.md is the index. Its screenshots are copied to /docs-img/ and fetched when a page shows them (not precached).
 {

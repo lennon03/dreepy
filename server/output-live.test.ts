@@ -38,7 +38,7 @@ function socket(base: string, client: string, origin = ORIGIN) {
 }
 
 /** 10 ms of a 1 kHz tone at half scale. */
-function chunk(n: number): Uint8Array {
+function chunk(n: number): Uint8Array<ArrayBuffer> {
   const a = new Float32Array(960);
   for (let i = 0; i < 480; i++) a[2 * i] = a[2 * i + 1] = 0.5 * Math.sin((2 * Math.PI * 1000 * (n * 480 + i)) / 48000);
   return new Uint8Array(a.buffer);
