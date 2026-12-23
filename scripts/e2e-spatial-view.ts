@@ -91,6 +91,9 @@ async function open(width: number, height: number) {
       constructor(u: string | URL, o?: WorkerOptions) { super(u, o); this.mine = String(u).includes("spatial-levels"); if (this.mine) { w.__workers++; this.addEventListener("message", (e) => { if (e.data.type === "data") w.__data = (w.__data ?? 0) + 1; }); } }
       override terminate() { if (this.mine) w.__workers--; super.terminate(); }
     };
+    // the head turner's node, to listen to what it puts out
+    const N = window.AudioWorkletNode;
+    w.AudioWorkletNode = class extends N { constructor(c: BaseAudioContext, n: string, o?: AudioWorkletNodeOptions) { super(c, n, o); if (n === "head-turn") w.__head = this; } };
     const get = HTMLCanvasElement.prototype.getContext;
     w.__gl = [];
     (HTMLCanvasElement.prototype as any).getContext = function (this: HTMLCanvasElement, kind: string, ...r: unknown[]) {
@@ -420,6 +423,72 @@ try {
       await ctx.close();
     }
     made = false;
+    // turning the head: the song arrives as its virtual speakers and the worklet makes the ears
+    {
+      const { ctx, page, errors, row } = await open(1280, 800);
+      await row.dblclick();
+      await playing(page, "/spatial/1");
+      await badge(page).click();
+      const button = page.locator(".room").getByRole("button", { name: "Turn head" });
+      await button.click();
+      await playing(page, "turn=1", 0.5);
+      await page.waitForFunction(() => !!(window as any).__head);
+      const pad = page.locator(".room .pad [role=application]");
+      await pad.locator("canvas").waitFor();
+      check((await button.getAttribute("aria-pressed")) === "true", "Turn head: the stream carries the speakers and the head is shown");
+      await page.evaluate(() => {
+        const w = window as any, node = w.__head as AudioWorkletNode, split = node.context.createChannelSplitter(2);
+        node.connect(split);
+        w.__ears = [0, 1].map((i) => { const a = node.context.createAnalyser(); a.fftSize = 32768; split.connect(a, i); return a; });
+      });
+      /** Left over right of what the node puts out, dB, over the same 3 s of the song. */
+      const balance = async () => {
+        await page.evaluate(() => { (window as any).__el.currentTime = 4; });
+        await playing(page, "/spatial/1", 4.8);
+        return page.evaluate(async () => {
+          const ears = (window as any).__ears as AnalyserNode[], x = new Float32Array(32768), sum = [0, 0];
+          for (let n = 0; n < 5; n++) { ears.forEach((a, i) => { a.getFloatTimeDomainData(x); for (const v of x) sum[i]! += v * v; }); await new Promise((r) => setTimeout(r, 500)); }
+          return sum[0]! > 0 && sum[1]! > 0 ? 10 * Math.log10(sum[0]! / sum[1]!) : NaN;
+        });
+      };
+      const front = await balance();
+      const drag = async (dx: number, dy: number) => { const b = (await pad.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 10 }); await page.mouse.up(); await sleep(200); };
+      await drag(112, 0);
+      const said = await page.locator(".room .pad [role=status]").textContent();
+      check(/^(89|90|91)° right$/.test(said ?? ""), "dragging the head turns it", said ?? "");
+      const right = await balance();
+      await drag(-225, 0);
+      const left = await balance();
+      // what OpenJOC gives offline for this part of the fixture, at front, 90° right and 90° left
+      check([front - -1.9, right - -1.0, left - 1.7].every((d) => Math.abs(d) < 0.4), "what is heard turns with it", `L over R: front ${front.toFixed(1)}, right ${right.toFixed(1)}, left ${left.toFixed(1)} dB`);
+      await drag(40, -30);
+      await pad.dblclick();
+      check((await page.locator(".room .pad [role=status]").textContent()) === "Facing front", "a double click faces front again");
+      await pad.press("ArrowLeft");
+      check((await page.locator(".room .pad [role=status]").textContent()) === "10° left", "the arrow keys turn it too");
+      const before = await v(page, "__stalls");
+      for (let i = 0; i < 6; i++) await drag(i % 2 ? -100 : 100, i % 2 ? 40 : -40);
+      check((await v(page, "__stalls")) === before, "turning it does not stall the song");
+      // the other heads while turning: built in ones need their download, so the Dreepy head on 9.1.6
+      const at = await page.evaluate(() => (window as any).__el.currentTime);
+      check(at > 4, "the song goes on", `${at.toFixed(1)} s`);
+      await page.screenshot({ path: join(process.env.HEAD_SHOT ?? join(ROOT, "dist"), "head-turn.png") });
+      await button.click();
+      await page.waitForFunction(() => { const e = (window as any).__el; return !e.src.includes("turn=1") && !e.paused && e.currentTime > 4; }, null, { timeout: 30000 });
+      const off = await balance().catch(() => NaN);
+      check((await page.locator(".room .pad").count()) === 0 && Number.isFinite(off), "off again: the usual stream, through the same node", `L over R ${off.toFixed(1)} dB`);
+      // paused: switched on again (a new source waits), then played
+      const play = page.locator("footer button[aria-label=Pause], footer button[aria-label=Play]").first();
+      await play.click();
+      await page.waitForFunction(() => (window as any).__el.paused);
+      await button.click();
+      await page.waitForFunction(() => (window as any).__el.src.includes("turn=1"), null, { timeout: 30000 });
+      await play.click();
+      await playing(page, "turn=1", 4);
+      check((await page.locator(".room .pad").count()) === 1, "switched on while paused, it plays with the head turning");
+      check(!errors.length, "no errors while turning", errors.join("; "));
+      await ctx.close();
+    }
     // three.js can not be fetched
     noThree = true;
     const two = await open(1280, 800);

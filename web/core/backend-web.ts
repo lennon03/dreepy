@@ -17,7 +17,7 @@ import { asHeard, failureMemory } from "./web/measuring";
 import { besideSong, insideSong, LYRIC_EXTS, searchLrclib } from "./web/lyrics";
 import { parseLyrics } from "../../shared/lyrics";
 import { spatialMeasurer } from "./web/spatial-client";
-import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
+import { onSpatialChange, setSpatialMode, targetRender, turns } from "./web/spatial-mode";
 import { answerWorker, handOver, spatialUrl } from "./web/spatial-sw";
 
 interface WebFolder extends Folder { handle?: DirHandle; single?: boolean } // single: the songs picked one by one
@@ -309,7 +309,7 @@ function lookAtSettings() {
 }
 
 // a restarted service worker asks for the file of the song it was rendering
-const played = new Map<number, { render: SpatialRender; solo: Solo | null }>(); // how each song was last handed over
+const played = new Map<number, { render: SpatialRender; solo: Solo | null; turn?: boolean }>(); // how each song was last handed over
 answerWorker(async (id) => {
   await load();
   const t = tracks.get(id);
@@ -436,9 +436,10 @@ export const webBackend: Backend = {
     const t = tracks.get(id);
     if (t?.spatial) { // an Atmos song is rendered by the service worker, which is given the file first
       const want = render ?? targetRender();
-      played.set(id, { render: want, solo });
-      await handOver(id, file, want, solo);
-      return spatialUrl(id, want, solo);
+      const turn = await turns(want);
+      played.set(id, { render: want, solo, turn });
+      await handOver(id, file, want, solo, turn);
+      return spatialUrl(id, want, solo, turn);
     }
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(file);

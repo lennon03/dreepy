@@ -3,12 +3,13 @@
   // This file is the shell (loading, full screen, turning, clicks in the room); the values come from monitor.svelte.ts, the drawing from
   // scene.ts, where things are from layout.ts. A click isolates, as in the queue panel's Isolation tab.
   import { untrack } from "svelte";
-  import { player } from "../../core";
+  import { headUi, player } from "../../core";
   import { nav } from "../nav.svelte";
   import Icon from "../ui/Icon.svelte";
   import Seg from "../ui/Seg.svelte";
   import { tip } from "../ui/tip.svelte";
   import ViewHeader from "../ViewHeader.svelte";
+  import HeadPad from "./HeadPad.svelte";
   import { BAND_COLORS, BAND_HZ, BAND_NAMES, KIND_SIGNS } from "./colors";
   import { SIGNS } from "./display";
   import { hearAll, hearPart, isolation, nameOf, objectName } from "./isolate.svelte";
@@ -34,6 +35,8 @@
   $effect(() => { player.solo; player.current; light?.wake(); });
   let colors = $state<readonly string[]>(BAND_COLORS);
   const spatial = $derived(!!player.current?.spatial);
+  // a head can be turned where there is one: an Atmos song in a binaural render
+  const headed = $derived(spatial && !!player.spatialPlay && player.spatialPlay.render !== "stereo");
   const isolating = $derived(nav.panel === "queue" && nav.queueTab === "isolate");
   const { display } = monitor, { eye } = display;
   let turned = $state(eye.turned), dragging = $state(false);
@@ -173,6 +176,7 @@
   {#snippet button()}{#if turned && !ring}<button class="nav-btn" onclick={back} use:tip={"Back to the usual angle"}><Icon name="refresh" /></button>{/if}<button class="nav-btn" onclick={fullscreen} use:tip={full ? "Leave full screen" : "Full screen"}><Icon name={full ? "minimize" : "maximize"} /></button>{/snippet}
   {#snippet isolate()}
     <div class="looks"><Seg label="Look" value={nav.ui.room} options={[{ id: "studio", label: "Studio" }, { id: "living", label: "Living room" }, { id: "ring", label: "Ring" }]} onpick={(v) => (nav.ui.room = v)} /></div>
+    {#if headed}<button class="btn sm" class:on={headUi.on} aria-pressed={headUi.on} onclick={() => player.turnHead(!headUi.on)} use:tip={"Turn your head by hand: the sound stays where it is in the room"}>Turn head</button>{/if}
     {#if full && player.solo}<button class="btn sm" onclick={hearAll}>Hear all</button>{/if}
     {#if spatial && !full}<button class="btn sm" class:on={isolating} aria-pressed={isolating} onclick={() => nav.toggleIsolate()} use:tip={"Hear only some speakers or objects"}>Isolate</button>{/if}
   {/snippet}
@@ -192,6 +196,7 @@
     {#if over}<span class="what elev" class:left={over.x > eye.width * 0.7} style:left="{over.x}px" style:top="{over.y}px">{over.name}{#if over.more}<small>{over.more}</small>{/if}</span>{/if}
     <div class="key" role="img" aria-label="The bars go from low sounds on the left to high ones on the right">Low{#each colors as c (c)}<i style:background={c}></i>{/each}High</div>
     {/if}
+    {#if headUi.on && headed}<HeadPad />{/if}
     {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{/if}
   </div>
 </div>

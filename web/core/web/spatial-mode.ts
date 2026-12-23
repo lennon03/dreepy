@@ -20,6 +20,12 @@ export function setSpatialMode(m: unknown): void {
   if (next !== mode) { mode = next; changed(); }
 }
 export const hrtfReady = (id: HrtfId): boolean => ready.has(id);
+// Head turning: the page's side of it (head-turn.svelte.ts) says here whether it can take a render's virtual speakers.
+let turner: ((render: SpatialRender) => Promise<boolean>) | null = null;
+export function setTurner(f: typeof turner): void { turner = f; }
+/** True when a stream of `render` should carry the virtual speakers: head turning is on and its head is loaded for it. */
+export const turns = async (render: SpatialRender): Promise<boolean> => render !== "stereo" && !!turner && (await turner(render));
+
 /** The render that plays now: the setting, or stereo while its head model is missing. */
 export const targetRender = (): SpatialRender => playRender(mode, hrtfReady);
 

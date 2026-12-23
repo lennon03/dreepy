@@ -19,12 +19,14 @@ import { backend, type GainResult } from "./backend";
 import { LabPlayback } from "./lab";
 import { testSong } from "./testsong";
 import { renderOf } from "./web/spatial-sw";
+import { headUi, useHead } from "./head-turn.svelte";
 import { chooseSpatial, ensureDefaultHead, loadHeads, onSpatialPick, spatialUi } from "./spatial-state.svelte";
 import { onSpatialChange, setSpatialMode, targetRender } from "./web/spatial-mode";
 import { needsRenderSwitch, needsSpatialGain, spatialGain } from "../../shared/spatial/config";
 import type { Solo, SpatialRender } from "../../shared/openjoc";
 
 export const engine = new Engine();
+useHead(engine);
 const lab = new LabPlayback(engine);
 /** The test song is made at the reference loudness, so it counts as a song with no gain to apply. */
 const TEST_TRACK = { trackGainDb: 0 };
@@ -694,6 +696,17 @@ class Player {
     const token = this.token;
     // (a switch of the head that is on its way reads `solo` when it loads)
     void this.reloadStream(t, this.switching ?? sp.render, token, async () => this.solo === solo).catch((e) => { if (token === this.token) this.fail(token, e, (e as Error).message); });
+  }
+
+  /** Turning the head starts or stops (a click): the Atmos song that plays is loaded again, as its virtual speakers or as two ears. */
+  turnHead(on: boolean) {
+    headUi.on = on;
+    headUi.error = "";
+    if (on) engine.start(app.audio); // the click lets the audio chain be made, also before anything played
+    const t = this.current, sp = this.spatialPlay;
+    if (!t?.spatial || !sp || sp.id !== t.id || t.id !== this.loadedId) return;
+    const token = this.token;
+    void this.reloadStream(t, this.switching ?? sp.render, token, async () => headUi.on === on).catch((e) => { if (token === this.token) this.fail(token, e, (e as Error).message); });
   }
 
   /**

@@ -68,6 +68,10 @@ write("/sw-spatial.js", new Uint8Array(await spatial.outputs[0]!.arrayBuffer()))
 const worker = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-worker.ts")], target: "browser", format: "esm", minify: true });
 if (!worker.success) throw new Error("measuring worker build failed:\n" + worker.logs.map((l) => String(l.message ?? l)).join("\n"));
 write("/spatial-worker.js", new Uint8Array(await worker.outputs[0]!.arrayBuffer()));
+// the audio worklet that turns the listener's head (web/pwa/head-worklet.ts)
+const head = await Bun.build({ entrypoints: [join(root, "web", "pwa", "head-worklet.ts")], target: "browser", format: "esm", minify: true });
+if (!head.success) throw new Error("head worklet build failed:\n" + head.logs.map((l) => String(l.message ?? l)).join("\n"));
+write("/head-worklet.js", new Uint8Array(await head.outputs[0]!.arrayBuffer()));
 // the worker that decodes the speakers' levels for the Spatial audio view (web/core/web/spatial-levels.ts), a module worker
 const levels = await Bun.build({ entrypoints: [join(root, "web", "core", "web", "spatial-levels.ts")], target: "browser", format: "esm", minify: true });
 if (!levels.success) throw new Error("levels worker build failed:\n" + levels.logs.map((l) => String(l.message ?? l)).join("\n"));
