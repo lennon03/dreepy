@@ -117,9 +117,9 @@
   .change { font-weight: 600; color: var(--link); }
   /* deep black behind the library and its pages. The system bars are outside the page already (Capacitor pads the WebView),
      so the safe-area variables are only for one that does not */
-  .shell { --bg1: #000; --row-current: #ffffff14; position: fixed; inset: 0; overflow: hidden; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .shell { --bg1: #000; --row-current: #ffffff14; position: fixed; inset: 0; overflow: clip; background: var(--bg1); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .main { position: relative; height: 100%; }
-  .stack { position: absolute; inset: 0; overflow: hidden; }
+  .stack { position: absolute; inset: 0; overflow: clip; }
   .base, .page { position: absolute; inset: 0; background: var(--bg1); }
   .page { display: flex; flex-direction: column; }
   .search { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg1); }

@@ -226,7 +226,7 @@ const openSettings = async (...names: string[]) => {
 /** To one of the library's lists, from wherever in the library. */
 const openList = async (name: "Songs" | "Albums" | "Album artists" | "Playlists" | null) => {
   for (let i = 0; i < 4 && (await page.locator(".library .screen .back").count()); i++) { await tap(".library .screen .back"); await still(); }
-  if (name) { await page.locator(".library .view-row").filter({ hasText: new RegExp(`^${name === "Songs" ? "All songs" : name}$`) }).tap(); await still(); }
+  if (name) { await page.locator(".library .view-row").filter({ hasText: new RegExp(`^\\s*${name === "Songs" ? "All songs" : name}\\s*$`) }).tap(); await still(); }
 };
 /** Now Playing's ⋯ menu, or its sound output menu: one of the entries. */
 const nowMenu = async (which: "More" | "Sound output", item: string) => {
@@ -752,6 +752,48 @@ try {
   await back();
   await still();
 
+  // ---------- plays ----------
+  const plays = () => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((r) => { const q = indexedDB.open("dreepy"); q.onsuccess = () => r(q.result); });
+    const all = await new Promise<any[]>((r) => { const q = db.transaction("tracks").objectStore("tracks").getAll(); q.onsuccess = () => r(q.result); });
+    db.close();
+    return all.filter((t) => t.plays).map((t) => ({ plays: t.plays as number, title: t.title as string }));
+  });
+  check(!(await plays()).length, "a few seconds of a song are no play", JSON.stringify(await plays()));
+  // half the song goes by, sixteen times as fast (still sound that really played: each look at it moved less than a second)
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) { this.defaultPlaybackRate = this.playbackRate = 16; (window as any).__el = this; return play.call(this); };
+  });
+  await tap(".minibar " + button("Pause")).catch(() => {});
+  await sleep(400);
+  await tap(".minibar " + button("Play")).catch(() => {});
+  for (let i = 0; i < 60 && !(await plays()).length; i++) await sleep(500);
+  const counted = await plays();
+  check(counted.length === 1 && counted[0]!.plays === 1, "half a song heard counts one play, kept with the song", JSON.stringify(counted));
+  await page.evaluate(() => { const el = (window as any).__el as HTMLMediaElement; el.defaultPlaybackRate = el.playbackRate = 1; });
+  for (const name of ["Most played", "Recently played"]) {
+    await openList(null);
+    await page.locator(".library .view-row", { hasText: name }).tap(); await still();
+    check(String(await page.locator(`section[aria-label="${name}"] .row .t`).allInnerTexts()) === counted[0]?.title, `${name} lists it`);
+  }
+  await shot("lib-recent");
+  await openList(null);
+  await shot("lib-front");
+  for (const name of ["Genres", "Years", "Composers", "Folders", "Folder hierarchy"]) {
+    await page.locator(".library .view-row").filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).tap(); await still();
+    await shot("lib-" + name.toLowerCase().replace(" ", "-"));
+    const n = await page.locator(`section[aria-label="${name}"] .cell`).count();
+    check(name === "Genres" || name === "Composers" ? !n && (await visible(".library .none")) : n > 0, `${name}: ${n ? "rows" : "says why it is empty"}`);
+    if (name === "Folders") {
+      await page.locator('section[aria-label=Folders] .row').first().tap(); await still();
+      check((await page.locator(".library .row").count()) > 0, "a folder opens its songs");
+      await back(); await still();
+    }
+    await openList(null);
+  }
+  await openList("Songs");
+
   // ---------- search ----------
   await tap(button("Search"));
   await still();
@@ -776,6 +818,12 @@ try {
   await sleep(800);
   check((await visible(".search")) && (await page.locator(".search .row.current").count()) === 1, "a tapped track plays, the search stays");
   await shot("4b-search-playing");
+  const found = () => page.locator(".search .row .t").allInnerTexts();
+  const unsorted = await found();
+  await tap(".search " + button("Sort")); await still();
+  await page.getByRole("menuitem", { name: "Descending" }).tap(); await still();
+  await shot("lib-search-sorted");
+  check(String(await found()) !== String(unsorted) && (await visible(".search .letters")) && (await visible(".search " + button("Shuffle all"))), "a filtered search sorts, has the letters and shuffle");
   await tap(".minibar .what");
   await still();
   check((await back()) && (await sleep(700), !(await now())) && (await visible(".search")), "Back closes Now Playing over the search");

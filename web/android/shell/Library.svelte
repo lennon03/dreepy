@@ -68,7 +68,7 @@
   {#if ui.selected && !nav.searchOpen}<SelectionBar />{/if}
 </div>
 <style>
-  .library { position: relative; height: 100%; overflow: hidden; }
+  .library { position: relative; height: 100%; overflow: clip; } /* clip: nothing may scroll the header away */
   .screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg1); }
   header { flex: none; display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 8px 16px 6px 20px; }
   h1 { flex: 1; min-width: 0; font-size: 32px; font-weight: 800; line-height: 40px; }
