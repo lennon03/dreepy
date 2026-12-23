@@ -1,6 +1,7 @@
 // @ts-nocheck
 // The Ring look of the Spatial audio view: a dark room that only the music lights, first drawn as a prototype for the audit. The values are
 // monitor.svelte.ts's; this file turns them into light and names. SpatialView.svelte mounts it.
+import { theatre } from "../theatre/state.svelte";
 import { Vector3 } from "three";
 import { NB, NCH } from "../../../shared/spatial/levels";
 import { player } from "../../core";
@@ -272,7 +273,8 @@ function tune() {
   rename();
 }
 function frame(now) {
-  raf = 0; const gap = before ? now - before : 0, dt = gap ? Math.min(0.1, gap / 1000) : TICK; before = now;
+  raf = 0;
+  if (theatre.open) { before = 0; return wake(); } // covered by theatre mode const gap = before ? now - before : 0, dt = gap ? Math.min(0.1, gap / 1000) : TICK; before = now;
   tune(); heard = playing; hear(dt); write(dt); pace(gap);
   const moving = look(dt), settling = lit.some((v, i) => v !== wants(i));
   room.draw(); place();
