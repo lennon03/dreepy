@@ -1,0 +1,422 @@
+// `bun run build:android && bun scripts/e2e-android.ts [shotsDir]`
+// Drives the Android app's web bundle (dist/android) in Chromium at a phone's size with touch: the native plugins (Folders,
+// MediaControls) are faked, and the library is made by ffmpeg (silent FLAC files with tags and covers, kept in the temp folder).
+// Gestures are real touch events. Prints PASS / FAIL and every console error; with shotsDir it saves a screenshot of each screen.
+// Needs `playwright`, Chromium (BROWSER=<path>) and ffmpeg. Nothing is played aloud (--mute-audio, and the files are silent).
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dir, ".."), APP = join(ROOT, "dist", "android");
+const [shots = null] = process.argv.slice(2);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const req = createRequire(import.meta.url);
+let chromium: any;
+for (const p of [undefined, "/opt/node-tools/node_modules", "/opt/node22/lib/node_modules"]) { try { chromium = req(p ? req.resolve("playwright", { paths: [p] }) : "playwright").chromium; break; } catch {} }
+if (!chromium) throw new Error("playwright is not installed");
+if (!existsSync(join(APP, "app.js"))) throw new Error("run `bun run build:android` first");
+if (shots) mkdirSync(shots, { recursive: true });
+
+// ---------- the invented library ----------
+const ARTISTS = ["Velvet Harbour", "Moonlit Cartographers", "Orla Quint", "Static Meadow", "The Brass Orchard", "Lumen & Fern", "Nine Tangerines", "Paper Lantern Choir", "Echo Vale", "Ivory Tidemark", "Kestrel Low", "Amber Signals"];
+const WORDS = ["Salt", "Lantern", "Harbour", "Glass", "Meadow", "Copper", "Moth", "Citrus", "Quiet", "North", "Ember", "Tide", "Paper", "Signal", "Orchard", "Winter", "Field", "Compass", "Dawn", "Static"];
+const ALBUMS = 30, PER = 8, LIB = join(tmpdir(), "dreepy-android-lib-2");
+const rnd = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+const pick = (n: number) => WORDS[Math.floor(rnd(n) * WORDS.length)]!;
+const hex = (h: number, s: number, l: number) => { const f = (n: number) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); }; return `0x${f(0)}${f(8)}${f(4)}`; };
+const ffmpeg = (...args: string[]) => execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...args]);
+function makeLibrary() {
+  if (existsSync(join(LIB, "done"))) return;
+  console.log("making the library...");
+  for (let a = 0; a < ALBUMS; a++) {
+    const artist = ARTISTS[a % ARTISTS.length]!, album = `${pick(a * 3 + 1)} ${pick(a * 3 + 2)} ${a % 2 ? "Letters" : "Hours"}`;
+    const dir = join(LIB, "songs", `${artist} - ${album}`);
+    mkdirSync(dir, { recursive: true });
+    const hue = (a * 47) % 360, cover = join(LIB, `cover${a}.jpg`);
+    const box = (i: number) => `drawbox=x=${Math.round(rnd(a * 11 + i) * 360)}:y=${Math.round(rnd(a * 13 + i) * 360)}:w=${80 + Math.round(rnd(a * 17 + i) * 200)}:h=${a % 3 ? 80 + Math.round(rnd(a + i) * 200) : 24}:color=${hex(hue + i * 40, 0.6, 0.65)}@0.55:t=fill`;
+    ffmpeg("-f", "lavfi", "-i", `gradients=s=512x512:c0=${hex(hue, 0.55, 0.2)}:c1=${hex(hue + 60, 0.65, 0.5)}:x0=0:y0=0:x1=511:y1=511:d=1`, "-vf", [1, 2, 3, 4].map(box).join(","), "-frames:v", "1", "-q:v", "3", cover);
+    for (let i = 0; i < PER; i++) {
+      const n = a * PER + i;
+      const title = n === 3 ? "A Very Long Title That Keeps Going Until It Has To Be Cut Short (Extended Studio Mix)" : `${pick(n * 7 + 3)} ${pick(n * 7 + 4)}`;
+      const tags = { title, artist, album_artist: artist, album, track: String(i + 1), date: String(2008 + (a % 16)), REPLAYGAIN_TRACK_GAIN: "-3.0 dB", REPLAYGAIN_TRACK_PEAK: "0.9" };
+      ffmpeg("-f", "lavfi", "-i", "anullsrc=r=8000:cl=stereo", "-i", cover, "-t", String(150 + Math.floor(rnd(n) * 150)), "-map", "0", "-map", "1", "-c:a", "flac", "-c:v", "copy", "-disposition:v", "attached_pic",
+        ...Object.entries(tags).flatMap(([k, v]) => ["-metadata", `${k}=${v}`]), join(dir, `${String(i + 1).padStart(2, "0")}.flac`));
+    }
+    execFileSync("sh", ["-c", `printf '[00:00.00]Salt on the window\\n[00:04.00]Lanterns down the pier\\n[00:08.00]Every tide is turning\\n[00:12.00]Take me out of here\\n[00:16.00]Hold the line, hold the night\\n[00:20.00]Let the radio play low\\n' > "$0"`, join(dir, "01.lrc")]);
+  }
+  // one Atmos song, so the Spatial mark, the view and the Isolation tab show
+  const atmos = join(LIB, "songs", "Atmos Room");
+  mkdirSync(atmos, { recursive: true });
+  const unit = readFileSync(join(ROOT, "shared", "fixtures", "openjoc", "joc.lifecycle.ec3"));
+  Bun.write(join(atmos, "Atmos Lifecycle.ec3"), Buffer.concat(Array.from({ length: 24 }, () => unit)));
+  Bun.write(join(LIB, "done"), "");
+}
+makeLibrary();
+
+// ---------- the app, served as Capacitor serves it, and the library behind the fake plugin ----------
+const server = Bun.serve({
+  port: 0, hostname: "127.0.0.1",
+  async fetch(r) {
+    const p = decodeURIComponent(new URL(r.url).pathname);
+    if (p.startsWith("/_file/")) {
+      const f = Bun.file(join(LIB, "songs", p.slice("/_file/".length)));
+      const m = r.headers.get("range")?.match(/bytes=(\d+)-(\d*)/);
+      if (!m) return new Response(f);
+      const from = Number(m[1]), to = Math.min(f.size, m[2] ? Number(m[2]) + 1 : f.size);
+      return new Response(f.slice(from, to), { status: 206, headers: { "content-range": `bytes ${from}-${to - 1}/${f.size}`, "accept-ranges": "bytes" } });
+    }
+    const f = Bun.file(join(APP, p === "/" || !/\.\w+$/.test(p) ? "index.html" : p.slice(1)));
+    return (await f.exists()) ? new Response(f, { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
+  },
+});
+const listing = (id: string) => {
+  const dir = join(LIB, "songs", id);
+  return readdirSync(dir).map((name) => {
+    const s = statSync(join(dir, name)), rel = id ? `${id}/${name}` : name;
+    return { id: rel, uri: rel, name, dir: s.isDirectory(), size: s.size, mtime: Math.round(s.mtimeMs), mime: name.endsWith(".flac") ? "audio/flac" : "" };
+  });
+};
+
+/** Runs in the page before its scripts: Capacitor's native bridge, with the two plugins of the app. */
+function bridge() {
+  const w = window as any;
+  w.__media = [];
+  const methods = (names: string[]) => [...names.map((name) => ({ name, rtype: "promise" })), { name: "addListener", rtype: "callback" }, { name: "removeListener", rtype: "promise" }];
+  w.androidBridge = {};
+  w.Capacitor = {
+    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }],
+    convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
+    async nativePromise(plugin: string, method: string, o: any) {
+      if (plugin === "Folders") {
+        if (method === "pick") return { tree: "tree", id: "", name: "Music" };
+        if (method === "list") return { entries: await w.__list(o.id) };
+        if (method === "check") return { granted: true };
+        return {};
+      }
+      w.__media.push({ method, ...o });
+      return {};
+    },
+    nativeCallback(_p: string, _m: string, o: any, cb: (e: unknown) => void) { w.__action = cb; return Promise.resolve("1"); },
+  };
+}
+
+const exe = process.env.BROWSER ?? ["/usr/bin/google-chrome", "/opt/pw-browsers/chromium"].find((p) => existsSync(p));
+const browser = await chromium.launch({ executablePath: exe, args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--no-sandbox"] });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+const page = await ctx.newPage();
+const errors: string[] = [];
+page.on("pageerror", (e: Error) => errors.push("pageerror: " + e.message));
+page.on("console", (m: any) => { if (m.type() === "error" || m.type() === "warning") errors.push(`${m.type()}: ${m.text()}`); });
+page.on("requestfailed", (r: any) => { if (!r.url().includes("/_file/")) errors.push(`request failed: ${r.url()}`); });
+page.on("response", (r: any) => { if (r.status() >= 400) errors.push(`${r.status()}: ${r.url()}`); });
+await page.exposeFunction("__list", listing);
+await page.addInitScript(bridge);
+const cdp = await ctx.newCDPSession(page);
+
+// ---------- touch ----------
+const touch = (type: string, x?: number, y?: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+/** A finger goes from one point to another; `hold` leaves it down there. */
+async function swipe(x1: number, y1: number, x2: number, y2: number, { steps = 12, ms = 16, hold = false } = {}) {
+  await touch("touchStart", x1, y1);
+  for (let i = 1; i <= steps; i++) { await sleep(ms); await touch("touchMove", x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps); }
+  if (!hold) await touch("touchEnd");
+}
+const lift = () => touch("touchEnd");
+/** Holding a finger: Android's WebView then sends "contextmenu" (the app relies on that); desktop Chromium does not, so it is sent here. */
+async function longPress(x: number, y: number) {
+  await touch("touchStart", x, y);
+  await sleep(600);
+  await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y })), [x, y]);
+  await touch("touchCancel");
+}
+const centre = async (sel: string) => { const b = (await page.locator(sel).first().boundingBox())!; return { ...b, x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const tap = async (sel: string) => { const c = await centre(sel); await page.touchscreen.tap(c.x, c.y); };
+const button = (name: string) => `button[aria-label="${name}"]`;
+const still = () => sleep(700);
+
+let failed = 0;
+const check = (ok: boolean, what: string, extra: unknown = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}${extra === "" ? "" : "  " + extra}`); if (!ok) failed++; };
+const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, name + ".png") }); };
+const visible = (sel: string) => page.locator(sel).first().isVisible();
+const now = () => page.evaluate(() => getComputedStyle(document.querySelector(".shell > .now")!).visibility === "visible" && !document.querySelector<HTMLElement>(".shell > .now")!.inert);
+const nowY = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".shell > .now")!).transform).m42);
+
+try {
+  await page.goto(`http://127.0.0.1:${server.port}/`);
+  await page.getByText("No music yet.").waitFor();
+  await shot("00-empty");
+  await page.getByRole("button", { name: "Add Folders" }).tap();
+  await page.locator(".page").getByRole("button", { name: /Add Folder/i }).first().tap();
+  await page.waitForFunction(() => /241 tracks|241 songs/.test(document.body.innerText), null, { timeout: 120000 }).catch(() => {});
+  await sleep(1500);
+  await shot("01-settings-library");
+  await tap(button("Back"));
+  await still();
+  await tap(button("Back"));
+  await still();
+  await page.locator("section[aria-label=Tracks] .row").first().waitFor();
+  await sleep(2500); // covers
+  await shot("02-library-tracks");
+  const rows = await page.locator("section[aria-label=Tracks] .row").count();
+  check(rows > 5 && rows < 40, "the track list is virtualised", `${rows} rows in the page`);
+
+  // tabs: tap and swipe
+  await page.getByRole("tab", { name: "Albums" }).tap();
+  await still(); await sleep(1500);
+  await shot("03-library-albums");
+  await swipe(330, 450, 40, 455, { steps: 8 });
+  await still();
+  check((await page.getByRole("tab", { name: "Artists" }).getAttribute("aria-selected")) === "true", "a swipe goes to the next tab");
+  await sleep(1000);
+  await shot("04-library-artists");
+  await swipe(330, 450, 40, 455, { steps: 8 });
+  await still();
+  await page.getByRole("button", { name: "New Playlist" }).tap();
+  await page.locator("input[aria-label='Playlist name']").fill("Evening drive");
+  await page.getByRole("button", { name: "Create" }).tap();
+  await still();
+  check(await visible(".page h1"), "a new playlist opens as a page");
+  await shot("05-playlist");
+  await tap(".page " + button("Back"));
+  await still();
+  await shot("05-library-playlists");
+  await page.getByRole("tab", { name: "Tracks" }).tap();
+  await still();
+
+  // fast scroll
+  await swipe(200, 600, 200, 300, { steps: 5 });
+  await sleep(150);
+  const thumb = await centre("section[aria-label=Tracks] .fast > .thumb");
+  await swipe(thumb.x, thumb.y, thumb.x, 520, { steps: 10, hold: true });
+  await sleep(400);
+  await shot("06-fast-scroll");
+  check(await page.evaluate(() => (document.querySelector("section[aria-label=Tracks] .view") as HTMLElement).scrollTop > 3000), "the handle runs through the list");
+  await lift();
+  await page.evaluate(() => (document.querySelector("section[aria-label=Tracks] .view")!.scrollTop = 0));
+  await still();
+
+  // sheets from the bottom
+  await tap(button("Sort"));
+  await still();
+  await shot("07-sort-sheet");
+  const item = await centre("[role=menu] [role=menuitem]");
+  await swipe(195, item.y - 30, 195, item.y + 300, { steps: 10 });
+  await still();
+  check(!(await visible("[role=menu]")), "the menu sheet drags away");
+  const first = await centre("section[aria-label=Tracks] .row");
+  await longPress(150, first.y);
+  await still();
+  check(await visible("[role=menu]"), "holding a row opens its menu");
+  await shot("08-row-menu");
+  await page.touchscreen.tap(195, 60);
+  await still();
+  await tap(button("More"));
+  await still();
+  await shot("09-overflow-menu");
+  await page.touchscreen.tap(195, 60);
+  await still();
+
+  // play: the mini player
+  await page.locator("section[aria-label=Tracks] .row").first().tap();
+  await page.locator(".mini").first().waitFor();
+  await sleep(1500);
+  await shot("10-mini-player");
+  check(!(await now()), "a tap plays and stays in the library");
+
+  // Now Playing: drag up, held half way, then let go
+  const mini = await centre(".minibar .what");
+  await swipe(150, mini.y, 150, mini.y - 460, { steps: 20, hold: true });
+  await sleep(200);
+  const half = await nowY();
+  check(half > 250 && half < 500, "the sheet follows the finger", `at ${Math.round(half)} px`);
+  await shot("11-now-opening");
+  await lift();
+  await still();
+  check(await now(), "the drag opens Now Playing");
+  await shot("12-now-playing");
+  await swipe(195, 250, 195, 420, { steps: 8, ms: 40, hold: true });
+  await sleep(150);
+  await shot("13-now-closing");
+  await lift();
+  await still();
+  check(await now(), "a short slow drag springs back");
+  await swipe(195, 250, 195, 650, { steps: 8 });
+  await still();
+  check(!(await now()), "a drag down closes it");
+  await tap(".minibar .what");
+  await still();
+  check(await now(), "a tap on the mini player opens it");
+
+  // the controls
+  await tap(`.now ${button("Next track")}`);
+  await tap(`.now ${button("Pause")}`);
+  await sleep(500);
+  check(await visible(`.now ${button("Play")}`), "pause");
+  await tap(`.now ${button("Play")}`);
+  await tap(`.now ${button("Previous track")}`);
+  const bar = await centre(".now .seek [role=slider]");
+  await swipe(bar.x - bar.width / 4, bar.y, bar.x + bar.width / 4, bar.y);
+  await sleep(500);
+  check(await now(), "a swipe on the seek bar does not move the sheet");
+  await tap(`.now ${button("Like")}`);
+  await tap(".now .gain");
+  await still();
+  await shot("14-gain-menu");
+  await page.touchscreen.tap(195, 60);
+  await still();
+  await tap(`.now ${button("More")}`);
+  await still();
+  await shot("15-now-menu");
+  await page.touchscreen.tap(195, 60);
+  await still();
+  await page.getByRole("button", { name: "Lyrics" }).tap();
+  await sleep(1200);
+  await shot("16-lyrics");
+  await page.getByRole("button", { name: "Lyrics" }).tap();
+  await still();
+
+  // the queue
+  const handle = await centre(".queue .pull");
+  await swipe(handle.x, handle.y, handle.x, handle.y - 450, { steps: 16, hold: true });
+  await sleep(200);
+  await shot("17-queue-pulling");
+  await lift();
+  await still(); await sleep(500);
+  check(await visible(".queue .clear"), "the queue pulls up");
+  await shot("18-queue");
+  const titles = () => page.locator(".queue .item .t").allTextContents();
+  const before = await titles();
+  const grip = await centre(".queue .item:nth-child(3) .handle");
+  await swipe(grip.x, grip.y, grip.x, grip.y + 200, { steps: 16, ms: 30, hold: true });
+  await sleep(300);
+  await shot("19-queue-reorder");
+  await lift();
+  await still();
+  const after = await titles();
+  check(after[5] === before[2] && after[2] === before[3], "the handle moves a song", `${before.slice(2, 6)} -> ${after.slice(2, 6)}`);
+  await tap(".queue .head .what");
+  await still();
+  check(!(await visible(".queue .clear")) && (await now()), "the small player closes the queue");
+  await tap(".queue .pull");
+  await still();
+  const qbar = await centre(".queue .bar");
+  await swipe(60, qbar.y, 60, qbar.y + 500, { steps: 8 });
+  await still();
+  check(!(await visible(".queue .clear")), "the queue drags down");
+  await swipe(230, 500, 230, 200, { steps: 8 });
+  await still();
+  check(await visible(".queue .clear"), "a swipe up on Now Playing pulls the queue too");
+  await tap(".queue .pull");
+  await still();
+
+  // links out of Now Playing
+  await tap(".now .artist");
+  await still(); await sleep(800);
+  check(!(await now()), "Go to artist closes Now Playing");
+  await shot("20-artist");
+  await tap(".page " + button("Back"));
+  await still();
+  check(!(await visible(".page")), "Back returns to the library");
+  await page.getByRole("tab", { name: "Albums" }).tap();
+  await still();
+  await page.locator("section[aria-label=Albums] .tile").first().tap();
+  await sleep(150);
+  await shot("21-page-push");
+  await still();
+  await shot("22-album");
+  await tap(".page " + button("Back"));
+  await still();
+
+  // settings: from the overflow menu, and from Now Playing
+  await tap(button("More"));
+  await still();
+  await page.getByRole("menuitem", { name: "Settings" }).tap();
+  await still();
+  await shot("23-settings");
+  check(!(await page.getByRole("button", { name: "Where it works" }).count()), "no Where it works in the app");
+  for (const [name, file] of [["Sound", "24-settings-sound"], ["Equalizer", "25-settings-eq"], ["Volume boost", "26-settings-boost"], ["Set by ear", "27-settings-ear"], ["Spatial & convolution", "28-settings-spatial"], ["Headphones & volume", "29-settings-gear"], ["Advanced", "30-settings-advanced"], ["About", "31-settings-about"]]) {
+    await page.locator(".page .item", { hasText: name! }).first().tap();
+    await still(); await sleep(600);
+    await shot(file!);
+    if (name === "About") {
+      await page.getByRole("link", { name: "Open guide" }).tap();
+      await still(); await sleep(600);
+      await shot("32-guide");
+      check(new URL(page.url()).pathname === "/player" && (await visible(".page .doc article h1")) && (await visible(".minibar .mini")), "the guide opens inside the app");
+      await tap(".page " + button("Back"));
+      await still();
+    }
+    await tap(".page " + button("Back"));
+    await still();
+  }
+  await tap(".page " + button("Back"));
+  await still();
+  await tap(".minibar .what");
+  await still();
+  await tap(button("Sound settings"));
+  await still(); await sleep(600);
+  check(!(await now()) && (await visible(".page .set-hd")), "sound settings from Now Playing");
+  await tap(".page " + button("Back"));
+  await still();
+  check(await now(), "Back from them returns to Now Playing");
+  await tap(button("Collapse"));
+  await still();
+
+  // the Atmos song: its mark, the view, the Isolation tab
+  await page.getByRole("tab", { name: "Tracks" }).tap();
+  await still();
+  await page.evaluate(() => (document.querySelector("section[aria-label=Tracks] .view")!.scrollTop = 0));
+  await tap(button("Search"));
+  await page.locator("input[aria-label=Search]").fill("lifecycle");
+  await sleep(500);
+  await shot("33-search");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { const v = document.querySelector("section[aria-label=Tracks] .view")!; v.scrollTop = v.scrollHeight; });
+  await sleep(300);
+  for (let i = 0; i < 40 && !(await page.locator("section[aria-label=Tracks] .row", { hasText: "Lifecycle" }).count()); i++) await page.evaluate(() => (document.querySelector("section[aria-label=Tracks] .view")!.scrollTop -= 500));
+  const atmos = page.locator("section[aria-label=Tracks] .row", { hasText: "Lifecycle" });
+  await atmos.scrollIntoViewIfNeeded();
+  await atmos.tap();
+  await sleep(1500);
+  await tap(".minibar .what");
+  await still();
+  await shot("34-now-atmos");
+  await page.getByRole("button", { name: "Visualiser" }).tap();
+  await sleep(4000);
+  await shot("35-visualiser");
+  await tap(".now .spatial " + button("Back"));
+  await still();
+  check(await now(), "Back leaves the visualiser for Now Playing");
+  await page.getByRole("button", { name: "Visualiser" }).tap();
+  await sleep(1500);
+  await page.getByRole("button", { name: "Isolate" }).tap();
+  await still(); await sleep(500);
+  check((await now()) && (await visible(".queue [role=tab][aria-selected=true]")) && !(await visible(".shell > .now > .spatial")), "the visualiser's Isolate button opens the Isolation tab");
+  await tap(".queue .head .what");
+  await still();
+  await tap(".queue .pull");
+  await still();
+  await page.getByRole("tab", { name: "Isolation" }).tap().catch(() => {});
+  await sleep(1500);
+  await shot("36-isolation");
+
+  await tap(".queue .head .what");
+  await still();
+  await tap(button("Collapse"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tap(".minibar .what");
+  await sleep(80);
+  check((await now()) && (await nowY()) === 0, "reduced motion: Now Playing is simply there");
+  check(await page.evaluate(() => (window as any).__media.some((m: any) => m.method === "update" && m.state === "playing")), "the media controls are told what plays");
+} catch (e) {
+  check(false, "the run", (e as Error).message);
+  await shot("zz-failed");
+} finally {
+  for (const e of new Set(errors)) console.log(e);
+  console.log(failed ? `${failed} checks failed` : "all checks passed", `(${errors.length} console errors and warnings)`);
+  await browser.close();
+  server.stop(true);
+}
+process.exit(failed ? 1 : 0);
