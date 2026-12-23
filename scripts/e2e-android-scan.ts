@@ -1,12 +1,14 @@
 // `bun run build:android && bun scripts/e2e-android-scan.ts`
-// The Android app's song discovery in Chromium, with Folders and the media index (SongIndex) faked: permission refused, an index that
-// disagrees with a file, a song pressed before its file was read, and a scan cut off by closing the app. Needs `playwright`, Chromium
-// (BROWSER=<path>) and ffmpeg. The files are silent and the browser is muted.
+// The Android app's song discovery in Chromium, with Folders, the media index (SongIndex) and the native tag reader (MediaScan: the
+// app's Java, run here) faked: permission refused, an index that disagrees with a file, a song pressed before its file was read, the
+// web reader where the native one gives up, the scan report, and a scan cut off by closing the app. Needs `playwright`, Chromium
+// (BROWSER=<path>), ffmpeg and a JDK. The files are silent and the browser is muted.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeScan } from "./fake-scan";
 
 const APP = join(import.meta.dir, "..", "dist", "android");
 const req = createRequire(import.meta.url);
@@ -22,6 +24,7 @@ mkdirSync(join(LIB, "Album"));
 const names = [1, 2, 3, 4, 5, 6].map((n) => `0${n}.flac`);
 for (const [i, name] of names.entries())
   execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=stereo", "-t", "20", "-metadata", `title=Real 0${i + 1}`, "-metadata", "artist=Someone", "-metadata", "REPLAYGAIN_TRACK_GAIN=-9.0 dB", join(LIB, "Album", name)]);
+const scan = fakeScan(LIB);
 const stat = (name: string) => statSync(join(LIB, "Album", name));
 const entries = (id: string) => id === "primary:Music"
   ? [{ id: "primary:Music/Album", uri: "Album", name: "Album", dir: true, size: 0, mtime: 0, mime: "" }]
@@ -29,7 +32,7 @@ const entries = (id: string) => id === "primary:Music"
 const rows = names.map((name, i) => ({ path: `Album/${name}`, size: stat(name).size + (i === 5 ? 1 : 0), mtime: Math.floor(stat(name).mtimeMs / 1000), title: `Quick 0${i + 1}`, artist: "Someone", duration: 20_000 }));
 
 // reads wait while `held`, except of the files let through
-let held = false, granted = true, broken = "", fileRequests = 0;
+let held = false, granted = true, broken = "", unknown = "", fileRequests = 0, nativeReads = 0;
 const through = new Set<string>(), asked: boolean[] = [];
 let waiting: (() => void)[] = [];
 const release = (path?: string) => { if (path) through.add(path); else held = false; for (const w of waiting.splice(0)) w(); };
@@ -37,6 +40,7 @@ const server = Bun.serve({
   port: 0, hostname: "127.0.0.1", idleTimeout: 120,
   async fetch(r) {
     const p = decodeURIComponent(new URL(r.url).pathname);
+    if (p === "/_dreepy_cover") return scan.cover(new URL(r.url));
     if (p.startsWith("/_file/")) {
       const path = p.slice("/_file/".length);
       fileRequests++;
@@ -67,7 +71,7 @@ function bridge() {
   }
   w.androidBridge = {};
   w.Capacitor = {
-    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "SongIndex", methods: methods(["songs"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status", "permit", "volume"]) }],
+    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "SongIndex", methods: methods(["songs"]) }, { name: "MediaScan", methods: methods(["tags", "wave", "stats"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status", "permit", "volume"]) }],
     convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
     async nativePromise(plugin: string, method: string, o: any) {
       if (plugin === "Folders") {
@@ -75,7 +79,8 @@ function bridge() {
         if (method === "list") return { entries: await w.__list(o.id) };
         return { granted: true };
       }
-      if (plugin === "SongIndex") return { songs: await w.__songs(o.ask) };
+      if (plugin === "SongIndex") return await w.__songs(o.ask);
+      if (plugin === "MediaScan") return method === "tags" ? await w.__tags(o.files) : method === "stats" ? { made: 0, none: 0, ms: 0 } : {};
       if (plugin === "PhoneVolume") return { available: false };
       if (plugin === "UsbOutput") return { sdk: 34, devices: [] };
       return {};
@@ -96,7 +101,14 @@ async function install() {
   page.on("pageerror", (e: Error) => errors.push(e.message));
   page.on("console", (m: any) => { if (m.type() === "error") errors.push(m.text()); });
   await page.exposeFunction("__list", entries);
-  await page.exposeFunction("__songs", (ask: boolean) => { asked.push(ask); return granted ? rows : []; });
+  await page.exposeFunction("__songs", (ask: boolean) => { asked.push(ask); return granted ? { songs: rows, state: "granted" } : { songs: [], state: "denied" }; });
+  // the native reader: it waits like a read, and gives nothing for a file it cannot take
+  await page.exposeFunction("__tags", async (files: { uri: string }[]) => {
+    while (held && !files.every((f) => through.has(f.uri))) await new Promise<void>((done) => waiting.push(done));
+    nativeReads += files.length;
+    const { results } = scan.tags(files);
+    return { results: results.map((r, i) => (files[i]!.uri === broken || files[i]!.uri === unknown ? null : r)) };
+  });
   await page.addInitScript(bridge);
   await page.goto(`http://127.0.0.1:${server.port}/`);
   await page.getByText("No music yet.").waitFor();
@@ -119,18 +131,24 @@ const stored = (page: any): Promise<{ title: string; unread?: boolean; trackGain
 const titles = async (page: any) => (await stored(page)).map((t) => t.title).sort();
 const until = async (what: () => Promise<boolean>, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await what()) return true; return false; };
 const shown = (page: any, text: string) => page.locator("section[aria-label=Tracks]").getByText(text, { exact: true }).first();
-const REAL = names.map((_, i) => `Real 0${i + 1}`), QUICK = names.slice(0, 5).map((_, i) => `Quick 0${i + 1}`);
+const REAL = names.map((_, i) => `Real 0${i + 1}`), NAMED = names.map((n) => n.slice(0, -5)), QUICK = ["06", ...names.slice(0, 5).map((_, i) => `Quick 0${i + 1}`)];
+const report = (page: any) => page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.scanReport")!)?.folders[0]);
 
 try {
-  { // permission refused: as before, songs appear as their files are read
-    granted = false; held = true; asked.length = 0; through.clear();
+  { // permission refused: every song is listed by its file name at once
+    granted = false; held = true; asked.length = 0; through.clear(); unknown = "Album/02.flac";
     const { ctx, page } = await install();
     await add(page);
-    await until(async () => asked.length > 0);
-    await sleep(300);
-    check((await stored(page)).length === 0, "refused: nothing is listed before it is read");
+    await shown(page, "04").waitFor({ timeout: 8000 });
+    check(String(await titles(page)) === String(NAMED), "refused: all six are listed by name before any file is read", await titles(page));
+    fileRequests = 0;
     release();
     check(await until(async () => String(await titles(page)) === String(REAL)), "refused: all six are read", await titles(page));
+    await until(async () => !!(await report(page)));
+    const r = await report(page);
+    check(r.found === 6 && r.native === 5 && r.web === 1 && r.index.state === "denied" && r.index.matched === 0 && !r.failed.length, "the report: found, refused, five read natively and one by the web reader", JSON.stringify(r));
+    check(fileRequests > 0 && fileRequests <= 2, "only the file the native reader gave up on is read over the bridge", fileRequests);
+    unknown = "";
     await ctx.close();
   }
   { // granted
@@ -138,7 +156,8 @@ try {
     const { ctx, page } = await install();
     await add(page);
     await shown(page, "Quick 05").waitFor({ timeout: 8000 });
-    check(String(await titles(page)) === String(QUICK), "five songs are listed at once, the one the index has wrong is not", await titles(page));
+    await until(async () => String(await titles(page)) === String(QUICK));
+    check(String(await titles(page)) === String(QUICK), "all six are listed at once: five with the index's tags, the one it has wrong by name", await titles(page));
     check(asked[0] === true, "adding a folder may ask for the permission");
     await shown(page, "Quick 05").tap(); // not among the four being read
     await sleep(800);
@@ -151,8 +170,11 @@ try {
     const gains: number[] = await page.evaluate(() => (window as any).__gains);
     check(gains.some((v) => Math.abs(v - 10 ** (-9 / 20)) < 0.001), "the gain the chain is given is the file's", gains.filter((v) => v > 0.2 && v < 0.6).slice(-4));
     release();
-    check(await until(async () => String(await titles(page)) === String(REAL)), "then every file is read, the mismatched one added", await titles(page));
+    check(await until(async () => String(await titles(page)) === String(REAL)), "then every file is read", await titles(page));
     check((await stored(page)).every((t) => !t.unread && t.trackGainDb === -9), "and none is left unread");
+    await until(async () => !!(await report(page)));
+    const r = await report(page);
+    check(r.index.matched === 5 && r.index.rows === 6 && r.native + r.unchanged === 6 && r.web === 0, "the report: five of six matched in the index", JSON.stringify(r));
     await ctx.close();
   }
   { // closed in the middle of the scan
@@ -179,11 +201,11 @@ try {
     release();
     check(await until(async () => (await stored(page)).some((t: any) => t.unreadable)), "a listed file that cannot be read is marked", await titles(page));
     await sleep(800);
-    fileRequests = 0;
+    fileRequests = nativeReads = 0;
     await page.reload();
     await shown(page, "Real 01").waitFor({ timeout: 8000 });
     await sleep(1000);
-    check(fileRequests === 0, "and does not start a scan at the next launch", fileRequests);
+    check(fileRequests === 0 && nativeReads === 0, "and does not start a scan at the next launch", `${fileRequests} ${nativeReads}`);
     broken = "";
     await ctx.close();
   }
@@ -221,6 +243,7 @@ try {
   release();
   await browser.close();
   server.stop(true);
+  scan.done();
   rmSync(LIB, { recursive: true, force: true });
 }
 console.log(failed ? `${failed} FAILED` : "all passed");

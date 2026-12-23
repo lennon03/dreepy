@@ -41,6 +41,8 @@ export const idb = {
   put: (name: Store, value: unknown, key?: IDBValidKey): Promise<IDBValidKey> => write(name, (s) => s.put(value, key)),
   /** Several records of one store: all of them or none. */
   putAll: async (name: Store, records: [key: IDBValidKey, value: unknown][]): Promise<void> => { await write(name, (s) => records.map(([k, v]) => s.put(v, k)).at(-1)!); },
+  /** Records that carry their own key, in one transaction. */
+  putRecords: async (name: Store, values: unknown[]): Promise<void> => { await write(name, (s) => values.map((v) => s.put(v)).at(-1)!); },
   /** New records of an autoIncrement store, in one transaction. Their keys, in order. */
   addAll: async (name: Store, values: unknown[]): Promise<IDBValidKey[]> => {
     const reqs: IDBRequest<IDBValidKey>[] = [];

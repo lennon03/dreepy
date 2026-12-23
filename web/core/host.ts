@@ -11,11 +11,11 @@ export interface QuickTags { title?: string; artist?: string; albumArtist?: stri
 /** The host's index of a folder: tags by path, how many songs it knew there, and why it had none. */
 export interface QuickIndex { tags: Map<string, QuickTags>; state: string; rows: number }
 
-/** How one folder's scan went (the app's scan report). Times in ms; the two readers' are summed over files read side by side. */
+/** How one folder's scan went (the app's scan report). Times in ms. */
 export interface ScanReport {
   folder: string; found: number; fresh: number; unchanged: number; native: number; web: number; failed: string[];
   index: { state: string; rows: number; matched: number } | null;
-  ms: { list: number; rows: number; index: number; read: number; native: number; web: number; total: number };
+  ms: { list: number; rows: number; index: number; read: number; total: number };
 }
 
 export const host = {

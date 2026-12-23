@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeScan } from "./fake-scan";
 
 const ROOT = join(import.meta.dir, ".."), APP = join(ROOT, "dist", "android");
 const [shots = null] = process.argv.slice(2);
@@ -54,12 +55,14 @@ function makeLibrary() {
   Bun.write(join(LIB, "done"), "");
 }
 makeLibrary();
+const scan = fakeScan(join(LIB, "songs"));
 
 // ---------- the app, served as Capacitor serves it, and the library behind the fake plugin ----------
 const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
   async fetch(r) {
     const p = decodeURIComponent(new URL(r.url).pathname);
+    if (p === "/_dreepy_cover") return scan.cover(new URL(r.url));
     if (p.startsWith("/_file/")) {
       const f = Bun.file(join(LIB, "songs", p.slice("/_file/".length)));
       const m = r.headers.get("range")?.match(/bytes=(\d+)-(\d*)/);
@@ -139,9 +142,10 @@ function bridge() {
     return { ...open, ok: true };
   };
   w.Capacitor = {
-    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaControls", methods: methods(["update", "artwork", "theatre"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status", "permit", "volume"]) }],
+    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "MediaScan", methods: methods(["tags", "wave", "stats"]) }, { name: "MediaControls", methods: methods(["update", "artwork", "theatre"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status", "permit", "volume"]) }],
     convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
     async nativePromise(plugin: string, method: string, o: any) {
+      if (plugin === "MediaScan") return method === "tags" ? await w.__tags(o.files) : method === "stats" ? { made: 1, none: 0, ms: 5 } : {};
       if (plugin === "Folders") {
         if (method === "pick") return { tree: "tree", id: "", name: "Music" };
         if (method === "list") return { entries: await w.__list(o.id) };
@@ -170,6 +174,7 @@ page.on("response", (r: any) => { if (r.status() >= 400) errors.push(`${r.status
 const spatial: any[] = [];
 page.on("response", (r: any) => { if (r.url().includes("/spatial/")) spatial.push(r); });
 await page.exposeFunction("__list", listing);
+await page.exposeFunction("__tags", (files: { uri: string }[]) => scan.tags(files));
 await page.addInitScript(bridge);
 const cdp = await ctx.newCDPSession(page);
 
@@ -353,6 +358,7 @@ try {
   await swipe(bar.x + bar.width / 3, bar.y, bar.x - bar.width / 3, bar.y, { hold: true });
   await sleep(200);
   check(await visible(".now .seeking"), "the time shows while dragging");
+  check(!(await visible(`.now ${button("Pause")}`)) && !(await visible(`.now ${button("Next track")}`)), "and the buttons are gone");
   await shot("ui-seeking");
   await lift();
   await sleep(500);
@@ -461,6 +467,32 @@ try {
   await still();
   check((await page.locator(".backdrop").count()) === 0 && (await page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).backdrop)) === false, "switched off, and remembered");
   await look.tap();
+  await still();
+
+  // the seek bar as a thin line: no levels, a drag along it moves through the song, the buttons gone meanwhile
+  await page.getByRole("radio", { name: "Thin line" }).tap();
+  await tap(button("Library"));
+  await still();
+  check((await page.locator("section[aria-label=Tracks] .row img").evaluateAll((all: HTMLImageElement[]) => all.filter((i) => i.naturalWidth > 0).length)) > 3, "the rows have their covers");
+  await tap(".minibar .what");
+  await still();
+  check(await visible(".now .area.line"), "the thin line is in the bars' place");
+  const thin = await centre(".now .seek [role=slider]");
+  const before$$ = await clock();
+  await swipe(thin.x - thin.width / 4, thin.y + thin.height / 2 - 34, thin.x + thin.width / 4, thin.y + thin.height / 2 - 34, { hold: true });
+  await sleep(200);
+  check((await visible(".now .seeking")) && !(await visible(`.now ${button("Next track")}`)), "dragging the line: the time shows, the buttons are gone");
+  await shot("ui-seek-line");
+  await lift();
+  await sleep(500);
+  check((await clock()) > before$$ + 40 && (await visible(`.now ${button("Next track")}`)), "letting go seeks forward, and the buttons are back", `${before$$} -> ${await clock()} s`);
+  await tap(button("Library"));
+  await still();
+  await tap(button("More"));
+  await still();
+  await page.getByRole("menuitem", { name: "Settings" }).tap();
+  await still(); await sleep(500);
+  await page.getByRole("radio", { name: "Loudness bars" }).tap();
   await still();
   await tap(button("Library"));
   await still();
@@ -936,7 +968,8 @@ try {
   await page.keyboard.press("Escape");
   await page.evaluate(() => { const v = document.querySelector("section[aria-label=Tracks] .view")!; v.scrollTop = v.scrollHeight; });
   await sleep(300);
-  for (let i = 0; i < 40 && !(await page.locator("section[aria-label=Tracks] .row", { hasText: "Lifecycle" }).count()); i++) await page.evaluate(() => (document.querySelector("section[aria-label=Tracks] .view")!.scrollTop -= 500));
+  // the list draws the rows of a new place a frame after the scroll: looking sooner, the search ran past the one it was after
+  for (let i = 0; i < 40 && !(await page.locator("section[aria-label=Tracks] .row", { hasText: "Lifecycle" }).count()); i++) await page.evaluate(() => new Promise<void>((drawn) => { document.querySelector("section[aria-label=Tracks] .view")!.scrollTop -= 500; requestAnimationFrame(() => requestAnimationFrame(() => drawn())); }));
   const atmos = page.locator("section[aria-label=Tracks] .row", { hasText: "Lifecycle" });
   await atmos.scrollIntoViewIfNeeded();
   await atmos.tap();
@@ -987,5 +1020,6 @@ try {
   console.log(failed ? `${failed} checks failed` : "all checks passed", `(${errors.length} console errors and warnings)`);
   await browser.close();
   server.stop(true);
+  scan.done();
 }
 process.exit(failed ? 1 : 0);

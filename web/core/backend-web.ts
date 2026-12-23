@@ -103,7 +103,7 @@ function setScan(s: Partial<ScanStatus>) { scanStatus = { ...scanStatus, ...s };
 /** How many files a scan reads at once: as the web reader takes them, and as the host's (which queues them itself). */
 const AHEAD = 4, HOST_AHEAD = 32;
 const webSlot = limit(AHEAD);
-type Read = { file: File; md: Awaited<ReturnType<typeof readTags>> | null; by?: "native" | "web"; ms?: number }; // md null: unchanged
+type Read = { file: File; md: Awaited<ReturnType<typeof readTags>> | null; by?: "native" | "web" }; // md null: unchanged
 /** The art key of a cover the host makes (host.coverUrl). */
 const HOSTED = "host";
 const hosted = (t: WebTrack) => !!host.coverUrl && !!t.handle && t.art === HOSTED;
@@ -115,18 +115,16 @@ async function readSong(f: Found, was: WebTrack | undefined): Promise<Read> {
   // a record from before E-AC-3 support (no `spatial`) of a song without a gain is read again once
   const stale = was && was.spatial === undefined && was.trackGainDb === null && (was.format === "m4a" || was.format === "webm");
   const { size = 0, mtime = 0 } = (f.handle ?? {}) as { size?: number; mtime?: number };
-  const since = performance.now();
   if (host.readTags && f.handle && size > 0) {
     const file = { size, lastModified: mtime } as File; // only these are kept of it
     if (was && !stale && same(was, file)) return { file, md: null };
     const md = await host.readTags(f.handle, ext(f.path)).catch(() => null);
-    if (md) return { file, md, by: "native", ms: performance.now() - since };
+    if (md) return { file, md, by: "native" };
   }
   const got = async (): Promise<Read> => {
-    const from = performance.now();
     const file = await (f.handle?.peek?.() ?? read(f));
     if (was && !stale && same(was, file)) return { file, md: null };
-    return { file, md: await readTags(file, ext(f.path)), by: "web", ms: performance.now() - from };
+    return { file, md: await readTags(file, ext(f.path)), by: "web" };
   };
   return host.readTags ? webSlot(got) : got(); // a scan of many at once reads few of them the slow way side by side
 }
@@ -204,7 +202,7 @@ async function addQuick(folder: WebFolder, found: Found[], covers: Map<string, F
   const index = await host.quickTags(folder.handle, fresh, ask).catch((): QuickIndex => ({ tags: new Map(), state: "failed", rows: 0 }));
   report.ms.index = performance.now() - asked;
   report.index = { state: index.state, rows: index.rows, matched: index.tags.size };
-  const better: [number, WebTrack][] = [];
+  const better: WebTrack[] = [];
   for (const t of records) {
     const q = index.tags.get(t.path);
     if (!q || tracks.get(t.id) !== t) continue; // read meanwhile: the file knows better
@@ -213,9 +211,9 @@ async function addQuick(folder: WebFolder, found: Found[], covers: Map<string, F
       title: q.title || t.title, artist, albumArtist: q.albumArtist || artist, album: q.album || t.album, trackNo: q.trackNo ?? null,
       discNo: q.discNo ?? null, year: q.year ?? null, durationSec: q.durationSec ?? 0,
     });
-    better.push([t.id, t]);
+    better.push(t);
   }
-  if (better.length) { await idb.putAll("tracks", better); showSoFar(); }
+  if (better.length) { await idb.putRecords("tracks", better); showSoFar(); }
   return true;
 }
 
@@ -226,7 +224,7 @@ async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string,
   setScan({ total: scanStatus.total + found.length });
   const report: ScanReport = {
     folder: folder.path, found: found.length, fresh: found.filter((f) => !old.has(f.path)).length, unchanged: 0, native: 0, web: 0, failed: [], index: null,
-    ms: { list: listMs, rows: 0, index: 0, read: 0, native: 0, web: 0, total: 0 },
+    ms: { list: listMs, rows: 0, index: 0, read: 0, total: 0 },
   };
   const quick = await addQuick(folder, found, covers, old, ask, report);
   const started = performance.now();
@@ -239,7 +237,7 @@ async function scanFolder(folder: WebFolder, found: Found[], covers: Map<string,
       const r = await got;
       if ("error" in r) throw r.error;
       await keepSong(folder, f, r, was, covers);
-      if (r.by) { report[r.by]++; report.ms[r.by] += r.ms ?? 0; } else report.unchanged++;
+      if (r.by) report[r.by]++; else report.unchanged++;
     } catch (e) {
       if (was) old.set(f.path, was);
       if (was?.unread && tracks.get(was.id) === was) { was.unreadable = true; await idb.put("tracks", was); }
