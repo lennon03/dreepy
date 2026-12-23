@@ -27,7 +27,7 @@ Load it as in [the extension page](extension.md): Developer mode, **Load unpacke
 
 ## The sound is cut
 
-The system volume is above your volume limit (60% by default, under Loudness, Advanced). Lower the system volume, or raise the limit if you know it is safe for you.
+The system volume is above your volume limit (60% by default, under Loudness, Limit and preamp). Lower the system volume, or raise the limit if you know it is safe for you.
 
 ## Double EQ (too much bass, or a doubled sound)
 
@@ -43,4 +43,4 @@ Open its Configurator (Device Selector) and tick your output device.
 
 ## The page forgot my music
 
-The browser forgets picked files when the page reloads. Pick the folder again under Settings, Advanced, Library.
+The browser forgets picked files when the page reloads. Pick the folder again under Settings, Library.

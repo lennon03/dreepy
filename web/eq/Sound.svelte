@@ -22,6 +22,7 @@
   import { openEntry } from "./entries";
   import EqRows from "./EqRows.svelte";
   import ListeningOn from "./ListeningOn.svelte";
+  import MagicFinder from "./MagicFinder.svelte";
   import { loud } from "./loud.svelte";
   import PlaceNeeds from "./PlaceNeeds.svelte";
   import Preview from "./Preview.svelte";
@@ -39,6 +40,7 @@
   const canHold = $derived(hasPlayer(place) && !app.globalNeutral && !bit.using);
   let open = $state<"eq" | "spatial" | "more" | null>(null);
   const toggle = (id: typeof open) => (open = open === id ? null : id);
+  const spatial = $derived(hasPlayer(place) ? renderName(cleanSpatialMode(s.spatialMode)) : place === "computer" ? "Convolution" : "Player only");
   const toRange = () => { nav.toRange = true; openEntry("gear"); };
   const toPlayer = () => (nav.settings = null);
   // standing alone, "Music" switches back to the player's place first
@@ -52,7 +54,7 @@
   onDestroy(() => (wanted.place = null));
 </script>
 
-{#snippet row(icon: "volume" | "ear" | "adjustments-horizontal" | "cube" | "tool", label: string, value: string, run: () => void, expanded?: boolean)}
+{#snippet row(icon: "volume" | "ear" | "adjustments-horizontal" | "cube" | "tool" | "books", label: string, value: string, run: () => void, expanded?: boolean)}
   <button class="row" class:open={expanded} aria-expanded={expanded} onclick={run}>
     <Icon name={icon} size={20} /><span class="t">{label}</span><span class="v ellipsis">{value}</span><span class="chev"><Icon name="chevron-right" size={16} /></span></button>
 {/snippet}
@@ -72,16 +74,17 @@
       <div class="cols">
         <div class="left">
           <div class="set-card stage">
-            <div class="graph"><Preview bare height={210} onsetup={toRange} /></div>
+            <div class="graph"><Preview bare height={230} onsetup={toRange} /></div>
             {#if nav.standalone}<SoundVolume />{/if}
             <div class="boost">
               <b>Boost</b>
-              <div class="grow"><Range label="Boost amount" value={amount} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(amount)} disabled={!s.volumeEqEnabled || !s.eqEnabled} oninput={(v) => (s.boostAmount = v)} /></div>
+              <div class="grow"><Range label="Boost amount" value={amount} max={MAX_BOOST_AMOUNT} step={0.05} text={amountWord(amount)} disabled={!s.volumeEqEnabled || !s.eqEnabled || bit.using} oninput={(v) => (s.boostAmount = v)} /></div>
               <output>{amountWord(amount)}</output>
-              <Switch label="Volume boost" checked={s.volumeEqEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.volumeEqEnabled = v)} />
+              <Switch label="Volume boost" checked={s.volumeEqEnabled} disabled={!s.eqEnabled || bit.using} onchange={(v) => (s.volumeEqEnabled = v)} />
             </div>
           </div>
           {#if canHold}<HoldButton />{/if}
+          <div class="finder"><MagicFinder /></div>
         </div>
         <div class="right">
           {#if !mobile}
@@ -107,8 +110,9 @@
               <button class="chev" tabindex="-1" aria-hidden="true" onclick={() => toggle("eq")}><Icon name="chevron-right" size={16} /></button>
             </div>
             {#if open === "eq"}<EqRows />{/if}
-            {@render row("cube", "Spatial audio", hasPlayer(place) ? renderName(cleanSpatialMode(s.spatialMode)) : "Player only", () => toggle("spatial"), open === "spatial")}
+            {@render row("cube", "Spatial audio", spatial, () => toggle("spatial"), open === "spatial")}
             {#if open === "spatial"}<SpatialRows />{/if}
+            {#if hasPlayer(place)}{@render row("books", "Library", "", library)}{/if}
           </div>
           <div class="set-card list">
             {@render row("tool", "Advanced", "", () => toggle("more"), open === "more")}
@@ -117,8 +121,6 @@
                 <div class="more"><span class="t">All effects</span><Switch label="All effects" checked={s.eqEnabled} onchange={(v) => (s.eqEnabled = v)} /></div>
                 {@render link("Volume boost", () => openEntry("preview"))}
                 {@render link("Where it works", () => openEntry("where"))}
-                {@render link("Convolution", () => openEntry("spatial"))}
-                {@render link("Library", library)}
                 {@render link("Visualiser, export and lab", () => openEntry("advanced"))}
                 <div class="more"><span class="t">Hear the difference</span><a class="btn" href="/start">Open</a></div>
                 {#if install.show}<div class="more"><span class="t">Install Dreepy</span><button class="btn" onclick={installApp}>Install</button></div>{/if}
@@ -133,17 +135,16 @@
 </section>
 
 <style>
-  .sound { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-  .page { width: 100%; max-width: 1088px; margin: 0 auto; padding: 0 24px 32px; user-select: text; font-size: 14px; line-height: 20px; }
+  .sound { container-type: inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .page { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 24px 32px; user-select: text; font-size: 14px; line-height: 20px; }
   header { display: flex; align-items: center; gap: 12px; min-height: 68px; }
   .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--text); text-decoration: none; }
   h2 { font-size: 16px; font-weight: 600; }
   a.btn { text-decoration: none; }
   .tabs { font-size: 13px; color: var(--text2); }
   .warn { display: flex; color: var(--error); }
-  .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .left, .right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .left { position: sticky; top: 8px; }
   .stage { overflow: hidden; }
   .boost { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 20px; border-top: 1px solid var(--line); }
   .boost b { font-weight: 500; }
@@ -173,6 +174,7 @@
   .adv { padding-bottom: 6px; }
   .more { min-height: 44px; padding: 6px 16px 6px 50px; }
   .more > :global(.icon) { color: var(--text-off); }
-  @media (max-width: 820px) { .cols { grid-template-columns: minmax(0, 1fr); } .left { position: static; } }
+  /* one column: the finder goes last, after the rows */
+  @container (max-width: 860px) { .cols { display: flex; flex-direction: column; align-items: stretch; gap: 12px; } .left { display: contents; } .finder { order: 1; } }
   @media (max-width: 480px) { .page { padding-inline: 8px; } header { min-height: 56px; padding-inline: 6px; } .boost { padding-inline: 14px; gap: 10px; } .seg3 button { font-size: 13px; } }
 </style>

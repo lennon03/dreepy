@@ -448,14 +448,15 @@ const SCENES: Scene[] = [
   { name: "advanced-output", opts: { sc: COMPUTER, ls: { "dreepy.mode": "\"computer\"", "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "advanced" }) } }, run: async (p) => { await ready(p); await p.click("button", "Equalizer APO"); await p.until(text("Most without clipping"), "the pregain"); await full(p); } },
   { name: "advanced-files", opts: { sc: COMPUTER, ls: { "dreepy.mode": "\"computer\"", "dreepy.helperSeen": "1", ...play, ...nav("main", { mainPage: "advanced" }) } }, run: async (p) => { await ready(p); await p.click("button", "Equalizer APO"); await p.until(text("Files"), "the files"); await p.eval(`${sec("Files")}.scrollIntoView({ block: "end" })`); await full(p); } },
   { name: "advanced-lab", opts: { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) }, settings: (s) => { s.loudnessLab = { ...DEFAULT_LOUDNESS_LAB, mode: "hybrid" }; } }, run: async (p) => { await ready(p); await p.eval(`${sec("Export and reset")}?.scrollIntoView({ block: "end" })`); await full(p); } },
-  { name: "auto-fit", opts: eqPage("preview"), run: async (p) => { await ready(p); await p.click("summary"); await p.click("button.btn", "Fit"); await sleep(600); await p.eval(`${sec("Automatic fit")}.scrollIntoView({ block: "center" })`); await full(p); } },
+  { name: "magic-finder", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main") } }, run: async (p) => { await ready(p, "Magic finder"); for (const [label, v] of [["Sensitivity", 121], ["Amp output", 1]]) await p.eval(`{ const i = [...document.querySelectorAll(".finder label")].find((l) => l.textContent.startsWith(${JSON.stringify(label)})).querySelector("input"); i.value = "${v}"; i.dispatchEvent(new Event("change", { bubbles: true })); }`); await sleep(4000); await p.click(".finder button", "Find my values"); await sleep(3600); await p.eval(`__f(".finder").scrollIntoView({ block: "start" })`); await full(p); } },
   whole("set-by-ear", { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"ear-a\"" } }),
-  { name: "markers", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.click("button.fold", "Advanced"); await p.eval(`${sec("Volume markers")}.scrollIntoView({ block: "start" })`); await full(p); } },
+  { name: "markers", opts: { ...TABS, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.eval(`${sec("Volume markers")}.scrollIntoView({ block: "start" })`); await full(p); } },
   { name: "long-names", opts: eqPage("preview", { view: "volume", earId: "ear-long" }), run: async (p) => { await ready(p); await range(p, 0.2); await p.eval(`__f(".ear select").scrollIntoView({ block: "end" })`); await full(p); } },
-  whole("gain-bars-other", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { sidebarVis: "wave" } } }),
-  whole("gain-bars-collapsed", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { collapsed: true } } }),
+  whole("sidebar-wave", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { sidebarVis: "wave" } } }),
+  whole("sidebar-collapsed", { ...TABS, ls: { ...TABS.ls, ...play, "sev-ui": { collapsed: true } } }),
+  whole("visualisers", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("main", { mainPage: "advanced" }) } }, "Sidebar visualiser"),
   whole("library", { ...MUSIC, ls: { ...MUSIC.ls, ...play, ...nav("library") } }),
-  { name: "volume", opts: { sc: { ...READY, vol: 0.5 }, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.click("button.fold", "Why this loud"); await p.settle(600); await p.top(); await full(p); } },
+  { name: "volume", opts: { sc: { ...READY, vol: 0.5 }, ls: { ...TABS.ls, ...play, ...nav("main", { mainPage: "gear" }) } }, run: async (p) => { await ready(p); await p.settle(600); await p.top(); await full(p); } },
   { name: "ear-start", opts: { ...eqPage("ear"), ls: { ...eqPage("ear").ls, "dreepy.earActive": "\"\"" } }, run: async (p) => { await ready(p); await full(p); } },
   { name: "ear-markers", opts: earOpts, run: async (p) => { await ready(p); await earStart(p); await toastOff(p); await full(p); } },
   { name: "ear-map", opts: earOpts, run: async (p) => { await ready(p); await earStart(p); await earNext(p); await toastOff(p); await full(p); } },
@@ -474,7 +475,7 @@ const onHub = (p: Page) => p.until(hubWait, "the hub");
 SCENES.push(
   { name: "hub", opts: { ...HUB, height: 900 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
   { name: "hub-narrow", opts: { ...HUB, width: 420, height: 1100 }, run: async (p) => { await onHub(p); await p.settle(); await p.shot(); } },
-  { name: "hear", opts: { ...HUB, path: "/start", seed: false, height: 720, width: 1100 }, run: async (p) => { await p.until(`__f(".play") && !__f(".play").disabled`, "the first screen"); await p.click(".play"); await p.until(`__f(".hear .hold")`, "playing"); await p.settle(600); await p.shot(); } },
+  { name: "hear", opts: { ...HUB, path: "/start", seed: false, height: 720, width: 1100 }, run: async (p) => { await p.until(`__f(".play") && !__f(".play").disabled`, "the first screen"); await p.click(".play"); await p.until(`__f(".hear .play").textContent.includes("Stop sound")`, "playing"); await p.settle(600); await p.shot(); } },
   { name: "settings-narrow", opts: { ...HUB, path: "/settings", width: 420, height: 900 }, run: async (p) => { await p.until(text("Listening on"), "the settings"); await p.settle(); await p.shot(); } },
   { name: "settings-page", opts: { ...HUB, path: "/settings", seed: false, height: 900 }, run: async (p) => { await p.until(text("Listening on"), "the settings"); await p.settle(); await p.shot(); } },
   { name: "docs-binaural", opts: { ...HUB, path: "/docs/better-binaural", height: 900 }, run: async (p) => { await p.until(`__f(".doc h1")?.textContent.includes("Better binaural")`, "the page"); await p.settle(); await p.shot(); } },
@@ -593,18 +594,21 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
   };
   const only = process.env.CHECK ? new RegExp(process.env.CHECK) : null; // CHECK="^\\((a|b)\\)": only these, so the groups can run side by side
   const pick = async (p: Page, title: string) => { await openMenu(p); await p.click("[role=menuitemradio]", title); await sleep(900); };
-  const small = (p: Page) => p.eval<boolean>(`!!__f("footer .gauges")`), big = (p: Page) => p.eval<boolean>(`!!__f(".gb")`);
 
-  // (a) the small gain bars in the player bar show only when the big ones do not
-  await use("(a) gain bars", { ...TABS, ls: { ...TABS.ls, ...play } }, async (p) => {
-    check("(a) big bars shown: small ones hidden", (await big(p)) && !(await small(p)));
-    await p.click(".foot .nav-btn"); await sleep(500);
-    check("(a) sidebar collapsed: small bars shown", !(await big(p)) && (await small(p)));
-    await p.click(".foot .nav-btn"); await sleep(500);
-    await p.click("footer [data-nav=settings]"); await row(p, "Visualiser, export and lab");
-    await p.setValue("select[aria-label='Sidebar visualiser']", "wave");
-    await toSound(p); await p.click(".sound header button", "Music"); await sleep(600);
-    check("(a) another visualiser: small bars shown", !(await big(p)) && (await small(p)));
+  // (a) the bottom of the sidebar: the boost picture opens Volume boost, a right click leads to the choice of looks, and no button of
+  // the player bar moves on the way
+  await use("(a) sidebar visualiser", { ...TABS, ls: { ...TABS.ls, ...play } }, async (p) => {
+    const bar = () => p.eval<string>(`[...document.querySelectorAll("footer .right button")].map((b) => Math.round(b.getBoundingClientRect().x)).join()`);
+    const before = await bar();
+    await p.click("nav .vis");
+    check("(a) a click on the boost picture opens Volume boost", await p.eval<boolean>(`!document.querySelector("nav .vis") && !!__f(".page-title", "Volume boost")`) && (await bar()) === before);
+    const leave = async () => { await p.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }))`); await sleep(600); };
+    await leave();
+    await p.eval(`(() => { const e = document.querySelector("nav .vis"), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + 20, clientY: r.y + 20 })); })()`); await sleep(300);
+    await p.click("[role=menuitem]", "Change visualiser"); await sleep(900);
+    check("(a) its menu leads to the choice", await p.eval<boolean>(`(() => { const r = document.querySelector("#visualiser [role=radiogroup]")?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })()`));
+    await p.click("[data-look=wave]"); await leave();
+    check("(a) the chosen look is in the sidebar", await p.eval<boolean>(`!!document.querySelector("nav .vis canvas")`));
   });
 
   // (b) a place that lacks something shows its steps on the Sound page and the present place stays; the sound settings stay as they are and nothing is switched on
@@ -716,7 +720,11 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
     await site(`(s) somebody new at ${path}`, { sc: {}, path: "/docs", seed: false }, `__f(".doc h1")`, async (p) => {
       // the seeded values are taken away again, as in a browser that never had Dreepy
       await p.eval(`localStorage.clear()`); await p.go(path); await p.until(first, "the first screen");
-      await p.until(`__f(".play") && !__f(".play").disabled`, "play"); await p.click(".play"); await p.until(`__f(".hear .hold")`, "playing");
+      await p.until(`__f(".play") && !__f(".play").disabled`, "play"); await p.click(".play"); await p.until(`__f(".hear .play").textContent.includes("Stop sound")`, "playing");
+      check(`(s) ${path}: nothing to drag, the picture moves by itself`, await p.eval<boolean>(`!document.querySelector(".hear input, .hear [role=slider]")`));
+      const width = () => p.eval<string>(`document.querySelector(".hear .bar span").style.width`);
+      const from = await width(); await sleep(2200);
+      check(`(s) ${path}: the volume moves`, await width() !== from);
       await p.click("a.continue"); await p.until(`location.pathname === "/player" && ${text("No music yet.")}`, "the empty library");
       check(`(s) ${path}: the music player offers to add a folder`, await p.eval<boolean>(`!!__f("button", "Add Folders")`));
       check(`(s) ${path}: no settings saved by trying it`, await p.eval<boolean>(`localStorage.getItem("dreepy:settings") === null`));
