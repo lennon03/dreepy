@@ -154,3 +154,84 @@ fn a_rate_the_device_cannot_do_and_a_broken_file_are_refused() {
     std::fs::remove_file(path).ok();
     std::fs::remove_file(path2).ok();
 }
+
+/// Live sound through the player into the fake device, in real time.
+mod live {
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+
+    use super::ONE;
+    use crate::player::{Player, State};
+
+    fn player(spec: &str) -> Player {
+        // SAFETY: the tests that set this hold ONE
+        unsafe { std::env::set_var("DREEPY_OUTPUT_DUMMY", spec) };
+        Player::new().unwrap()
+    }
+
+    /// Feeds 10 ms chunks of a tone on a steady clock while the player runs.
+    fn run(player: &mut Player, seconds: f64, send: bool) {
+        let start = Instant::now();
+        let mut sent = 0u32;
+        while start.elapsed().as_secs_f64() < seconds {
+            while send && f64::from(sent) * 0.01 <= start.elapsed().as_secs_f64() {
+                let chunk: Vec<f32> = (0..480).flat_map(|i| [((sent * 480 + i) as f32 * 0.13).sin() * 0.5; 2]).collect();
+                player.live_pcm(&chunk);
+                sent += 1;
+            }
+            player.step();
+            thread::sleep(player.wait().min(Duration::from_millis(5)));
+        }
+    }
+
+    #[test]
+    fn plays_reports_its_delay_and_rests() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut p = player("clock,ppm=200,bits=16");
+        p.live_open("a".into(), 48_000, None);
+        assert_eq!(p.status().state, State::Paused);
+        p.live_play();
+        run(&mut p, 1.5, true);
+        let s = p.status();
+        assert_eq!((s.state, s.live, s.underruns), (State::Playing, true, 0));
+        let delay = s.delay_ms.unwrap();
+        println!("live delay: {delay} ms");
+        assert!((60..220).contains(&delay), "{delay}");
+        p.live_idle(false);
+        run(&mut p, 0.4, false);
+        assert_eq!(p.status().state, State::Paused);
+        p.live_play();
+        run(&mut p, 0.5, true);
+        assert_eq!(p.status().state, State::Playing);
+        p.stop();
+        assert_eq!(p.status().state, State::Idle);
+    }
+
+    #[test]
+    fn an_unplugged_device_fails() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut p = player("clock,die=0.3");
+        p.live_open("a".into(), 48_000, None);
+        p.live_play();
+        run(&mut p, 0.8, true);
+        let s = p.status();
+        assert_eq!((s.state, s.error.map(|e| e.code)), (State::Failed, Some("device-lost")));
+    }
+
+    #[test]
+    fn a_busy_or_missing_device_fails() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut p = player("clock,busy");
+        p.live_open("a".into(), 48_000, None);
+        p.live_play();
+        assert_eq!(p.status().error.map(|e| e.code), Some("device-busy"));
+        let mut p = player("clock");
+        p.live_open("b".into(), 48_000, Some("gone".into()));
+        assert_eq!(p.status().error.map(|e| e.code), Some("device-missing"));
+        // a rate the device cannot do: it runs at its own
+        p.live_open("c".into(), 192_000, None);
+        assert_eq!(p.status().output.map(|o| o.rate), Some(48_000));
+    }
+}
