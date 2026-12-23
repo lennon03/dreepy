@@ -23,8 +23,13 @@ const queue = makeLanes(lanes, () => { for (const w of idle.splice(0)) w.termina
 /** This song goes before the others from now on. */
 export const measureSongFirst = (id: number) => queue.first(id);
 
-export function measureSong(id: number, file: File, profile: boolean): Promise<{ lufs: number | null; peakDb: number | null; profile?: LoudnessProfile }> {
-  return queue.run(id, async () => {
+export interface Loudness { lufs: number | null; profile?: LoudnessProfile }
+
+/** The song's loudness, and its true peak a little later, from one decode. */
+export function measureSong(id: number, file: File, profile: boolean): { loudness: Promise<Loudness>; peakDb: Promise<number | null> } {
+  let give!: (l: Loudness) => void, fail!: (e: unknown) => void;
+  const loudness = new Promise<Loudness>((resolve, reject) => { give = resolve; fail = reject; });
+  const peakDb = queue.run(id, async () => {
     const { parseBlob } = await import("music-metadata");
     const rate = await parseBlob(file, { skipCovers: true }).then((md) => md.format.sampleRate, () => undefined);
     const audio = await new OfflineAudioContext(2, 1, decodeRate(rate)).decodeAudioData(await file.arrayBuffer());
@@ -35,19 +40,26 @@ export function measureSong(id: number, file: File, profile: boolean): Promise<{
       worker.onerror = (e) => reject(new Error(e.message || "could not start the measuring worker"));
       worker.postMessage(m, move);
     });
-    try {
-      await ask({ type: "start", sampleRate: audio.sampleRate, channels: channels.length, profile });
+    const run = async (want: "loudness" | "peak") => {
+      await ask({ type: "start", sampleRate: audio.sampleRate, channels: channels.length, want, profile });
       const piece = audio.sampleRate * PIECE_SEC;
       for (let at = 0; at < audio.length; at += piece) {
         const copy = channels.map((c) => c.slice(at, at + piece));
         await ask({ type: "pcm", channels: copy }, copy.map((c) => c.buffer));
       }
-      const done = (await ask({ type: "end" })) as Extract<JobReply, { type: "done" }>;
+      return ask({ type: "end" });
+    };
+    try {
+      const { lufs, profile: got } = (await run("loudness")) as Extract<JobReply, { type: "loudness" }>;
+      give({ lufs, ...(got ? { profile: got } : {}) });
+      const { peakDb } = (await run("peak")) as Extract<JobReply, { type: "peak" }>;
       idle.push(worker);
-      return { lufs: done.lufs, peakDb: done.peakDb, ...(done.profile ? { profile: done.profile } : {}) };
+      return peakDb;
     } catch (e) {
       worker.terminate();
       throw e;
     }
   });
+  // a failure before the loudness is known is the song's; one after it only costs the peak
+  return { loudness, peakDb: peakDb.catch((e) => { fail(e); return null; }) };
 }

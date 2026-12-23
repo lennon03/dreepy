@@ -1,0 +1,863 @@
+diff --git a/crates/openjoc-api/src/tests.rs b/crates/openjoc-api/src/tests.rs
+index baf22e2..a74df19 100644
+--- a/crates/openjoc-api/src/tests.rs
++++ b/crates/openjoc-api/src/tests.rs
+@@ -1126,10 +1126,10 @@ fn dynamic_binaural_range_render_matches_static_across_pull_partitions() {
+                     partition_index += 1;
+                 }
+                 for (actual, expected) in actual_left.iter().zip(&reference.channels[0]) {
+-                    assert_eq!(actual.to_bits(), expected.to_bits());
++                    assert!((actual - expected).abs() <= 1e-12);
+                 }
+                 for (actual, expected) in actual_right.iter().zip(&reference.channels[1]) {
+-                    assert_eq!(actual.to_bits(), expected.to_bits());
++                    assert!((actual - expected).abs() <= 1e-12);
+                 }
+ 
+                 let static_tail = static_state.drain_tail(48_000, 21_536).unwrap();
+diff --git a/crates/openjoc-eac3/src/fft.rs b/crates/openjoc-eac3/src/fft.rs
+new file mode 100644
+index 0000000..2d4ebe1
+--- /dev/null
++++ b/crates/openjoc-eac3/src/fft.rs
+@@ -0,0 +1,58 @@
++//! A radix-2 FFT of a fixed size, for the transforms that were written as direct sums.
++
++use std::f64::consts::PI;
++
++/// Twiddles and the bit-reversed order of one power-of-two size.
++#[derive(Clone, Debug)]
++pub(crate) struct Fft {
++    /// e^{+j 2 pi k / n} for k < n / 2.
++    twiddles: Vec<(f64, f64)>,
++    reversed: Vec<u32>,
++}
++
++impl Fft {
++    pub(crate) fn new(n: usize) -> Self {
++        let bits = n.trailing_zeros();
++        Self {
++            twiddles: (0..n / 2)
++                .map(|k| {
++                    let angle = 2.0 * PI * k as f64 / n as f64;
++                    (angle.cos(), angle.sin())
++                })
++                .collect(),
++            reversed: (0..n as u32)
++                .map(|i| i.reverse_bits() >> (32 - bits))
++                .collect(),
++        }
++    }
++
++    /// The unnormalized inverse transform, in place: out[m] = sum of in[k] e^{+j 2 pi k m / n}.
++    pub(crate) fn inverse(&self, real: &mut [f64], imag: &mut [f64]) {
++        let n = self.reversed.len();
++        let (real, imag) = (&mut real[..n], &mut imag[..n]);
++        for (i, &j) in self.reversed.iter().enumerate() {
++            let j = j as usize;
++            if i < j {
++                real.swap(i, j);
++                imag.swap(i, j);
++            }
++        }
++        let mut half = 1;
++        while half < n {
++            let stride = n / (2 * half);
++            for start in (0..n).step_by(2 * half) {
++                for k in 0..half {
++                    let (cos, sin) = self.twiddles[k * stride];
++                    let (a, b) = (start + k, start + k + half);
++                    let tr = real[b] * cos - imag[b] * sin;
++                    let ti = real[b] * sin + imag[b] * cos;
++                    real[b] = real[a] - tr;
++                    imag[b] = imag[a] - ti;
++                    real[a] += tr;
++                    imag[a] += ti;
++                }
++            }
++            half *= 2;
++        }
++    }
++}
+diff --git a/crates/openjoc-eac3/src/lib.rs b/crates/openjoc-eac3/src/lib.rs
+index 4957bfb..80b7398 100644
+--- a/crates/openjoc-eac3/src/lib.rs
++++ b/crates/openjoc-eac3/src/lib.rs
+@@ -44,6 +44,7 @@ mod single_precision_transform;
+ mod spx;
+ mod stereo_downmix;
+ mod timing;
++mod fft;
+ mod transform;
+ 
+ use ac3::validate_ac3_crc;
+diff --git a/crates/openjoc-eac3/src/transform.rs b/crates/openjoc-eac3/src/transform.rs
+index c88d2be..20201ef 100644
+--- a/crates/openjoc-eac3/src/transform.rs
++++ b/crates/openjoc-eac3/src/transform.rs
+@@ -12,7 +12,6 @@ const TRANSFORM_SAMPLES: usize = 512;
+ const HALF_SAMPLES: usize = 256;
+ const QUARTER_SAMPLES: usize = 128;
+ const EIGHTH_SAMPLES: usize = 64;
+-const DFT_TILE_WIDTH: usize = 8;
+ 
+ // ETSI TS 102 366 V1.4.1 Table 6.33, rendered and visually inspected on page
+ // 86 at 300 DPI. The table address is (10 * A) + B.
+@@ -71,10 +70,6 @@ static SHORT_ROTATIONS: LazyLock<[Complex; EIGHTH_SAMPLES]> = LazyLock::new(|| {
+     })
+ });
+ 
+-static LONG_INVERSE_ROTATIONS: LazyLock<Vec<RotationTile>> =
+-    LazyLock::new(|| inverse_rotation_table(QUARTER_SAMPLES, 8.0));
+-static SHORT_INVERSE_ROTATIONS: LazyLock<Vec<RotationTile>> =
+-    LazyLock::new(|| inverse_rotation_table(EIGHTH_SAMPLES, 16.0));
+ 
+ /// The bit-exact intermediate values of one inverse transform.
+ ///
+@@ -203,7 +198,7 @@ fn inverse_long(coefficients: &[f64]) -> Result<Vec<f64>, Eac3Error> {
+             imag: even * rotation.real + odd * rotation.imag,
+         };
+     }
+-    let z = inverse_dft_unnormalized(&z, &LONG_INVERSE_ROTATIONS);
++    let z = inverse_dft_unnormalized(&z, &LONG_FFT);
+     let mut y = [Complex::default(); QUARTER_SAMPLES];
+     for n in 0..QUARTER_SAMPLES {
+         let rotation = LONG_ROTATIONS[n];
+@@ -236,8 +231,8 @@ fn inverse_short(coefficients: &[f64]) -> Result<Vec<f64>, Eac3Error> {
+     }
+     let z1 = pre_rotate_short_transform(&first);
+     let z2 = pre_rotate_short_transform(&second);
+-    let raw_y1 = inverse_dft_unnormalized(&z1, &SHORT_INVERSE_ROTATIONS);
+-    let raw_y2 = inverse_dft_unnormalized(&z2, &SHORT_INVERSE_ROTATIONS);
++    let raw_y1 = inverse_dft_unnormalized(&z1, &SHORT_FFT);
++    let raw_y2 = inverse_dft_unnormalized(&z2, &SHORT_FFT);
+     let y1: [Complex; EIGHTH_SAMPLES] =
+         std::array::from_fn(|index| post_rotate_short_transform(raw_y1[index], index));
+     let y2: [Complex; EIGHTH_SAMPLES] =
+@@ -282,97 +277,20 @@ fn post_rotate_short_transform(value: Complex, index: usize) -> Complex {
+     }
+ }
+ 
+-struct RotationTile {
+-    real: [f64; DFT_TILE_WIDTH],
+-    imag: [f64; DFT_TILE_WIDTH],
+-}
+-
+-fn inverse_rotation(length_stride: f64, input: usize, output: usize) -> Complex {
+-    let angle = length_stride * PI * input as f64 * output as f64 / TRANSFORM_SAMPLES as f64;
+-    Complex {
+-        real: angle.cos(),
+-        imag: angle.sin(),
+-    }
+-}
+-
+-fn inverse_rotation_table(length: usize, stride: f64) -> Vec<RotationTile> {
+-    let mut rotations = Vec::with_capacity(length * (length / DFT_TILE_WIDTH));
+-    for tile_start in (0..length).step_by(DFT_TILE_WIDTH) {
+-        for input in 0..length {
+-            let phases: [Complex; DFT_TILE_WIDTH] =
+-                std::array::from_fn(|lane| inverse_rotation(stride, input, tile_start + lane));
+-            rotations.push(RotationTile {
+-                real: phases.map(|phase| phase.real),
+-                imag: phases.map(|phase| phase.imag),
+-            });
+-        }
+-    }
+-    rotations
+-}
+-
+-#[inline]
+-fn accumulate_dft_tile(
+-    input: Complex,
+-    rotation: &RotationTile,
+-    real: &mut [f64; DFT_TILE_WIDTH],
+-    imag: &mut [f64; DFT_TILE_WIDTH],
+-) {
+-    for lane in 0..DFT_TILE_WIDTH {
+-        real[lane] += input.real * rotation.real[lane] - input.imag * rotation.imag[lane];
+-        imag[lane] += input.real * rotation.imag[lane] + input.imag * rotation.real[lane];
+-    }
+-}
++static LONG_FFT: LazyLock<crate::fft::Fft> = LazyLock::new(|| crate::fft::Fft::new(QUARTER_SAMPLES));
++static SHORT_FFT: LazyLock<crate::fft::Fft> = LazyLock::new(|| crate::fft::Fft::new(EIGHTH_SAMPLES));
+ 
+-// Vectorize across independent output bins. Each bin visits the input bins in
+-// their original order, so the two f64 reductions keep their original rounding.
+-fn inverse_dft_unnormalized<const N: usize>(
+-    input: &[Complex; N],
+-    rotations: &[RotationTile],
+-) -> [Complex; N] {
+-    debug_assert_eq!(N % DFT_TILE_WIDTH, 0);
+-    debug_assert_eq!(rotations.len(), N * (N / DFT_TILE_WIDTH));
+-    // LFE and other sparse blocks can skip zero complex inputs. Each term
+-    // contributes only signed zero, and a sum started at +0 cannot become -0.
+-    let mut active_bins = [0; DFT_TILE_WIDTH];
+-    let mut nonzero = input
+-        .iter()
+-        .enumerate()
+-        .filter(|(_, value)| value.real != 0.0 || value.imag != 0.0)
+-        .map(|(index, _)| index);
+-    let mut count = 0;
+-    for index in nonzero.by_ref().take(DFT_TILE_WIDTH) {
+-        active_bins[count] = index;
+-        count += 1;
+-    }
+-    let sparse = nonzero.next().is_none();
+-    if sparse && count == 0 {
++fn inverse_dft_unnormalized<const N: usize>(input: &[Complex; N], fft: &crate::fft::Fft) -> [Complex; N] {
++    if input.iter().all(|value| value.real == 0.0 && value.imag == 0.0) {
+         return [Complex::default(); N];
+     }
+-
+-    let mut output = [Complex::default(); N];
+-    for (output, tile) in output
+-        .chunks_exact_mut(DFT_TILE_WIDTH)
+-        .zip(rotations.chunks_exact(N))
+-    {
+-        let mut real = [0.0; DFT_TILE_WIDTH];
+-        let mut imag = [0.0; DFT_TILE_WIDTH];
+-        if sparse {
+-            for &bin in &active_bins[..count] {
+-                accumulate_dft_tile(input[bin], &tile[bin], &mut real, &mut imag);
+-            }
+-        } else {
+-            for (&input, rotation) in input.iter().zip(tile) {
+-                accumulate_dft_tile(input, rotation, &mut real, &mut imag);
+-            }
+-        }
+-        for (lane, value) in output.iter_mut().enumerate() {
+-            *value = Complex {
+-                real: real[lane],
+-                imag: imag[lane],
+-            };
+-        }
+-    }
+-    output
++    let mut real: [f64; N] = std::array::from_fn(|k| input[k].real);
++    let mut imag: [f64; N] = std::array::from_fn(|k| input[k].imag);
++    fft.inverse(&mut real, &mut imag);
++    std::array::from_fn(|n| Complex {
++        real: real[n],
++        imag: imag[n],
++    })
+ }
+ 
+ fn window(index: usize) -> f64 {
+@@ -402,55 +320,35 @@ fn validate_transform_coefficients(coefficients: &[f64]) -> Result<(), Eac3Error
+ mod tests {
+     use super::*;
+ 
+-    fn assert_dft_bits<const N: usize>(stride: f64, rotations: &[RotationTile]) {
+-        for pattern in 0..16 {
++    /// The direct sum the FFT stands for.
++    fn assert_dft<const N: usize>(stride: f64, fft: &crate::fft::Fft) {
++        for pattern in 0..8 {
+             let input: [Complex; N] = std::array::from_fn(|index| {
+                 let real = ((index * 19 + pattern * 17) % 101) as f64 / 32.0 - 1.0;
+                 let imag = ((index * 23 + pattern * 43) % 107) as f64 / 64.0 - 0.25;
+                 match pattern {
+-                    0 => Complex {
+-                        real: -0.0,
+-                        imag: 0.0,
+-                    },
+-                    1 => Complex {
+-                        real: real * f64::MIN_POSITIVE,
+-                        imag,
+-                    },
+-                    2 if index > 7 => Complex::default(),
+-                    3 if index % 9 != 0 => Complex::default(),
+-                    4 if index > 2 => Complex::default(),
+-                    4 => Complex {
+-                        real: real * f64::MIN_POSITIVE,
+-                        imag: 0.0,
+-                    },
++                    0 => Complex::default(),
++                    1 if index > 2 => Complex::default(),
+                     _ => Complex { real, imag },
+                 }
+             });
+-            let actual = inverse_dft_unnormalized(&input, rotations);
++            let actual = inverse_dft_unnormalized(&input, fft);
+             for (bin, value) in actual.iter().enumerate() {
+-                let mut expected = Complex::default();
+-                for (input_bin, input) in input.iter().enumerate() {
+-                    let rotation = inverse_rotation(stride, input_bin, bin);
+-                    expected.real += input.real * rotation.real - input.imag * rotation.imag;
+-                    expected.imag += input.real * rotation.imag + input.imag * rotation.real;
++                let (mut real, mut imag) = (0.0, 0.0);
++                for (k, input) in input.iter().enumerate() {
++                    let angle = stride * PI * k as f64 * bin as f64 / TRANSFORM_SAMPLES as f64;
++                    real += input.real * angle.cos() - input.imag * angle.sin();
++                    imag += input.real * angle.sin() + input.imag * angle.cos();
+                 }
+-                assert_eq!(
+-                    value.real.to_bits(),
+-                    expected.real.to_bits(),
+-                    "real bin {bin}"
+-                );
+-                assert_eq!(
+-                    value.imag.to_bits(),
+-                    expected.imag.to_bits(),
+-                    "imag bin {bin}"
+-                );
++                assert!((value.real - real).abs() < 1e-11, "real bin {bin}");
++                assert!((value.imag - imag).abs() < 1e-11, "imag bin {bin}");
+             }
+         }
+     }
+ 
+     #[test]
+-    fn tiled_inverse_dft_matches_original_bits_for_long_and_short_blocks() {
+-        assert_dft_bits::<QUARTER_SAMPLES>(8.0, &LONG_INVERSE_ROTATIONS);
+-        assert_dft_bits::<EIGHTH_SAMPLES>(16.0, &SHORT_INVERSE_ROTATIONS);
++    fn inverse_dft_is_the_direct_sum_for_long_and_short_blocks() {
++        assert_dft::<QUARTER_SAMPLES>(8.0, &LONG_FFT);
++        assert_dft::<EIGHTH_SAMPLES>(16.0, &SHORT_FFT);
+     }
+ }
+diff --git a/crates/openjoc-qmf/src/fft.rs b/crates/openjoc-qmf/src/fft.rs
+new file mode 100644
+index 0000000..2d4ebe1
+--- /dev/null
++++ b/crates/openjoc-qmf/src/fft.rs
+@@ -0,0 +1,58 @@
++//! A radix-2 FFT of a fixed size, for the transforms that were written as direct sums.
++
++use std::f64::consts::PI;
++
++/// Twiddles and the bit-reversed order of one power-of-two size.
++#[derive(Clone, Debug)]
++pub(crate) struct Fft {
++    /// e^{+j 2 pi k / n} for k < n / 2.
++    twiddles: Vec<(f64, f64)>,
++    reversed: Vec<u32>,
++}
++
++impl Fft {
++    pub(crate) fn new(n: usize) -> Self {
++        let bits = n.trailing_zeros();
++        Self {
++            twiddles: (0..n / 2)
++                .map(|k| {
++                    let angle = 2.0 * PI * k as f64 / n as f64;
++                    (angle.cos(), angle.sin())
++                })
++                .collect(),
++            reversed: (0..n as u32)
++                .map(|i| i.reverse_bits() >> (32 - bits))
++                .collect(),
++        }
++    }
++
++    /// The unnormalized inverse transform, in place: out[m] = sum of in[k] e^{+j 2 pi k m / n}.
++    pub(crate) fn inverse(&self, real: &mut [f64], imag: &mut [f64]) {
++        let n = self.reversed.len();
++        let (real, imag) = (&mut real[..n], &mut imag[..n]);
++        for (i, &j) in self.reversed.iter().enumerate() {
++            let j = j as usize;
++            if i < j {
++                real.swap(i, j);
++                imag.swap(i, j);
++            }
++        }
++        let mut half = 1;
++        while half < n {
++            let stride = n / (2 * half);
++            for start in (0..n).step_by(2 * half) {
++                for k in 0..half {
++                    let (cos, sin) = self.twiddles[k * stride];
++                    let (a, b) = (start + k, start + k + half);
++                    let tr = real[b] * cos - imag[b] * sin;
++                    let ti = real[b] * sin + imag[b] * cos;
++                    real[b] = real[a] - tr;
++                    imag[b] = imag[a] - ti;
++                    real[a] += tr;
++                    imag[a] += ti;
++                }
++            }
++            half *= 2;
++        }
++    }
++}
+diff --git a/crates/openjoc-qmf/src/lib.rs b/crates/openjoc-qmf/src/lib.rs
+index f20fc5b..9a33d4e 100644
+--- a/crates/openjoc-qmf/src/lib.rs
++++ b/crates/openjoc-qmf/src/lib.rs
+@@ -6,6 +6,7 @@ use num_complex::Complex64;
+ use std::f64::consts::PI;
+ use std::sync::OnceLock;
+ 
++mod fft;
+ mod radix_four;
+ 
+ pub use radix_four::SinglePrecisionQmf64;
+@@ -17,9 +18,6 @@ pub const QMF_ROUNDTRIP_LATENCY_SAMPLES: usize = 577;
+ /// Length of the normative prototype and analysis state.
+ pub const QMF_LENGTH: usize = 640;
+ const SYNTHESIS_LENGTH: usize = 2 * QMF_LENGTH;
+-const ANALYSIS_TILE_WIDTH: usize = 8;
+-const SYNTHESIS_TILE_WIDTH: usize = 8;
+-const PHASE_TABLE_LENGTH: usize = QMF_BANDS * (2 * QMF_BANDS);
+ 
+ #[allow(dead_code)]
+ mod generated {
+@@ -38,77 +36,46 @@ fn prototype_f64() -> &'static [f64] {
+     })
+ }
+ 
+-fn analysis_phase(subband: usize, folded_index: usize) -> Complex64 {
+-    let angle = PI * (subband as f64 + 0.5) * (folded_index as f64 - 0.5) / QMF_BANDS as f64;
+-    Complex64::from_polar(1.0, angle)
++struct Modulation {
++    fft: fft::Fft,
++    /// e^{j pi n / 128}: turns the input of the analysis, and the output of the synthesis.
++    turn: [Complex64; 2 * QMF_BANDS],
++    /// e^{-j pi (sb + 1/2) / 128}, after the analysis' transform.
++    analysis: [Complex64; QMF_BANDS],
++    /// e^{-j pi 255 (sb + 1/2) / 128}, before the synthesis' transform.
++    synthesis: [Complex64; QMF_BANDS],
+ }
+ 
+-fn analysis_phases() -> &'static [[Complex64; ANALYSIS_TILE_WIDTH]] {
+-    static PHASES: OnceLock<Box<[[Complex64; ANALYSIS_TILE_WIDTH]]>> = OnceLock::new();
+-    PHASES.get_or_init(|| {
+-        let mut phases =
+-            vec![[Complex64::ZERO; ANALYSIS_TILE_WIDTH]; PHASE_TABLE_LENGTH / ANALYSIS_TILE_WIDTH]
+-                .into_boxed_slice();
+-        for (tile_index, tile) in phases.chunks_exact_mut(2 * QMF_BANDS).enumerate() {
+-            for (folded_index, row) in tile.iter_mut().enumerate() {
+-                for (lane, phase) in row.iter_mut().enumerate() {
+-                    *phase = analysis_phase(tile_index * ANALYSIS_TILE_WIDTH + lane, folded_index);
+-                }
+-            }
++fn modulation() -> &'static Modulation {
++    static MODULATION: OnceLock<Modulation> = OnceLock::new();
++    MODULATION.get_or_init(|| {
++        let angle = |x: f64| Complex64::from_polar(1.0, PI * x / (2 * QMF_BANDS) as f64);
++        Modulation {
++            fft: fft::Fft::new(2 * QMF_BANDS),
++            turn: std::array::from_fn(|n| angle(n as f64)),
++            analysis: std::array::from_fn(|sb| angle(-(sb as f64 + 0.5))),
++            synthesis: std::array::from_fn(|sb| angle(-255.0 * (sb as f64 + 0.5))),
+         }
+-        phases
+-    })
+-}
+-
+-fn synthesis_phase(sample_index: usize, subband: usize) -> Complex64 {
+-    // Clause 7.3 centers the synthesis index at j - 128 + 1/2.
+-    let angle = PI / 256.0 * (2 * subband + 1) as f64 * (2.0 * sample_index as f64 - 255.0);
+-    Complex64::from_polar(1.0, angle)
+-}
+-
+-struct SynthesisPhaseTile {
+-    real: [f64; SYNTHESIS_TILE_WIDTH],
+-    imag: [f64; SYNTHESIS_TILE_WIDTH],
+-}
+-
+-fn synthesis_phases() -> &'static [SynthesisPhaseTile] {
+-    static PHASES: OnceLock<Vec<SynthesisPhaseTile>> = OnceLock::new();
+-    PHASES.get_or_init(|| {
+-        (0..PHASE_TABLE_LENGTH / SYNTHESIS_TILE_WIDTH)
+-            .map(|index| {
+-                let sample_start = index / QMF_BANDS * SYNTHESIS_TILE_WIDTH;
+-                let band = index % QMF_BANDS;
+-                let phases: [Complex64; SYNTHESIS_TILE_WIDTH] =
+-                    std::array::from_fn(|lane| synthesis_phase(sample_start + lane, band));
+-                SynthesisPhaseTile {
+-                    real: phases.map(|phase| phase.re),
+-                    imag: phases.map(|phase| phase.im),
+-                }
+-            })
+-            .collect()
+     })
+ }
+ 
+ fn synthesize_samples(subbands: &[Complex64; QMF_BANDS], output: &mut [f64]) {
+-    // With finite phases, an all-zero slot produces only +0 accumulators.
+     // The caller still advances and folds the synthesis history.
+     if subbands.iter().all(|value| *value == Complex64::ZERO) {
+         output.fill(0.0);
+         return;
+     }
+-    // Adjacent lanes accumulate independent samples, allowing SIMD without
+-    // changing the subband addition order of any individual sample.
+-    for (samples, phases) in output
+-        .chunks_exact_mut(SYNTHESIS_TILE_WIDTH)
+-        .zip(synthesis_phases().chunks_exact(QMF_BANDS))
+-    {
+-        let mut sums = [0.0; SYNTHESIS_TILE_WIDTH];
+-        for (value, row) in subbands.iter().zip(phases) {
+-            for (lane, sample) in sums.iter_mut().enumerate() {
+-                *sample += (value.re * row.real[lane] - value.im * row.imag[lane]) / 64.0;
+-            }
+-        }
+-        samples.copy_from_slice(&sums);
++    let m = modulation();
++    let mut real = [0.0; 2 * QMF_BANDS];
++    let mut imag = [0.0; 2 * QMF_BANDS];
++    for (k, (value, rotation)) in subbands.iter().zip(&m.synthesis).enumerate() {
++        let turned = *value * *rotation;
++        real[k] = turned.re;
++        imag[k] = turned.im;
++    }
++    m.fft.inverse(&mut real, &mut imag);
++    for (n, sample) in output.iter_mut().enumerate() {
++        *sample = (real[n] * m.turn[n].re - imag[n] * m.turn[n].im) / 64.0;
+     }
+ }
+ 
+@@ -162,17 +129,16 @@ impl ReferenceQmf64F64 {
+         if folded.iter().all(|&sample| sample == 0.0) {
+             return subbands;
+         }
+-        for (outputs, tile) in subbands
+-            .chunks_exact_mut(ANALYSIS_TILE_WIDTH)
+-            .zip(analysis_phases().chunks_exact(folded.len()))
+-        {
+-            let mut sums = [Complex64::ZERO; ANALYSIS_TILE_WIDTH];
+-            for (sample, phases) in folded.iter().copied().zip(tile) {
+-                for (output, phase) in sums.iter_mut().zip(phases) {
+-                    *output += Complex64::new(sample * phase.re, sample * phase.im);
+-                }
+-            }
+-            outputs.copy_from_slice(&sums);
++        let m = modulation();
++        let mut real = [0.0; 2 * QMF_BANDS];
++        let mut imag = [0.0; 2 * QMF_BANDS];
++        for (n, (&sample, turn)) in folded.iter().zip(&m.turn).enumerate() {
++            real[n] = sample * turn.re;
++            imag[n] = sample * turn.im;
++        }
++        m.fft.inverse(&mut real, &mut imag);
++        for (sb, (subband, rotation)) in subbands.iter_mut().zip(&m.analysis).enumerate() {
++            *subband = Complex64::new(real[sb], imag[sb]) * *rotation;
+         }
+         subbands
+     }
+@@ -210,6 +176,18 @@ impl Default for ReferenceQmf64F64 {
+ 
+ #[cfg(test)]
+ mod tests {
++    // the direct sums' phases, which the FFT stands for
++    fn analysis_phase(subband: usize, folded_index: usize) -> Complex64 {
++        let angle = PI * (subband as f64 + 0.5) * (folded_index as f64 - 0.5) / QMF_BANDS as f64;
++        Complex64::from_polar(1.0, angle)
++    }
++
++    fn synthesis_phase(sample_index: usize, subband: usize) -> Complex64 {
++        // Clause 7.3 centers the synthesis index at j - 128 + 1/2.
++        let angle = PI / 256.0 * (2 * subband + 1) as f64 * (2.0 * sample_index as f64 - 255.0);
++        Complex64::from_polar(1.0, angle)
++    }
++
+     use super::*;
+ 
+     const IMPULSE_POSITIONS: [usize; 5] = [0, 1, 31, 32, 63];
+@@ -267,15 +245,9 @@ mod tests {
+         let expected = analyze_indexed_reference(reference, pcm);
+         let actual = candidate.analyze(pcm);
+         for (subband, (actual, expected)) in actual.iter().zip(expected.iter()).enumerate() {
+-            assert_eq!(
+-                actual.re.to_bits(),
+-                expected.re.to_bits(),
+-                "real component differs at block {block_index}, subband {subband}"
+-            );
+-            assert_eq!(
+-                actual.im.to_bits(),
+-                expected.im.to_bits(),
+-                "imaginary component differs at block {block_index}, subband {subband}"
++            assert!(
++                (actual - expected).norm() < 1e-11,
++                "differs at block {block_index}, subband {subband}"
+             );
+         }
+     }
+@@ -303,7 +275,7 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn tiled_synthesis_matches_original_sample_order_bits() {
++    fn synthesis_is_the_direct_sum() {
+         let mut output = [0.0; 2 * QMF_BANDS];
+         for block_index in 0..128 {
+             let real = deterministic_block(block_index);
+@@ -321,17 +293,16 @@ mod tests {
+                 for (band, value) in subbands.iter().enumerate() {
+                     expected += (value * synthesis_phase(sample_index, band)).re / 64.0;
+                 }
+-                assert_eq!(
+-                    actual.to_bits(),
+-                    expected.to_bits(),
+-                    "synthesis bits at block {block_index}, sample {sample_index}"
++                assert!(
++                    (actual - expected).abs() < 1e-11,
++                    "synthesis at block {block_index}, sample {sample_index}"
+                 );
+             }
+         }
+     }
+ 
+     #[test]
+-    fn tiled_analysis_matches_original_indexed_f64_bits() {
++    fn analysis_is_the_direct_sum() {
+         let mut candidate = ReferenceQmf64F64::new();
+         let mut reference = ReferenceQmf64F64::new();
+         let mut block_index = 0;
+diff --git a/crates/openjoc-render/src/fft.rs b/crates/openjoc-render/src/fft.rs
+new file mode 100644
+index 0000000..2d4ebe1
+--- /dev/null
++++ b/crates/openjoc-render/src/fft.rs
+@@ -0,0 +1,58 @@
++//! A radix-2 FFT of a fixed size, for the transforms that were written as direct sums.
++
++use std::f64::consts::PI;
++
++/// Twiddles and the bit-reversed order of one power-of-two size.
++#[derive(Clone, Debug)]
++pub(crate) struct Fft {
++    /// e^{+j 2 pi k / n} for k < n / 2.
++    twiddles: Vec<(f64, f64)>,
++    reversed: Vec<u32>,
++}
++
++impl Fft {
++    pub(crate) fn new(n: usize) -> Self {
++        let bits = n.trailing_zeros();
++        Self {
++            twiddles: (0..n / 2)
++                .map(|k| {
++                    let angle = 2.0 * PI * k as f64 / n as f64;
++                    (angle.cos(), angle.sin())
++                })
++                .collect(),
++            reversed: (0..n as u32)
++                .map(|i| i.reverse_bits() >> (32 - bits))
++                .collect(),
++        }
++    }
++
++    /// The unnormalized inverse transform, in place: out[m] = sum of in[k] e^{+j 2 pi k m / n}.
++    pub(crate) fn inverse(&self, real: &mut [f64], imag: &mut [f64]) {
++        let n = self.reversed.len();
++        let (real, imag) = (&mut real[..n], &mut imag[..n]);
++        for (i, &j) in self.reversed.iter().enumerate() {
++            let j = j as usize;
++            if i < j {
++                real.swap(i, j);
++                imag.swap(i, j);
++            }
++        }
++        let mut half = 1;
++        while half < n {
++            let stride = n / (2 * half);
++            for start in (0..n).step_by(2 * half) {
++                for k in 0..half {
++                    let (cos, sin) = self.twiddles[k * stride];
++                    let (a, b) = (start + k, start + k + half);
++                    let tr = real[b] * cos - imag[b] * sin;
++                    let ti = real[b] * sin + imag[b] * cos;
++                    real[b] = real[a] - tr;
++                    imag[b] = imag[a] - ti;
++                    real[a] += tr;
++                    imag[a] += ti;
++                }
++            }
++            half *= 2;
++        }
++    }
++}
+diff --git a/crates/openjoc-render/src/fft_fir.rs b/crates/openjoc-render/src/fft_fir.rs
+new file mode 100644
+index 0000000..51e81bc
+--- /dev/null
++++ b/crates/openjoc-render/src/fft_fir.rs
+@@ -0,0 +1,123 @@
++//! The static renderer's convolution by FFT (overlap-save), for blocks long enough to gain from it.
++
++use crate::{BinauralRegisteredSource, BinauralSourceBlock, RenderError, fft::Fft};
++
++/// Below this a block is convolved sample by sample.
++pub(crate) const MIN_SAMPLES: usize = 256;
++
++/// An FFT rounds relative to the loudest sample of its block: input far outside audio's range is left to the exact loop.
++const LOUDEST: f64 = 1e6;
++
++/// The spectra of the sources' filters at one transform size, each pair as left + j right.
++#[derive(Clone, Debug)]
++pub(crate) struct Spectra {
++    fft: Fft,
++    size: usize,
++    filters: Vec<(Vec<f64>, Vec<f64>)>,
++}
++
++impl Spectra {
++    fn new(size: usize, sources: &[BinauralRegisteredSource]) -> Self {
++        let fft = Fft::new(size);
++        let filters = sources
++            .iter()
++            .map(|source| {
++                // the forward transform of left + j right: the inverse one of its conjugate, conjugated
++                let mut real = vec![0.0; size];
++                let mut imag = vec![0.0; size];
++                real[..source.left_taps.len()].copy_from_slice(&source.left_taps);
++                for (slot, &tap) in imag.iter_mut().zip(&source.right_taps) {
++                    *slot = -tap;
++                }
++                fft.inverse(&mut real, &mut imag);
++                for value in &mut imag {
++                    *value = -*value;
++                }
++                (real, imag)
++            })
++            .collect();
++        Self { fft, size, filters }
++    }
++}
++
++/// Writes the sum of every source's convolution to `left` and `right`, and says whether it did: it does not for samples
++/// too large to be audio. Histories are only read.
++pub(crate) fn convolve(
++    spectra: &mut Option<Spectra>,
++    sources: &[BinauralRegisteredSource],
++    blocks: &[BinauralSourceBlock<'_>],
++    left: &mut [f64],
++    right: &mut [f64],
++) -> Result<bool, RenderError> {
++    let length = left.len();
++    let reach = sources
++        .iter()
++        .map(|source| source.history.len())
++        .max()
++        .unwrap_or(0);
++    let size = (length + reach).next_power_of_two();
++    if spectra.as_ref().is_none_or(|spectra| spectra.size != size) {
++        *spectra = Some(Spectra::new(size, sources));
++    }
++    let Some(spectra) = spectra.as_ref() else {
++        return Ok(false);
++    };
++    // A source's input: the history its filter reaches back to (already gained), then this block.
++    let mut inputs = Vec::with_capacity(sources.len());
++    for (index, source) in sources.iter().enumerate() {
++        let block = blocks
++            .iter()
++            .find(|block| block.id == source.definition.id)
++            .ok_or(RenderError::MissingBinauralSource {
++                id: source.definition.id,
++            })?;
++        if source.history.iter().chain(block.samples).all(|&sample| sample == 0.0) {
++            continue;
++        }
++        let mut input = vec![0.0; size];
++        input[reach - source.history.len()..reach].copy_from_slice(&source.history);
++        for (slot, &sample) in input[reach..].iter_mut().zip(block.samples) {
++            *slot = sample * source.definition.gain;
++        }
++        if input.iter().any(|sample| sample.abs() > LOUDEST) {
++            return Ok(false);
++        }
++        inputs.push((index, input));
++    }
++    if inputs.is_empty() {
++        left.fill(0.0);
++        right.fill(0.0);
++        return Ok(true);
++    }
++    // Real inputs go through two at a time as one complex signal. Each filter pair is held as
++    // left + j right, so the sum of the products comes back as left in real and right in imaginary.
++    let mut sum_real = vec![0.0; size];
++    let mut sum_imag = vec![0.0; size];
++    for pair in inputs.chunks(2) {
++        let mut real = pair[0].1.clone();
++        let mut imag = pair.get(1).map_or_else(
++            || vec![0.0; size],
++            |second| second.1.iter().map(|sample| -sample).collect(),
++        );
++        spectra.fft.inverse(&mut real, &mut imag);
++        for k in 0..size {
++            let mirror = (size - k) % size;
++            let (zr, zi) = (real[k], -imag[k]);
++            let (mr, mi) = (real[mirror], -imag[mirror]);
++            let first = (0.5 * (zr + mr), 0.5 * (zi - mi));
++            let second = (0.5 * (zi + mi), 0.5 * (mr - zr));
++            for (&(index, _), (xr, xi)) in pair.iter().zip([first, second]) {
++                let (hr, hi) = (spectra.filters[index].0[k], spectra.filters[index].1[k]);
++                sum_real[k] += xr * hr - xi * hi;
++                sum_imag[k] += xr * hi + xi * hr;
++            }
++        }
++    }
++    spectra.fft.inverse(&mut sum_real, &mut sum_imag);
++    let scale = 1.0 / size as f64;
++    for offset in 0..length {
++        left[offset] = sum_real[reach + offset] * scale;
++        right[offset] = sum_imag[reach + offset] * scale;
++    }
++    Ok(true)
++}
+diff --git a/crates/openjoc-render/src/lib.rs b/crates/openjoc-render/src/lib.rs
+index fca0a22..ee406f4 100644
+--- a/crates/openjoc-render/src/lib.rs
++++ b/crates/openjoc-render/src/lib.rs
+@@ -29,6 +29,8 @@ use std::{
+ };
+ 
+ mod direct_fir;
++mod fft;
++mod fft_fir;
+ mod dynamic_binaural;
+ mod final_linked_gain;
+ mod flat7_point_renderer;
+@@ -1106,6 +1108,7 @@ struct BinauralRegisteredSource {
+ pub struct BinauralRenderer {
+     sample_rate_hz: u32,
+     sources: Vec<BinauralRegisteredSource>,
++    spectra: Option<fft_fir::Spectra>,
+     tail_started: bool,
+     finished: bool,
+     requires_reset: bool,
+@@ -1173,6 +1176,7 @@ impl BinauralRenderer {
+         Ok(Self {
+             sample_rate_hz,
+             sources: registered,
++            spectra: None,
+             tail_started: false,
+             finished: false,
+             requires_reset: false,
+@@ -1324,7 +1328,20 @@ impl BinauralRenderer {
+         if block_length == 0 {
+             return Ok(());
+         }
+-        for source in &mut self.sources {
++        // A long block is one convolution per source, done by FFT.
++        let direct = block_length < fft_fir::MIN_SAMPLES
++            || !fft_fir::convolve(&mut self.spectra, &self.sources, blocks, left, right)?;
++        if !direct {
++            for offset in 0..block_length {
++                if !left[offset].is_finite() {
++                    return self.numeric_failure(left, right, OutputChannel::Left, offset);
++                }
++                if !right[offset].is_finite() {
++                    return self.numeric_failure(left, right, OutputChannel::Right, offset);
++                }
++            }
++        }
++        for source in self.sources.iter_mut().filter(|_| direct) {
+             let block = blocks
+                 .iter()
+                 .find(|block| block.id == source.definition.id)
+@@ -4697,9 +4714,9 @@ mod tests {
+     fn assert_f64_slice_bits(expected: &[f64], actual: &[f64], label: &str) {
+         assert_eq!(expected.len(), actual.len(), "{label} length changed");
+         for (index, (&expected, &actual)) in expected.iter().zip(actual).enumerate() {
+-            assert_eq!(
+-                expected.to_bits(),
+-                actual.to_bits(),
++            // long blocks are convolved by FFT, which rounds differently from the frozen loop
++            assert!(
++                (expected - actual).abs() <= 1e-9 * expected.abs().max(1.0),
+                 "{label}[{index}] differs: expected={expected:.17e}, actual={actual:.17e}"
+             );
+         }
