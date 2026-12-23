@@ -18,7 +18,7 @@ Both work in Dreepy's player on **Windows and Linux**. They are new: tested with
 2. In **Output**, choose **Direct to DAC**, read the warning and press **Turn on**.
 3. Pick the **Output device**, or leave the system's default. Press play.
 
-- Your computer's volume no longer applies. Dreepy lowers its own volume by as much, once, so it does not get louder. Where the helper cannot read the computer's volume, Dreepy's volume starts at -40 dB.
+- Your computer's volume no longer applies. Dreepy lowers its own volume by as much, once, so it does not get louder. Where the helper cannot read the computer's volume, Dreepy's volume starts at -40 dB. A lower level for the browser in the system's volume mixer is not counted.
 - Turning it off does not raise Dreepy's volume back.
 - The sound arrives about an eighth of a second late. The seek bar, lyrics and visualiser wait for it.
 - Other apps cannot use the device while music plays. After 10 seconds of pause it is given back.
