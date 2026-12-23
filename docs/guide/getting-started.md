@@ -14,7 +14,7 @@ To install it as an app, press **Install** under **Install app** on the home pag
 
 ## 2. Add music
 
-1. Click the books button in the player bar, or open Settings, **Advanced**, **Library**.
+1. Click the books button in the player bar, or open Settings, **Library**.
 2. Click **Add Folders** to pick a folder, or **Add Songs** to pick files.
 3. Dreepy scans them. Your files are never changed.
 
@@ -40,7 +40,7 @@ Press **Set**, turn the slider until the music is loud to you, and press **This 
 
 **Why this loud** lists each step from the song to your ear: the song, how it is evened out, your loud, the system volume, your volume, and what holds the sound back, if anything does.
 
-**Advanced** on the same page has the headphones' numbers, the **Volume limit** (60% by default: above it the sound is cut), the preamp in dB and your volume markers.
+Below that, the same page has the headphones' numbers, the **Volume limit** (60% by default: above it the sound is cut), the preamp in dB and your volume markers.
 
 ## Profiles
 
@@ -60,7 +60,7 @@ If you used Dreepy before, your EQ profile and gear profile in use are now one p
 
 By default Dreepy only changes the music you play in it. To change other tabs or the whole computer, see [Where it works](modes.md). Settings (the gear button in the player bar) opens one page, **Sound**:
 
-- On the left, the graph, **Boost** and its switch, and **Hold for original**: hold it (mouse, finger, Space or Enter) to hear the music without the boost, the equalizer and the convolution. It is there with the music player, not for Browser or Whole computer.
-- On the right, where Dreepy works, what you listen on, **Loudness**, **Set by ear**, **Equalizer**, **Spatial audio**, and **Advanced** with everything else.
+- On the left, the graph, **Boost** and its switch, and **Hold for original**: hold it (mouse, finger, Space or Enter) to hear the music without the boost, the equalizer and the convolution. It is there with the music player, not for Browser or Whole computer. Under it, the [Magic finder](volume-boost.md#magic-finder).
+- On the right, where Dreepy works, what you listen on, **Loudness**, **Set by ear**, **Equalizer** (each filter has a switch here; the rest is under **Full equalizer**), **Spatial audio**, **Library**, and **Advanced** with everything else.
 
 ![Settings, Sound](../screenshots/sound.webp)

@@ -42,7 +42,7 @@ If you saved a [Set by ear](set-by-ear.md) result, pick it under **Set by ear do
 
 ## Markers
 
-Markers are levels at your ear that you name yourself. Each [profile](getting-started.md#profiles) has its own. Set them under Settings, **Loudness**, **Advanced**, **Volume markers**.
+Markers are levels at your ear that you name yourself. Each [profile](getting-started.md#profiles) has its own. Set them under Settings, **Loudness**, **Volume markers**.
 
 ![Volume markers](../screenshots/markers.webp)
 
@@ -60,7 +60,7 @@ Markers are levels at your ear that you name yourself. Each [profile](getting-st
 
 The built-in profile has **Bass** and **Treble**. Each has a switch and one slider: the most it adds when you listen quietly.
 
-**Edit** shows the rest. Set by ear and Automatic fit fill these in for you:
+**Edit** shows the rest. Set by ear and the Magic finder fill these in for you:
 
 ![A group's details](../screenshots/boost-edit.webp)
 
@@ -68,7 +68,17 @@ The built-in profile has **Bass** and **Treble**. Each has a switch and one slid
 - a **Curve** (Power by default) and its **Power**: how fast the boost grows as you turn down;
 - **Full below**: the second slider, a volume. At and below it the group has its full boost, above it the boost shrinks to nothing at 100%. It takes a marker when you come near one, shows its name and moves with that marker.
 
-**Add group** adds one. Changes apply at once. **Automatic fit** works the values out from how hearing changes with volume (ISO 226). It and a Set by ear result set the amount back to 100%.
+**Add group** adds one. Changes apply at once. A Set by ear result sets the amount back to 100%.
+
+## Magic finder
+
+A card on the Sound page works the group values out from how hearing changes with volume (ISO 226). It asks for three things:
+
+1. **Your IEM (or headphones, or speakers) and amp**: sensitivity in dB/Vrms, or in dB/mW with the impedance, and the amp's output in Vrms. Or type the loudest level in dB if you know it.
+2. **System volume**: it has to be read, which takes the [helper](helper.md). The card shows the level at your ear now.
+3. **The volume that sounds right to you**, in dB at your ear. **Use the volume now** takes the level playing now.
+
+**Find my values** puts the result in the profile in use and sets the amount back to 100%; **Undo** takes it back. A boost that grows comes in over a few seconds. It is an estimate and may be inaccurate: your ears decide. It needs a computer, not a phone.
 
 ## Loud
 

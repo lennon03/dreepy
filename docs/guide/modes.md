@@ -38,7 +38,7 @@ To keep Dreepy's own slider while the helper runs, switch off **Follow the syste
 
 ## Exact gear
 
-The exact numbers of your gear (Loudness, under Advanced) only count while the system volume is followed. Without it, Dreepy estimates how loud it is. It gives your exact numbers back when the system volume is followed again.
+The exact numbers of your gear (Loudness, under Headphones) only count while the system volume is followed. Without it, Dreepy estimates how loud it is. It gives your exact numbers back when the system volume is followed again.
 
 ## Nothing is applied twice
 
