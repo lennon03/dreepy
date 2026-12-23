@@ -31,7 +31,7 @@
   const problem = $derived(refused ?? (mode !== "off" && info ? problemOf(mode, info) : null));
   const label = $derived(bitLabel());
   const s = $derived(mode === "direct" ? direct.status : null);
-  const now = $derived(s?.output ? `${s.output.rate / 1000} kHz, ${s.output.bits}-bit${s.output.float ? " float" : ""}${s.device ? `, ${s.device}` : ""}. Delay ${Math.round(direct.delaySec * 1000)} ms` : null);
+  const now = $derived(s?.output ? `${s.output.rate / 1000} kHz, ${s.output.bits}-bit${s.output.float ? " float" : ""}${s.device ? `, ${s.device}` : ""}${direct.delaySec ? `. Delay ${Math.round(direct.delaySec * 1000)} ms` : ""}` : null);
 
   $effect(() => {
     if (mode === "off") return;

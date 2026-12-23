@@ -1,6 +1,6 @@
 // Direct to DAC, the audio thread's side (built to /direct-worklet.js): the finished sound goes out of this node in chunks, to the
 // worker that sends it to the helper. Its own output is silence.
-import { Tap } from "../../shared/direct";
+import { Tap } from "../../shared/direct-tap";
 
 declare const AudioWorkletProcessor: { new (): { readonly port: MessagePort } };
 declare function registerProcessor(name: string, processor: unknown): void;

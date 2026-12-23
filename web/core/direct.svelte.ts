@@ -1,7 +1,8 @@
 // Direct to DAC, the page's side: the finished sound of the engine (every effect and the volume) goes live to the helper, which
 // plays it on the device in exclusive mode (shared/output.ts has the protocol, shared/direct.ts the order of things). The browser's
 // own output is set to "none" and the graph is never connected to the speakers while this is in use.
-import { DIRECT_OFF, directStep, TAP_FRAMES, type DirectEffect, type DirectEvent, type DirectState, type Phase } from "../../shared/direct";
+import { TAP_FRAMES } from "../../shared/direct-tap";
+import { DIRECT_OFF, directStep, type DirectEffect, type DirectEvent, type DirectState, type Phase } from "../../shared/direct";
 import { HELPER_PORT } from "../../shared/helper";
 import type { OutputInfo, OutputStatus } from "../../shared/output";
 import type { WindowsVolume } from "../../shared/types";
@@ -105,7 +106,7 @@ function heard(s: OutputStatus): void {
     return;
   }
   answered?.(null);
-  if (s.delayMs != null) {
+  if (s.delayMs != null && s.state === "playing") { // (paused or stopped, the buffer is empty: not the delay of music)
     const delay = s.delayMs / 1000 + TAP_FRAMES / host.engine.sampleRate;
     // small changes are the buffer breathing: the picture and the seek bar must not follow them
     if (Math.abs(delay - direct.delaySec) > 0.025) { direct.delaySec = delay; host.engine.setViewDelay(delay); }

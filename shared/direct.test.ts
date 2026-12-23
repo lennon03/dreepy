@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { PLAYER_MIN_DB } from "./defaults";
-import { DIRECT_OFF, directStep, heardTime, quieterThanFull, Tap, volumeOnEntering, type DirectEffect, type DirectEvent, type DirectState } from "./direct";
+import { DIRECT_OFF, directStep, heardTime, quieterThanFull, volumeOnEntering, type DirectEffect, type DirectEvent, type DirectState } from "./direct";
+import { Tap } from "./direct-tap";
 
 function run(events: DirectEvent[], from: DirectState = DIRECT_OFF) {
   let s = from;

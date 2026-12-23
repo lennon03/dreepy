@@ -42,7 +42,12 @@ let spatialTick = $state(0); // counts the changes of the Atmos render (a head m
 /** Direct to DAC is in use here: chosen, in the player, not on a phone. */
 const directWanted = () => bit.direct && !mobile && hasPlayer(currentPlace());
 /** What was heard last was quieter than a file at full level: bit-perfect asks before it starts (the guard). */
-let quieter = false;
+let quieter = ((): boolean => { try { return localStorage.getItem("dreepy.quieter") === "1"; } catch { return false; } })(); // kept over a reload
+function setQuieter(q: boolean) {
+  if (q === quieter) return;
+  quieter = q;
+  try { localStorage.setItem("dreepy.quieter", q ? "1" : "0"); } catch {}
+}
 
 /** Creates the audio chain (user gesture). Gains are set at their final values while the output is silent. */
 function startEngine() {
@@ -574,14 +579,14 @@ class Player {
     if (token !== this.token) return;
     if (!hasPlayer(currentPlace())) return void this.pause();
     this.playing = true;
-    if (this.deck === helperAudio) quieter = false;
+    if (this.deck === helperAudio) setQuieter(false);
     else engine.release(app.audio);
     this.syncMediaSession();
   }
 
   /** The person answered the guard: play at full level. */
   playFull() {
-    quieter = false;
+    setQuieter(false);
     this.toggle();
   }
 
@@ -591,7 +596,7 @@ class Player {
     const v = app.systemReading, l = app.audio;
     // a system volume that cannot be read may be low: counted as quieter
     const systemDb = direct.shifted ? 0 : v.available ? (v.muted ? -100 : v.db - v.maxDb) : -1;
-    if (quieterThanFull({ playerDb: l.playerVolumeDb, replayGainDb: l.replayGainDb, cutDb: Math.min(0, l.capCutDb) + Math.min(0, l.clipCutDb), systemDb, silent: l.silent })) quieter = true;
+    if (quieterThanFull({ playerDb: l.playerVolumeDb, replayGainDb: l.replayGainDb, cutDb: Math.min(0, l.capCutDb) + Math.min(0, l.clipCutDb), systemDb, silent: l.silent })) setQuieter(true);
   }
 
   /** Off, Direct to DAC or bit-perfect (the setting in Advanced). The music pauses: what comes next is played by a click. */

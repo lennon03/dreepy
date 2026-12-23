@@ -68,7 +68,7 @@ impl DeviceProvider for Fake {
 
 impl Device for Fake {
     fn open_device(&mut self, format: FormatInfo) -> Result<Box<dyn OutputStream>, OpenError> {
-        let capture = self.capture.as_ref().and_then(|path| File::create(path).ok());
+        let capture = self.capture.as_ref().and_then(|path| std::fs::OpenOptions::new().create(true).append(true).open(path).ok());
         let rate = f64::from(format.sample_rate) * (1.0 + self.ppm * 1e-6);
         let capacity = format.sample_rate as usize / 5;
         Ok(Box::new(FakeStream { spec: self.clone(), rate, capacity, fill: 0.0, since: None, played: 0.0, capture }))
