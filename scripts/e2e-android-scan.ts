@@ -1,0 +1,178 @@
+// `bun run build:android && bun scripts/e2e-android-scan.ts`
+// The Android app's song discovery in Chromium, with Folders and the media index (SongIndex) faked: permission refused, an index that
+// disagrees with a file, a song pressed before its file was read, and a scan cut off by closing the app. Needs `playwright`, Chromium
+// (BROWSER=<path>) and ffmpeg. The files are silent and the browser is muted.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const APP = join(import.meta.dir, "..", "dist", "android");
+const req = createRequire(import.meta.url);
+let chromium: any;
+for (const p of [undefined, "/opt/node-tools/node_modules", "/opt/node22/lib/node_modules"]) { try { chromium = req(p ? req.resolve("playwright", { paths: [p] }) : "playwright").chromium; break; } catch {} }
+if (!chromium) throw new Error("playwright is not installed");
+if (!existsSync(join(APP, "app.js"))) throw new Error("run `bun run build:android` first");
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// six songs whose tags say "Real NN" and a gain of -9 dB; the index calls them "Quick NN" and knows the last one by a wrong size
+const LIB = mkdtempSync(join(tmpdir(), "dreepy-scan-"));
+mkdirSync(join(LIB, "Album"));
+const names = [1, 2, 3, 4, 5, 6].map((n) => `0${n}.flac`);
+for (const [i, name] of names.entries())
+  execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=stereo", "-t", "20", "-metadata", `title=Real 0${i + 1}`, "-metadata", "artist=Someone", "-metadata", "REPLAYGAIN_TRACK_GAIN=-9.0 dB", join(LIB, "Album", name)]);
+const stat = (name: string) => statSync(join(LIB, "Album", name));
+const entries = (id: string) => id === "primary:Music"
+  ? [{ id: "primary:Music/Album", uri: "Album", name: "Album", dir: true, size: 0, mtime: 0, mime: "" }]
+  : names.map((name) => ({ id: `${id}/${name}`, uri: `Album/${name}`, name, dir: false, size: stat(name).size, mtime: Math.round(stat(name).mtimeMs), mime: "audio/flac" }));
+const rows = names.map((name, i) => ({ path: `Album/${name}`, size: stat(name).size + (i === 5 ? 1 : 0), mtime: Math.floor(stat(name).mtimeMs / 1000), title: `Quick 0${i + 1}`, artist: "Someone", duration: 20_000 }));
+
+// reads wait while `held`, except of the files let through
+let held = false, granted = true;
+const through = new Set<string>(), asked: boolean[] = [];
+let waiting: (() => void)[] = [];
+const release = (path?: string) => { if (path) through.add(path); else held = false; for (const w of waiting.splice(0)) w(); };
+const server = Bun.serve({
+  port: 0, hostname: "127.0.0.1", idleTimeout: 120,
+  async fetch(r) {
+    const p = decodeURIComponent(new URL(r.url).pathname);
+    if (p.startsWith("/_file/")) {
+      const path = p.slice("/_file/".length);
+      while (held && !through.has(path)) await new Promise<void>((done) => waiting.push(done));
+      const f = Bun.file(join(LIB, path)), m = r.headers.get("range")?.match(/bytes=(\d+)-(\d*)/);
+      if (!m) return new Response(f);
+      const from = Number(m[1]), to = Math.min(f.size, m[2] ? Number(m[2]) + 1 : f.size);
+      return new Response(f.slice(from, to), { status: 206, headers: { "content-range": `bytes ${from}-${to - 1}/${f.size}` } });
+    }
+    const f = Bun.file(join(APP, p === "/" || !/\.\w+$/.test(p) ? "index.html" : p.slice(1)));
+    return (await f.exists()) ? new Response(f, { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
+  },
+});
+
+function bridge() {
+  const w = window as any;
+  const methods = (names: string[]) => [...names.map((name) => ({ name, rtype: "promise" })), { name: "addListener", rtype: "callback" }, { name: "removeListener", rtype: "promise" }];
+  // what was asked to play, and every value a gain was given
+  w.__plays = []; w.__gains = [];
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () { w.__plays.push(this.currentSrc || this.src); return play.call(this); };
+  const value = Object.getOwnPropertyDescriptor(AudioParam.prototype, "value")!;
+  Object.defineProperty(AudioParam.prototype, "value", { ...value, set(v: number) { w.__gains.push(v); value.set!.call(this, v); } });
+  for (const m of ["setValueAtTime", "setTargetAtTime", "linearRampToValueAtTime"] as const) {
+    const was = AudioParam.prototype[m] as any;
+    (AudioParam.prototype as any)[m] = function (v: number, ...rest: unknown[]) { w.__gains.push(v); return was.call(this, v, ...rest); };
+  }
+  w.androidBridge = {};
+  w.Capacitor = {
+    PluginHeaders: [{ name: "Folders", methods: methods(["pick", "list", "check", "release"]) }, { name: "SongIndex", methods: methods(["songs"]) }, { name: "MediaControls", methods: methods(["update", "artwork"]) }, { name: "PhoneVolume", methods: methods(["read"]) }, { name: "UsbOutput", methods: methods(["devices", "open", "close", "status", "permit", "volume"]) }],
+    convertFileSrc: (uri: string) => "/_file/" + uri.split("/").map(encodeURIComponent).join("/"),
+    async nativePromise(plugin: string, method: string, o: any) {
+      if (plugin === "Folders") {
+        if (method === "pick") return { tree: "tree", id: "primary:Music", name: "Music" };
+        if (method === "list") return { entries: await w.__list(o.id) };
+        return { granted: true };
+      }
+      if (plugin === "SongIndex") return { songs: await w.__songs(o.ask) };
+      if (plugin === "PhoneVolume") return { available: false };
+      if (plugin === "UsbOutput") return { sdk: 34, devices: [] };
+      return {};
+    },
+    nativeCallback: () => Promise.resolve("1"),
+  };
+}
+
+const exe = process.env.BROWSER ?? ["/usr/bin/google-chrome", "/opt/pw-browsers/chromium"].find((p) => existsSync(p));
+const browser = await chromium.launch({ executablePath: exe, args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--no-sandbox"] });
+let failed = 0;
+const errors: string[] = [];
+const check = (ok: boolean, what: string, extra: unknown = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}${extra === "" ? "" : "  " + extra}`); if (!ok) failed++; };
+/** A new install: its own storage. */
+async function install() {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e: Error) => errors.push(e.message));
+  page.on("console", (m: any) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.exposeFunction("__list", entries);
+  await page.exposeFunction("__songs", (ask: boolean) => { asked.push(ask); return granted ? rows : []; });
+  await page.addInitScript(bridge);
+  await page.goto(`http://127.0.0.1:${server.port}/`);
+  await page.getByText("No music yet.").waitFor();
+  return { ctx, page };
+}
+/** The empty library leads to Library settings, which has the button; the phone's back button then returns. */
+async function add(page: any) {
+  await page.getByRole("button", { name: "Add Folders" }).tap();
+  await page.locator(".page").getByRole("button", { name: /Add Folder/i }).first().tap();
+  await sleep(500);
+  await page.evaluate(() => (window as any).dreepyBack());
+  await page.evaluate(() => (window as any).dreepyBack());
+  await sleep(700);
+}
+const stored = (page: any): Promise<{ title: string; unread?: boolean; trackGainDb: number | null }[]> => page.evaluate(() => new Promise((done, fail) => {
+  const open = indexedDB.open("dreepy");
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => { const all = open.result.transaction("tracks").objectStore("tracks").getAll(); all.onsuccess = () => { open.result.close(); done(all.result); }; };
+}));
+const titles = async (page: any) => (await stored(page)).map((t) => t.title).sort();
+const until = async (what: () => Promise<boolean>, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await what()) return true; return false; };
+const shown = (page: any, text: string) => page.locator("section[aria-label=Tracks]").getByText(text, { exact: true }).first();
+const REAL = names.map((_, i) => `Real 0${i + 1}`), QUICK = names.slice(0, 5).map((_, i) => `Quick 0${i + 1}`);
+
+try {
+  { // permission refused: as before, songs appear as their files are read
+    granted = false; held = true; asked.length = 0; through.clear();
+    const { ctx, page } = await install();
+    await add(page);
+    await until(async () => asked.length > 0);
+    await sleep(300);
+    check((await stored(page)).length === 0, "refused: nothing is listed before it is read");
+    release();
+    check(await until(async () => String(await titles(page)) === String(REAL)), "refused: all six are read", await titles(page));
+    await ctx.close();
+  }
+  { // granted
+    granted = true; held = true; asked.length = 0; through.clear();
+    const { ctx, page } = await install();
+    await add(page);
+    await shown(page, "Quick 05").waitFor({ timeout: 8000 });
+    check(String(await titles(page)) === String(QUICK), "five songs are listed at once, the one the index has wrong is not", await titles(page));
+    check(asked[0] === true, "adding a folder may ask for the permission");
+    await shown(page, "Quick 05").tap(); // not among the four being read
+    await sleep(800);
+    check((await page.evaluate(() => (window as any).__plays.filter((s: string) => s.startsWith("blob:")).length)) === 0, "a song whose file is not read does not play");
+    release("Album/05.flac");
+    check(await until(() => page.evaluate(() => (window as any).__plays.some((s: string) => s.startsWith("blob:")))), "it plays once it is read");
+    const five = (await stored(page)).find((t) => t.title === "Real 05");
+    check(!!five && !five.unread && five.trackGainDb === -9, "with the file's own tags and gain");
+    // -9 dB is 0.355; the fallback for a song without a gain (-8 dB) would be 0.398
+    const gains: number[] = await page.evaluate(() => (window as any).__gains);
+    check(gains.some((v) => Math.abs(v - 10 ** (-9 / 20)) < 0.001), "the gain the chain is given is the file's", gains.filter((v) => v > 0.2 && v < 0.6).slice(-4));
+    release();
+    check(await until(async () => String(await titles(page)) === String(REAL)), "then every file is read, the mismatched one added", await titles(page));
+    check((await stored(page)).every((t) => !t.unread && t.trackGainDb === -9), "and none is left unread");
+    await ctx.close();
+  }
+  { // closed in the middle of the scan
+    held = true; asked.length = 0; through.clear();
+    const { ctx, page } = await install();
+    await add(page);
+    await shown(page, "Quick 01").waitFor({ timeout: 8000 });
+    asked.length = 0;
+    await page.reload();
+    await shown(page, "Quick 01").waitFor({ timeout: 8000 });
+    release();
+    check(await until(async () => String(await titles(page)) === String(REAL)), "closed and opened again, the unread songs are read", await titles(page));
+    check((await stored(page)).every((t) => !t.unread) && asked.every((a) => !a), "without asking for the permission at launch", asked);
+    await ctx.close();
+  }
+  // the reload cuts off reads that were waiting, which is no error of the app's
+  check(!errors.filter((e) => !/Failed to fetch|ERR_ABORTED/.test(e)).length, "no errors", errors);
+} finally {
+  release();
+  await browser.close();
+  server.stop(true);
+  rmSync(LIB, { recursive: true, force: true });
+}
+console.log(failed ? `${failed} FAILED` : "all passed");
+process.exit(failed ? 1 : 0);

@@ -50,9 +50,11 @@ The web app in a Capacitor WebView (`android/`, `capacitor.config.ts`, `build-an
 
 **Parity rule: shared code does not fork.** The app fills in the browser APIs the web app already uses (`web/android/shims/`): `showDirectoryPicker` over the Storage Access Framework, `navigator.mediaSession` and `MediaMetadata`, and the phone's volume, sent as the helper's `windowsVolume` message (read only: nothing ever sets the phone's volume). What a host can replace is in `web/core/host.ts`, the switchboard; the website runs on its defaults. Only the screen is the app's own (`web/android/shell/`). Its `VIEWS` (`state.svelte.ts`) and `SHOWN` (`SettingsPages.svelte`) are exhaustive Records, so `tsc` fails when the web adds a view or a settings page until someone places it.
 
-Native plugins, in `android/app/src/main/java/app/dreepy/player/`: `FoldersPlugin`, `MediaControlsPlugin` with `PlaybackService`, `PhoneVolumePlugin`. Atmos songs use the service worker here too (`web/android/sw.js`: the spatial WAV only, nothing precached).
+**Scanning** is the shared scan of `backend-web.ts` (several files read at once; `readtags.ts` spares an MP3 without a header the full count). In the app, `host.quickTags` (`SongIndexPlugin`, `shims/songindex.ts`) lists new songs of shared storage or an SD card from Android's media index first, matched by path, size and date; it asks for the media permission when a folder is added or rescanned, never at launch. The index has no ReplayGain or Atmos, so such a record is `unread`: its file is read before it is played or measured, and an interrupted scan is finished at the next start.
 
-Build: `bun run apk` (Java 21, `ANDROID_HOME`; minSdk 26). Test: `bun test`, `bun run check`, then `bun run build:android && bun scripts/e2e-android.ts` (the screens in Chromium at a phone's size, the native plugins faked).
+Native plugins, in `android/app/src/main/java/app/dreepy/player/`: `FoldersPlugin`, `SongIndexPlugin`, `MediaControlsPlugin` with `PlaybackService`, `PhoneVolumePlugin`. Atmos songs use the service worker here too (`web/android/sw.js`: the spatial WAV only, nothing precached).
+
+Build: `bun run apk` (Java 21, `ANDROID_HOME`; minSdk 26). Test: `bun test`, `bun run check`, then `bun run build:android && bun scripts/e2e-android.ts && bun scripts/e2e-android-scan.ts` (the screens in Chromium at a phone's size, the native plugins faked).
 
 ### USB DAC output (`web/android/usb/`, `UsbOutputPlugin.java`, `player/usb/`)
 
