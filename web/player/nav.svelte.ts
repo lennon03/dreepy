@@ -30,13 +30,13 @@ export const SIDEBAR_VIS = [["gain", "Volume"], ["bars", "Bars"], ["wave", "Wave
 export type SidebarVis = (typeof SIDEBAR_VIS)[number][0];
 type Panel = keyof typeof SIZES;
 interface Saved {
-  collapsed: boolean; queueOpen: boolean; /** Shown in the queue's place. */ lyricsOpen: boolean; /** Lyrics may be looked up on lrclib.net. */ lyricsWeb: boolean; albumGrid: boolean; /** The look of the Spatial audio view. */ room: "studio" | "living" | "ring"; /** In the living room. */ roomWalls: boolean; roomSpeakers: boolean; sidebarVis: SidebarVis;
+  collapsed: boolean; queueOpen: boolean; /** Shown in the queue's place. */ lyricsOpen: boolean; /** Lyrics may be looked up on lrclib.net. */ lyricsWeb: boolean; albumGrid: boolean; /** The look of the Spatial audio view. */ room: "studio" | "living" | "ring"; /** Where each look was last seen from. */ seen: Partial<Record<"studio" | "living" | "ring", "room" | "listener" | "above">>; /** In the living room. */ roomWalls: boolean; roomSpeakers: boolean; sidebarVis: SidebarVis;
   /** Set by ear: plot dots, or compare versions; and the graph of the second. */ earWay: "plot" | "compare"; earGraph: "detailed" | "simple";
   size: Record<Panel, number>; sort: Record<string, Sort>; cols: Record<string, Record<string, number>>;
 }
 const KEY = "sev-ui";
 function load(): Saved {
-  const d: Saved = { collapsed: false, queueOpen: true, lyricsOpen: false, lyricsWeb: false, albumGrid: true, room: "studio", roomWalls: true, roomSpeakers: true, sidebarVis: "gain", earWay: "plot", earGraph: "detailed", size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
+  const d: Saved = { collapsed: false, queueOpen: true, lyricsOpen: false, lyricsWeb: false, albumGrid: true, room: "studio", seen: {}, roomWalls: true, roomSpeakers: true, sidebarVis: "gain", earWay: "plot", earGraph: "detailed", size: { sidebar: 225, queue: 275, left: 275, right: 250 }, sort: {}, cols: {} };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>;
     return { ...d, ...s, size: { ...d.size, ...s.size } };

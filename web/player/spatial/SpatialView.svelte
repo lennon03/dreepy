@@ -22,7 +22,14 @@
 
   const living = $derived(nav.ui.room === "living");
   const ring = $derived(nav.ui.room === "ring");
-  let ringBox = $state<HTMLDivElement>(), spot = $state<"room" | "listener" | "above">("room"), light = $state.raw<{ go(s: string): void; wake(): void; stop(): void } | null>(null);
+  // each look is seen from where it was last seen from
+  const spot = $derived(nav.ui.seen[nav.ui.room] ?? "room");
+  function see(v: "room" | "listener" | "above") {
+    nav.ui.seen = { ...nav.ui.seen, [nav.ui.room]: v };
+    if (ring) light?.go(v);
+    else { eye.go(v); moved(); }
+  }
+  let ringBox = $state<HTMLDivElement>(), light = $state.raw<{ go(s: string): void; wake(): void; stop(): void } | null>(null);
   $effect(() => {
     const box = ringBox;
     if (!box) return;
@@ -81,7 +88,7 @@
       const was = Math.hypot(p.x - q.x, p.y - q.y), now = Math.hypot(e.clientX - q.x, e.clientY - q.y);
       eye.pan((-dx / 2) * eye.k, (dy / 2) * eye.k);
       if (was > 20) eye.zoom(now / was, (e.clientX + q.x) / 2 - r.left, (e.clientY + q.y) / 2 - r.top);
-    } else if (held.size === 1) eye.turn(-dx * TURN, dy * TURN);
+    } else if (held.size === 1) { const s = eye.to.inside ? -0.72 * TURN : TURN; eye.turn(-dx * s, dy * s); } // from the head, what is under the finger follows it
     far = STEADY;
     p.x = e.clientX; p.y = e.clientY;
     dragging = true;
@@ -102,8 +109,9 @@
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
   function back() { eye.back(); moved(); }
+  const arrow = (az: number, pitch: number) => { const s = eye.to.inside ? -1 : 1; eye.turn(s * az, s * pitch); };
   const keys: Record<string, () => void> = {
-    ArrowLeft: () => eye.turn(-0.12, 0), ArrowRight: () => eye.turn(0.12, 0), ArrowUp: () => eye.turn(0, 0.08), ArrowDown: () => eye.turn(0, -0.08), "+": () => eye.zoom(1.2), "=": () => eye.zoom(1.2), "-": () => eye.zoom(1 / 1.2), "0": () => eye.back(),
+    ArrowLeft: () => arrow(-0.12, 0), ArrowRight: () => arrow(0.12, 0), ArrowUp: () => arrow(0, 0.08), ArrowDown: () => arrow(0, -0.08), "+": () => eye.zoom(1.2), "=": () => eye.zoom(1.2), "-": () => eye.zoom(1 / 1.2), "0": () => eye.back(),
   };
   function key(e: KeyboardEvent) {
     const f = !e.ctrlKey && !e.metaKey && !e.altKey && keys[e.key];
@@ -115,6 +123,7 @@
   const parts = () => ({ walls: nav.ui.roomWalls, speakers: nav.ui.roomSpeakers });
   let made = $state.raw<Room | null>(null);
   $effect(() => { eye.raised = living && nav.ui.roomSpeakers; eye.furnished = living; eye.update(); });
+  $effect(() => { const look = nav.ui.room; if (look !== "ring") untrack(() => { eye.go(nav.ui.seen[look] ?? "room", true); moved(); }); });
   $effect(() => { const p = parts(); if (made) { made.show(p); monitor.redraw(); } });
   // a stereo song's two speakers come closer; at once when the view opens
   $effect(() => { eye.to.pair = player.current && !player.current.spatial ? 1 : 0; if (!untrack(() => made)) eye.step(0, true); monitor.wake(); });
@@ -157,6 +166,25 @@
   $effect(() => { const s = player.solo; display.only(s, !!s && isolation.only === "speakers"); monitor.redraw(); });
   $effect(() => { player.playing; player.current; monitor.follow(); });
 
+  // in full screen the controls and Ring's names (and the pointer) leave after a while without a move, a touch or a key. Only from the eye:
+  // they stay in the page for a screen reader, and they stay while the keyboard is on one of them or a menu is open.
+  const IDLE_MS = 3000;
+  let idle = $state(false);
+  $effect(() => {
+    if (!full) return;
+    let t = 0;
+    const held = () => { const a = document.activeElement; return !!a && a.tagName !== "CANVAS" && !!view?.contains(a) && a.matches(":focus-visible"); };
+    const stir = () => {
+      idle = false;
+      clearTimeout(t);
+      t = window.setTimeout(() => { if (held() || nav.menu || nav.popover || nav.confirm) stir(); else idle = true; }, IDLE_MS);
+    };
+    const signs = ["pointermove", "pointerdown", "keydown", "wheel", "focusin"] as const;
+    for (const s of signs) window.addEventListener(s, stir, { capture: true, passive: true });
+    stir();
+    return () => { clearTimeout(t); idle = false; for (const s of signs) window.removeEventListener(s, stir, { capture: true }); };
+  });
+
   function fullscreen() {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void view?.requestFullscreen().catch(() => {});
@@ -169,7 +197,7 @@
 </script>
 <svelte:window onkeydown={onkey} />
 <svelte:document onfullscreenchange={() => (full = document.fullscreenElement === view)} />
-<div class="room" class:full class:living bind:this={view}>
+<div class="room" class:full class:living class:idle bind:this={view}>
   {#snippet button()}{#if turned && !ring}<button class="nav-btn" onclick={back} use:tip={"Back to the usual angle"}><Icon name="refresh" /></button>{/if}<button class="nav-btn" onclick={fullscreen} use:tip={full ? "Leave full screen" : "Full screen"}><Icon name={full ? "minimize" : "maximize"} /></button>{/snippet}
   {#snippet isolate()}
     <div class="looks"><Seg label="Look" value={nav.ui.room} options={[{ id: "studio", label: "Studio" }, { id: "living", label: "Living room" }, { id: "ring", label: "Ring" }]} onpick={(v) => (nav.ui.room = v)} /></div>
@@ -180,18 +208,18 @@
   {:else}<ViewHeader title={spatial || !player.current ? "Spatial audio" : "Stereo"}>{#snippet rights()}{@render isolate()}<div class="nav-group">{@render button()}</div>{/snippet}</ViewHeader>{/if}
   <div class="stage" class:waiting={monitor.waiting} bind:this={stage}>
     {#if ring}<div class="ring" bind:this={ringBox}></div>
-    <div class="spots"><Seg label="Seen from" value={spot} options={[{ id: "room", label: "Room" }, { id: "listener", label: "Listener" }, { id: "above", label: "Above" }]} onpick={(v) => { spot = v; light?.go(v); }} /></div>
     {:else}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the Isolation tab does the clicks' work with the keyboard; the arrows turn) -->
     {#key living}<canvas bind:this={canvas} class:hit={!!over && spatial} class:dragging tabindex="0" use:wheel onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { if (!held.size) point(null); }}
       ondblclick={(e) => { if (!at(e)) back(); }} onkeydown={key} aria-label="The room with the levels of its speakers. Arrow keys turn it, plus and minus zoom, 0 goes back"></canvas>{/key}
     {#if living}<div class="parts">
       <button class:lit={nav.ui.roomSpeakers} aria-pressed={nav.ui.roomSpeakers} onclick={() => (nav.ui.roomSpeakers = !nav.ui.roomSpeakers)}>Speakers</button>
-      <button class:lit={nav.ui.roomWalls} aria-pressed={nav.ui.roomWalls} onclick={() => (nav.ui.roomWalls = !nav.ui.roomWalls)}>Walls</button>
+      {#if spot !== "listener"}<button class:lit={nav.ui.roomWalls} aria-pressed={nav.ui.roomWalls} onclick={() => (nav.ui.roomWalls = !nav.ui.roomWalls)}>Walls</button>{/if}
     </div>{/if}
     {#if over}<span class="what elev" class:left={over.x > eye.width * 0.7} style:left="{over.x}px" style:top="{over.y}px">{over.name}{#if over.more}<small>{over.more}</small>{/if}</span>{/if}
     <div class="key" role="img" aria-label="The bars go from low sounds on the left to high ones on the right">Low{#each colors as c (c)}<i style:background={c}></i>{/each}High</div>
     {/if}
+    <div class="spots"><Seg label="Seen from" value={spot} options={[{ id: "room", label: "Room" }, { id: "listener", label: "Listener" }, { id: "above", label: "Above" }]} onpick={see} /></div>
     {#if error ?? monitor.error}<p>{error ?? monitor.error}</p>{/if}
   </div>
 </div>
@@ -200,17 +228,21 @@
   .what { position: absolute; z-index: 1; transform: translate(14px, calc(-100% - 8px)); padding: 4px 9px 5px; font-size: 13px; line-height: 18px; pointer-events: none; white-space: nowrap; }
   .what.left { transform: translate(calc(-100% - 10px), calc(-100% - 8px)); }
   .what small { display: block; font-size: 12px; line-height: 16px; color: var(--text2); }
-  .key { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 12px; line-height: 16px; color: var(--text2); pointer-events: none; }
+  .key { position: absolute; left: 0; right: 0; bottom: 52px; display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 12px; line-height: 16px; color: var(--text2); pointer-events: none; }
   .key i { width: 10px; height: 10px; border-radius: 2px; }
   .key i:first-of-type { margin-left: 5px; }
   .key i:last-of-type { margin-right: 5px; }
   /* over the living room the controls are frosted glass */
   .living { --bg2: #ffffff14; --secondary: #ffffff14; --secondary-hover: #ffffff24; --secondary-active: #ffffff33; --control-border: #ffffff1f; --primary: #ffffff2b; --nav-hover: #ffffff1a; --border: transparent; }
   .room.living { background: #1d1e26; }
+  .living .looks :global(.seg), .living .spots :global(.seg) { background: #1a1a1fe6; }
+  .living .spots :global(button.on) { background: #45454cf2; }
+  .living .looks :global(button.on) { background: #45454cf2; }
+  .living .key { left: 50%; right: auto; bottom: 51px; width: max-content; transform: translateX(-50%); padding: 1px 10px; border-radius: 6px; background: #1a1a1fe6; color: var(--text); }
   .living .what { border-color: #ffffff24; background: #1a1a1fd9; }
   .parts { position: absolute; z-index: 1; top: 12px; left: 12px; display: flex; gap: 6px; }
-  .parts button { padding: 5px 12px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1a1a1f8c; color: var(--text2); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
-  .parts button.lit { background: #ffffff2b; color: var(--text); }
+  .parts button { padding: 5px 12px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1a1a1fe6; color: var(--text2); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
+  .parts button.lit { background: #45454cf2; color: var(--text); }
   .parts button:hover { border-color: #ffffff4d; }
   .looks { width: 220px; }
   .spots { position: absolute; z-index: 3; bottom: 14px; left: 50%; width: 220px; transform: translateX(-50%); }
@@ -242,4 +274,8 @@
   p { position: absolute; inset: auto 16px 24px; margin: 0; text-align: center; font-size: 14px; color: var(--text2); }
   .leave { position: absolute; top: 12px; right: 12px; z-index: 1; opacity: .5; }
   .leave:hover, .leave:focus-within { opacity: 1; }
+  .leave, .spots, .parts, .key, .ring :global(.names) { transition: opacity .4s; }
+  .idle .leave, .idle .spots, .idle .parts, .idle .key, .idle .ring :global(.names), .idle .ring :global(.card) { opacity: 0; }
+  .idle .leave, .idle .spots, .idle .parts, .idle .ring :global(.name), .idle .spots :global(*), .idle .leave :global(*) { pointer-events: none !important; }
+  .idle, .idle :global(*) { cursor: none !important; }
 </style>
