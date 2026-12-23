@@ -6,7 +6,11 @@
   import { nav, plural } from "../../player/nav.svelte";
   import { searchLibrary, searchTerms } from "../../player/search";
   import Icon from "../../player/ui/Icon.svelte";
+  import ListActions from "./ListActions.svelte";
   import Row from "./Row.svelte";
+  import SelectionBar from "./SelectionBar.svelte";
+  import { albumListing, artistListing, playlistListing, selectable, songListing, sortMenu, viewMenu } from "./views.svelte";
+  import ZoomList from "./ZoomList.svelte";
   import { ui } from "./state.svelte";
   import TrackBadges from "./TrackBadges.svelte";
 
@@ -17,14 +21,22 @@
     const t = setTimeout(() => (terms = searchTerms(q)), 80);
     return () => clearTimeout(t);
   });
-  // one kind alone has the screen to itself, so more of it
-  const found = $derived(searchLibrary(terms, ui.filter ? 200 : 30));
+  // one kind alone has the screen to itself: all of it, in a list that sorts and zooms like the library's
+  const found = $derived(searchLibrary(terms, ui.filter ? Infinity : 30));
   const show = (k: (typeof KINDS)[number][0]) => !!terms.length && (!ui.filter || ui.filter === k);
   const artists = $derived(show("artists") ? found.artists : []);
   const albums = $derived(show("albums") ? found.albums : []);
   const tracks = $derived(show("tracks") ? found.tracks : []);
   const playlists = $derived(show("playlists") ? found.playlists : []);
   const songs = (ids: number[]) => ids.map((i) => lib.trackById.get(i)).filter((t) => !!t);
+  const alone = $derived.by(() => {
+    if (!terms.length) return null;
+    if (ui.filter === "tracks") return songListing("search:tracks", "Tracks", tracks, "title", false, "No results");
+    if (ui.filter === "albums") return albumListing("search:albums", "Albums", albums, 2, "No results");
+    if (ui.filter === "artists") return artistListing("search:artists", "Artists", artists, "No results");
+    if (ui.filter === "playlists") return playlistListing("search:playlists", playlists);
+    return null;
+  });
   let input: HTMLInputElement;
   // not after coming back from a result: the keyboard would cover what was found
   $effect(() => { if (!ui.query) input.focus(); });
@@ -37,9 +49,21 @@
 </header>
 <div class="chips">
   {#each KINDS as [id, label] (id)}
-    <button class="press" aria-pressed={ui.filter === id} onclick={() => (ui.filter = ui.filter === id ? null : id)}>{#if ui.filter === id}<Icon name="check" size={14} />{/if}{label}</button>
+    <button class="press" aria-pressed={ui.filter === id} onclick={() => { ui.selected = null; ui.filter = ui.filter === id ? null : id; }}>{#if ui.filter === id}<Icon name="check" size={14} />{/if}{label}</button>
   {/each}
 </div>
+{#if alone?.items.length}
+  <div class="alone" role="presentation" ontouchmove={() => input.blur()}>
+    <div class="bar">
+      <h2>{alone.title}</h2>
+      <button class="nav-btn press" aria-label="Sort" onclick={() => { input.blur(); sortMenu(alone); }}><Icon name="selector" size={20} /></button>
+      <button class="nav-btn press" aria-label="View" onclick={() => { input.blur(); viewMenu(alone); }}><Icon name="layout-grid" size={20} /></button>
+    </div>
+    <ListActions songs={alone.songs} count={alone.items.length} />
+    <ZoomList items={alone.items} of={alone.of} id={alone.id} view={alone.view} level={alone.level} name={alone.name} label={alone.label} />
+  </div>
+  {#if ui.selected}<SelectionBar />{/if}
+{:else}
 <div class="results" role="presentation" ontouchmove={() => input.blur()}>
   {#if artists.length}
     <section><h2>Artists</h2>
@@ -67,9 +91,10 @@
   {/if}
   {#if tracks.length}
     <section><h2>Tracks</h2>
+      <ListActions songs={() => tracks} count={tracks.length} />
       {#each tracks as t, i (t.id)}
         <Row art={t.hasArt ? t.id : null} title={t.title} sub={t.artist} current={t.id === player.current?.id}
-          onpick={() => { input.blur(); player.playTracks(tracks, i); }} onmore={(e) => { input.blur(); nav.openMenu(e, trackMenu(t, { list: tracks, index: i })); }}>
+          onpick={() => { input.blur(); if (ui.selected) ui.toggleSelected(String(t.id), () => [t]); else player.playTracks(tracks, i); }} onmore={(e) => { input.blur(); nav.openMenu(e, selectable(trackMenu(t, { list: tracks, index: i }), String(t.id), () => [t])); }}>
           {#snippet badge()}<TrackBadges track={t} />{/snippet}
         </Row>
       {/each}
@@ -79,7 +104,13 @@
     <div class="none">{terms.length ? "No results" : "Artists, albums, tracks and playlists"}</div>
   {/if}
 </div>
+{#if ui.selected}<SelectionBar />{/if}
+{/if}
 <style>
+  .alone { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .bar { flex: none; display: flex; align-items: center; padding-right: 8px; }
+  .bar h2 { flex: 1; }
+  .bar button { width: 40px; height: 40px; }
   header { flex: none; display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 16px; }
   header .nav-btn { width: 40px; height: 40px; }
   input { flex: 1; min-width: 0; height: 44px; padding: 0 16px; background: #ffffff14; border: 0; border-radius: 22px; font-size: 16px; user-select: text; }

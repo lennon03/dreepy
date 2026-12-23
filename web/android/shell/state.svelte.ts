@@ -130,6 +130,7 @@ class Shell {
   openSearch() {
     if (this.now) { this.searchFromNow = true; this.closeNow(); }
     if (nav.searchOpen) return;
+    this.selected = null;
     this.query = "";
     this.filter = null;
     this.found = 0;
@@ -212,6 +213,7 @@ class Shell {
     else if (this.now && nav.view.kind === "spatial") nav.closeSpatial();
     else if (this.now) this.now = false;
     else if (nav.searchOpen) {
+      this.selected = null;
       nav.searchOpen = false;
       if (this.searchFromNow) { this.searchFromNow = false; this.now = true; }
     }

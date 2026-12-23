@@ -10,25 +10,12 @@
   import ListActions from "./ListActions.svelte";
   import SelectionBar from "./SelectionBar.svelte";
   import { ui } from "./state.svelte";
-  import { listing } from "./views.svelte";
-  import { LEVELS } from "./zoom";
+  import { listing, sortMenu, viewMenu } from "./views.svelte";
   import ZoomList from "./ZoomList.svelte";
 
   const shown = $derived(ui.list ? listing(ui.list, ui.inside) : null);
 
   const open = (items: Menu) => (nav.menu = { x: 0, y: 0, items });
-  function sortMenu() {
-    const l = shown;
-    if (!l) return;
-    const set = (by: string, desc: boolean) => (ui.sorts = { ...ui.sorts, [l.view]: { by, desc } });
-    open([
-      ...l.sorts.map((c) => ({ label: c.label, checked: l.by === c.id, run: () => set(c.id, false) })),
-      "sep",
-      { label: "Ascending", checked: !l.desc, run: () => set(l.by, false) },
-      { label: "Descending", checked: l.desc, run: () => set(l.by, true) },
-    ]);
-  }
-  const viewMenu = () => open(LEVELS.map((label, i) => ({ label, checked: (ui.zoom[shown!.view] ?? shown!.level) === i, run: () => (ui.zoomAsk = i) })));
   const overflow = () => open([
     { label: "Settings", icon: "settings", run: () => ui.openSound() },
     { label: "Guide", icon: "book", run: () => (ui.guide = "index") },
@@ -50,8 +37,8 @@
           <button class="press" aria-label="Shuffle all" disabled={!app.tracks.length} onclick={() => shuffle(lib.sortedTracks)}><Icon name="arrows-shuffle" size={20} /></button>
           <button class="press" aria-label="Add playlist" onclick={newList}><Icon name="plus" size={20} /></button>
         {:else}
-          {#if shown.sorts.length}<button class="press" aria-label="Sort" onclick={sortMenu}><Icon name="selector" size={20} /></button>{/if}
-          <button class="press" aria-label="View" onclick={viewMenu}><Icon name="layout-grid" size={20} /></button>
+          {#if shown.sorts.length}<button class="press" aria-label="Sort" onclick={() => sortMenu(shown!)}><Icon name="selector" size={20} /></button>{/if}
+          <button class="press" aria-label="View" onclick={() => viewMenu(shown!)}><Icon name="layout-grid" size={20} /></button>
         {/if}
         <button class="press" aria-label="More" onclick={overflow}><Icon name="settings" size={20} /></button>
       </div>
@@ -78,7 +65,7 @@
     {/if}
   </div>
   {/key}
-  {#if ui.selected}<SelectionBar />{/if}
+  {#if ui.selected && !nav.searchOpen}<SelectionBar />{/if}
 </div>
 <style>
   .library { position: relative; height: 100%; overflow: hidden; }
