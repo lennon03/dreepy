@@ -705,7 +705,7 @@ async function runChecks(cdp: Cdp, base: string): Promise<number> {
       await p.click(sw("EQ")); const eq = await flags();
       await p.click(sw("By volume")); const both = await flags();
       check(`(i) ${width}: each switches its own`, from === "false true" && eq === "true true" && both === "true false", `${from}; ${eq}; ${both}`);
-      check(`(i) ${width}: the group sliders dim with "By volume" off`, await p.eval<boolean>(`[...document.querySelectorAll(".sound .boost input[type=range]")].map((e) => e.disabled).join() === "true,true"`));
+      check(`(i) ${width}: the group sliders dim with "By volume" off`, await p.eval<boolean>(`[...document.querySelectorAll(".sound .boost [role=slider]")].map((e) => e.getAttribute("aria-disabled")).join() === "true,true"`));
       await p.click(".sound .item .row"); await sleep(300);
       check(`(i) ${width}: the row opens the bands`, await p.eval<boolean>(`!!__f("button", "Full equalizer")`));
     });

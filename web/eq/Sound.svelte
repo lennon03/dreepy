@@ -37,7 +37,7 @@
   const canHold = $derived(hasPlayer(place) && !app.globalNeutral && !bit.using);
   let open = $state<"eq" | "spatial" | null>(null);
   const toggle = (id: typeof open) => (open = open === id ? null : id);
-  const spatial = $derived(hasPlayer(place) ? renderName(cleanSpatialMode(s.spatialMode)) : place === "computer" ? "Room file" : "Player only");
+  const spatial = $derived(hasPlayer(place) ? renderName(cleanSpatialMode(s.spatialMode)).replace(/^Headphones \((.*)\)$/, "$1") : place === "computer" ? "Room file" : "Player only");
   const toRange = () => { nav.toRange = true; openEntry("gear"); };
   const toPlayer = () => (nav.settings = null);
   // standing alone, "Music" switches back to the player's place first
@@ -154,8 +154,8 @@
   .item { padding-right: 16px; }
   .item .row { flex: 1; min-width: 0; padding-right: 0; }
   .item .row:hover { background: none; }
-  .t { flex: 1; min-width: 0; font-weight: 500; }
-  .v { flex: 0 1 auto; color: var(--text2); white-space: nowrap; }
+  .t { flex: 1 0 auto; font-weight: 500; white-space: nowrap; }
+  .v { flex: 0 1 auto; min-width: 0; color: var(--text2); white-space: nowrap; }
   .chev { display: flex; color: var(--text-off); }
   .chev > :global(.icon) { transition: transform .15s; }
   .open > .chev > :global(.icon) { transform: rotate(90deg); }

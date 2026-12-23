@@ -45,7 +45,7 @@
       <span class="t">Room file<small class="ellipsis">{brir.name ?? "A WAV impulse response (BRIR)"}</small></span>
       {#if brir.name}<button class="btn" onclick={() => run(removeBrir().then(removeFromComputer))}>Remove</button>
         <Switch label="Room file" checked={brir.enabled} onchange={(v) => run(setBrir({ enabled: v }))} />
-      {:else}<button class="btn" onclick={() => input?.click()}>Choose</button>{/if}
+      {:else}<button class="btn" onclick={() => input?.click()}>Load file</button>{/if}
       <input bind:this={input} type="file" accept=".wav,audio/wav,audio/x-wav" hidden onchange={file} />
     </div>
   {/if}
