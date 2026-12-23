@@ -172,6 +172,8 @@ export class Eye {
     to.y = clamp(to.y + y, -(all.top - all.bottom) * free, (all.top - all.bottom) * free);
   }
   back(): void { this.go(this.spot); }
+  /** Whether it is still on its way. */
+  get moving(): boolean { return (["az", "pitch", "zoom", "x", "y", "pair", "inside"] as const).some((i) => this.to[i] !== this.now[i]); }
   /** Goes on towards `to`. Returns whether it moved. */
   step(dt: number, still: boolean): boolean {
     let moved = false;

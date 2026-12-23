@@ -6,6 +6,7 @@ import { isWide } from "../../../shared/spatial/config";
 import { reduced } from "../../motion";
 import { Display } from "./display";
 import { Feed } from "./feed";
+import { due } from "./rate";
 
 const WAIT_MS = 250, SETTLED = 0.002;
 
@@ -23,7 +24,9 @@ class Monitor {
   private feed: Feed | null = null;
   private lookers = new Set<(d: Display) => void>();
   private raf = 0;
-  private last = 0;
+  private last = 0; // the last picture
+  private seen = 0; // the last animation frame, and the gaps between them
+  private gaps: number[] = [];
   private since = 0;
   private touched = false;
   private still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -46,7 +49,7 @@ class Monitor {
       this.lookers.delete(draw);
       if (this.lookers.size) return;
       cancelAnimationFrame(this.raf);
-      this.raf = 0;
+      this.raf = this.seen = 0;
       this.feed?.stop();
       this.feed = null;
     };
@@ -62,6 +65,10 @@ class Monitor {
   private frame = (now: number): void => {
     this.raf = 0;
     if (!this.feed) return;
+    if (this.seen) { this.gaps.push(now - this.seen); if (this.gaps.length > 30) this.gaps.shift(); }
+    this.seen = now;
+    // on a fast display not every frame is drawn; while the eye turns, every one
+    if (this.last && !this.display.eye.moving && !due(this.gaps, now - this.last)) return this.wake();
     this.display.reduced = this.still.matches || reduced();
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.016, change = this.feed.step(dt), turning = this.display.eye.step(dt, this.display.reduced);
     if (this.feed.known !== this.known) this.known = this.feed.known;
@@ -73,7 +80,7 @@ class Monitor {
     this.touched = false;
     if (this.since && now - this.since > WAIT_MS) this.waiting = true;
     if (player.playing || change > SETTLED || turning || (this.since && !this.waiting)) this.wake();
-    else this.last = 0; // at rest until something new comes
+    else this.last = this.seen = 0; // at rest until something new comes
   };
 }
 export const monitor = new Monitor();
