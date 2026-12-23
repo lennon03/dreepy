@@ -1,21 +1,25 @@
 <script lang="ts">
-  // The big seek area: the song's loudness as bars that scroll under a playhead fixed in the middle. A drag anywhere on it moves
-  // through the song and seeks when the finger lets go. Without levels yet (or ever) it is a plain track, never made-up bars.
-  import type { Snippet } from "svelte";
+  // The big seek area: the song's loudness as bars that scroll under a playhead fixed in the middle, or (a setting) a thin line
+  // across. A drag anywhere on it moves through the song and seeks when the finger lets go, the buttons gone meanwhile. Without
+  // levels yet (or ever) the bars are a plain track, never made-up ones.
+  import { untrack, type Snippet } from "svelte";
   import { api, player } from "../../core";
   import { barsOf, WAVE_SEC } from "../../core/web/wave";
   import { fmtTime } from "../../player/nav.svelte";
   import { reduced } from "../../motion";
+  import { ui } from "./state.svelte";
 
   /** `shown`: it is on screen; nothing is drawn otherwise. */
   let { shown, children }: { shown: boolean; children: Snippet } = $props();
   const PITCH = 8, BAR = 5, MOST = 140; // bars of a long song stand for more seconds
+  const EDGE = 24, LINE_UP = 34; // the thin line: its side margins, and how far above the area's foot it lies
   const PLAYED = "#507fc480", AHEAD = "#f1f2f4b3", HEAD = "#f1f2f4"; // theme.css --toggled and --text
 
   const t = $derived(player.current!);
   const dur = $derived(player.durationSec || t.durationSec || 0);
   const per = $derived(Math.max(WAVE_SEC, dur / MOST));
   let scrub = $state<number | null>(null);
+  const line = $derived(ui.seek === "line");
   const at = $derived(Math.min(scrub ?? player.timeSec, dur || Infinity));
 
   // ---------- the levels ----------
@@ -25,9 +29,13 @@
   $effect(() => {
     const want = id;
     measured; player.gaining;
-    if (got?.id === want) return;
+    // the next song's, ahead of time (with shuffle it is only picked when this one ends)
+    const next = player.shuffle || player.repeat === "one" ? undefined : (player.queue[player.index + 1] ?? (player.repeat === "all" ? player.queue[0] : undefined))?.id;
+    if (line) return;
+    const after = () => { if (next !== undefined && next !== want) void api.waveform(next); };
+    if (untrack(() => got?.id) === want) { after(); return; }
     // not at once: skipping through songs decodes none of them, and playback starts first
-    const timer = setTimeout(() => void api.waveform(want).then((wave) => { if (wave && id === want) got = { id: want, wave }; }), 600);
+    const timer = setTimeout(() => void api.waveform(want).then((wave) => { if (wave && id === want) { got = { id: want, wave }; after(); } }), 250);
     return () => clearTimeout(timer);
   });
   const bars = $derived(got?.id === t.id && dur ? barsOf(got.wave, Math.max(1, Math.ceil(dur / per))) : null);
@@ -43,6 +51,13 @@
     const dpr = devicePixelRatio, mid = width / 2, px = PITCH / per, middle = height / 2;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, height);
+    if (line) {
+      const y = height - LINE_UP, w = width - 2 * EDGE, h = scrub === null ? 4 : 8, played = dur ? (sec / dur) * w : 0;
+      const part = (from: number, len: number, fill: string) => { g.fillStyle = fill; g.beginPath(); if (g.roundRect) g.roundRect(from, y - h / 2, len, h, h / 2); else g.rect(from, y - h / 2, len, h); g.fill(); };
+      part(EDGE, w, "#f1f2f440");
+      if (played > 0) part(EDGE, played, HEAD);
+      return;
+    }
     const bar = (x: number, h: number, w: number) => { g.beginPath(); if (g.roundRect) g.roundRect(x, middle - h / 2, w, h, w / 2); else g.rect(x, middle - h / 2, w, h); g.fill(); };
     if (bars) {
       for (let i = Math.max(0, Math.floor((sec - mid / px) / per)); i < bars.length; i++) {
@@ -69,7 +84,7 @@
   $effect(() => { anchor = { t: player.timeSec, at: performance.now() }; });
   $effect(() => {
     if (!shown) return;
-    width; height; bars; dur;
+    width; height; bars; dur; line;
     // while it plays the loop below draws; this draws every other change
     draw(at);
   });
@@ -98,8 +113,9 @@
       f.x = e.clientX;
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     }
-    // the bars go with the finger
-    scrub = Math.max(0, Math.min(dur, f.from - ((e.clientX - f.x) * per) / PITCH));
+    // the bars go with the finger; along the line, the playhead does
+    const moved = e.clientX - f.x;
+    scrub = Math.max(0, Math.min(dur, line ? f.from + (moved * dur) / Math.max(1, width - 2 * EDGE) : f.from - (moved * per) / PITCH));
   }
   function up(e: PointerEvent) {
     if (!finger || e.pointerId !== finger.id) return;
@@ -116,7 +132,7 @@
   }
 </script>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="area" class:plain={!bars} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+<div class="area" class:line class:plain={!bars && !line} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
   <canvas bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height} aria-hidden="true"></canvas>
   <span class="key" role="slider" tabindex="0" aria-label="Position" aria-valuemin={0} aria-valuemax={dur} aria-valuenow={at} aria-valuetext={fmtTime(at)} onkeydown={key}></span>
   <div class="over" class:away={scrub !== null}>{@render children()}</div>
@@ -129,8 +145,13 @@
   canvas { display: block; width: 100%; height: 100%; }
   .key { position: absolute; inset: 0; pointer-events: none; }
   .key:focus-visible { outline: 2px solid var(--toggled); outline-offset: -2px; }
-  .over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 20px; transition: opacity .15s; }
-  .over.away { opacity: .2; }
+  .over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 20px; }
+  .over { transition: opacity .12s, visibility .12s; }
+  .over.away { opacity: 0; visibility: hidden; }
+  .line .over { bottom: 44px; }
+  .line .time { background: none; padding-inline: 0; color: var(--text2); }
+  .line .start { left: 24px; }
+  .line .end { right: 24px; }
   .time, .seeking { position: absolute; padding: 3px 9px; border-radius: 12px; background: #000000b8; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
   .time { bottom: 2px; }
   .start { left: 10px; }

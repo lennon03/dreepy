@@ -36,6 +36,8 @@ class Shell {
   private queueOnly = false;
   /** The cover's colours behind Now Playing. */
   backdrop = $state(true);
+  /** How the player's seek area looks: the song's loudness as bars, or a thin line (then no levels are worked out). */
+  seek = $state<"bars" | "line">("bars");
 
   /** The view under Now Playing: the Spatial audio view lies over that, not under it. */
   get base(): View { return nav.view.kind === "spatial" ? (nav.stack.at(-1) ?? { kind: "albums" }) : nav.view; }
@@ -48,7 +50,8 @@ class Shell {
     // a detail page left from before a restart has no way back: start at the library
     if (this.detail && !nav.stack.length) nav.view = { kind: "albums" };
     if (nav.view.kind === "spatial" && !player.current) nav.closeSpatial();
-    persist("dreepy.shell", () => ({ tab: this.tab, backdrop: this.backdrop }), (v) => {
+    persist("dreepy.shell", () => ({ tab: this.tab, backdrop: this.backdrop, seek: this.seek }), (v) => {
+      if (v.seek === "bars" || v.seek === "line") this.seek = v.seek;
       if (TABS.some((t) => t.id === v.tab)) this.tab = v.tab;
       if (typeof v.backdrop === "boolean") this.backdrop = v.backdrop;
     });

@@ -4,6 +4,7 @@
   import "../../theme.css";
   import { untrack } from "svelte";
   import { app, init, player } from "../../core";
+  import { host } from "../../core/host";
   import { nav, type SettingsTab, type View } from "../../player/nav.svelte";
   import Theatre from "../../player/theatre/Theatre.svelte";
   import { theatre } from "../../player/theatre/state.svelte";
@@ -28,8 +29,9 @@
   import SyncPage from "./SyncPage.svelte";
   import { ui } from "./state.svelte";
 
+  ui.follow(); // first: its saved choices are read before the library is
+  host.seekLevels = () => ui.seek === "bars";
   void init();
-  ui.follow();
   $effect(() => pressFeedback());
   // theatre mode takes the whole screen, and holds it on while a song plays
   $effect(() => theatreScreen(theatre.open, theatre.open && player.playing));
@@ -116,7 +118,7 @@
   /* see theme.css for the plain values */
   .washed { --surface: #12121380; --row-bg: transparent; --panel-bg: #121213a8; --row-current: #ffffff14; --text2: #c3c5cc; --toggled: #8fb4ea; }
   .washed .base, .washed .page, .washed .search { background: none; }
-  .washed .base, .washed .page { transition: opacity .25s; }
+  .washed .base, .washed .page { transition: opacity .16s; }
   .washed .covered { opacity: 0; }
   .washed :global(.panel) { background: none; }
   .washed .page > :global(:has(~ .edit)) { visibility: hidden; } /* a playlist being edited covers its page */

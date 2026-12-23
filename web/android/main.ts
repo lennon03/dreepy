@@ -10,11 +10,13 @@ import PhoneVolume from "./shell/PhoneVolume.svelte";
 import SoundRows from "./shell/SoundRows.svelte";
 import UsbOutput from "./shell/UsbOutput.svelte";
 import SyncRow from "./shell/SyncRow.svelte";
+import ScanReport from "./shell/ScanReport.svelte";
+import { keepReport } from "./report";
 import { startPhoneVolume } from "./shims/volume";
 import { noVolumeLimit } from "./limit";
 import { startUsb } from "./usb/usb.svelte";
 
-Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte"), volumeSettings: PhoneVolume, bitPerfect: UsbOutput, soundRows: SoundRows, librarySync: SyncRow });
+Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte"), volumeSettings: PhoneVolume, bitPerfect: UsbOutput, soundRows: SoundRows, librarySync: SyncRow, libraryReport: ScanReport, scanned: keepReport });
 noVolumeLimit(localStorage);
 startPhoneVolume();
 startUsb();

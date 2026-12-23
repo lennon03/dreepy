@@ -81,7 +81,7 @@ export function sheet(apply: (p: number) => void) {
       stop();
       const end = open ? 1 : 0;
       if (still() || p === end) { set(end); return; }
-      run = animate(p, end, { type: "spring", stiffness: 380, damping: 40, velocity, restDelta: 0.001, restSpeed: 0.01, onUpdate: set, onComplete: () => set(end) });
+      run = animate(p, end, { type: "spring", stiffness: 700, damping: 54, velocity, restDelta: 0.001, restSpeed: 0.01, onUpdate: set, onComplete: () => set(end) });
     },
   };
 }
@@ -163,15 +163,15 @@ const transition = (duration: number, css: (t: number, u: number) => string): Tr
 // `through`: the pages have no background of their own, so the one underneath fades out altogether.
 const under = (t: number, through?: boolean) => (through ? t * t * t : 0.4 + 0.6 * t);
 export const pageIn = (_: Element, o: { dir: number; through?: boolean }) =>
-  transition(380, (t, u) => (o.dir > 0 ? `transform: translateX(${u * 100}%); z-index: 2` : `transform: translateX(${-u * 25}%); opacity: ${under(t, o.through)}; z-index: 1`));
+  transition(240, (t, u) => (o.dir > 0 ? `transform: translateX(${u * 100}%); z-index: 2` : `transform: translateX(${-u * 25}%); opacity: ${under(t, o.through)}; z-index: 1`));
 /** And the one it replaces goes the opposite way. */
 export const pageOut = (_: Element, o: { dir: number; through?: boolean }) =>
-  transition(380, (t, u) => (o.dir > 0 ? `transform: translateX(${-u * 25}%); opacity: ${under(t, o.through)}; z-index: 1` : `transform: translateX(${u * 100}%); z-index: 2`));
+  transition(240, (t, u) => (o.dir > 0 ? `transform: translateX(${-u * 25}%); opacity: ${under(t, o.through)}; z-index: 1` : `transform: translateX(${u * 100}%); z-index: 2`));
 /** A bottom sheet rises and falls; --drag is where the finger left it. */
-export const rise = (_: Element) => transition(340, (_t, u) => `transform: translateY(calc(${u * 100}% + var(--drag, 0px)))`);
-export const fade = (_: Element) => transition(240, (t) => `opacity: ${t}`);
+export const rise = (_: Element) => transition(230, (_t, u) => `transform: translateY(calc(${u * 100}% + var(--drag, 0px)))`);
+export const fade = (_: Element) => transition(150, (t) => `opacity: ${t}`);
 /** A full screen over the page (search): it fades in and settles from a little below. */
-export const enterOver = (_: Element) => transition(280, (t, u) => `opacity: ${t}; transform: translateY(${u * 24}px)`);
+export const enterOver = (_: Element) => transition(170, (t, u) => `opacity: ${t}; transform: translateY(${u * 24}px)`);
 
 /** What a page covers steps a quarter aside, and comes back when the page leaves. */
 export function recede(node: HTMLElement, away: boolean) {
@@ -181,7 +181,7 @@ export function recede(node: HTMLElement, away: boolean) {
     if (to === at) return;
     at = to;
     if (still()) { node.style.transform = ""; return; }
-    animate(node, { x: to ? "-25%" : "0%" }, { type: "spring", stiffness: 300, damping: 34 });
+    animate(node, { x: to ? "-25%" : "0%" }, { type: "spring", stiffness: 700, damping: 52 });
   };
   go(away);
   return { update: go };

@@ -484,6 +484,7 @@ const noWave = new Set<number>();
 let waveTurn: Promise<unknown> = Promise.resolve(); // one decode at a time
 /** The seek bars' levels, kept with the song. null: they cannot be had (an Atmos song not measured yet, a file too big or unreadable). */
 function trackWave(id: number): Promise<Uint8Array | null> {
+  if (!host.seekLevels()) return Promise.resolve(null);
   const run = waveTurn.then(async () => {
     await ensureRead(id);
     const t = tracks.get(id);

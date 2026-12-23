@@ -5,7 +5,7 @@
   import { fade, reduced } from "../../motion";
   let { id, faint = false }: { id: number | null; faint?: boolean } = $props();
   // the new cover fades in over the old one, which stays till then: no dip, and the same cover again is not seen to change
-  const hold = (_: Element) => ({ duration: reduced() ? 0 : 260 });
+  const hold = (_: Element) => ({ duration: reduced() ? 0 : 160 });
 </script>
 <div class="backdrop" class:faint aria-hidden="true">
   {#key id}
