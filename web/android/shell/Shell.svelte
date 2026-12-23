@@ -110,11 +110,12 @@
   .base, .page { position: absolute; inset: 0; background: var(--bg1); }
   .page { display: flex; flex-direction: column; }
   /* see theme.css for the plain values */
-  .washed { --surface: #12121380; --row-bg: transparent; --panel-bg: #ffffff0d; --row-current: #ffffff17; --text2: #c3c5cc; }
+  .washed { --surface: #12121380; --row-bg: transparent; --panel-bg: #121213a8; --row-current: #ffffff14; --text2: #c3c5cc; --toggled: #8fb4ea; }
   .washed .base, .washed .page, .washed .search { background: none; }
   .washed .base, .washed .page { transition: opacity .25s; }
   .washed .covered { opacity: 0; }
   .washed :global(.panel) { background: none; }
+  .washed .page > :global(:has(~ .edit)) { visibility: hidden; } /* a playlist being edited covers its page */
   @media (prefers-reduced-motion: reduce) { .washed .base, .washed .page { transition: none; } }
   .search { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg1); }
   .page :global(.panel) { border-radius: 0; }

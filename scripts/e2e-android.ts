@@ -425,6 +425,7 @@ try {
 
   // the cover's colours behind Now Playing: a setting, remembered
   check((await page.locator(".now .backdrop img").count()) > 0, "the album art is in the background");
+  check((await page.locator(".shell > .backdrop img").count()) > 0, "and behind the library");
   await tap(button("Library"));
   await still();
   await tap(button("More"));
@@ -435,7 +436,7 @@ try {
   await shot("ui-settings");
   await look.tap();
   await still();
-  check((await page.locator(".now .backdrop").count()) === 0 && (await page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).backdrop)) === false, "switched off, and remembered");
+  check((await page.locator(".backdrop").count()) === 0 && (await page.evaluate(() => JSON.parse(localStorage.getItem("dreepy.shell")!).backdrop)) === false, "switched off, and remembered");
   await look.tap();
   await still();
   await tap(button("Library"));

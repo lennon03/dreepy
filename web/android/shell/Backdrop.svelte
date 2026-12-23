@@ -19,6 +19,6 @@
   /* one static layer: blurred once, then only moved with the sheet */
   .one { position: absolute; inset: -48px; filter: blur(44px) saturate(1.3) brightness(.75); }
   .one :global(.art) { width: 100% !important; height: 100% !important; background: none; }
-  .shade { position: absolute; inset: 0; background: linear-gradient(#12121373, #121213b8 45%, #121213cc 65%, var(--bg1) 96%); }
+  .shade { position: absolute; inset: 0; background: linear-gradient(#12121399, #121213b8 45%, #121213cc 65%, var(--bg1) 96%); }
   .faint .shade { background: linear-gradient(#121213c7, #121213d6 50%, #121213f0); }
 </style>
