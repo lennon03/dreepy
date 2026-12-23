@@ -54,7 +54,7 @@ With the helper connected, the boost follows your system volume. Without it, it 
 | [Browser extension](docs/guide/extension.md) | Puts your profile and EQ on other tabs, such as YouTube | `dreepy-extension-<version>.zip` from the [latest release](https://github.com/lennon03/dreepy/releases/latest): unpack, then Load unpacked on `chrome://extensions` |
 | [Helper](docs/guide/helper.md) | Reads your system volume, so the boost follows it. With [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (Windows) or EasyEffects (Linux) it puts your EQ and volume boost on everything the computer plays | From the same place: `DreepyHelper.exe` (Windows, open it once), `DreepyHelper-linux-x64` / `-arm64`, or `DreepyHelper-macos-arm64` / `-x64` (`chmod +x`, then run it) |
 
-On Windows and Linux the helper can also play the player's songs [bit-perfect](docs/guide/bit-perfect.md): straight to your DAC in exclusive mode, using Hummingbird's output code.
+On Windows and Linux the helper can also take your DAC in exclusive mode: [Direct to DAC](docs/guide/bit-perfect.md) plays Dreepy's finished sound past the system mixer, bit-perfect plays the untouched file, both with Hummingbird's output code.
 
 With the helper and Equalizer APO, Whole computer has two choices: "Measure and even out", or "Already evened out" for music with ReplayGain. While it is on, the extension does not apply its own EQ again.
 
