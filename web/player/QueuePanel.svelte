@@ -9,10 +9,12 @@
   import VirtualList from "./ui/VirtualList.svelte";
   import ViewHeader from "./ViewHeader.svelte";
   import IsolatePanel from "./spatial/IsolatePanel.svelte";
+  // flat: in theatre mode (queue.rs, Surface::Flat), no header, the rows on the background
+  let { flat = false }: { flat?: boolean } = $props();
   const TYPE = "text/x-sev-queue";
   let list = $state<{ reveal(i: number): void }>();
   const spatial = $derived(!!player.current?.spatial);
-  const tab = $derived(spatial ? nav.queueTab : "queue");
+  const tab = $derived(spatial && !flat ? nav.queueTab : "queue");
   const arrows = (e: KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     nav.queueTab = tab === "queue" ? "isolate" : "queue";
@@ -21,6 +23,8 @@
   let picked = $state(-1);
   let from = $state(-1);
   let over = $state<{ i: number; below: boolean } | null>(null);
+  /** Escape takes the selection first. */
+  export function unpick(): boolean { const had = picked >= 0; picked = -1; return had; }
   $effect(() => { list?.reveal(player.index); });
   $effect(() => { player.queue.length; picked = -1; });
   function drop(e: DragEvent, i: number) {
@@ -30,7 +34,8 @@
     if (f >= 0) { player.move(f, to > f ? to - 1 : to); picked = -1; }
   }
 </script>
-<aside class="panel" style:width="{nav.ui.size.queue}px" aria-label={tab === "queue" ? "Queue" : "Isolation"}>
+<aside class:panel={!flat} class:flat style:width={flat ? null : `${nav.ui.size.queue}px`} aria-label={tab === "queue" ? "Queue" : "Isolation"}>
+  {#if !flat}
   <ViewHeader title={spatial ? undefined : "Queue"} back={false}>
     {#snippet rights()}
       {#if spatial}
@@ -44,8 +49,9 @@
       <div class="nav-group"><button class="nav-btn" onclick={() => nav.togglePanel("queue")} use:tip={"Close"}><Icon name="x" /></button></div>
     {/snippet}
   </ViewHeader>
+  {/if}
   {#if tab === "isolate"}<IsolatePanel />{:else}
-  <VirtualList bind:this={list} items={player.queue} rowHeight={60}>
+  <VirtualList bind:this={list} items={player.queue} rowHeight={60} fade={flat}>
     {#snippet row(t, i)}
       <div class="it" class:alt={i % 2 === 1} class:cur={i === player.index} class:sel={i === picked} class:drag={i === from}
         class:up={over?.i === i && !over.below} class:dn={over?.i === i && over.below} role="button" tabindex="0" draggable={!touch()}
@@ -85,6 +91,13 @@
   .up::before { top: -1px; } .dn::before { bottom: -1px; }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px; line-height: 18px; margin-top: -1px; }
   .t { font-weight: 700; }
+  aside.flat { flex: 1; min-width: 0; min-height: 0; width: 100%; }
+  .flat .it { border-radius: 6px; }
+  .flat .alt { background: none; }
+  .flat .cur { background: rgb(241 242 244 / .1); }
+  .flat .it:hover { background: rgb(241 242 244 / .08); }
+  .flat .it.sel { background: rgb(241 242 244 / .18); }
+  .flat .it:active { background: rgb(241 242 244 / .14); }
   .l2 { display: flex; font-size: 14px; color: var(--text2); }
   .d { margin-left: auto; padding-left: 6px; }
 </style>

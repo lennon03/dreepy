@@ -1,6 +1,5 @@
 <script lang="ts">
-  // The bottom of the sidebar: the boost at this volume, or the chosen visualiser. A click on the boost opens Volume boost; a right
-  // click, a long press or the menu key opens the menu that leads to the other looks.
+  // The bottom of the sidebar: the boost at this volume, or the chosen visualiser. A click goes to the setting that chooses it.
   import { app } from "../core";
   import { loud } from "../eq/loud.svelte";
   import { formatDb, groupColor, offText } from "../eq/util";
@@ -26,29 +25,16 @@
     return most > 2 && n % most === 1 ? most - 1 : most;
   });
 
-  const openMenu = (e: MouseEvent) => nav.openMenu(e, [{ label: "Change visualiser…", icon: "settings", run: () => nav.openVisualiser() }]);
-  // Touch: a long press (not every browser makes a context menu of it).
-  let timer: ReturnType<typeof setTimeout> | undefined, at = { x: 0, y: 0 }, held = false;
-  const release = () => clearTimeout(timer);
-  function down(e: PointerEvent) {
-    held = false;
-    release();
-    if (e.pointerType === "mouse") return;
-    at = { x: e.clientX, y: e.clientY };
-    timer = setTimeout(() => { held = true; openMenu(e); }, 600);
+  // One click goes to choosing the visualiser. The second click of a double click lands on the page that opened: it does nothing.
+  function click() {
+    const second = (e: MouseEvent) => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } };
+    addEventListener("click", second, true);
+    setTimeout(() => removeEventListener("click", second, true), 500);
+    nav.openVisualiser();
   }
-  const move = (e: PointerEvent) => { if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10) release(); };
-  function click(e: MouseEvent) {
-    release();
-    if (held) { held = false; return; }
-    if (look === "gain") { nav.eq.tab = "preview"; nav.openTab("equalizer"); }
-    else openMenu(e);
-  }
-  $effect(() => release);
 </script>
-<button class="vis" class:boost={look === "gain"} onclick={click} oncontextmenu={(e) => { release(); openMenu(e); }}
-  onpointerdown={down} onpointermove={move} onpointerup={release} onpointercancel={release}
-  aria-label={look === "gain" ? `Volume boost: ${off || groups.map((g) => `${g.name} ${g.text}`).join(", ")}` : "Visualiser"}>
+<button class="vis" class:boost={look === "gain"} onclick={click}
+  aria-label={look === "gain" ? `Change visualiser. Volume boost: ${off || groups.map((g) => `${g.name} ${g.text}`).join(", ")}` : "Change visualiser"}>
   {#if look === "gain"}
     <span class="pic"><BoostGraph {curves} {off} /></span>
     <span class="key" bind:clientWidth={width} style:grid-template-columns="repeat({cols}, minmax(0, 1fr))">
@@ -62,7 +48,7 @@
 <style>
   .vis { flex: none; display: block; width: 100%; margin-top: 6px; border-radius: 6px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; text-align: left; }
   .vis.boost { padding: 6px 6px 8px; }
-  .vis.boost:hover { background: var(--row-alt); }
+  .vis:hover { background: var(--row-alt); }
   .pic { display: block; height: clamp(68px, 14vh, 108px); }
   .key { display: grid; gap: 4px 6px; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--text2); font-variant-numeric: tabular-nums; }
   .key > span { min-width: 0; }

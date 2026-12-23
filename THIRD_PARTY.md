@@ -2,7 +2,7 @@
 
 ## Hummingbird (https://github.com/hummingbird-player/hummingbird, commit 1d7542a)
 
-The player UI and the equalizer (web/theme.css, web/player, web/eq) are ported from Hummingbird's UI source: layout, sizes, colours and behaviour. Values are listed in docs/ui-parity.md. The icon files and the Inter font files were also taken from its repository and are credited below. Licensed under Apache 2.0:
+The player UI and the equalizer (web/theme.css, web/player, web/eq) are ported from Hummingbird's UI source: layout, sizes, colours and behaviour. Values are listed in docs/ui-parity.md. Theatre mode (web/player/theatre, and the flat look of the queue and lyrics in it) is ported from its commit 9affb90: src/ui/theater.rs, src/ui/theater/, the queue and lyrics on a flat surface, src/ui/components/edge_fade.rs, the song's menu and the colour taken from the cover. The icon files and the Inter font files were also taken from its repository and are credited below. Licensed under Apache 2.0:
 
                                  Apache License
                            Version 2.0, January 2004

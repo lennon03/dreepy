@@ -3,8 +3,8 @@
   import { untrack, type Snippet } from "svelte";
   import { scrollMemo } from "../nav.svelte";
   // `later`: the empty frame paints first and the content mounts right after, so the click that opened the page shows at once.
-  let { children, memo, later = false, x = false, top = $bindable(0), left = $bindable(0), height = $bindable(0) }: {
-    children: Snippet; memo?: string; later?: boolean; x?: boolean; top?: number; left?: number; height?: number;
+  let { children, memo, later = false, x = false, fade = false, top = $bindable(0), left = $bindable(0), height = $bindable(0) }: {
+    children: Snippet; memo?: string; later?: boolean; x?: boolean; /** Content fades into --theatre-bg where it goes on past an edge (edge_fade.rs). */ fade?: boolean; top?: number; left?: number; height?: number;
   } = $props();
   let ready = $state(untrack(() => !later));
   $effect(() => {
@@ -55,6 +55,10 @@
 </script>
 <div class="wrap" onpointermove={wake} role="presentation">
   <div class="view" class:x bind:this={el} {onscroll}><div class="in">{#if ready}{@render children()}{/if}</div></div>
+  {#if fade}
+    <div class="fade up" style:opacity={Math.min(1, top / 64)}></div>
+    <div class="fade down" style:opacity={Math.min(1, Math.max(0, total - height - top) / 64)}></div>
+  {/if}
   {#if thumb}
     <div class="bar" class:show={busy || drag} class:drag onpointerdown={down} role="presentation">
       <div class="thumb" style:height="{thumb}px" style:transform="translateY({pos}px)"></div>
@@ -67,6 +71,9 @@
   .view.x { overflow-x: auto; }
   .view::-webkit-scrollbar { display: none; }
   .in { min-height: 100%; position: relative; }
+  .fade { position: absolute; left: 0; right: 0; height: 64px; pointer-events: none; }
+  .fade.up { top: 0; background: linear-gradient(var(--theatre-bg), transparent); }
+  .fade.down { bottom: 0; background: linear-gradient(transparent, var(--theatre-bg)); }
   .bar { position: absolute; top: 4px; bottom: 4px; right: 4px; width: 10px; border-radius: 5px; opacity: 0; transition: opacity .2s; }
   .bar.show { opacity: 1; }
   .bar:hover, .bar.drag { background: #2b2a2e; opacity: 1; }

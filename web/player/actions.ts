@@ -3,6 +3,7 @@ import { api, app, player } from "../core";
 import type { Playlist, Track } from "../../shared/types";
 import { albumKeyOf, lib, LIKED, type Album, type Artist } from "./library.svelte";
 import { nav, type Menu } from "./nav.svelte";
+import { theatre } from "./theatre/state.svelte";
 
 export function report(e: unknown) { app.error = (e as Error)?.message ?? String(e); }
 
@@ -112,3 +113,11 @@ export const queueMenu = (t: Track, i: number): Menu => [
   ...goItems(t).reverse(), "sep", addItem([t]), likeItem([t]), "sep",
   { label: "Remove", icon: "x", run: () => player.removeAt(i) },
 ];
+/** Right click on the song in the player bar and in theatre mode (Hummingbird's info_section.rs; a browser cannot show a file's folder). */
+export const infoMenu = (t: Track | null): Menu => [
+  ...(t ? [...goItems(t), "sep" as const, likeItem([t]), addItem([t]), "sep" as const] : []),
+  { label: "Theatre mode", checked: theatre.open, run: () => theatre.toggle() },
+];
+export const repeatMenu = (): Menu => ([["off", "Off"], ["all", "Repeat"], ["one", "Repeat One"]] as const)
+  .map(([id, label]) => ({ label, checked: player.repeat === id, run: () => (player.repeat = id) }));
+export function cycleRepeat() { player.repeat = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off"; }

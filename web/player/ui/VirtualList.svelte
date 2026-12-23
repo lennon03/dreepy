@@ -2,9 +2,9 @@
   // Rows of one height; only those on screen are in the page. Optional header and footer scroll along.
   import type { Snippet } from "svelte";
   import Scroll from "./Scroll.svelte";
-  let { items, rowHeight, row, header, footer, memo, x = false, width, left = $bindable(0), overscan = 8 }: {
+  let { items, rowHeight, row, header, footer, memo, x = false, width, left = $bindable(0), overscan = 8, fade = false }: {
     items: T[]; rowHeight: number; row: Snippet<[T, number]>; header?: Snippet; footer?: Snippet;
-    memo?: string; x?: boolean; width?: number; left?: number; overscan?: number;
+    memo?: string; x?: boolean; width?: number; left?: number; overscan?: number; fade?: boolean;
   } = $props();
   let scroll: Scroll;
   let top = $state(0);
@@ -19,7 +19,7 @@
     if (y < top || y + rowHeight > top + h) scroll.scrollTo(Math.max(0, y - h / 2));
   }
 </script>
-<Scroll bind:this={scroll} bind:top bind:left bind:height={h} {memo} {x}>
+<Scroll bind:this={scroll} bind:top bind:left bind:height={h} {memo} {x} {fade}>
   <div style:min-width={width ? `${width}px` : null}>
     {#if header}<div bind:offsetHeight={head}>{@render header()}</div>{/if}
     <div style="height:{items.length * rowHeight}px;position:relative">
