@@ -16,7 +16,7 @@
   <div class="lab set-row"><div class="t">Follow the phone volume<small>{state}</small></div>
     <Switch label="Follow the phone volume" checked={modeState.follow} onchange={setFollow} /></div>
   {#if modeState.follow}
-    <div class="lab set-row"><div class="t">Volume limit<small>With the phone louder than this, the sound is cut</small></div>
+    <div class="lab set-row"><div class="t">Volume limit<small>{app.settings.volumeWarnPercent >= 100 ? "100%: no limit" : "With the phone louder than this, the sound is cut"}</small></div>
       <div class="num"><NumInput value={app.settings.volumeWarnPercent} min={1} max={100} step={1} decimals={0} onchange={(v) => (app.settings.volumeWarnPercent = v)} title="Volume limit, %" /><span class="muted">%</span></div></div>
   {/if}
 </div>

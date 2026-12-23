@@ -526,6 +526,11 @@ try {
   await followRow.getByRole("switch").tap();
   await still();
   check((await level()) !== off && (await followRow.innerText()).includes("Now 50%"), "and with it on again it is", await level());
+  const limit = page.locator(".page input[title='Volume limit, %']");
+  check((await limit.inputValue()) === "100" && (await page$()).includes("100%: no limit"), "the app starts without a volume limit");
+  await limit.fill("60");
+  await limit.press("Enter");
+  await still();
   await phone(-4, 0.8);
   check((await page$()).includes("Level") && (await page.locator(".page .set-hd .warn").count()) === 1, "over the volume limit the page warns");
   await tap(".page " + button("Back"));

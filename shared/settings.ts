@@ -96,12 +96,12 @@ export function cleanSettings(raw: unknown): Settings {
   const { groups: g1, fixedFilters } = !own && sameContent(was, old) ? builtin : was;
 
   const gearProfiles: GearProfile[] = named(x.gearProfiles, 200, (p) => ({
-    ...p, name: str(p.name, "Gear"), gear: isObj(p.gear) ? gear(p.gear) : d.gear, markers: Array.isArray(p.markers) ? markers(p.markers) : d.markers, volumeWarnPercent: num(p.volumeWarnPercent, 1, 100, 60),
+    ...p, name: str(p.name, "Gear"), gear: isObj(p.gear) ? gear(p.gear) : d.gear, markers: Array.isArray(p.markers) ? markers(p.markers) : d.markers, volumeWarnPercent: num(p.volumeWarnPercent, 1, 100, d.volumeWarnPercent),
   }));
   let g = gearProfiles.find((p) => p.id === x.gearProfileId) ?? (isObj(x.gear) ? undefined : gearProfiles[0]);
   const now = {
     gear: isObj(x.gear) ? gear(x.gear) : (g?.gear ?? d.gear), markers: Array.isArray(x.markers) ? markers(x.markers) : (g?.markers ?? d.markers),
-    volumeWarnPercent: num(x.volumeWarnPercent, 1, 100, g?.volumeWarnPercent ?? 60),
+    volumeWarnPercent: num(x.volumeWarnPercent, 1, 100, g?.volumeWarnPercent ?? d.volumeWarnPercent),
   };
   if (!g) {
     let id = str(x.gearProfileId, "") || "gear1";

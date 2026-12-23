@@ -77,3 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
   playerVolumeDb: START_MAX_PLAYER_DB,
   spatialMode: "binaural-dreepy",
 };
+
+/** A host with another volume limit than the website's (the Android app: 100%, no limit) says so before settings are read. */
+export function defaultVolumeLimit(percent: number): void {
+  DEFAULT_SETTINGS.volumeWarnPercent = DEFAULT_SETTINGS.gearProfiles[0]!.volumeWarnPercent = percent;
+}

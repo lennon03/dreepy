@@ -9,8 +9,10 @@ import { install } from "../core/install.svelte";
 import PhoneVolume from "./shell/PhoneVolume.svelte";
 import SyncRow from "./shell/SyncRow.svelte";
 import { startPhoneVolume } from "./shims/volume";
+import { noVolumeLimit } from "./limit";
 
 Object.assign(host, { app: true, onboarding: false, lastfm: false, player: () => import("./shell/Shell.svelte"), volumeSettings: PhoneVolume, librarySync: SyncRow });
+noVolumeLimit(localStorage);
 startPhoneVolume();
 install.show = false;
 
