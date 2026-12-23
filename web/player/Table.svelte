@@ -1,8 +1,9 @@
 <script lang="ts" module>
-  export interface Col<T> { id: string; label: string; width: number; /** Its width on a phone, where columns without one are left out. */ phone?: number; text: (r: T) => string; by: (r: T) => string | number }
+  export type { Col } from "./columns";
 </script>
 <script lang="ts" generics="T">
   // table.rs: sortable, resizable columns over rows of 36 px.
+  import { sortRows, type Col } from "./columns";
   import { nav, touch } from "./nav.svelte";
   import Art from "./ui/Art.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -16,15 +17,7 @@
   const wOf = (c: Col<T>) => (nav.phone && c.phone) || (nav.ui.cols[id]?.[c.id] ?? c.width);
   const IMG = 43;
   const total = $derived((art ? IMG : 0) + cols.reduce((a, c) => a + wOf(c), 0));
-  const coll = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
-  const sorted = $derived.by(() => {
-    const c = all.find((x) => x.id === s.col);
-    if (!c) return rows;
-    const d = s.desc ? -1 : 1;
-    return rows.map((r) => [c.by(r), r] as const)
-      .sort(([a], [b]) => d * (typeof a === "number" && typeof b === "number" ? a - b : coll.compare(String(a), String(b))))
-      .map(([, r]) => r);
-  });
+  const sorted = $derived(sortRows(rows, all, s));
   let left = $state(0);
   let picked = $state.raw<T | null>(null);
   function resize(e: PointerEvent, c: Col<T>) {

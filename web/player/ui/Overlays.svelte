@@ -6,6 +6,7 @@
   import { tipState } from "./tip.svelte";
   import { pop } from "../../motion";
 
+  let { menus = true }: { menus?: boolean } = $props(); // false: the host draws context menus itself (the phone's bottom sheet)
   let armed = $state<MenuItem | null>(null);
   let mw = $state(0), mh = $state(0), pw = $state(0), ph = $state(0), tw = $state(0);
   const m = $derived(nav.menu);
@@ -104,7 +105,7 @@
   }
 </script>
 
-{#if m}
+{#if m && menus}
   <div class="veil" role="presentation" onpointerdown={() => (nav.menu = null)} oncontextmenu={(e) => { e.preventDefault(); nav.menu = null; }}></div>
   <div class="elev menu" role="menu" tabindex="-1" bind:this={menuEl} onkeydown={menukey} bind:offsetWidth={mw} bind:offsetHeight={mh} use:pop
     style:left="{Math.max(4, Math.min(m.x, innerWidth - mw - 4))}px" style:top="{Math.max(4, Math.min(m.y, innerHeight - mh - 4))}px">

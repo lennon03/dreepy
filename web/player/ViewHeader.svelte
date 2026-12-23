@@ -1,6 +1,7 @@
 <script lang="ts">
   // library_view_header.rs + nav_buttons.rs. `detail` pages show only the arrows, over the page.
   import type { Snippet } from "svelte";
+  import { host } from "../core/host";
   import { nav } from "./nav.svelte";
   import Icon from "./ui/Icon.svelte";
   import { tip } from "./ui/tip.svelte";
@@ -9,11 +10,11 @@
 <header>
   {#if back}
     <div class="nav nav-group">
-      {#if nav.phone}<button class="nav-btn" onclick={() => (nav.drawer = true)} use:tip={"Menu"}><Icon name="layout-sidebar" /></button>{/if}
+      {#if nav.phone && !host.app}<button class="nav-btn" onclick={() => (nav.drawer = true)} use:tip={"Menu"}><Icon name="layout-sidebar" /></button>{/if}
       <button class="nav-btn" disabled={!nav.stack.length} onclick={() => nav.back()} use:tip={"Back"}><Icon name="arrow-left" /></button>
       {#if nav.ahead.length}<div class="fwd"><button class="nav-btn" onclick={() => nav.forward()} use:tip={"Forward"}><Icon name="arrow-right" /></button></div>{/if}
     </div>
-    <div class="gap" class:two={nav.phone}></div>
+    <div class="gap" class:two={nav.phone && !host.app}></div>
   {/if}
   {#if title}<h1 class="ellipsis">{title}</h1>{/if}
   {@render rights?.()}

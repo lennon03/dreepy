@@ -1,12 +1,13 @@
 <script lang="ts">
   // uniform_grid.rs + grid_item.rs. `plain` draws every tile (artist page), otherwise only the rows on screen.
+  import { host } from "../core/host";
   import { albumMenu } from "./actions";
   import type { Album } from "./library.svelte";
   import { nav } from "./nav.svelte";
   import Art from "./ui/Art.svelte";
   import Scroll from "./ui/Scroll.svelte";
   let { albums, plain = false, sub, memo }: { albums: Album[]; plain?: boolean; sub: (a: Album) => string; memo?: string } = $props();
-  const MIN = 192, EXTRA = 50;
+  const MIN = host.app ? 130 : 192, EXTRA = 50; // the app: two columns on a phone, three on a wide one
   let w = $state(0), h = $state(0), top = $state(0);
   const cols = $derived(Math.max(1, Math.floor(w / MIN)));
   const rowH = $derived(w / cols + EXTRA);

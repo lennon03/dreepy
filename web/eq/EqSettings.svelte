@@ -82,9 +82,9 @@
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Headphones</h3></div><Gear /></section>
         <section use:reveal class="set-sec" bind:this={rangeEl}><div class="set-sec-hd"><h3 class="sec-title">Volume markers</h3></div><p class="sec-sub">Quiet, normal and loud, as you hear them.</p><Markers /></section>
       {:else if part === "advanced"}
-        {#if !mac}<div class="which"><Seg label="Advanced" value={nav.main.advanced} options={[{ id: "general", label: "General" }, { id: "output", label: eqName() }]} onpick={(v) => (nav.main.advanced = v)} /></div>{/if}
-        {#if nav.main.advanced === "output" && !mac}<Output />{:else}
-        {#if there}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser</div>
+        {#if !mac && !host.app}<div class="which"><Seg label="Advanced" value={nav.main.advanced} options={[{ id: "general", label: "General" }, { id: "output", label: eqName() }]} onpick={(v) => (nav.main.advanced = v)} /></div>{/if}
+        {#if nav.main.advanced === "output" && !mac && !host.app}<Output />{:else}
+        {#if there && !host.app}<section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Sidebar</h3></div><div class="set-card"><div class="lab set-row"><div class="t">Visualiser</div>
           <select class="input" aria-label="Sidebar visualiser" bind:value={nav.ui.sidebarVis}><button><selectedcontent></selectedcontent></button>{#each SIDEBAR_VIS as [id, label]}<option value={id}>{label}</option>{/each}</select></div></div></section>{/if}
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Loudness lab (experimental)</h3></div>{#if there}<LoudnessLab />{:else}<NeedsPlayer at="advanced" />{/if}</section>
         <section use:reveal class="set-sec"><div class="set-sec-hd"><h3 class="sec-title">Export and reset</h3></div><ExportReset /></section>

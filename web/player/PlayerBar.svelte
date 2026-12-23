@@ -3,12 +3,11 @@
   import { PLAYER_MIN_DB } from "../../shared/defaults";
   import { dbToPos, posToDb } from "../../shared/taper";
   import { app, player } from "../core";
-  import { GAIN_MODES, gainModeOf, setGainMode } from "../../shared/gain";
   import { features } from "../core/platform";
   import { usesSystemVolume } from "../core/mode.svelte";
-  import { systemDb } from "../eq/gain.svelte";
-  import { fmtLevel, fmtPlayerVolume, foldCap } from "../eq/util";
+  import { fmtLevel } from "../eq/util";
   import { goArtist, toggleLike } from "./actions";
+  import { cycleRepeat, gainLabel, gainMenu, muted, repeatMenu, repeatName, setPlayerDb, toggleMute, volumeText } from "./controls.svelte";
   import { albumKeyOf, lib } from "./library.svelte";
   import { fmtTime, nav, type Menu } from "./nav.svelte";
   import GainGauges from "./GainGauges.svelte";
@@ -29,46 +28,24 @@
 
   // Evenly spread in perceived loudness (shared/taper.ts), so most of the slider is the range in use; the bottom is mute.
   const db = $derived(app.settings.playerVolumeDb);
-  const muted = $derived(db <= PLAYER_MIN_DB);
-  let before = -40;
-  function setDb(v: number) {
-    if (!Number.isFinite(v)) return;
-    v = Math.min(0, Math.max(PLAYER_MIN_DB, v));
-    if (v > PLAYER_MIN_DB) before = v;
-    app.settings.playerVolumeDb = v;
-  }
-  function mute() {
-    if (muted) setDb(before);
-    else { before = db; app.settings.playerVolumeDb = PLAYER_MIN_DB; }
-  }
-  const dbText = $derived(muted ? "Muted" : fmtPlayerVolume(db));
+  const dbText = $derived(volumeText());
   const win = $derived(app.windowsVolume);
   let volHover = $state(false);
   let volEl = $state<HTMLDivElement>();
   const tipX = $derived.by(() => { volHover; const r = volEl?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
   const wheel = (n: HTMLElement) => {
-    const f = (e: WheelEvent) => { e.preventDefault(); setDb(db + (e.deltaY < 0 ? 1 : -1)); };
+    const f = (e: WheelEvent) => { e.preventDefault(); setPlayerDb(db + (e.deltaY < 0 ? 1 : -1)); };
     n.addEventListener("wheel", f, { passive: false });
     return { destroy: () => n.removeEventListener("wheel", f) };
   };
 
-  // Gain modes: the preamp as High / Mid / Low, or the custom value set under Headphones & volume.
-  const gainMode = $derived(gainModeOf(app.settings, systemDb()));
-  const gainLabel = $derived(GAIN_MODES.find((m) => m.id === gainMode)?.label ?? `${app.settings.preampDb.toFixed(1)} dB`);
-  const gains: Menu = $derived([
-    ...GAIN_MODES.map((m) => ({ label: m.label, checked: gainMode === m.id, run: () => { foldCap(); setGainMode(app.settings, m.id, systemDb()); } })),
-    "sep" as const,
-    { label: gainMode === "custom" ? `Custom: ${app.settings.preampDb.toFixed(1)} dB` : "Custom…", checked: gainMode === "custom", run: () => { nav.main.page = "gear"; nav.openTab("main"); } },
-  ]);
+  const gain = $derived(gainLabel());
+  const gains: Menu = $derived(gainMenu());
 
   const part = $derived(t ? player.measured[t.id] : undefined);
   let preview = $state(false);
   const rep = $derived(player.repeat);
-  const repeats: Menu = $derived([
-    { label: "Off", checked: rep === "off", run: () => (player.repeat = "off") },
-    { label: "Repeat", checked: rep === "all", run: () => (player.repeat = "all") },
-    { label: "Repeat One", checked: rep === "one", run: () => (player.repeat = "one") },
-  ]);
+  const repeats: Menu = $derived(repeatMenu());
 
   // The limit is edited under Headphones & volume.
   const changeLimit = () => { nav.main.page = "gear"; nav.openTab("main"); };
@@ -94,8 +71,8 @@
         <button class="pb" style="width:30px" disabled={!t} onclick={() => player.prev()} use:tip={"Previous Track"}><Icon name="player-track-prev" /></button>
         <button class="pb" style="width:32px" disabled={!t} onclick={() => player.toggle()} use:tip={player.playing ? "Pause" : "Play"}><Icon name={player.playing ? "player-pause" : "player-play"} /></button>
         <button class="pb" style="width:30px" disabled={!t} onclick={() => player.next()} use:tip={"Next Track"}><Icon name="player-track-next" /></button>
-        <button class="sm" class:on={rep === "all"} class:one={rep === "one"} onclick={() => (player.repeat = rep === "off" ? "all" : rep === "all" ? "one" : "off")}
-          oncontextmenu={(e) => nav.openMenu(e, repeats)} use:tip={rep === "off" ? "Repeat: Off" : rep === "all" ? "Repeat" : "Repeat One"}><Icon name={rep === "one" ? "repeat-once" : "repeat"} size={14} /></button>
+        <button class="sm" class:on={rep === "all"} class:one={rep === "one"} onclick={cycleRepeat}
+          oncontextmenu={(e) => nav.openMenu(e, repeats)} use:tip={repeatName()}><Icon name={rep === "one" ? "repeat-once" : "repeat"} size={14} /></button>
       </div>
       <span class="rem">-{fmtTime(Math.max(0, Math.floor(dur) - Math.floor(pos)), true)}</span>
     </div>
@@ -104,10 +81,10 @@
   <Handle panel="right" side="right" />
   <div class="panel right" style:width="{nav.ui.size.right + 140}px">
     <div class="in">
-      <button class="gain" data-tour="gain" onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gainLabel}</button>
-      <button class="sq" onclick={mute} use:tip={muted ? "Unmute" : "Mute"}><Icon name={muted ? "volume-off" : "volume"} size={16} /></button>
+      <button class="gain" data-tour="gain" onclick={(e) => nav.openMenuAt(e, gains)} use:tip={"Gain"}>{gain}</button>
+      <button class="sq" onclick={toggleMute} use:tip={muted() ? "Unmute" : "Mute"}><Icon name={muted() ? "volume-off" : "volume"} size={16} /></button>
       <div class="vol" data-tour="volume" bind:this={volEl} use:wheel role="presentation" onpointerenter={() => (volHover = true)} onpointerleave={() => (volHover = false)}>
-        <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setDb(posToDb(p, PLAYER_MIN_DB, 0))} />
+        <Slider label="Player volume" text={dbText} value={dbToPos(db, PLAYER_MIN_DB, 0)} min={0} max={1} step={0.005} oninput={(p) => setPlayerDb(posToDb(p, PLAYER_MIN_DB, 0))} />
       </div>
       <button class="sq" data-tour="library" onclick={() => nav.toggleTab("library")} use:tip={"Library"}><Icon name="books" size={16} /></button>
       <button class="sq" data-tour="equalizer" class:on={app.settings.eqEnabled} onclick={() => nav.toggleTab("equalizer")} use:tip={"Volume boost and equalizer"}><Icon name="adjustments" size={16} /></button>
@@ -121,7 +98,7 @@
   </div>
 </footer>
 {#if volHover}
-  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gainLabel}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
+  <div class="elev tipbox vt" style:left="{tipX}px">{dbText}<br />{#if features.systemVolume}Gain {gain}, preamp {app.settings.preampDb.toFixed(1)} dB<br />{/if}{#if usesSystemVolume()}{win.available ? `System ${Math.round(win.scalar * 100)}%${win.muted ? ", muted" : ""}` : "System volume unavailable"}{/if}{#if app.settings.markers.length}<br />Level {fmtLevel(app.live.levelDb)}{app.live.capCutDb < 0 ? " (capped at the system volume warning)" : ""}{/if}</div>
 {/if}
 {#if preview && t}<div class="big"><Art id={t.id} size={256} radius={10} /></div>{/if}
 <style>

@@ -45,6 +45,8 @@ function load(): Saved {
 
 class Nav {
   view = $state<View>({ kind: "albums" });
+  /** Counts the times a page was asked for, also one that already shows: the phone's sheets close then. */
+  went = $state(0);
   stack = $state<View[]>([]);
   ahead = $state<View[]>([]);
   settings = $state<SettingsTab | null>(null);
@@ -121,7 +123,7 @@ class Nav {
   /** /settings: the player keeps the page it was left on (this page does not save its own). */
   enterStandalone() { this.kept = this.settings; this.standalone = true; }
   /** Show a settings page in the Settings window, as it was left. */
-  openTab(t: SettingsTab) { this.settings = t; this.drawer = false; }
+  openTab(t: SettingsTab) { this.settings = t; this.drawer = false; this.went++; }
   /** For the player bar buttons: open a settings page as it was left, or leave it when it is already shown.
    *  "main" means the Sound page. */
   toggleTab(t: SettingsTab) {
@@ -138,6 +140,7 @@ class Nav {
   }
   go(v: View) {
     this.menu = null;
+    this.went++;
     this.settings = null; // leave the settings
     this.sheet = null;
     this.drawer = false;

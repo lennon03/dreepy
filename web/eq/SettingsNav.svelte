@@ -4,7 +4,9 @@
   import { nav, type EqTab, type MainPage } from "../player/nav.svelte";
   import type { IconName } from "../player/ui/icons";
 
-  export interface Entry { id: string; label: string; icon: IconName; group?: string; bottom?: boolean; on: () => boolean; open: () => void }
+  /** Every page. The phone places each one (web/android/shell), so a new one must be added here. */
+  export type EntryId = "sound" | "where" | "gear" | "library" | "preview" | "peq" | "spatial" | "ear" | "advanced" | "about";
+  export interface Entry { id: EntryId; label: string; icon: IconName; group?: string; bottom?: boolean; on: () => boolean; open: () => void }
   const main = (page: MainPage) => () => { nav.main.page = page; nav.openTab("main"); };
   const eq = (tab: EqTab) => () => { nav.eq.tab = tab; nav.openTab("equalizer"); };
   const isMain = (page: MainPage) => () => nav.settings === "main" && nav.main.page === page;

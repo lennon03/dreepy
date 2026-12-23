@@ -6,6 +6,7 @@
   import { renderName, cleanSpatialMode } from "../../shared/spatial/config";
   import { app } from "../core";
   import { brir, setBrir } from "../core/brir.svelte";
+  import { host } from "../core/host";
   import { globalMode } from "../core/global.svelte";
   import { currentMode, currentPlace, usesSystemVolume } from "../core/mode.svelte";
   import { PLACE_ICON, needsSetup } from "../core/places.svelte";
@@ -26,6 +27,7 @@
 
 {#snippet link(id: string, label: string)}<button class="go" onclick={() => openEntry(id)}>{label}<Icon name="chevron-right" size={16} /></button>{/snippet}
 
+{#if !host.app}<!-- the app is the player only: there is nowhere else to pick -->
 <section class="set-sec">
   <button class="set-card place" onclick={() => openEntry("where")}>
     <span class="ic"><Icon name={PLACE_ICON[place]} size={20} /></span>
@@ -34,6 +36,7 @@
     <span class="go">{needsSetup() ? "Set up" : "Change"}<Icon name="chevron-right" size={16} /></span>
   </button>
 </section>
+{/if}
 
 <section class="set-sec">
   <div class="set-card" class:alloff={!s.eqEnabled}>
@@ -49,10 +52,10 @@
         {@render link("peq", "Open")}<Switch label="Equalizer" checked={s.fixedEnabled} disabled={!s.eqEnabled} onchange={(v) => (s.fixedEnabled = v)} /></div>
     </div>
     <div class="fx">
-      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio<i>Player only</i></b><small>{renderName(cleanSpatialMode(s.spatialMode))}</small></div>{@render link("spatial", "Open")}</div>
+      <div class="hd"><Icon name="cube" size={20} /><div class="t"><b>Spatial audio{#if !host.app}<i>Player only</i>{/if}</b><small>{renderName(cleanSpatialMode(s.spatialMode))}</small></div>{@render link("spatial", "Open")}</div>
     </div>
     <div class="fx">
-      <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution{#if !globalMode.status?.active}<i>Player only</i>{/if}</b><small>{brir.name ?? "No file yet"}</small></div>
+      <div class="hd"><Icon name="wave-sine" size={20} /><div class="t"><b>Convolution{#if !host.app && !globalMode.status?.active}<i>Player only</i>{/if}</b><small>{brir.name ?? "No file yet"}</small></div>
         {@render link("spatial", brir.name ? "Open" : "Add a file")}{#if brir.name}<Switch label="Convolution" checked={brir.enabled} disabled={!s.eqEnabled} onchange={(v) => void setBrir({ enabled: v }).catch(report)} />{/if}</div>
     </div>
   </div>
