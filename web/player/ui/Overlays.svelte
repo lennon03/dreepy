@@ -1,10 +1,22 @@
 <script lang="ts">
   // Context menu, playlist name popover, confirm dialog and tooltip. One of each for the whole app.
+  import { untrack } from "svelte";
+  import { player } from "../../core";
+  import { bit } from "../../core/output.svelte";
   import { createPlaylist, renamePlaylist } from "../actions";
   import { nav, type MenuItem } from "../nav.svelte";
   import Icon from "./Icon.svelte";
   import { tipState } from "./tip.svelte";
   import { pop } from "../../motion";
+
+  // bit-perfect's guard: the player paused before a full-level song
+  $effect(() => {
+    if (!bit.warn) return;
+    untrack(() => {
+      bit.warn = false;
+      nav.confirm = { title: "Full volume ahead", message: "Bit-perfect plays at full level, louder than what you just heard. Turn your DAC or amplifier down first.", label: "Play", run: () => player.playFull() };
+    });
+  });
 
   let armed = $state<MenuItem | null>(null);
   let mw = $state(0), mh = $state(0), pw = $state(0), ph = $state(0), tw = $state(0);

@@ -24,3 +24,14 @@ The user chose the helper. We write the bridge. The code that feeds the DAC stay
 Tried in a throwaway crate: the copied files compile unchanged for `x86_64-unknown-linux-gnu` and pass a check for `x86_64-pc-windows-gnu` (not linked or run). Upstream's tests: 72 passed, 6 hardware tests ignored. Nothing has played on a real DAC. Linux needs `libasound2-dev`, `libpipewire-0.3-dev`, `libdbus-1-dev`, `clang`.
 
 The bit-perfect status logic lives in upstream's `src/playback/thread/audio_engine.rs` (`bit_perfect_status`), tied to their app. The bridge re-implements the same checks; the sync script should flag changes there too.
+
+## Direct to DAC
+
+The page's finished sound (after every effect and the volume) goes live to the same program, which plays it in exclusive mode.
+
+- Page: `AudioContext.setSinkId({type:"none"})`, an AudioWorklet in place of the speakers, a worker with the socket to `/ws/output` (10 ms chunks of float32 stereo; same origin check as before).
+- Program: a jitter buffer held at 80 ms, a slow PI loop on its fill, a 128-tap windowed-sinc resampler (which also covers a device without the context's rate: the device is opened at the context's rate where it can), TPDF dither at 16 bit and below. Faded over 5 ms at every start, stop, seek and gap.
+- Measured in simulation (clocks off by up to ±300 ppm, 25 ms jitter, 50 ms stalls, 15 minutes): no underrun or drop after the start, fill 31 to 102 ms. Resampler error at least 108 dB below the tone. About 125 to 135 ms delay with the silent device.
+- Windows exclusive mode goes past Equalizer APO, ALSA `hw` past EasyEffects and PipeWire. Whole computer mode has no player, so effects cannot be applied twice. macOS has no exclusive output here: off.
+
+Open: a real DAC on Windows and Linux; the C# helper compiles (mono `mcs`) and its self-test passes there, but it has not run on Windows; how a browser that freezes a hidden tab behaves.

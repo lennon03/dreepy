@@ -1,8 +1,8 @@
-// Bit-perfect playback (Linux): runs dreepy-output (helper/bitperfect, which holds Hummingbird's output code) and passes the
+// Bit-perfect playback and Direct to DAC (Linux): runs dreepy-output (helper/bitperfect, which holds Hummingbird's output code) and passes the
 // page's commands and song files to it. The protocol to the page is in shared/output.ts; helper/Output.cs is the Windows twin.
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { OutputCommand, OutputDevice, OutputInfo, OutputStatus } from "../shared/output";
+import { LIVE_MAX_BYTES, type LiveCommand, type OutputCommand, type OutputDevice, type OutputInfo, type OutputStatus } from "../shared/output";
 import { OUTPUT_BIN } from "./output-bin";
 
 /** A song file sent to be played, at most. */
@@ -13,6 +13,8 @@ export interface Output {
   command(c: OutputCommand): Promise<string | null>;
   /** Takes the request's body as the song and loads it. A sentence when it is not fine. */
   load(req: Request, query: URLSearchParams): Promise<string | null>;
+  /** A message of this page's socket: a live command (text) or live sound (binary). Anything else is ignored. */
+  live(client: string, message: string | Uint8Array): void;
   /** The page with this id has no socket left: what it was playing stops. */
   left(client: string): void;
 }
@@ -48,6 +50,8 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
   let owner: string | null = null; // the page that loaded the song
   let count = 0;
   let waiting: ((devices: OutputDevice[]) => void)[] = [];
+  let livePage: string | null = null; // the page whose live sound is taken
+  let chain: Promise<unknown> = Promise.resolve(); // live messages keep their order, also while the program starts
 
   const unsupported = () => (o.platform === "linux" ? null : "Bit-perfect playback is not available on this system.");
   const say = () => o.publish(JSON.stringify({ type: "output", status }));
@@ -116,7 +120,7 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
       });
       // a program that ends at once is missing a library it needs
       if (child !== proc) return none(problem ?? "The output program could not start. It needs the ALSA and PipeWire libraries.");
-      return { supported: true, problem: null, devices, device, status };
+      return { supported: true, live: true, problem: null, devices, device, status };
     },
 
     async command(c) {
@@ -124,6 +128,7 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
         if (c.value !== null && (typeof c.value !== "string" || c.value.length > 512)) return "device must be a name or null";
         device = c.value;
         writeFileSync(settings, JSON.stringify({ device }));
+        livePage = null;
         if (child) tell(child, { cmd: "stop" }); // the next song opens the new one
         return null;
       }
@@ -146,12 +151,41 @@ export function createOutput(o: { dataDir: string; env: NodeJS.ProcessEnv; platf
       const path = join(dir, `song-${++count}`);
       await Bun.write(path, req);
       owner = client;
+      livePage = null;
       tell(proc, { cmd: "load", load, path, start: Math.max(0, start), play: query.get("play") === "1", device });
       for (const f of old) rmSync(join(dir, f), { force: true }); // an open file stays readable
       return null;
     },
 
+    live(client, message) {
+      if (!ID.test(client) || unsupported()) return;
+      chain = chain.then(async () => {
+        if (typeof message !== "string") {
+          if (client === livePage && child && message.byteLength && message.byteLength <= LIVE_MAX_BYTES && message.byteLength % 8 === 0)
+            tell(child, { cmd: "pcm", d: Buffer.from(message.buffer, message.byteOffset, message.byteLength).toString("base64") });
+          return;
+        }
+        let m: Partial<Extract<LiveCommand, { cmd: "open" }>> & { cmd?: string; drain?: unknown };
+        try { m = JSON.parse(message) as typeof m; } catch { return; }
+        if (m?.type !== "live") return;
+        if (m.cmd === "open") {
+          if (typeof m.id !== "string" || !ID.test(m.id) || !Number.isInteger(m.rate) || m.rate! < 8000 || m.rate! > 384000) return;
+          const proc = await running();
+          if (!proc) return;
+          owner = livePage = client;
+          tell(proc, { cmd: "liveopen", load: m.id, rate: m.rate, device });
+          return;
+        }
+        if (client !== livePage || !child) return;
+        if (m.cmd === "play") tell(child, { cmd: "liveplay" });
+        else if (m.cmd === "idle") tell(child, { cmd: "liveidle", drain: m.drain === true });
+        else if (m.cmd === "flush") tell(child, { cmd: "liveflush" });
+        else if (m.cmd === "close") { livePage = null; tell(child, { cmd: "stop" }); }
+      }).catch((e: Error) => console.error("live sound:", e.message));
+    },
+
     left(client) {
+      if (client === livePage) livePage = null;
       if (client === owner && child) tell(child, { cmd: "stop" });
     },
   };

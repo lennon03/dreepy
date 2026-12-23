@@ -18,7 +18,19 @@ use hummingbird_output::{
 };
 use serde::Serialize;
 
-use crate::{decode::Song, status};
+use crate::{
+    decode::Song,
+    fake::Fake,
+    live::{Dither, Live},
+    status,
+};
+
+/// What is kept queued for the device while live sound plays.
+const QUEUE: f64 = 0.04;
+/// Live sound that stopped this long ago gives the device back.
+const RELEASE_AFTER: Duration = Duration::from_secs(10);
+/// A page that sends nothing this long while playing is gone or frozen.
+const SILENT_PAGE: Duration = Duration::from_secs(10);
 
 #[derive(Serialize, Clone, PartialEq)]
 pub struct Failure {
@@ -50,7 +62,7 @@ pub struct SourceInfo {
 
 #[derive(Serialize)]
 pub struct OutputInfo {
-    rate: u32,
+    pub rate: u32,
     bits: u32,
     float: bool,
     channels: u16,
@@ -71,6 +83,11 @@ pub struct Status {
     pub bit_perfect: Option<bool>,
     pub reason: Option<&'static str>,
     pub error: Option<Failure>,
+    /// Live sound from the page (Direct to DAC).
+    pub live: bool,
+    /// From the page to the device, about.
+    pub delay_ms: Option<u32>,
+    pub underruns: u64,
 }
 
 #[derive(Serialize)]
@@ -104,7 +121,24 @@ struct Track {
     mixed: bool,
 }
 
+/// Sound that arrives as it is made (live.rs), in place of a song file.
+struct Session {
+    live: Live,
+    dither: Dither,
+    /// The page's sample rate and the chosen device, to open it again.
+    rate: u32,
+    device: Option<String>,
+    producers: ChannelProducers<f64>,
+    consumers: ChannelConsumers<f64>,
+    planes: [Vec<f64>; 2],
+    /// The page stopped sending: what is left fades or plays out, then the device rests.
+    stopping: bool,
+    rested: Option<Instant>,
+    heard: Instant,
+}
+
 pub struct Player {
+    session: Option<Session>,
     provider: Box<dyn DeviceProvider>,
     exclusive_provider: Option<&'static str>,
     output: Option<Output>,
@@ -118,6 +152,9 @@ pub struct Player {
 
 /// The platform's exclusive provider; DREEPY_OUTPUT_DUMMY uses upstream's silent one (tests).
 fn provider() -> (Box<dyn DeviceProvider>, Option<&'static str>) {
+    if let Some(spec) = std::env::var("DREEPY_OUTPUT_DUMMY").ok().filter(|s| s.starts_with("clock")) {
+        return (Box::new(Fake::parse(&spec)), None);
+    }
     if std::env::var_os("DREEPY_OUTPUT_DUMMY").is_some() {
         return (Box::new(DummyDeviceProvider::new()), None);
     }
@@ -157,7 +194,7 @@ impl Player {
     pub fn new() -> Result<Self, String> {
         let (mut provider, exclusive_provider) = provider();
         provider.initialize().map_err(|e| e.to_string())?;
-        Ok(Self { provider, exclusive_provider, output: None, track: None, load: None, state: State::Idle, error: None, idle_at: None })
+        Ok(Self { session: None, provider, exclusive_provider, output: None, track: None, load: None, state: State::Idle, error: None, idle_at: None })
     }
 
     pub fn devices(&mut self) -> Vec<DeviceName> {
@@ -177,6 +214,7 @@ impl Player {
         self.load = Some(load);
         self.error = None;
         self.track = None;
+        self.session = None;
         self.state = State::Idle;
         if let Err(e) = self.try_load(path, start, device, follows) {
             self.fail(e);
@@ -190,7 +228,7 @@ impl Player {
 
     fn try_load(&mut self, path: &Path, start: f64, device: Option<String>, follows: bool) -> Result<(), Failure> {
         let mut song = Song::open(path).map_err(|m| failure("unsupported-song", m))?;
-        let channels = self.open(&song, device, follows)?;
+        let channels = self.open(song.info.rate, song.info.channels, song.info.format, device, follows, false)?;
         let base = if start > 0.0 { song.seek(start).map_err(|m| failure("unsupported-song", m))? } else { 0.0 };
         let (producers, consumers) = ChannelBuffers::<f64>::new(channels, DEFAULT_BUFFER_FRAMES).split();
         let mixed = channels != song.info.channels;
@@ -199,9 +237,10 @@ impl Player {
         Ok(())
     }
 
-    /// Opens the device for the song, or keeps the open stream when it already fits. Returns the channel count of the stream.
-    fn open(&mut self, song: &Song, wanted: Option<String>, follows: bool) -> Result<usize, Failure> {
-        let key = (wanted.clone(), song.info.rate, song.info.channels, song.info.format);
+    /// Opens the device for this rate, channels and source format, or keeps the open stream when it already fits. With `any_rate`
+    /// a device that cannot do the rate is opened at its own (live sound is resampled). Returns the channel count of the stream.
+    fn open(&mut self, asked: u32, source_channels: usize, source: Option<SampleFormat>, wanted: Option<String>, follows: bool, any_rate: bool) -> Result<usize, Failure> {
+        let key = (wanted.clone(), asked, source_channels, source);
         if let Some(out) = &mut self.output {
             if out.opened_for == key && (follows || out.stream.reset().is_ok()) {
                 return Ok(usize::from(out.format.channels.count()));
@@ -216,7 +255,8 @@ impl Player {
         };
         let default = device.get_default_format().map_err(|e| failure("device", e.to_string()))?;
         let supported = device.get_supported_formats().unwrap_or_default();
-        let rate = song.info.rate;
+        let fits = |rate: u32| supported.iter().any(|f| (f.sample_rates.0..=f.sample_rates.1).contains(&rate));
+        let rate = if any_rate && !supported.is_empty() && !fits(asked) { default.sample_rate } else { asked };
         let types = |channels: usize| -> Vec<SampleFormat> {
             supported
                 .iter()
@@ -224,12 +264,12 @@ impl Player {
                 .map(|f| f.sample_type)
                 .collect()
         };
-        let mut channels = song.info.channels;
+        let mut channels = source_channels;
         if !supported.is_empty() && types(channels).is_empty() {
             if channels == 1 && !types(2).is_empty() {
                 channels = 2;
             } else {
-                let what = format!("The device cannot play {} Hz with {} channel(s)", rate, song.info.channels);
+                let what = format!("The device cannot play {} Hz with {} channel(s)", rate, source_channels);
                 return Err(failure("unsupported-format", what));
             }
         }
@@ -237,7 +277,7 @@ impl Player {
         let format = FormatInfo {
             originating_provider: default.originating_provider,
             // an unprobed (busy) device keeps its default format; play() then says why it is refused
-            sample_type: choose_sample_format(song.info.format, &types(channels)).unwrap_or(default.sample_type),
+            sample_type: choose_sample_format(source, &types(channels)).unwrap_or(default.sample_type),
             sample_rate: rate,
             buffer_size: default.buffer_size,
             channels: if default.channels.count() == count { default.channels.clone() } else { ChannelSpec::Count(count) },
@@ -248,10 +288,153 @@ impl Player {
         })?;
         stream.set_volume(1.0).map_err(state_failure)?;
         stream.set_replaygain(1.0).map_err(state_failure)?;
-        stream.set_conversion_check(true);
+        stream.set_conversion_check(!any_rate);
         let name = device.get_name().unwrap_or_else(|_| "Output device".into());
         self.output = Some(Output { stream, format, name, opened_for: key });
         Ok(channels)
+    }
+
+    /// Direct to DAC: opens the device for the page's sound, at its sample rate where the device can.
+    pub fn live_open(&mut self, load: String, rate: u32, device: Option<String>) {
+        self.load = Some(load);
+        self.error = None;
+        self.track = None;
+        self.session = None;
+        self.state = State::Idle;
+        if !(8_000..=384_000).contains(&rate) {
+            self.fail(failure("unsupported-format", "The browser's sample rate cannot be used"));
+            return;
+        }
+        if let Err(e) = self.open(rate, 2, None, device.clone(), false, true) {
+            self.fail(e);
+            return;
+        }
+        let Some(out) = &self.output else { return };
+        let (producers, consumers) = ChannelBuffers::<f64>::new(usize::from(out.format.channels.count()), DEFAULT_BUFFER_FRAMES).split();
+        let bits = out.stream.valid_bits().unwrap_or_else(|| out.format.sample_type.bits());
+        let bits = if out.format.sample_type.is_float() { 32 } else { bits };
+        self.session = Some(Session {
+            live: Live::new(rate, out.format.sample_rate),
+            dither: Dither::new(bits),
+            rate,
+            device,
+            producers,
+            consumers,
+            planes: [Vec::new(), Vec::new()],
+            stopping: false,
+            rested: None,
+            heard: Instant::now(),
+        });
+        self.state = State::Paused;
+    }
+
+    /// Interleaved stereo from the page.
+    pub fn live_pcm(&mut self, samples: &[f32]) {
+        let playing = self.state == State::Playing;
+        if let Some(s) = &mut self.session {
+            s.heard = Instant::now();
+            if playing && !s.stopping {
+                s.live.push(samples);
+            }
+        }
+    }
+
+    pub fn live_play(&mut self) {
+        if self.session.is_none() {
+            return;
+        }
+        // given back while it rested: open it again
+        if self.output.is_none() {
+            let (rate, device) = self.session.as_ref().map_or((0, None), |s| (s.rate, s.device.clone()));
+            if let Err(e) = self.open(rate, 2, None, device, false, true) {
+                self.fail(e);
+                return;
+            }
+        }
+        self.idle_at = None;
+        if let Some(s) = &mut self.session {
+            s.stopping = false;
+            s.rested = None;
+            s.heard = Instant::now();
+        }
+        if let Some(out) = &mut self.output {
+            match out.stream.play() {
+                Ok(()) => self.state = State::Playing,
+                Err(e) => self.fail(state_failure(e)),
+            }
+        }
+    }
+
+    /// No more sound for now. With `drain` what has been sent is still heard; without, it fades out at once.
+    pub fn live_idle(&mut self, drain: bool) {
+        let Some(s) = &mut self.session else { return };
+        if drain {
+            s.live.drain();
+        } else {
+            s.live.flush();
+        }
+        if self.state == State::Playing {
+            s.stopping = true;
+        }
+    }
+
+    /// Seek or skip: forget what has not been heard.
+    pub fn live_flush(&mut self) {
+        if let Some(s) = &mut self.session {
+            s.live.flush();
+        }
+    }
+
+    fn step_live(&mut self) {
+        let Some(s) = &mut self.session else { return };
+        let Some(out) = &mut self.output else {
+            return;
+        };
+        if self.state != State::Playing {
+            if s.rested.is_some_and(|at| at.elapsed() >= RELEASE_AFTER) {
+                s.rested = None;
+                s.consumers.drain();
+                self.close();
+            }
+            return;
+        }
+        if !s.stopping && s.heard.elapsed() >= SILENT_PAGE {
+            s.stopping = true;
+            s.live.flush();
+        }
+        let rate = out.format.sample_rate;
+        let queued = out.stream.queued_frames() + s.consumers.potentially_available();
+        let want = ((f64::from(rate) * QUEUE) as usize).saturating_sub(queued).min(s.producers.available());
+        if want > 0 {
+            let [left, right] = &mut s.planes;
+            left.clear();
+            right.clear();
+            s.live.render(want, &mut s.planes);
+            for i in 0..want {
+                for plane in &mut s.planes {
+                    plane[i] = s.dither.apply(plane[i]);
+                }
+            }
+            let channels = usize::from(out.format.channels.count());
+            let slices: Vec<&[f64]> = (0..channels).map(|c| s.planes[c.min(1)].as_slice()).collect();
+            if let Err(e) = s.producers.write_slices(&slices) {
+                let m = format!("{e:?}");
+                self.fail(failure("device", m));
+                return;
+            }
+        }
+        if let Err(e) = out.stream.consume_from(&mut s.consumers) {
+            let m = e.to_string();
+            self.fail(failure("device-lost", m));
+            return;
+        }
+        if s.stopping && s.live.is_silent() {
+            s.stopping = false;
+            s.rested = Some(Instant::now());
+            // what is queued plays out, then the stream is paused (and lets the device go a few seconds later)
+            self.idle_at = Some(Instant::now() + Duration::from_secs_f64(QUEUE + 0.06));
+            self.state = State::Paused;
+        }
     }
 
     pub fn play(&mut self) {
@@ -314,6 +497,7 @@ impl Player {
     /// Gives the device back.
     pub fn stop(&mut self) {
         self.track = None;
+        self.session = None;
         self.load = None;
         self.error = None;
         self.state = State::Idle;
@@ -331,11 +515,13 @@ impl Player {
         self.error = Some(error);
         self.state = State::Failed;
         self.track = None;
+        self.session = None;
         self.close();
     }
 
     /// Call often: moves audio from the file to the device and follows the device.
     pub fn step(&mut self) {
+        // live: also while the device is given back, nothing to poll
         let Some(out) = &mut self.output else { return };
         if let Err(e) = out.stream.poll() {
             let e = state_failure(e);
@@ -347,7 +533,13 @@ impl Player {
                 self.idle_at = None;
                 let _ = out.stream.pause();
             }
+            if self.session.is_some() {
+                self.step_live();
+            }
             return;
+        }
+        if self.session.is_some() {
+            return self.step_live();
         }
         let Some(track) = &mut self.track else { return };
         if let Err(m) = fill(track) {
@@ -372,7 +564,8 @@ impl Player {
     /// How long nothing needs doing.
     pub fn wait(&self) -> Duration {
         let device = self.output.as_ref().and_then(|o| o.stream.next_poll_delay());
-        let own = if self.state == State::Playing { Duration::from_millis(10) } else { Duration::from_millis(500) };
+        let busy = if self.session.is_some() { 4 } else { 10 };
+        let own = if self.state == State::Playing { Duration::from_millis(busy) } else { Duration::from_millis(500) };
         let own = self.idle_at.map_or(own, |at| at.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), own));
         device.map_or(own, |d| d.max(Duration::from_millis(2)).min(own))
     }
@@ -406,12 +599,19 @@ impl Player {
             position,
             duration: track.map_or(0.0, |t| t.song.info.duration),
             device: out.map(|o| o.name.clone()),
-            source: track.map(|t| SourceInfo {
+            live: self.session.is_some(),
+            delay_ms: self.session.as_ref().zip(out).map(|(s, o)| {
+                let queued = o.stream.queued_frames() + s.consumers.potentially_available();
+                // and about one period of the device
+                ((s.live.delay() + queued as f64 / f64::from(o.format.sample_rate) + 0.01) * 1000.0).round() as u32
+            }),
+            underruns: self.session.as_ref().map_or(0, |s| s.live.underruns),
+            source: self.session.as_ref().map(|s| SourceInfo { rate: s.rate, bits: None, channels: 2, codec: "PCM" }).or_else(|| track.map(|t| SourceInfo {
                 rate: t.song.info.rate,
                 bits: t.song.info.format.map(SampleFormat::bits),
                 channels: t.song.info.channels,
                 codec: t.song.info.codec,
-            }),
+            })),
             output: out.map(|o| OutputInfo {
                 rate: o.format.sample_rate,
                 bits: o.stream.valid_bits().unwrap_or_else(|| o.format.sample_type.bits()),

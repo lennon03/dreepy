@@ -1,7 +1,7 @@
 // The helper (`server/main.ts`): serves the system volume on localhost, for the web version (PWA) and the extension, which cannot read it. Safety: the volume is set only on Windows, only by PUT /api/system-volume (the Gain feature).
 import type { ServerMessage } from "../shared/types";
 import { IR_MAX_BODY } from "../shared/convolution";
-import type { OutputCommand } from "../shared/output";
+import { LIVE_MAX_BYTES, type OutputCommand } from "../shared/output";
 import { createOutput, SONG_MAX } from "./output";
 import { GLOBAL_MAX_BODY, parseGlobalTable, type GlobalOutput, type GlobalPatch, type GlobalStatus } from "../shared/global";
 import { homedir } from "node:os";
@@ -130,7 +130,9 @@ export async function runVolumeHelper(argv: string[], env: Record<string, string
           clients.set(client, (clients.get(client) ?? 0) + 1);
           ws.subscribe("output");
         },
-        message() {},
+        maxPayloadLength: LIVE_MAX_BYTES,
+        // only the output's sockets say anything: live sound (Direct to DAC). The upgrade has passed the Host and Origin checks.
+        message(ws, message) { if (ws.data.client !== null) output.live(ws.data.client, message); },
         close(ws) {
           const { client } = ws.data;
           if (client === null) return;

@@ -2,6 +2,10 @@
 //! It ends when stdin closes, so it never outlives the helper (and never keeps the device).
 
 mod decode;
+mod fake;
+mod live;
+#[cfg(test)]
+mod live_tests;
 mod player;
 mod status;
 #[cfg(test)]
@@ -38,6 +42,22 @@ enum Command {
         to: f64,
     },
     Stop,
+    /// Direct to DAC: live sound from the page in place of a song.
+    LiveOpen {
+        load: String,
+        rate: u32,
+        #[serde(default)]
+        device: Option<String>,
+    },
+    Pcm {
+        d: String,
+    },
+    LivePlay,
+    LiveIdle {
+        #[serde(default)]
+        drain: bool,
+    },
+    LiveFlush,
     Devices,
     Status,
     Quit,
@@ -88,21 +108,40 @@ fn main() {
 
     let mut last = String::new();
     let mut said_at = Instant::now();
-    loop {
+    'main: loop {
         let mut asked = false;
-        match inbox.recv_timeout(player.wait()) {
-            Ok(Command::Load { load, path, start, play, device }) => player.load(load, &path, start, play, device),
-            Ok(Command::Play) => player.play(),
-            Ok(Command::Pause) => player.pause(),
-            Ok(Command::Seek { to }) => {
-                player.seek(to);
-                asked = true;
+        let mut next = match inbox.recv_timeout(player.wait()) {
+            Ok(command) => Some(command),
+            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => None,
+        };
+        // everything that waits, before the device is fed again
+        while let Some(command) = next {
+            match command {
+                Command::Load { load, path, start, play, device } => player.load(load, &path, start, play, device),
+                Command::Play => player.play(),
+                Command::Pause => player.pause(),
+                Command::Seek { to } => {
+                    player.seek(to);
+                    asked = true;
+                }
+                Command::Stop => player.stop(),
+                Command::LiveOpen { load, rate, device } => {
+                    player.live_open(load, rate, device);
+                    asked = true;
+                }
+                Command::Pcm { d } => match live::decode_pcm(&d) {
+                    Some(samples) => player.live_pcm(&samples),
+                    None => eprintln!("bad samples"),
+                },
+                Command::LivePlay => player.live_play(),
+                Command::LiveIdle { drain } => player.live_idle(drain),
+                Command::LiveFlush => player.live_flush(),
+                Command::Devices => send(&serde_json::json!({ "type": "devices", "devices": player.devices() })),
+                Command::Status => asked = true,
+                Command::Quit => break 'main,
             }
-            Ok(Command::Stop) => player.stop(),
-            Ok(Command::Devices) => send(&serde_json::json!({ "type": "devices", "devices": player.devices() })),
-            Ok(Command::Status) => asked = true,
-            Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => {}
+            next = inbox.try_recv().ok();
         }
         player.step();
 

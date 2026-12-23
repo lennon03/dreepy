@@ -35,6 +35,7 @@ namespace Dreepy
             ConfigEdits();
             ApoFolder(table);
             Controller(G(vectors, "table"));
+            LiveInput();
             Console.WriteLine(failures == 0 ? "self-test ok: " + checks + " checks" : "self-test FAILED: " + failures + " of " + checks + " checks");
             return failures == 0 ? 0 : 1;
         }
@@ -194,6 +195,24 @@ namespace Dreepy
             var low = Enc("Device: all\r\nInclude: dreepy.txt\r\n", "utf8");
             Check(!ConfigText.HasInclude(low), "below a Device line is not enough");
             Check(Same(ConfigText.AddInclude(low), Enc("Include: dreepy.txt\r\nDevice: all\r\n", "utf8")), "it moves to the top");
+        }
+
+        /// <summary>What a page sends for Direct to DAC: only well formed sound and commands become lines for the output program.</summary>
+        static void LiveInput()
+        {
+            Check(Output.PcmLine(new byte[8]) == "{\"cmd\":\"pcm\",\"d\":\"AAAAAAAAAAA=\"}", "one frame of sound");
+            foreach (var n in new[] { 0, 4, 12, Output.LiveMax + 8 }) Check(Output.PcmLine(new byte[n]) == null, "sound of " + n + " bytes is refused");
+            Check(Output.PcmLine(new byte[Output.LiveMax]) != null, "the largest chunk");
+            bool open;
+            Check(Output.LiveLine("a", "{\"type\":\"live\",\"cmd\":\"open\",\"id\":\"a-1\",\"rate\":48000}", null, out open) == "{\"cmd\":\"liveopen\",\"load\":\"a-1\",\"rate\":48000,\"device\":null}" && open, "open");
+            foreach (var bad in new[] { "", "nonsense", "[]", "{\"cmd\":\"play\"}", "{\"type\":\"live\",\"cmd\":\"load\"}",
+                "{\"type\":\"live\",\"cmd\":\"open\",\"id\":\"../x\",\"rate\":48000}", "{\"type\":\"live\",\"cmd\":\"open\",\"id\":\"a\"}",
+                "{\"type\":\"live\",\"cmd\":\"open\",\"id\":\"a\",\"rate\":7999}", "{\"type\":\"live\",\"cmd\":\"open\",\"id\":\"a\",\"rate\":48000.5}",
+                "{\"type\":\"live\",\"cmd\":\"open\",\"id\":\"a\",\"rate\":\"48000\"}" })
+                Check(Output.LiveLine("a", bad, null, out open) == null && !open, "refused: " + bad);
+            Check(Output.LiveLine("no/such", "{\"type\":\"live\",\"cmd\":\"play\"}", null, out open) == null, "a bad page id is refused");
+            Check(Output.LiveLine("a", "{\"type\":\"live\",\"cmd\":\"idle\",\"drain\":true}", null, out open) == "{\"cmd\":\"liveidle\",\"drain\":true}", "idle");
+            Check(Output.LiveLine("a", "{\"type\":\"live\",\"cmd\":\"close\"}", null, out open) == "{\"cmd\":\"stop\"}", "close");
         }
 
         static byte[] Wav(int channels, int rate, int frames)

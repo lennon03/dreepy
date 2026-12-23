@@ -1,4 +1,4 @@
-// Bit-perfect playback (Windows): runs dreepy-output.exe (helper\bitperfect, which holds Hummingbird's output code) and passes
+// Bit-perfect playback and Direct to DAC (Windows): runs dreepy-output.exe (helper\bitperfect, which holds Hummingbird's output code) and passes
 // the page's commands and song files to it. The protocol to the page is in shared\output.ts; server\output.ts is the Linux twin.
 using System;
 using System.Collections.Generic;
@@ -24,6 +24,8 @@ namespace Dreepy
         static Process child;
         static string status = "null", devices = "[]";
         static string owner; // the page that loaded the song
+        static string livePage; // the page whose live sound is taken (Direct to DAC)
+        public const int LiveMax = 65536;
         static int count;
         static Action<string> publish = m => { };
 
@@ -68,7 +70,7 @@ namespace Dreepy
             var chosen = device == null ? "null" : Json.Q(device);
             if (!asked || child == null)
                 return "{\"supported\":false,\"problem\":" + Json.Q(problem ?? "The output program could not start.") + ",\"devices\":[],\"device\":" + chosen + ",\"status\":null}";
-            return "{\"supported\":true,\"problem\":null,\"devices\":" + devices + ",\"device\":" + chosen + ",\"status\":" + status + "}";
+            return "{\"supported\":true,\"live\":true,\"problem\":null,\"devices\":" + devices + ",\"device\":" + chosen + ",\"status\":" + status + "}";
         }
 
         /// <summary>A command from the page. Null when done, else why not.</summary>
@@ -86,6 +88,7 @@ namespace Dreepy
                     device = value as string;
                     try { File.WriteAllText(settings, "{\"device\":" + (device == null ? "null" : Json.Q(device)) + "}"); }
                     catch (Exception) { return "the choice could not be saved"; }
+                    livePage = null;
                     if (child != null) Tell("{\"cmd\":\"stop\"}"); // the next song opens the new one
                 }
                 return null;
@@ -141,6 +144,7 @@ namespace Dreepy
             {
                 if (!Running()) return problem;
                 owner = client;
+                livePage = null;
                 Tell("{\"cmd\":\"load\",\"load\":" + Json.Q(load) + ",\"path\":" + Json.Q(path) + ",\"start\":" + start.ToString("R", CultureInfo.InvariantCulture) +
                      ",\"play\":" + (play == "1" ? "true" : "false") + ",\"device\":" + (device == null ? "null" : Json.Q(device)) + "}");
             }
@@ -148,10 +152,68 @@ namespace Dreepy
             return null;
         }
 
+        /// <summary>The program's line for live sound (32-bit float, stereo, interleaved: shared\output.ts), or null when it is refused.</summary>
+        internal static string PcmLine(byte[] data)
+        {
+            if (data.Length == 0 || data.Length > LiveMax || data.Length % 8 != 0) return null;
+            return "{\"cmd\":\"pcm\",\"d\":\"" + Convert.ToBase64String(data) + "\"}";
+        }
+
+        /// <summary>The program's line for a live command of a page, or null when it is refused. `open`: it takes the device.</summary>
+        internal static string LiveLine(string client, string message, string deviceId, out bool open)
+        {
+            open = false;
+            Dictionary<string, object> d = null;
+            try { d = Json.Obj(Json.Parse(message)); } catch (Exception) { }
+            if (d == null || Json.Get(d, "type") as string != "live" || !Id.IsMatch(client)) return null;
+            var cmd = Json.Get(d, "cmd") as string;
+            if (cmd == "play") return "{\"cmd\":\"liveplay\"}";
+            if (cmd == "idle") return "{\"cmd\":\"liveidle\",\"drain\":" + (Json.Get(d, "drain") is bool && (bool)Json.Get(d, "drain") ? "true" : "false") + "}";
+            if (cmd == "flush") return "{\"cmd\":\"liveflush\"}";
+            if (cmd == "close") return "{\"cmd\":\"stop\"}";
+            if (cmd != "open") return null;
+            var id = Json.Get(d, "id") as string;
+            var m = Regex.Match(message, "\"rate\"\\s*:\\s*(\\d{1,6})\\s*[,}]");
+            int rate;
+            if (id == null || !Id.IsMatch(id) || !m.Success || !int.TryParse(m.Groups[1].Value, out rate) || rate < 8000 || rate > 384000) return null;
+            open = true;
+            return "{\"cmd\":\"liveopen\",\"load\":" + Json.Q(id) + ",\"rate\":" + rate + ",\"device\":" + (deviceId == null ? "null" : Json.Q(deviceId)) + "}";
+        }
+
+        /// <summary>Live sound of this page's socket, taken from the page that opened.</summary>
+        public static void LiveSound(string client, byte[] data)
+        {
+            var line = PcmLine(data);
+            if (line != null) lock (Gate) if (client == livePage && child != null) Tell(line);
+        }
+
+        /// <summary>A live command of this page's socket. Anything else is ignored.</summary>
+        public static void LiveCommand(string client, string message)
+        {
+            lock (Gate)
+            {
+                bool open;
+                var line = LiveLine(client, message, device, out open);
+                if (line == null) return;
+                if (open)
+                {
+                    if (!Running()) return;
+                    owner = livePage = client;
+                }
+                else if (client != livePage || child == null) return;
+                if (line == "{\"cmd\":\"stop\"}") livePage = null;
+                Tell(line);
+            }
+        }
+
         /// <summary>The page with this id has no socket left: what it was playing stops.</summary>
         public static void Left(string client)
         {
-            lock (Gate) if (client == owner && child != null) Tell("{\"cmd\":\"stop\"}");
+            lock (Gate)
+            {
+                if (client == livePage) livePage = null;
+                if (client == owner && child != null) Tell("{\"cmd\":\"stop\"}");
+            }
         }
 
         static void RemoveSongs()
