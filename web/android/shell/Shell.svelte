@@ -6,6 +6,7 @@
   import { untrack } from "svelte";
   import { app, init, player } from "../../core";
   import { host } from "../../core/host";
+  import { recordPlays } from "../../core/plays.svelte";
   import { nav, type SettingsTab, type View } from "../../player/nav.svelte";
   import Theatre from "../../player/theatre/Theatre.svelte";
   import { theatre } from "../../player/theatre/state.svelte";
@@ -33,6 +34,7 @@
   ui.follow(); // first: its saved choices are read before the library is
   host.seekLevels = () => ui.seek === "bars";
   void init();
+  recordPlays();
   $effect(() => pressFeedback());
   // theatre mode takes the whole screen, and holds it on while a song plays
   $effect(() => theatreScreen(theatre.open, theatre.open && player.playing));

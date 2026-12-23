@@ -6,7 +6,7 @@ import { persist } from "../../core/persist.svelte";
 import { current, openEntry } from "../../eq/entries";
 import { nav, type View } from "../../player/nav.svelte";
 import { theatre } from "../../player/theatre/state.svelte";
-import { LISTS, VIEWS, type List } from "./layout";
+import { isList, VIEWS, type List } from "./layout";
 import type { Track } from "../../../shared/types";
 
 const HISTORY = 200;
@@ -14,6 +14,15 @@ const HISTORY = 200;
 class Shell {
   /** The library's list that shows; null: its front page. */
   list = $state<List | null>(null);
+  /** The groups opened inside that list (a genre; the folders on the way down). */
+  inside = $state.raw<string[]>([]);
+  /** Each list's density (zoom.ts) and sort, as chosen. */
+  zoom = $state.raw<Record<string, number>>({});
+  sorts = $state.raw<Record<string, { by: string; desc: boolean }>>({});
+  /** A density picked in the menu, for the list that shows. */
+  zoomAsk = $state<number | null>(null);
+  /** Selecting: what is picked, with its songs. */
+  selected = $state.raw<Map<string, () => Track[]> | null>(null);
   /** The search over the queue ("Add songs to queue"). */
   adding = $state(false);
   /** What was played this session, oldest first. */
@@ -62,9 +71,11 @@ class Shell {
     // a detail page left from before a restart has no way back: start at the library
     if (this.detail && !nav.stack.length) nav.view = { kind: "albums" };
     if (nav.view.kind === "spatial" && !player.current) nav.closeSpatial();
-    persist("dreepy.shell", () => ({ list: this.list, backdrop: this.backdrop, seek: this.seek, solid: this.solid, fast: this.fast }), (v) => {
+    persist("dreepy.shell", () => ({ list: this.list, zoom: this.zoom, sorts: this.sorts, backdrop: this.backdrop, seek: this.seek, solid: this.solid, fast: this.fast }), (v) => {
       if (v.seek === "bars" || v.seek === "line") this.seek = v.seek;
-      if (v.list === null || LISTS.some((l) => l.id === v.list)) this.list = v.list ?? null;
+      if (v.list === null || isList(v.list)) this.list = v.list ?? null;
+      if (v.zoom && typeof v.zoom === "object") this.zoom = v.zoom;
+      if (v.sorts && typeof v.sorts === "object") this.sorts = v.sorts;
       if (typeof v.solid === "boolean") this.solid = v.solid;
       if (typeof v.fast === "boolean") this.fast = v.fast;
       if (typeof v.backdrop === "boolean") this.backdrop = v.backdrop;
@@ -104,6 +115,18 @@ class Shell {
     else this.lyrics = true;
   }
 
+  openList(list: List | null) {
+    this.list = list;
+    this.inside = [];
+    this.selected = null;
+  }
+  openInside(key: string) { this.inside = [...this.inside, key]; this.selected = null; }
+  toggleSelected(key: string, tracks: () => Track[]) {
+    const next = new Map(this.selected);
+    if (!next.delete(key)) next.set(key, tracks);
+    this.selected = next;
+  }
+
   openSearch() {
     if (this.now) { this.searchFromNow = true; this.closeNow(); }
     if (nav.searchOpen) return;
@@ -131,7 +154,7 @@ class Shell {
     }
     this.fromNow = false;
     const place = VIEWS[nav.view.kind];
-    if (place.at === "list") this.list = place.list;
+    if (place.at === "list") this.openList(place.list);
     this.now = place.at === "player";
   }
 
@@ -144,7 +167,8 @@ class Shell {
   /** The bottom bar's Library: whatever lies over it is shut. */
   openLibrary() {
     // tapped on the library itself: back to its front page
-    if (!nav.settings && !nav.searchOpen && !this.sync && this.guide === null && !this.now) this.list = null;
+    if (!nav.settings && !nav.searchOpen && !this.sync && this.guide === null && !this.now) this.openList(null);
+    this.selected = null;
     this.adding = false;
     nav.menu = nav.popover = nav.confirm = null;
     nav.addTo = null;
@@ -183,6 +207,7 @@ class Shell {
     else if (nav.addTo) nav.addTo = null;
     else if (theatre.open) theatre.close();
     else if (this.adding) this.adding = false;
+    else if (this.selected && !this.now) this.selected = null;
     else if (this.queue) this.closeQueue();
     else if (this.now && nav.view.kind === "spatial") nav.closeSpatial();
     else if (this.now) this.now = false;
@@ -208,7 +233,8 @@ class Shell {
       const search = this.found > 0 && this.found === nav.stack.length;
       if (nav.stack.length) nav.back(); else nav.view = { kind: "albums" };
       if (search) { this.found = 0; nav.searchOpen = true; }
-    } else if (this.list !== null) this.list = null;
+    } else if (this.inside.length) this.inside = this.inside.slice(0, -1);
+    else if (this.list !== null) this.list = null;
     else return false;
     return true;
   }
