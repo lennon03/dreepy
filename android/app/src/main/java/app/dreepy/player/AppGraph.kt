@@ -1,0 +1,27 @@
+package app.dreepy.player
+
+import android.content.Context
+import app.dreepy.player.library.Library
+import app.dreepy.player.library.LibraryImpl
+import app.dreepy.player.playback.Player
+import app.dreepy.player.playback.PlayerImpl
+import app.dreepy.player.sound.PhoneVolume
+import app.dreepy.player.sound.SoundStore
+import app.dreepy.player.usb.UsbOutputImpl
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** The app's parts, one of each, made once in the Application. */
+class AppGraph(context: Context) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val phoneVolume = PhoneVolume(context)
+    val usb = UsbOutputImpl(context, scope)
+    val sound = SoundStore(context, scope, phoneVolume, usb.level)
+    val library: Library = LibraryImpl(context, scope)
+    val player: Player = PlayerImpl(context, scope, library, sound, usb)
+
+    init {
+        usb.attach(player)
+    }
+}

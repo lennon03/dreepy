@@ -1,0 +1,150 @@
+package app.dreepy.player.sound
+
+import android.content.Context
+import android.util.AtomicFile
+import android.util.Log
+import app.dreepy.core.LevelInput
+import app.dreepy.core.MathResult
+import app.dreepy.core.Settings
+import app.dreepy.core.TrackLevel
+import app.dreepy.core.computeLevel
+import app.dreepy.core.forkBuiltin
+import app.dreepy.core.originalLevel
+import app.dreepy.core.settingsFromJson
+import app.dreepy.core.settingsToJson
+import app.dreepy.core.switchCutDb
+import app.dreepy.core.unreadSystemDb
+import app.dreepy.player.playback.UsbLevel
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Android's host volume limit: the phone's volume is never cut by the app. */
+private const val VOLUME_WARN_LIMIT = 100.0
+
+/** What the player knows about the song, for the level math. */
+data class PlayContext(
+    /** Null when nothing is loaded. */
+    val track: TrackLevel? = null,
+    val sampleRate: Double = 48000.0,
+    /** The peak headroom is kept for (`headroomPeakDb`), dBFS. */
+    val peakDb: Double = 0.0,
+    /** The loudness lab's hybrid mode stands in for the volume groups. */
+    val labEq: Boolean = false,
+)
+
+/**
+ * The sound settings (the core's `Settings`, stored as its JSON) and what the chain does now (`live`). Everything that
+ * edits the sound goes through `update`; the player applies `live` to its processor, the screens draw it.
+ */
+class SoundStore(context: Context, private val scope: CoroutineScope, private val phone: PhoneVolume, private val usb: StateFlow<UsbLevel>) {
+    private val file = AtomicFile(File(context.filesDir, "settings.json"))
+    private val stored = MutableStateFlow(load())
+    val settings: StateFlow<Settings> = stored
+    val volume: StateFlow<Volume> = phone.volume
+
+    val context = MutableStateFlow(PlayContext())
+    /** Set by ear: fixed group boosts by group id replace the volume curve while not null. */
+    val boostOverride = MutableStateFlow<Map<String, Double>?>(null)
+    /** "Hold for original": no boost and no equalizer, never louder. */
+    val holdOriginal = MutableStateFlow(false)
+    /** While a marker or the loud volume is measured the volume cap is left out. */
+    val measuring = MutableStateFlow(false)
+
+    private data class Now(val volume: Volume, val usb: UsbLevel, val context: PlayContext, val override: Map<String, Double>?, val flags: Pair<Boolean, Boolean>)
+
+    private val now = combine(phone.volume, usb, this.context, boostOverride, combine(holdOriginal, measuring, ::Pair), ::Now)
+
+    /** What the chain does now. */
+    val live: StateFlow<MathResult> = combine(stored, now) { s, n -> compute(s, n) }
+        .stateIn(scope, SharingStarted.Eagerly, compute(stored.value, Now(phone.volume.value, usb.value, this.context.value, null, false to false)))
+
+    private var saveJob: Job? = null
+
+    private fun compute(settings: Settings, n: Now): MathResult {
+        val readable = n.volume.available && !n.usb.active
+        val percent = Math.round(n.volume.scalar * 100).toInt()
+        val result = computeLevel(
+            LevelInput(
+                settings = if (n.context.labEq) settings.copy(volumeEqEnabled = false) else settings,
+                systemVolumeDb = if (readable) n.volume.db else unreadSystemDb(settings),
+                track = n.context.track,
+                sampleRate = n.context.sampleRate,
+                silent = readable && !n.volume.muted && percent > settings.volumeWarnPercent,
+                peakDb = n.context.peakDb,
+                noCap = n.flags.second,
+                dacDb = n.usb.dacDb,
+                boostOverride = n.override,
+            )
+        )
+        return if (n.flags.first) originalLevel(result) else result
+    }
+
+    /** Edit the settings. An edit of the built-in profile's sound moves to a new profile. */
+    fun update(change: (Settings) -> Settings) {
+        stored.update { forkBuiltin(change(it), "p" + System.currentTimeMillis().toString(36)) }
+        save()
+    }
+
+    /** Switch, add, duplicate or remove a profile: never a blast (`switchCutDb` comes off the app's volume). */
+    fun changeProfile(change: (Settings) -> Settings) {
+        stored.update { from ->
+            val to = change(from)
+            to.copy(playerVolumeDb = to.playerVolumeDb + switchCutDb(from, to, live.value.capCutDb))
+        }
+        save()
+    }
+
+    /** An imported file replaces everything. */
+    fun replace(next: Settings) {
+        stored.value = next
+        save()
+    }
+
+    private fun load(): Settings {
+        val json = try {
+            file.readFully().decodeToString()
+        } catch (_: java.io.IOException) {
+            ""
+        }
+        return settingsFromJson(json, VOLUME_WARN_LIMIT)
+    }
+
+    private fun save() {
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(300)
+            flush()
+        }
+    }
+
+    /** Writes now (the app goes to the background). */
+    fun flush() {
+        saveJob?.cancel()
+        saveJob = null
+        val json = settingsToJson(stored.value)
+        scope.launch(Dispatchers.IO) { write(json) }
+    }
+
+    @Synchronized
+    private fun write(json: String) {
+        var out: java.io.FileOutputStream? = null
+        try {
+            out = file.startWrite()
+            out.write(json.encodeToByteArray())
+            file.finishWrite(out)
+        } catch (e: java.io.IOException) {
+            out?.let(file::failWrite)
+            Log.w("Dreepy", "settings not saved", e)
+        }
+    }
+}

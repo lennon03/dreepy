@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
+        android:name=".DreepyApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -10,52 +11,32 @@
         android:theme="@style/AppTheme">
 
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
-            android:label="@string/title_activity_main"
-            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:exported="true"
             android:launchMode="singleTask"
-            android:exported="true">
-
+            android:theme="@style/AppTheme.Launch"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
         </activity>
-
-        <!-- keeps the music playing in the background and owns the media notification -->
-        <service
-            android:name=".PlaybackService"
-            android:foregroundServiceType="mediaPlayback"
-            android:exported="false" />
-
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths"></meta-data>
-        </provider>
     </application>
 
-    <!-- a USB DAC for Dreepy's own driver (UsbDriver); phones without USB host still install -->
+    <!-- a USB DAC for Dreepy's own driver; phones without USB host still install -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
-    <!-- Permissions -->
-
-    <!-- Android's media index, to list new songs at once (SongIndexPlugin); asked when a folder is added or scanned -->
+    <!-- Android's media index, to list new songs at once; asked when a folder is added or scanned -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- PlaybackService (Android 9 up, and its type from 14). No POST_NOTIFICATIONS: media session notifications are exempt. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- playback in the background. No POST_NOTIFICATIONS: media session notifications are exempt. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- the CPU stays awake with the screen off while the next song is read and measured -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- the USB DAC's mixer attributes (UsbOutputPlugin) -->
+    <!-- the USB DAC's mixer attributes -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 </manifest>

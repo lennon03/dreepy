@@ -1,62 +1,144 @@
+import javax.inject.Inject
+
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+apply plugin: 'io.github.takahirom.roborazzi'
 
-def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
-def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
-def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
-def junitVersion = rootProject.ext.junitVersion
-def androidxJunitVersion = rootProject.ext.androidxJunitVersion
-def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+// ---------- The shared Rust core (../../core): the .so for each ABI and the Kotlin bindings, both generated ----------
+def coreDir = rootProject.file('../core')
+// -PskipCoreNative leaves the Android libraries out (unit tests only need the host build that the bindings task makes)
+def skipNative = project.hasProperty('skipCoreNative')
 
-android {
-    namespace = "app.dreepy.player"
-    compileSdk = rootProject.ext.compileSdkVersion
-    ndkVersion "28.2.13676358"
-    // our USB DAC driver and libusb (src/main/cpp). Every ABI: with native code in it, an APK only installs where one matches
-    externalNativeBuild {
-        cmake {
-            path "src/main/cpp/CMakeLists.txt"
-            version "3.31.6"
+abstract class CoreBindings extends DefaultTask {
+    @Internal abstract DirectoryProperty getCore()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+    @Inject abstract ExecOperations getExecOps()
+    @TaskAction void run() {
+        execOps.exec {
+            workingDir core.get().asFile
+            commandLine 'sh', 'build-kotlin.sh', outputDir.get().asFile.absolutePath
         }
     }
-    defaultConfig {
-        applicationId "app.dreepy.player"
-        minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+}
+
+abstract class CoreNative extends DefaultTask {
+    @Internal abstract DirectoryProperty getCore()
+    @Input abstract ListProperty<String> getAbis()
+    @Input abstract Property<String> getNdkPath()
+    @Input abstract Property<Boolean> getSkip()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+    @Inject abstract ExecOperations getExecOps()
+    @TaskAction void run() {
+        def out = outputDir.get().asFile
+        out.mkdirs()
+        if (skip.get()) return
+        execOps.exec {
+            workingDir core.get().asFile
+            environment 'ANDROID_NDK_HOME', ndkPath.get()
+            def cmd = ['cargo', 'ndk', '--platform', '26']
+            abis.get().each { cmd += ['-t', it] }
+            cmd += ['-o', out.absolutePath, 'build', '--release']
+            commandLine cmd
         }
+    }
+}
+
+def coreAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64']
+
+android {
+    namespace = 'app.dreepy.player'
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'app.dreepy.player'
+        minSdk = 26
+        targetSdk = 37
+        versionCode 2
+        versionName '2.0'
+        ndk { abiFilters.addAll(coreAbis) }
+    }
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
     }
     buildTypes {
         release {
-            minifyEnabled true
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                // JNA loads the host build of the core, so unit tests run the real math
+                systemProperty 'jna.library.path', new File(coreDir, 'target/release').absolutePath
+                systemProperty 'robolectric.graphicsMode', 'NATIVE'
+                systemProperty 'roborazzi.test.record', project.findProperty('record') ?: 'true'
+                maxHeapSize = '2g'
+                // Robolectric fetches its Android jar itself; the mirror is for machines where Maven Central rate limits
+                if (System.getenv('MAVEN_MIRROR')) systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+            }
+        }
+    }
+}
+
+androidComponents {
+    def bindings = tasks.register('coreBindings', CoreBindings) {
+        core.set(coreDir)
+        outputDir.set(layout.buildDirectory.dir('generated/dreepyCore/kotlin'))
+        outputs.upToDateWhen { false } // cargo knows what changed
+    }
+    onVariants(selector().all()) { variant ->
+        def native_ = tasks.register("coreNative${variant.name.capitalize()}", CoreNative) {
+            core.set(coreDir)
+            abis.set(coreAbis)
+            skip.set(skipNative)
+            ndkPath.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
+            outputDir.set(layout.buildDirectory.dir("generated/dreepyCore/jniLibs/${variant.name}"))
+            outputs.upToDateWhen { false }
+        }
+        variant.sources.java.addGeneratedSourceDirectory(bindings, { it.outputDir })
+        variant.sources.jniLibs.addGeneratedSourceDirectory(native_, { it.outputDir })
     }
 }
 
 dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
-    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
-    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
-    implementation project(':capacitor-android')
-    implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
-    testImplementation "junit:junit:$junitVersion"
-    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
-    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-}
+    def composeBom = platform('androidx.compose:compose-bom:2026.12.00')
+    implementation composeBom
+    testImplementation composeBom
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
+    implementation 'androidx.activity:activity-compose:1.13.1'
+    implementation 'androidx.core:core-ktx:1.20.0'
+    implementation 'androidx.core:core-splashscreen:1.2.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
+    // the bindings of the core load it through JNA
+    implementation 'net.java.dev.jna:jna:5.19.1@aar'
 
-apply from: 'capacitor.build.gradle'
-
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'net.java.dev.jna:jna:5.19.1'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0'
+    testImplementation 'org.robolectric:robolectric:4.17'
+    testImplementation 'androidx.test:core-ktx:1.7.0'
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+    testImplementation 'io.github.takahirom.roborazzi:roborazzi:1.83.0'
+    testImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:1.83.0'
 }

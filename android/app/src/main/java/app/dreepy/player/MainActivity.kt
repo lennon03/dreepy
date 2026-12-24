@@ -1,0 +1,40 @@
+package app.dreepy.player
+
+import android.media.AudioManager
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import app.dreepy.player.ui.Root
+import app.dreepy.player.ui.theme.DreepyTheme
+
+class MainActivity : ComponentActivity() {
+    private val graph get() = (application as DreepyApp).graph
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        // the volume keys move the media volume, also while nothing plays
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        setContent { DreepyTheme { Root(graph) } }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        graph.sound.flush()
+    }
+
+    // in front, the keys would move the media stream; on a USB DAC with our driver they move the DAC's volume instead
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val key = event.keyCode
+        if (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val taken = if (event.action == KeyEvent.ACTION_DOWN) graph.usb.volumeKey(if (key == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1)
+            else graph.usb.remoteVolume.value != null
+            if (taken) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+}
