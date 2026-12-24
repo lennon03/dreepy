@@ -1,6 +1,7 @@
 //! Dreepy's page in upstream's settings window, built from upstream's components. One sidebar entry; the sub pages are
 //! picked with a segmented control.
 
+mod boost_chart;
 #[cfg(feature = "online")]
 mod download;
 mod ear;
@@ -8,8 +9,10 @@ mod eq_controls;
 mod eq_graph;
 mod equalizer;
 mod gear;
+mod level_scale;
 mod logic;
 mod page;
+mod preview;
 pub(super) mod room;
 mod session;
 mod sound;

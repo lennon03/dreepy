@@ -377,6 +377,156 @@ pub fn result_label(r: &EarResult) -> String {
     }
 }
 
+// ---------- the graphs by volume (`web/eq/graphScale.ts`) ----------
+
+/// (low, top, step) of the dB axis: 0 to +12 whatever the boost; more only when a boost is larger, below 0 only for cuts.
+pub fn db_scale(values: impl IntoIterator<Item = f64>) -> (f64, f64, f64) {
+    let (min, max) = values
+        .into_iter()
+        .filter(|v| v.is_finite())
+        .fold((0.0_f64, 0.0_f64), |(a, z), v| (a.min(v), z.max(v)));
+    let top = [12.0, 15.0, 20.0, 30.0]
+        .into_iter()
+        .find(|t| max <= t + 0.05)
+        .unwrap_or_else(|| (max / 10.0).ceil() * 10.0);
+    let step = if top == 12.0 {
+        3.0
+    } else if top >= 30.0 {
+        10.0
+    } else {
+        5.0
+    };
+    let low = if min < -0.05 {
+        -((-min - 0.05) / step).ceil() * step
+    } else {
+        0.0
+    };
+    (low, top, step)
+}
+
+/// A boost as written above the graphs: "+9.7", "−2.0", "0".
+pub fn boost_text(v: f64) -> String {
+    if !v.is_finite() {
+        "-".into()
+    } else if v.abs() < 0.05 {
+        "0".into()
+    } else {
+        format!("{}{:.1}", if v > 0.0 { "+" } else { "−" }, v.abs())
+    }
+}
+
+pub fn axis_db(v: f64) -> String {
+    let v = round_to(v, 1);
+    if v > 0.0 {
+        format!("+{v}")
+    } else if v < 0.0 {
+        format!("−{}", -v)
+    } else {
+        "0".into()
+    }
+}
+
+/// A marker's name placed under an axis: which mark, what is written, its centre and its row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Name {
+    pub mark: usize,
+    pub text: String,
+    pub x: f32,
+    pub row: usize,
+}
+
+/// Which marker names are written: at most two rows, centred under their place and kept between `left` and `right`. The
+/// current one goes first, then the loudest, the quietest and the others. `marks` are quietest first, (name, x).
+pub fn fit_names(
+    marks: &[(String, f32)],
+    current: Option<usize>,
+    left: f32,
+    right: f32,
+    cut: usize,
+) -> Vec<Name> {
+    let n = marks.len();
+    let order = current
+        .into_iter()
+        .chain(n.checked_sub(1))
+        .chain((n > 0).then_some(0))
+        .chain(0..n);
+    let mut put: Vec<(Name, f32)> = Vec::new();
+    let mut seen = vec![false; n];
+    for i in order {
+        if i >= n || std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        let (name, at) = &marks[i];
+        let text = if name.chars().count() > cut {
+            format!("{}…", name.chars().take(cut - 1).collect::<String>())
+        } else {
+            name.clone()
+        };
+        let half = text.chars().count() as f32 * 3.35 + 2.0;
+        let x = at.max(left + half).min(right - half);
+        let row = (0..2).find(|r| {
+            put.iter()
+                .all(|(q, qh)| q.row != *r || (q.x - x).abs() > qh + half + 8.0)
+        });
+        if let Some(row) = row {
+            put.push((
+                Name {
+                    mark: i,
+                    text,
+                    x,
+                    row,
+                },
+                half,
+            ));
+        }
+    }
+    let mut out: Vec<Name> = put.into_iter().map(|(n, _)| n).collect();
+    out.sort_by_key(|n| n.mark);
+    out
+}
+
+/// The marker last passed going up. `dbs` are quietest first.
+pub fn passed_mark(dbs: &[f64], db: f64) -> Option<usize> {
+    dbs.iter().rposition(|m| db >= m - 0.05)
+}
+
+fn lowest(s: &Settings) -> f64 {
+    let low = s.markers.iter().map(|m| m.db).reduce(f64::min);
+    low.map_or_else(|| flat_at_db(s.clone()) - 40.0, |l| l - s.low_margin_db)
+}
+
+/// The levels the preview's slider runs over: up to flat, or the volume limit when that is lower.
+pub fn preview_range(s: &Settings) -> (f64, f64) {
+    let low = lowest(s);
+    let hi = dreepy_core::volume_cap_db(s.clone()).min(flat_at_db(s.clone()).max(low + 5.0));
+    (low.min(hi - 5.0), hi)
+}
+
+/// The levels the plot by volume shows: up to flat.
+pub fn chart_range(s: &Settings) -> (f64, f64) {
+    let flat = flat_at_db(s.clone());
+    (lowest(s).min(flat - 5.0), flat)
+}
+
+/// The plot's range grows to hold the levels shown outside it, by at most 3 dB, and without a jump at the edge.
+pub fn grown_range((lo, hi): (f64, f64), at: impl IntoIterator<Item = f64>) -> (f64, f64) {
+    at.into_iter()
+        .filter(|v| v.is_finite())
+        .fold((lo, hi), |(a, b), v| {
+            let a = if v < lo {
+                a.min(v - (lo - v).min(3.0))
+            } else {
+                a
+            };
+            let b = if v > hi {
+                b.max(v + (v - hi).min(3.0))
+            } else {
+                b
+            };
+            (a, b)
+        })
+}
+
 // ---------- the Equalizer page's history ----------
 
 /// What its undo and redo put back.
@@ -541,6 +691,24 @@ mod tests {
         set_group_boost(&mut s, "bass", 8.0, k);
         assert_eq!(s.groups[0].filters[0].gain_db, 8.0);
         assert_eq!(s.groups[0].filters[1].gain_db, 4.0);
+    }
+
+    #[test]
+    fn the_graphs_axis_and_names() {
+        assert_eq!(db_scale([9.7, 6.0]), (0.0, 12.0, 3.0));
+        assert_eq!(db_scale([13.0, -0.5]), (-5.0, 15.0, 5.0));
+        assert_eq!(db_scale([31.0]), (0.0, 40.0, 10.0));
+        assert_eq!(boost_text(-2.0), "−2.0");
+        let marks = [
+            ("Quiet".to_string(), 10.0),
+            ("Normal".to_string(), 14.0),
+            ("Loud".to_string(), 18.0),
+        ];
+        let names = fit_names(&marks, None, 0.0, 400.0, 24);
+        // two rows only: the loudest and the quietest show
+        assert_eq!(names.iter().map(|n| n.mark).collect::<Vec<_>>(), [0, 2]);
+        assert_eq!(passed_mark(&[50.0, 68.0], 60.0), Some(0));
+        assert_eq!(grown_range((50.0, 90.0), [49.0, 100.0]), (48.0, 93.0));
     }
 
     #[test]

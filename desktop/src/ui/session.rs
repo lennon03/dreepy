@@ -33,6 +33,23 @@ pub struct Confirm {
     pub run: Run,
 }
 
+/// The preview on the Sound page.
+#[derive(Default)]
+pub struct Preview {
+    /// Frequencies instead of the plot by volume.
+    pub response: bool,
+    /// The preview follows the volume, and its slider changes it.
+    pub follow: bool,
+    /// Where the slider was put, until the volume moves.
+    pub slider: Option<f64>,
+    /// The playing level the slider was last seen at.
+    pub at: Option<f64>,
+    /// The Set by ear result drawn as rings.
+    pub ear_id: Option<String>,
+    pub fit_kind: CurveKind,
+    pub hide_fit: bool,
+}
+
 /// The gains a group's "Boost" slider wrote and each filter's share of the strongest, so that moving to 0 loses nothing.
 #[derive(Clone)]
 pub struct Shares {
@@ -71,6 +88,7 @@ pub struct Session {
     pub ear: Ear,
     /// The Equalizer page's undo and redo.
     pub history: History,
+    pub preview: Preview,
     pub magic: Option<MagicRun>,
     /// Why the Magic value finder gave nothing.
     pub magic_error: Option<&'static str>,

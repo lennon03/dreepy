@@ -28,10 +28,24 @@ Marks: `[x]` ported and seen working, `[~]` ported with the difference named, `[
 - [~] Colours are the web version's and the window's text colour: upstream's theme is private to its `ui` module
 - [~] No focus rings on the fader and switches; switches and menu are not reachable with Tab
 
+## Sound: the preview (`Preview`, `BoostChart`, `ResponseGraph`, `LevelScale`, `NumberRow`)
+
+Screenshots `*-preview*.png`.
+
+- [x] By volume / Frequencies; the numbers row (level, each group's dot, name, boost; "Volume boost is off")
+- [x] By volume: dB and percent axes, marker lines, curves per group, the level now with its dots, hover crosshair and card,
+      grey while the boost is off, flat while the original is held
+- [x] The level axis grows with the level and eases there; "Reduced motion" jumps
+- [x] Set by ear dots as rings, with the fit dashed, and the two pickers
+- [x] Frequencies: each group's share filled in its color, Without and Target, an axis that stays put, hover
+- [x] Level slider under the plot: drag, marker ticks and names (two rows), click a name or tick, arrows, wheel once clicked
+- [x] Follow what plays (the slider then moves the player volume); greyed when the volume is above the slider's top
+- [~] The view, the dots picked and the fit are kept while the app runs, not across restarts
+- [~] Follow, the wheel and Set by ear rings: not seen working here (no saved result at the time, xdotool wheel not tried)
+- [~] No focus ring on the slider's thumb
+
 ## To do
 
-- [ ] Boost graph "by volume" with level slider and number row (`BoostChart`, `LevelScale`, `NumberRow`, `Preview`) on Sound
-- [ ] Frequencies view of the preview (`ResponseGraph`), Follow what plays
 - [ ] Volume boost groups (`Groups`, `GroupSlider`, Full below slider with marker snapping)
 - [ ] Loudness: markers with colours and Measure flow (`Markers`, `LevelSlider`), why this loud (`LoudWhy`), gear (`Gear`)
 - [ ] Set by ear: the chart with draggable dots (`SetByEar`, `BoostChart`, `EarCard`), comparing (`EarCompare`), history

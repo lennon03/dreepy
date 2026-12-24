@@ -25,7 +25,7 @@ pub struct Line {
 pub const DIM: u32 = 0x8f8f9bff;
 pub const WARN: u32 = 0xd8ab2cff;
 const GRID: u32 = 0x8080_8030;
-const AREA: u32 = 0x7c7c_8e52;
+pub const AREA: u32 = 0x7c7c_8e52;
 const CROSS: u32 = 0x7c7c_8eff;
 
 const PL: f32 = 34.0;
@@ -37,8 +37,10 @@ const X_AXIS: f32 = 26.0;
 pub struct FreqGraph {
     pub freqs: Vec<f64>,
     pub lines: Vec<Line>,
-    /// Filled between the two.
-    pub area: Option<(Vec<f64>, Vec<f64>)>,
+    /// Filled between two curves, each in its color.
+    pub areas: Vec<(u32, Vec<f64>, Vec<f64>)>,
+    /// Curves that only widen the y axis, so that it stays put.
+    pub y_extra: Vec<f64>,
     pub height: f32,
 }
 
@@ -181,7 +183,11 @@ fn paint(
     let bottom = TOP + ph;
     let p = |x: f32, y: f32| point(b.origin.x + px(x), b.origin.y + px(y));
 
-    let all = g.lines.iter().flat_map(|l| l.ys.iter().copied());
+    let all = g
+        .lines
+        .iter()
+        .flat_map(|l| l.ys.iter().copied())
+        .chain(g.y_extra.iter().copied());
     let (lo, hi) = all
         .filter(|v| v.is_finite())
         .fold((f64::MAX, f64::MIN), |(a, z), v| (a.min(v), z.max(v)));
@@ -244,7 +250,7 @@ fn paint(
         label(window, cx, name, quiet, p(at, bottom + 19.0), anchor);
     }
 
-    if let Some((from, to)) = &g.area {
+    for (color, from, to) in &g.areas {
         let mut path = PathBuilder::fill();
         let mut points = line(from);
         points.extend(line(to).into_iter().rev());
@@ -257,7 +263,7 @@ fn paint(
         }
         path.close();
         if let Ok(path) = path.build() {
-            window.paint_path(path, rgba(AREA));
+            window.paint_path(path, rgba(*color));
         }
     }
     for (name, a, z) in [

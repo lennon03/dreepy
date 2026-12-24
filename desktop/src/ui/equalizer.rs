@@ -20,7 +20,7 @@ use crate::{
 
 use super::{
     eq_controls::{Fader, NumField, TypeMenu, switch},
-    eq_graph::{DIM, FreqGraph, Line, WARN},
+    eq_graph::{AREA, DIM, FreqGraph, Line, WARN},
     logic::EqSnapshot,
     session::session,
     sound::{self, MAX_FILTERS},
@@ -149,7 +149,8 @@ fn graph(v: &View) -> FreqGraph {
     FreqGraph {
         freqs,
         lines,
-        area: added.map(|_| (gear, with)),
+        areas: added.map(|_| (AREA, gear, with)).into_iter().collect(),
+        y_extra: Vec::new(),
         height: 220.0,
     }
 }

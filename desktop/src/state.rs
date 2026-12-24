@@ -277,23 +277,28 @@ fn level(st: &State) -> MathResult {
     }
 }
 
-/// The boost the groups have at another level at the ear (Set by ear: where its sliders start).
-pub fn boosts_at(level_db: f64) -> HashMap<String, f64> {
+/// What the chain would do at another level at the ear, without "Set by ear" and the volume limit (the graphs). `volume_eq`
+/// switches the boost on or off; None leaves it as set.
+pub fn result_at(level_db: f64, volume_eq: Option<bool>) -> Option<MathResult> {
     with(|st| {
         let mut settings = st.settings.clone();
-        settings.volume_eq_enabled = true;
+        if let Some(on) = volume_eq {
+            settings.volume_eq_enabled = on;
+        }
         let mut at = input(st, settings);
         at.boost_override = None;
         at.no_cap = true;
         let base = compute_level(at.clone()).level_db;
         at.system_volume_db += level_db - base;
         compute_level(at)
-            .groups
-            .into_iter()
-            .map(|g| (g.id, g.boost_db))
-            .collect()
     })
-    .unwrap_or_default()
+}
+
+/// The boost the groups have at another level (Set by ear: where its sliders start).
+pub fn boosts_at(level_db: f64) -> HashMap<String, f64> {
+    result_at(level_db, Some(true))
+        .map(|r| r.groups.into_iter().map(|g| (g.id, g.boost_db)).collect())
+        .unwrap_or_default()
 }
 
 /// Works the level out again and gives it to the processor.

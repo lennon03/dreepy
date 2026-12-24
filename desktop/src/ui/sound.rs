@@ -13,10 +13,11 @@ use crate::dreepy::state::{self, View};
 
 use super::{
     logic::{hz, level_range, level_text, round_to, set_group_boost, signed_db, strongest_gain},
+    preview,
     session::{Shares, session},
     widgets::{
-        LINE, btn, card, check, column, confirm, edit, edit_value, group_names, hint, line,
-        log_slider, pick, replace_settings, row, slider, text, text_field, title, trash,
+        LINE, btn, card, check, column, confirm, edit, edit_value, hint, line, log_slider, pick,
+        replace_settings, row, slider, text, text_field, title, trash,
     },
 };
 
@@ -26,8 +27,9 @@ const MAX_GAIN: f64 = 20.0;
 
 pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
     column()
-        .child(profiles(v, true, window, cx))
+        .child(preview::render(v, window, cx))
         .child(now(v))
+        .child(profiles(v, true, window, cx))
         .child(boost(v, window, cx))
         .into_any_element()
 }
@@ -136,21 +138,7 @@ pub(super) fn profiles(
 // ---------- now ----------
 
 fn now(v: &View) -> impl IntoElement {
-    let s = &v.settings;
     let r = &v.result;
-    let names = group_names(v);
-    let boosts = r
-        .groups
-        .iter()
-        .map(|g| {
-            format!(
-                "{} {}",
-                names.get(&g.id).cloned().unwrap_or_default(),
-                signed_db(g.boost_db)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" · ");
     let mut cuts = Vec::new();
     if r.cap_cut_db < -0.05 {
         cuts.push(format!("Volume limit {}", signed_db(r.cap_cut_db)));
@@ -159,20 +147,7 @@ fn now(v: &View) -> impl IntoElement {
         cuts.push(format!("Cut so nothing clips {}", signed_db(r.clip_cut_db)));
     }
 
-    let level = format!(
-        "Level now {} · {:.1} dB at your ear{}",
-        level_text(r.level_db, s),
-        r.level_db,
-        if v.song.is_none() {
-            " (no song yet)"
-        } else {
-            ""
-        }
-    );
-
-    card()
-        .child(text(level))
-        .child(text(format!("Boost: {boosts}")))
+    column()
         .children((!cuts.is_empty()).then(|| text(cuts.join(" · "))))
         .child(
             line()
