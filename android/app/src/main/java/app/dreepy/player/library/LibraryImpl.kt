@@ -195,6 +195,20 @@ class LibraryImpl internal constructor(
         }
     }
 
+    override suspend fun awaitLoaded() = loaded.join()
+
+    override suspend fun rescanFolder(id: Long) {
+        val done = work.launch {
+            loaded.join()
+            runScan { report ->
+                val f = folderRows[id] ?: return@runScan
+                if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to \"${f.name}\"")
+                else scanFolder(f, complete = true, asked = false, report)
+            }.join()
+        }
+        done.join()
+    }
+
     override fun removeFolder(id: Long) {
         work.launch {
             loaded.join()
@@ -214,7 +228,7 @@ class LibraryImpl internal constructor(
     }
 
     /** Runs scans one after another, with their progress. */
-    private fun runScan(job: suspend (MutableList<FolderReport>) -> Unit) {
+    private fun runScan(job: suspend (MutableList<FolderReport>) -> Unit): Job =
         work.launch {
             scanLock.withLock {
                 scanFlow.value = ScanState(running = true)
@@ -233,7 +247,6 @@ class LibraryImpl internal constructor(
                 }
             }
         }
-    }
 
     private fun keepReport(report: List<FolderReport>) {
         if (report.isEmpty()) return

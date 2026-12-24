@@ -28,6 +28,11 @@ interface Library {
      */
     fun mediaPermission(): String?
 
+    /** Returns once what is kept on the phone has been read into the flows. */
+    suspend fun awaitLoaded() {}
+    /** Like [rescan] for one folder, and returns when it is done. */
+    suspend fun rescanFolder(id: Long) = rescan()
+
     suspend fun createPlaylist(name: String): Playlist
     suspend fun renamePlaylist(id: Long, name: String)
     suspend fun setPlaylistSongs(id: Long, songIds: List<Long>)
