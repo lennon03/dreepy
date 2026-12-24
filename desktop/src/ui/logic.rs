@@ -1,0 +1,500 @@
+//! What the settings page works out that needs no window: the player volume's curve, how levels are shown, markers, Set by
+//! ear's draft and the undo of a change.
+
+use std::collections::HashMap;
+
+use dreepy_core::{
+    EarPoint, EarResult, Marker, Settings, VolumeGroup, flat_at_db, percent_range, sorted_markers,
+};
+
+use super::session::Shares;
+
+// ---------- the player volume ----------
+
+// The curve of upstream's volume control (`playback/thread/device_controller.rs`): slider position to linear gain.
+const LN_50: f64 = 3.912_023_005_43;
+const LINEAR: f64 = 0.295_751_527_165;
+
+pub fn gain_of_slider(v: f64) -> f64 {
+    if v >= 0.99 {
+        1.0
+    } else if v > 0.1 {
+        (LN_50 * v).exp() / 50.0
+    } else {
+        v.max(0.0) * LINEAR
+    }
+}
+
+/// The slider position whose gain is `db`; -60 dB and below is silence.
+pub fn slider_for_db(db: f64) -> f64 {
+    if db >= 0.0 {
+        return 1.0;
+    }
+    if db <= -60.0 {
+        return 0.0;
+    }
+    let gain = 10f64.powf(db / 20.0);
+    if gain > gain_of_slider(0.100_001) {
+        // just under 0.99: from there on the slider is full
+        ((50.0 * gain).ln() / LN_50).min(0.989_999)
+    } else {
+        (gain / LINEAR).min(0.1)
+    }
+}
+
+// ---------- numbers ----------
+
+pub fn round_to(v: f64, decimals: i32) -> f64 {
+    let k = 10f64.powi(decimals);
+    (v * k).round() / k + 0.0
+}
+
+pub fn signed_db(db: f64) -> String {
+    let db = if db.abs() < 0.05 { 0.0 } else { db };
+    format!("{}{db:.1} dB", if db > 0.0 { "+" } else { "" })
+}
+
+pub fn hz(freq: f64) -> String {
+    format!("{} Hz", freq.round())
+}
+
+/// Quietest marker to flat: the range a level's percentage runs over (`web/eq/util.ts`, levelRange).
+pub fn level_range(s: &Settings) -> (f64, f64) {
+    let flat = flat_at_db(s.clone());
+    match percent_range(s.markers.clone()) {
+        None => (flat - 40.0, flat),
+        Some(r) if flat > r.min_db => (r.min_db, flat),
+        Some(r) => (r.min_db, r.max_db),
+    }
+}
+
+pub fn percent_of(db: f64, s: &Settings) -> f64 {
+    let (lo, hi) = level_range(s);
+    (db - lo) / (hi - lo) * 100.0
+}
+
+/// A level as the user sees it.
+pub fn level_text(db: f64, s: &Settings) -> String {
+    let p = percent_of(db, s).round();
+    if p < 0.0 {
+        "Below 0%".into()
+    } else if p > 100.0 {
+        "Over 100%".into()
+    } else {
+        format!("{}%", p + 0.0)
+    }
+}
+
+/// Where the fits and the Magic finder go down to: the margin under the quietest marker.
+pub fn low_db(s: &Settings) -> f64 {
+    let flat = flat_at_db(s.clone());
+    let low = s
+        .markers
+        .iter()
+        .map(|m| m.db)
+        .reduce(f64::min)
+        .map_or(flat - 40.0, |l| l - s.low_margin_db);
+    low.min(flat - 5.0)
+}
+
+// ---------- a group's boost ----------
+
+/// The gain of the group's strongest filter that is on.
+pub fn strongest_gain(g: &VolumeGroup) -> f64 {
+    g.filters.iter().fold(0.0, |m, f| {
+        if f.enabled && f.gain_db.abs() > m.abs() {
+            f.gain_db
+        } else {
+            m
+        }
+    })
+}
+
+/// Sets the strongest filter of group `id` to `to` dB; the others keep their share of it (`web/eq/GroupSlider.svelte`).
+/// `had`: the shares of the last move, which stay while the gains are the ones it wrote.
+pub fn set_group_boost(s: &mut Settings, id: &str, to: f64, had: Option<Shares>) -> Option<Shares> {
+    // an "amount" an older version left in effect goes into the gains first
+    dreepy_core::profiles::fold_amount(
+        &mut s.groups,
+        &mut s.boost_amount,
+        &mut s.volume_eq_enabled,
+        true,
+    );
+    let g = s.groups.iter_mut().find(|g| g.id == id)?;
+    let gains: Vec<f64> = g.filters.iter().map(|f| f.gain_db).collect();
+    let big = strongest_gain(g);
+    let shares = had.filter(|k| k.wrote == gains).unwrap_or_else(|| Shares {
+        wrote: Vec::new(),
+        of: gains
+            .iter()
+            .map(|x| if big == 0.0 { 1.0 } else { x / big })
+            .collect(),
+        sign: if big < 0.0 { -1.0 } else { 1.0 },
+    });
+    for (f, share) in g.filters.iter_mut().zip(&shares.of) {
+        f.gain_db = round_to(to * share, 1).clamp(-20.0, 20.0);
+    }
+    Some(Shares {
+        wrote: g.filters.iter().map(|f| f.gain_db).collect(),
+        ..shares
+    })
+}
+
+// ---------- markers ----------
+
+pub const MAX_MARKERS: usize = 20;
+const LOWEST: f64 = -20.0;
+const HIGHEST: f64 = 120.0;
+
+/// Where a marker may be: the loudest stays above the others, and the others below it.
+pub fn marker_bounds(markers: &[Marker], id: &str) -> (f64, f64) {
+    let list = sorted_markers(markers.to_vec());
+    let Some(top) = list.last() else {
+        return (LOWEST, HIGHEST);
+    };
+    if top.id == id {
+        let lo = list
+            .len()
+            .checked_sub(2)
+            .map_or(LOWEST, |i| list[i].db + 1.0);
+        (lo.min(HIGHEST), HIGHEST)
+    } else {
+        (LOWEST, (top.db - 1.0).max(LOWEST))
+    }
+}
+
+/// A new marker in the widest gap, else below the quietest.
+pub fn add_marker(markers: &mut Vec<Marker>, id: String) {
+    if markers.len() >= MAX_MARKERS {
+        return;
+    }
+    let v = sorted_markers(markers.clone());
+    let mut db = v.first().map_or(67.0, |m| m.db - 3.0);
+    let mut widest = 2.0 - 1e-9;
+    for pair in v.windows(2) {
+        if pair[1].db - pair[0].db > widest {
+            widest = pair[1].db - pair[0].db;
+            db = ((pair[1].db + pair[0].db) / 2.0).round();
+        }
+    }
+    markers.push(Marker {
+        id,
+        name: "New marker".into(),
+        db: db.max(LOWEST),
+    });
+}
+
+/// Removes a marker without changing the sound: what referred to it keeps the value it had.
+pub fn remove_marker(s: &mut Settings, id: &str) {
+    let flat = flat_at_db(s.clone());
+    let before = s.clone();
+    for g in &mut s.groups {
+        if g.full_at_marker.as_deref() == Some(id) {
+            let below = dreepy_core::full_at_db(g.clone(), before.clone()).clamp(0.01, 200.0);
+            g.full_at_db = below;
+            g.full_at_level_db = Some(flat - below);
+            g.full_at_marker = None;
+        }
+    }
+    if s.gear.flat_at_marker.as_deref() == Some(id) {
+        s.gear.flat_at_db = flat.clamp(-100.0, 300.0);
+        s.gear.flat_at_marker = None;
+    }
+    s.markers.retain(|m| m.id != id);
+}
+
+// ---------- Set by ear ----------
+
+pub const MAX_DOTS: usize = 20;
+
+/// An unfinished Set by ear: the dots, and the sliders moved at a level that are not plotted yet.
+#[derive(Debug, Clone, Default)]
+pub struct Draft {
+    /// The id of the saved result this draft goes into.
+    pub editing: Option<String>,
+    pub song: String,
+    /// Quietest first.
+    pub points: Vec<EarPoint>,
+    pub touched: Option<(f64, HashMap<String, f64>)>,
+}
+
+const SAME_LEVEL_DB: f64 = 0.5;
+
+impl Draft {
+    pub fn dot_at(&self, level: f64) -> Option<&EarPoint> {
+        self.points
+            .iter()
+            .find(|p| (p.level_db - level).abs() < SAME_LEVEL_DB)
+    }
+
+    /// The boosts the sliders were moved to at this level.
+    pub fn touched_at(&self, level: f64) -> Option<&HashMap<String, f64>> {
+        self.touched
+            .as_ref()
+            .filter(|(at, _)| (at - level).abs() < SAME_LEVEL_DB)
+            .map(|(_, boosts)| boosts)
+    }
+
+    /// What is heard at `level`: the sliders, else the dot there, else `curve` (through the dots, or the boost in use).
+    pub fn sound_at(
+        &self,
+        level: f64,
+        groups: &[String],
+        curve: impl Fn(&str) -> f64,
+    ) -> HashMap<String, f64> {
+        let touched = self.touched_at(level);
+        let dot = self.dot_at(level);
+        groups
+            .iter()
+            .map(|id| {
+                let v = touched
+                    .and_then(|t| t.get(id))
+                    .or_else(|| dot.and_then(|d| d.boosts.get(id)))
+                    .copied()
+                    .unwrap_or_else(|| round_to(curve(id), 1));
+                (id.clone(), if v.is_finite() { v } else { 0.0 })
+            })
+            .collect()
+    }
+
+    /// The sliders hold something that no dot has.
+    pub fn moved(&self, level: f64) -> bool {
+        match (self.touched_at(level), self.dot_at(level)) {
+            (Some(t), Some(d)) => t.iter().any(|(id, v)| d.boosts.get(id) != Some(v)),
+            (Some(_), None) => true,
+            (None, _) => false,
+        }
+    }
+
+    /// Adds a dot at `level` with what is heard; a dot at the same level is replaced.
+    pub fn plot(
+        &mut self,
+        level: f64,
+        sound: HashMap<String, f64>,
+        name: String,
+        marker: Option<String>,
+    ) {
+        let mut boosts = self
+            .dot_at(level)
+            .map(|d| d.boosts.clone())
+            .unwrap_or_default();
+        let replaces = self.dot_at(level).is_some();
+        if !replaces && self.points.len() >= MAX_DOTS {
+            return;
+        }
+        boosts.extend(sound);
+        self.points
+            .retain(|p| (p.level_db - level).abs() >= SAME_LEVEL_DB);
+        self.points.push(EarPoint {
+            level_db: level,
+            marker,
+            name,
+            boosts,
+        });
+        self.points
+            .sort_by(|a, b| a.level_db.total_cmp(&b.level_db));
+        self.touched = None;
+    }
+
+    /// Dots counted for finishing: what is set now is plotted then.
+    pub fn count(&self, level: f64) -> usize {
+        self.points.len() + usize::from(self.moved(level) && self.dot_at(level).is_none())
+    }
+}
+
+/// The slider range of a group's boost.
+pub fn ear_range(group: &VolumeGroup) -> (f64, f64) {
+    let big = group
+        .filters
+        .iter()
+        .fold(0.0, |m, f| f64::max(m, f.gain_db.abs()));
+    let ext = f64::max(6.0, big * 2.0);
+    if dreepy_core::largest_gain_db(group.clone()) < 0.0 {
+        (-ext, f64::min(3.0, ext / 4.0))
+    } else {
+        (f64::max(-3.0, -ext / 4.0), ext)
+    }
+}
+
+pub fn ear_names(s: &Settings) -> HashMap<String, String> {
+    s.groups
+        .iter()
+        .map(|g| (g.id.clone(), g.name.clone()))
+        .collect()
+}
+
+pub fn result_label(r: &EarResult) -> String {
+    if let Some(name) = r.name.as_ref().filter(|n| !n.is_empty()) {
+        return name.clone();
+    }
+    let date = chrono::DateTime::from_timestamp_millis(r.at as i64)
+        .map(|d| {
+            d.with_timezone(&chrono::Local)
+                .format("%-d %b %Y %H:%M")
+                .to_string()
+        })
+        .unwrap_or_default();
+    if r.song.is_empty() {
+        date
+    } else {
+        format!("{date} · {}", r.song)
+    }
+}
+
+// ---------- undo of a change to the groups ----------
+
+/// The sound before and after a change (Magic finder, Set by ear), so it can be put back while nothing else changed it.
+#[derive(Debug, Clone)]
+pub struct Undo {
+    pub before: Settings,
+    pub after: Settings,
+}
+
+impl Undo {
+    pub fn possible(&self, now: &Settings) -> bool {
+        now.profile_id == self.after.profile_id && now.groups == self.after.groups
+    }
+
+    /// The settings with the groups and profile from before; saved results stay.
+    pub fn apply(&self, now: &Settings) -> Settings {
+        let mut s = self.before.clone();
+        s.ear_results = now.ear_results.clone();
+        s
+    }
+}
+
+/// The share of a raised boost to start with, so that a change never jumps louder: 1 when nothing rises by more than 1 dB.
+pub fn ease_share(before: &[(String, f64)], after: &[(String, f64)]) -> f64 {
+    after.iter().fold(1.0, |share, (id, db)| {
+        let was = before
+            .iter()
+            .find(|(i, _)| i == id)
+            .map_or(0.0, |(_, v)| v.max(0.0));
+        if *db > was + 1.0 {
+            f64::min(share, was / db)
+        } else {
+            share
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dreepy_core::default_settings;
+
+    #[test]
+    fn the_slider_position_gives_back_the_level() {
+        assert_eq!(slider_for_db(0.0), 1.0);
+        assert_eq!(slider_for_db(-80.0), 0.0);
+        for db in [-55.0, -40.0, -30.0, -12.0, -6.0, -1.0] {
+            let got = 20.0 * gain_of_slider(slider_for_db(db)).log10();
+            assert!((got - db).abs() < 0.05, "{got} {db}");
+        }
+        // the curve has no position between -0.34 dB and full: never louder than asked
+        assert!(20.0 * gain_of_slider(slider_for_db(-0.2)).log10() < -0.2);
+    }
+
+    #[test]
+    fn levels_are_shown_over_the_marker_range() {
+        let s = default_settings(Some(100.0));
+        assert_eq!(level_text(50.0, &s), "0%");
+        assert_eq!(level_text(90.0, &s), "100%");
+        assert_eq!(level_text(70.0, &s), "50%");
+        assert_eq!(level_text(20.0, &s), "Below 0%");
+        assert_eq!(level_text(100.0, &s), "Over 100%");
+    }
+
+    #[test]
+    fn a_removed_marker_leaves_the_sound_as_it_was() {
+        let mut s = default_settings(Some(100.0));
+        s.groups[0].full_at_marker = Some("low".into());
+        let full = dreepy_core::full_at_db(s.groups[0].clone(), s.clone());
+        let flat = flat_at_db(s.clone());
+        remove_marker(&mut s, "low");
+        remove_marker(&mut s, "max");
+        assert_eq!(flat_at_db(s.clone()), flat);
+        assert_eq!(
+            dreepy_core::full_at_db(s.groups[0].clone(), s.clone()),
+            full
+        );
+        assert!(s.markers.iter().all(|m| m.id != "low" && m.id != "max"));
+    }
+
+    #[test]
+    fn a_groups_slider_keeps_the_shares_through_zero() {
+        let mut s = default_settings(Some(100.0));
+        let mut two = s.groups[0].filters[0];
+        two.gain_db = 4.85;
+        s.groups[0].filters.push(two);
+        let k = set_group_boost(&mut s, "bass", 0.0, None);
+        assert_eq!(s.groups[0].filters[1].gain_db, 0.0);
+        set_group_boost(&mut s, "bass", 8.0, k);
+        assert_eq!(s.groups[0].filters[0].gain_db, 8.0);
+        assert_eq!(s.groups[0].filters[1].gain_db, 4.0);
+    }
+
+    #[test]
+    fn markers_stay_in_order() {
+        let mut s = default_settings(Some(100.0));
+        assert_eq!(marker_bounds(&s.markers, "max"), (81.0, 120.0));
+        assert_eq!(marker_bounds(&s.markers, "low"), (-20.0, 89.0));
+        add_marker(&mut s.markers, "n".into());
+        // the widest gap is 50..68
+        assert_eq!(s.markers.last().unwrap().db, 59.0);
+    }
+
+    #[test]
+    fn set_by_ear_draft() {
+        let groups = vec!["bass".to_string()];
+        let mut d = Draft::default();
+        let curve = |_: &str| 2.04;
+        assert_eq!(d.sound_at(70.0, &groups, curve)["bass"], 2.0);
+        d.touched = Some((70.0, HashMap::from([("bass".to_string(), 5.0)])));
+        assert!(d.moved(70.2));
+        assert_eq!(d.count(70.0), 1);
+        assert_eq!(d.sound_at(75.0, &groups, curve)["bass"], 2.0);
+        let sound = d.sound_at(70.0, &groups, curve);
+        d.plot(70.0, sound, "a".into(), None);
+        d.plot(
+            60.0,
+            HashMap::from([("bass".to_string(), 8.0)]),
+            "b".into(),
+            None,
+        );
+        d.plot(
+            60.2,
+            HashMap::from([("bass".to_string(), 9.0)]),
+            "c".into(),
+            None,
+        );
+        assert_eq!(d.points.len(), 2);
+        assert_eq!(d.points[0].boosts["bass"], 9.0);
+        assert_eq!(d.sound_at(70.0, &groups, curve)["bass"], 5.0);
+        assert!(!d.moved(70.0));
+    }
+
+    #[test]
+    fn a_boost_that_rises_comes_in_from_where_it_was() {
+        let a = |v: f64| vec![("bass".to_string(), v)];
+        assert_eq!(ease_share(&a(3.0), &a(3.5)), 1.0);
+        assert_eq!(ease_share(&a(3.0), &a(6.0)), 0.5);
+        assert_eq!(ease_share(&a(0.0), &a(6.0)), 0.0);
+        assert_eq!(ease_share(&a(6.0), &a(1.0)), 1.0);
+    }
+
+    #[test]
+    fn undo_works_while_the_sound_is_as_it_was_left() {
+        let before = default_settings(Some(100.0));
+        let mut after = before.clone();
+        after.groups[0].filters[0].gain_db = 3.0;
+        let undo = Undo {
+            before: before.clone(),
+            after: after.clone(),
+        };
+        assert!(undo.possible(&after));
+        assert_eq!(undo.apply(&after).groups, before.groups);
+        after.groups[0].filters[0].gain_db = 4.0;
+        assert!(!undo.possible(&after));
+    }
+}

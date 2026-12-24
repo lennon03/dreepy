@@ -111,6 +111,7 @@ impl MediaProvider for AtmosProvider {
             metadata: metadata.unwrap_or_default(),
             image,
             decoder: None,
+            generation: 0,
             pending: Vec::new(),
             position_frames: 0,
             skip_frames: 0,
@@ -140,6 +141,8 @@ struct AtmosStream {
     metadata: Metadata,
     image: Option<Box<[u8]>>,
     decoder: Option<Decoder>,
+    /// `state::spatial_generation` the decoder was made at.
+    generation: usize,
     /// Decoded interleaved stereo not handed out yet.
     pending: Vec<f32>,
     position_frames: u64,
@@ -160,10 +163,31 @@ fn block(e: AudioBlockError) -> PlaybackReadError {
     PlaybackReadError::DecodeFatal(format!("{e:?}"))
 }
 
+/// A decoder for the render Dreepy's settings say now.
+fn decoder() -> Result<Decoder, String> {
+    let (mode, hrtf) = state::atmos_config();
+    Decoder::new(&mode, hrtf.as_deref()).map_err(|e| e.to_string())
+}
+
 impl AtmosStream {
+    /// Takes over a render chosen while the song plays. A head that cannot be used leaves the old one.
+    fn follow_render(&mut self) {
+        let generation = state::spatial_generation();
+        if generation != self.generation {
+            self.generation = generation;
+            match decoder() {
+                Ok(new) => self.decoder = Some(new),
+                Err(e) => tracing::warn!("Dreepy's Atmos render: {e}"),
+            }
+        }
+    }
+
     /// Decodes until there is something to hand out, or the file ends.
     fn fill(&mut self) -> Result<(), PlaybackReadError> {
-        let decoder = self.decoder.as_mut().ok_or(PlaybackReadError::NeverStarted)?;
+        let decoder = self
+            .decoder
+            .as_mut()
+            .ok_or(PlaybackReadError::NeverStarted)?;
         while self.pending.is_empty() && !self.drained {
             match self.track.format.next_packet() {
                 Ok(Some(packet)) => {
@@ -190,8 +214,12 @@ impl AtmosStream {
         let time = if time.is_finite() { time.max(0.0) } else { 0.0 };
         // Symphonia's MP4 reader cannot be sought once it has run off the end: open the file again
         if self.drained {
-            let mut file = self.file.try_clone().map_err(|e| SeekError::Unknown(e.to_string()))?;
-            file.rewind().map_err(|e| SeekError::Unknown(e.to_string()))?;
+            let mut file = self
+                .file
+                .try_clone()
+                .map_err(|e| SeekError::Unknown(e.to_string()))?;
+            file.rewind()
+                .map_err(|e| SeekError::Unknown(e.to_string()))?;
             self.track =
                 eac3_track(file).ok_or_else(|| SeekError::Unknown("the file changed".into()))?;
         }
@@ -229,10 +257,8 @@ impl MediaStream for AtmosStream {
     }
 
     fn start_playback(&mut self) -> Result<(), PlaybackStartError> {
-        let (mode, hrtf) = state::atmos_config();
-        let decoder = Decoder::new(&mode, hrtf.as_deref())
-            .map_err(|e| PlaybackStartError::MediaError(e.to_string()))?;
-        self.decoder = Some(decoder);
+        self.generation = state::spatial_generation();
+        self.decoder = Some(decoder().map_err(PlaybackStartError::MediaError)?);
         Ok(())
     }
 
@@ -300,6 +326,7 @@ impl MediaStream for AtmosStream {
             return Err(PlaybackReadError::NeverStarted);
         }
         output.clear();
+        self.follow_render();
         self.fill()?;
         if self.pending.is_empty() && self.looping && self.seek_to(0.0).is_ok() {
             self.fill()?;

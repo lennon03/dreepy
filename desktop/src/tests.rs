@@ -1,6 +1,6 @@
 //! Dreepy's hooks, through upstream's own engine and media layer, on its dummy device. No real audio device is opened.
 
-use std::{ffi::OsStr, f64::consts::TAU, fs::File, sync::MutexGuard};
+use std::{f64::consts::TAU, ffi::OsStr, fs::File, sync::MutexGuard};
 
 use dreepy_core::combined_response_db;
 
@@ -17,7 +17,7 @@ use crate::{
     test_support::TestDir,
 };
 
-use super::{atmos, measure, state};
+use super::{atmos, measure, state, ui};
 
 const RATE: u32 = 48_000;
 const FRAMES: usize = 48_000;
@@ -225,7 +225,11 @@ fn an_atmos_file_is_decoded_and_others_are_left_to_upstream() {
         samples
     };
     let first = decode_all();
-    assert!(first.len() >= 1500 && first.iter().any(|v| *v != 0.0), "{}", first.len());
+    assert!(
+        first.len() >= 1500 && first.iter().any(|v| *v != 0.0),
+        "{}",
+        first.len()
+    );
     let again = decode_all();
     assert_eq!(first, again);
     // from the middle it goes on, and the position says where it is (how much comes out of this very short stream is
@@ -251,4 +255,66 @@ fn a_binaural_render_without_its_head_model_plays_in_stereo() {
     let (mode, hrtf) = state::atmos_config();
     assert_eq!(mode, "binaural-dreepy");
     assert!(hrtf.is_some());
+}
+
+#[test]
+fn the_page_reads_the_boost_at_another_level_and_set_by_ear_replaces_it() {
+    let _t = fresh("dreepy-ear");
+    state::set_format(RATE, 2);
+    let now = state::view().unwrap().result;
+    // nothing is boosted at full volume, and 12 dB further down it is
+    assert_eq!(now.groups[0].boost_db, 0.0);
+    let down = state::boosts_at(now.level_db - 12.0);
+    assert!(down["bass"] > 3.0, "{down:?}");
+    state::set_boost_override(Some(std::collections::HashMap::from([(
+        "bass".into(),
+        4.0,
+    )])));
+    assert_eq!(state::view().unwrap().result.groups[0].boost_db, 4.0);
+    // the start of the sliders does not count what they are set to
+    assert_eq!(state::boosts_at(now.level_db - 12.0), down);
+    state::set_boost_override(None);
+    assert_eq!(state::view().unwrap().result.groups[0].boost_db, 0.0);
+}
+
+#[test]
+fn another_atmos_render_is_taken_while_the_song_plays() {
+    let t = fresh("dreepy-switch");
+    let path = t.dir.join("atmos.m4a");
+    std::fs::write(&path, M4A).unwrap();
+    let mut stream = atmos::AtmosProvider
+        .open(File::open(&path).unwrap(), Some(OsStr::new("m4a")))
+        .unwrap();
+    super::track(Some(&path), &Metadata::default());
+    stream.start_playback().unwrap();
+    let mut block = AudioBlock::new(stream.channels().unwrap(), RATE).unwrap();
+    assert_eq!(
+        stream.decode_into(&mut block).unwrap(),
+        DecodeResult::Decoded
+    );
+    state::set_spatial_mode("stereo".into());
+    let view = state::view().unwrap();
+    assert_eq!(view.song.unwrap().render.as_deref(), Some("stereo"));
+    let mut frames = 0;
+    loop {
+        block.clear();
+        if stream.decode_into(&mut block).unwrap() == DecodeResult::Eof {
+            break;
+        }
+        frames += block.frames();
+    }
+    assert!(frames > 0);
+}
+
+#[test]
+fn a_head_model_of_the_users_own_is_checked_and_kept() {
+    let t = fresh("dreepy-sofa");
+    let dir = t.dir.join("heads");
+    let bad = t.dir.join("bad.sofa");
+    std::fs::write(&bad, b"not a head model").unwrap();
+    assert!(ui::room::add_sofa(&dir, &bad).is_err());
+    let good = t.dir.join("My head.sofa");
+    std::fs::write(&good, dreepy_core::bundled_hrtf("dreepy".into()).unwrap()).unwrap();
+    let id = ui::room::add_sofa(&dir, &good).unwrap();
+    assert_eq!(ui::room::own_heads(&dir), vec![(id, "My head".to_string())]);
 }

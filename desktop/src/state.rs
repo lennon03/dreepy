@@ -73,7 +73,6 @@ struct State {
     last: Option<MathResult>,
     boost_override: Option<HashMap<String, f64>>,
     hold_original: bool,
-    no_cap: bool,
     problem: Option<String>,
 }
 
@@ -81,6 +80,8 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 static PROCESSOR: Mutex<Option<(u32, usize, Arc<Shared>)>> = Mutex::new(None);
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static SOURCE_CHANNELS: AtomicUsize = AtomicUsize::new(2);
+/// Counts changes of the Atmos render, so that a song that plays takes the new one.
+static SPATIAL: AtomicUsize = AtomicUsize::new(0);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -103,7 +104,6 @@ pub struct View {
     pub song: Option<Song>,
     pub room_file: Option<PathBuf>,
     pub volume_db: f64,
-    pub sample_rate: u32,
     pub data_dir: PathBuf,
     pub hold_original: bool,
     /// The last thing that went wrong, for the page to show.
@@ -123,7 +123,6 @@ pub fn view() -> Option<View> {
             song: st.song.clone(),
             room_file: st.room_file.clone(),
             volume_db: st.volume_db,
-            sample_rate: st.sample_rate,
             data_dir: st.data_dir.clone(),
             hold_original: st.hold_original,
             problem: st.problem.clone(),
@@ -146,7 +145,10 @@ pub fn load(data_dir: PathBuf) {
         settings_from_json(saved.settings.to_string(), Some(VOLUME_LIMIT_PERCENT))
     };
     measure::load(&data_dir);
-    let room = saved.room_file.as_deref().and_then(|p| std::fs::read(p).ok());
+    let room = saved
+        .room_file
+        .as_deref()
+        .and_then(|p| std::fs::read(p).ok());
     ENABLED.store(saved.enabled, Ordering::Release);
     *lock(&STATE) = Some(State {
         data_dir,
@@ -161,7 +163,6 @@ pub fn load(data_dir: PathBuf) {
         last: None,
         boost_override: None,
         hold_original: false,
-        no_cap: false,
         problem: None,
     });
 }
@@ -170,8 +171,7 @@ fn save(st: &mut State) {
     let saved = Saved {
         enabled: st.saved_enabled,
         room_file: st.room_file.clone(),
-        settings: serde_json::from_str(&settings_to_json(st.settings.clone()))
-            .unwrap_or_default(),
+        settings: serde_json::from_str(&settings_to_json(st.settings.clone())).unwrap_or_default(),
     };
     let write = || -> anyhow::Result<()> {
         std::fs::create_dir_all(&st.data_dir)?;
@@ -229,7 +229,10 @@ fn song_level(st: &State) -> (Option<TrackLevel>, Option<f64>) {
                 };
                 (Some(level), tag_peak.and_then(to_db))
             }
-            (None, Some(m)) => (Some(from_measure(m)), m.peak_db.or(tag_peak.and_then(to_db))),
+            (None, Some(m)) => (
+                Some(from_measure(m)),
+                m.peak_db.or(tag_peak.and_then(to_db)),
+            ),
             (None, None) => (Some(TrackLevel::default()), tag_peak.and_then(to_db)),
         },
     }
@@ -243,8 +246,8 @@ fn for_headphones(st: &State) -> bool {
         .is_some_and(|r| spatial::hrtf_of(r).is_some())
 }
 
-fn level(st: &State) -> MathResult {
-    let mut settings = st.settings.clone();
+/// What `compute_level` gets now, with `settings` in place of the saved ones.
+fn input(st: &State, mut settings: Settings) -> LevelInput {
     settings.player_volume_db = st.volume_db;
     let (track, peak) = song_level(st);
     let chain = HeadroomChain {
@@ -252,22 +255,45 @@ fn level(st: &State) -> MathResult {
         convolution: st.room.is_some() && !for_headphones(st),
         multichannel: SOURCE_CHANNELS.load(Ordering::Relaxed) > 2,
     };
-    let result = compute_level(LevelInput {
+    LevelInput {
         system_volume_db: dreepy_core::unread_system_db(settings.clone()),
         settings,
         track,
         sample_rate: f64::from(st.sample_rate),
         silent: false,
         peak_db: Some(headroom_peak_db(peak, chain)),
-        no_cap: st.no_cap,
+        no_cap: false,
         dac_db: None,
         boost_override: st.boost_override.clone(),
-    });
+    }
+}
+
+fn level(st: &State) -> MathResult {
+    let result = compute_level(input(st, st.settings.clone()));
     if st.hold_original {
         original_level(result)
     } else {
         result
     }
+}
+
+/// The boost the groups have at another level at the ear (Set by ear: where its sliders start).
+pub fn boosts_at(level_db: f64) -> HashMap<String, f64> {
+    with(|st| {
+        let mut settings = st.settings.clone();
+        settings.volume_eq_enabled = true;
+        let mut at = input(st, settings);
+        at.boost_override = None;
+        at.no_cap = true;
+        let base = compute_level(at.clone()).level_db;
+        at.system_volume_db += level_db - base;
+        compute_level(at)
+            .groups
+            .into_iter()
+            .map(|g| (g.id, g.boost_db))
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 /// Works the level out again and gives it to the processor.
@@ -478,23 +504,49 @@ pub fn set_room_file(path: Option<PathBuf>) {
 /// Set by ear: what the sliders say replaces the curves' boost until None.
 pub fn set_boost_override(boost: Option<HashMap<String, f64>>) {
     with(|st| {
-        st.boost_override = boost;
+        if st.boost_override != boost {
+            st.boost_override = boost;
+            recompute(st);
+        }
+    });
+}
+
+/// The share of the boost while a change that raises it comes in; never saved.
+pub fn set_boost_ease(share: Option<f64>) {
+    with(|st| {
+        st.settings.boost_ease = share;
         recompute(st);
     });
+}
+
+/// Another render for Atmos songs, also for the one that plays.
+pub fn set_spatial_mode(mode: String) {
+    update(|s| s.spatial_mode = dreepy_core::clean_spatial_mode(mode));
+    spatial_changed();
+}
+
+/// The render or its head model changed (a download finished).
+pub fn spatial_changed() {
+    with(|st| {
+        let render = render_of(st).0;
+        if let Some(song) = &mut st.song
+            && song.render.is_some()
+        {
+            song.render = Some(render);
+        }
+        recompute(st);
+    });
+    SPATIAL.fetch_add(1, Ordering::Release);
+}
+
+pub fn spatial_generation() -> usize {
+    SPATIAL.load(Ordering::Acquire)
 }
 
 /// "Hold for original".
 pub fn set_hold_original(on: bool) {
     with(|st| {
         st.hold_original = on;
-        recompute(st);
-    });
-}
-
-/// While a marker's level is measured the volume limit does not apply.
-pub fn set_no_cap(on: bool) {
-    with(|st| {
-        st.no_cap = on;
         recompute(st);
     });
 }
