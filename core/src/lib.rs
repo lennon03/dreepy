@@ -4,7 +4,9 @@
 pub mod api;
 pub mod curves;
 pub mod defaults;
+pub mod ear;
 pub mod files;
+pub mod magic;
 pub mod math;
 pub mod objects;
 pub mod profiles;
