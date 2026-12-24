@@ -2,6 +2,7 @@ package app.dreepy.player.sound
 
 import android.content.Context
 import app.dreepy.core.HrtfAsset
+import app.dreepy.core.bundledHrtf
 import app.dreepy.core.hrtfAssets
 import app.dreepy.core.hrtfValid
 import app.dreepy.core.sofaId
@@ -30,18 +31,18 @@ data class HeadState(
 )
 
 /**
- * The head models (HRTF) the binaural Atmos render needs: the Dreepy one comes with the app (assets), the others are
- * downloaded once, only when used, checked by the core and kept in the app's files.
+ * The head models (HRTF) the binaural Atmos render needs: the Dreepy one is inside the core, the others are downloaded
+ * once, only when used, checked by the core and kept in the app's files.
  */
 class HeadModels(context: Context) {
-    private val context = context.applicationContext
-    private val dir = File(this.context.filesDir, "hrtf").apply { mkdirs() }
+    private val dir = File(context.applicationContext.filesDir, "hrtf").apply { mkdirs() }
     private val mutex = Mutex()
     private val flow = MutableStateFlow(HeadState())
     val state: StateFlow<HeadState> = flow
 
     private fun asset(id: String): HrtfAsset? = hrtfAssets().firstOrNull { it.id == id }
-    private fun bundled(a: HrtfAsset) = !a.url.startsWith("http")
+    /** Inside the core library, not downloaded. */
+    private fun bundled(a: HrtfAsset) = a.url.isEmpty()
 
     /** Looks at what is there; call off the main thread. */
     fun refresh() {
@@ -58,7 +59,7 @@ class HeadModels(context: Context) {
         mutex.withLock {
             val a = asset(id)
             if (a == null) return@withLock File(dir, "$id.sofa").takeIf(File::exists)?.readBytes()?.takeIf { hrtfValid(id, it) }
-            if (bundled(a)) return@withLock context.assets.open("hrtf/${a.file}").use { it.readBytes() }
+            if (bundled(a)) return@withLock bundledHrtf(id)
             val file = File(dir, a.file)
             if (file.exists()) file.readBytes().takeIf { hrtfValid(id, it) }?.let { return@withLock it }
             download(a, file)
