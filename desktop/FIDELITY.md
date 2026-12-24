@@ -87,9 +87,20 @@ Screenshots `*-ear-*.png`.
 - [~] No "Loop 10 s" (the player cannot loop a part), no keys on the dots, no Compare songs strip
 - [ ] Set by comparing (`EarCompare`)
 
+## Magic finder, Spatial audio, Export and reset (`MagicFinder`, `Spatial`, `Brir`, `ExportReset`)
+
+Screenshots `*-magic*.png`, `*-spatial.png`, `*-export.png`.
+
+- [x] Magic finder: the three numbered steps, dB/Vrms, dB/mW with impedance, max dB, the reference volume and "Use the
+      volume now", Find my values, the result with before and after curves and Undo; a rising boost eases in
+- [x] Head models as cards with what choosing downloads and the progress; your own SOFA heads; virtual speakers; room file
+- [x] Import, Export, Reset to defaults (asks)
+- [~] Step 2 asks to keep the computer's volume at 100 % (the desktop does not read it); no web result was made to compare
+- [~] No on / off switch for the room file (remove it instead)
+- [ ] Loudness lab page (the lab is not wired into desktop playback)
+
 ## To do
 
 - [ ] Set by comparing (`EarCompare`)
-- [ ] Magic finder (`MagicFinder`: steps and before / after curves)
-- [ ] Spatial audio cards (`Spatial`), room file (`Brir`), Export and reset
-- [ ] `web/player/BoostGraph.svelte`
+- [ ] `web/player/BoostGraph.svelte`: the sidebar picture of the player, not a settings graph; it needs a new hook in
+      upstream's sidebar (a patch), which this folder of work does not change

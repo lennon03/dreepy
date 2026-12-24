@@ -107,6 +107,10 @@ pub struct Session {
     /// Markers are edited in dB, not %.
     pub markers_in_db: bool,
     pub magic: Option<MagicRun>,
+    /// The finder's numbers as typed: "sens", "mw", "ohm", "vrms", "max".
+    pub magic_fields: HashMap<&'static str, f64>,
+    /// 0: dB/Vrms, 1: dB/mW, 2: max dB.
+    pub magic_how: usize,
     /// Why the Magic value finder gave nothing.
     pub magic_error: Option<&'static str>,
     /// What the last import or export said.

@@ -4,8 +4,8 @@ use std::{collections::HashMap, rc::Rc};
 
 use dreepy_core::{MathResult, Settings};
 use gpui::{
-    App, Context, Div, ElementId, Entity, FontWeight, IntoElement, ParentElement, RenderOnce,
-    SharedString, StyleRefinement, Styled, Subscription, Window, div, px, rgba,
+    App, Context, Div, ElementId, Entity, FontWeight, IntoElement, ParentElement, SharedString,
+    StyleRefinement, Styled, Subscription, Window, div, px, rgba,
 };
 
 use crate::{
@@ -19,8 +19,6 @@ use crate::{
             dropdown::{Dropdown, dropdown},
             icons::{TRASH, icon},
             label::{Label, label},
-            labeled_slider::parse_leading_number,
-            slider::slider as track_slider,
             textbox::Textbox,
         },
         models::PlaybackInfo,
@@ -28,7 +26,7 @@ use crate::{
 };
 
 use super::{
-    logic::{ease_share, gain_of_slider, round_to, slider_for_db},
+    logic::{ease_share, gain_of_slider, slider_for_db},
     session::{Confirm, session},
 };
 
@@ -294,84 +292,6 @@ pub fn pick<T: Clone + PartialEq + 'static>(
             |d, (value, name)| d.option(value, name),
         )
         .on_change(move |v, _, cx| set(v, cx))
-}
-
-/// A slider with its value beside it, which can be typed. `set` gets the value rounded to `decimals`.
-///
-/// Upstream's `labeled_slider` writes the value in a bubble over the ends of the range, where the two run into each other
-/// on a narrow slider; so this is upstream's plain `slider` with a text box.
-#[derive(IntoElement)]
-pub struct ValueSlider {
-    id: SharedString,
-    value: f64,
-    range: (f64, f64),
-    decimals: i32,
-    show: Rc<dyn Fn(f64) -> String>,
-    set: Rc<dyn Fn(f64, &mut App)>,
-}
-
-impl RenderOnce for ValueSlider {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let ValueSlider {
-            id,
-            value,
-            range: (min, max),
-            decimals,
-            show,
-            set,
-        } = self;
-        let (from, to) = (min, max);
-        let at = ((value - from) / (to - from).max(f64::EPSILON)).clamp(0.0, 1.0);
-        let dragged = set.clone();
-        let track = track_slider()
-            .id(SharedString::from(format!("{id}-track")))
-            .w_full()
-            .h(px(8.0))
-            .rounded(px(4.0))
-            .value(at as f32)
-            .on_change(move |v, _, cx| {
-                let v = from + (to - from) * f64::from(v);
-                dragged(round_to(v, decimals).clamp(min, max), cx);
-            });
-        let typed = text_field(
-            format!("{id}-value"),
-            &show(value),
-            window,
-            cx,
-            move |text, cx| match parse_leading_number(text) {
-                Some(v) => set(round_to(f64::from(v), decimals).clamp(min, max), cx),
-                None => cx.refresh_windows(),
-            },
-        );
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .w_full()
-            .child(div().flex_1().min_w_0().child(track))
-            .child(div().w(px(VALUE_WIDTH)).flex_shrink_0().child(typed))
-    }
-}
-
-/// Room for "100% · 90.0 dB" and "112.0 dB/Vrms".
-const VALUE_WIDTH: f32 = 128.0;
-
-pub fn slider(
-    id: impl Into<SharedString>,
-    value: f64,
-    range: (f64, f64),
-    decimals: i32,
-    show: impl Fn(f64) -> String + 'static,
-    set: impl Fn(f64, &mut App) + 'static,
-) -> ValueSlider {
-    ValueSlider {
-        id: id.into(),
-        value,
-        range,
-        decimals,
-        show: Rc::new(show),
-        set: Rc::new(set),
-    }
 }
 
 // ---------- text ----------

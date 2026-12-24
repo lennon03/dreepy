@@ -208,7 +208,12 @@ impl Field {
     }
 
     fn show(&mut self, value: f64, cx: &mut Context<Self>) {
-        let text: SharedString = shown_number(value, self.bounds.3).into();
+        // no number yet: an empty box
+        let text: SharedString = if value.is_finite() {
+            shown_number(value, self.bounds.3).into()
+        } else {
+            SharedString::default()
+        };
         if self.input.read(cx).content != text {
             self.input.update(cx, |input, cx| input.set_value(cx, text));
         }
