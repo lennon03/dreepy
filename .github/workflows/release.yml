@@ -1,6 +1,7 @@
 name: Release
 
-# Only a v tag or a manual run builds and publishes; a push to main does not.
+# Only a v tag or a manual run builds; a push to main does not. Publishing happens for a v tag, or a manual run on main:
+# a manual run on any other branch is a dry run, which builds every file and publishes nothing.
 on:
   push:
     tags: ['v*']
@@ -15,6 +16,7 @@ concurrency:
 
 env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  PUBLISH: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   # The bit-perfect output program that the Linux helpers carry (helper/bitperfect), built on each processor. In a Debian 12
@@ -41,13 +43,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The helper for Linux and macOS and the extension zip are built here; the draft release is created and filled. Only the output program above comes from another job.
+  # The helper for Linux and macOS and the extension zip.
   # Asset names: never one the legacy desktop app's updater looks for (Dreepy.exe, Dreepy-*.AppImage, Dreepy-macos-*): see ARCHITECTURE.md, Releases.
   linux:
     needs: output
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.info.outputs.tag }}
+      version: ${{ steps.info.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -85,23 +88,17 @@ jobs:
           EXPECT_COMMIT: ${{ github.sha }}
           EXPECT_VERSION: ${{ steps.info.outputs.version }}
         run: bash .github/smoke.sh dist/DreepyHelper-linux-x64
-      - name: Draft release with the files
-        env:
-          TAG: ${{ steps.info.outputs.tag }}
-          VERSION: ${{ steps.info.outputs.version }}
-          SHA: ${{ github.sha }}
-        run: |
-          subject=$(git log -1 --format=%s)
-          exists=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\")] | length")
-          if [ "$exists" = 0 ]; then
-            if [[ "$TAG" == v* ]]; then
-              title="Dreepy ${VERSION%.0}"
-              gh release create "$TAG" --draft --verify-tag --title "$title" --generate-notes
-            else
-              gh release create "$TAG" --draft --prerelease --target "$SHA" --title "$subject" --notes "$subject"
-            fi
-          fi
-          gh release upload "$TAG" --clobber dist/DreepyHelper-linux-x64 dist/DreepyHelper-linux-arm64 dist/DreepyHelper-macos-arm64 dist/DreepyHelper-macos-x64 dist/dreepy-extension-*.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-helpers
+          path: |
+            dist/DreepyHelper-linux-x64
+            dist/DreepyHelper-linux-arm64
+            dist/DreepyHelper-macos-arm64
+            dist/DreepyHelper-macos-x64
+            dist/dreepy-extension-*.zip
+          if-no-files-found: error
+          retention-days: 7
 
   # The same smoke test on the Linux arm helper.
   linux-arm:
@@ -111,14 +108,15 @@ jobs:
       - uses: actions/checkout@v7
       - name: The libraries the output program loads
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libpipewire-0.3-dev
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-helpers
+          path: helpers
       - name: Smoke test the Linux arm64 helper
         env:
           EXPECT_COMMIT: ${{ github.sha }}
-          TAG: ${{ needs.linux.outputs.tag }}
-        run: |
-          export EXPECT_VERSION=$(jq -r .version package.json | tr -d '\r')
-          bash .github/download-asset.sh "$TAG" DreepyHelper-linux-arm64 DreepyHelper-linux-arm64
-          bash .github/smoke.sh ./DreepyHelper-linux-arm64
+          EXPECT_VERSION: ${{ needs.linux.outputs.version }}
+        run: chmod +x helpers/DreepyHelper-linux-arm64 && bash .github/smoke.sh helpers/DreepyHelper-linux-arm64
 
   # The same smoke test on the macOS arm helper.
   macos-check:
@@ -126,14 +124,15 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-helpers
+          path: helpers
       - name: Smoke test the macOS arm64 helper
         env:
           EXPECT_COMMIT: ${{ github.sha }}
-          TAG: ${{ needs.linux.outputs.tag }}
-        run: |
-          export EXPECT_VERSION=$(jq -r .version package.json | tr -d '\r')
-          bash .github/download-asset.sh "$TAG" DreepyHelper-macos-arm64 DreepyHelper-macos-arm64
-          bash .github/smoke.sh ./DreepyHelper-macos-arm64
+          EXPECT_VERSION: ${{ needs.linux.outputs.version }}
+        run: chmod +x helpers/DreepyHelper-macos-arm64 && bash .github/smoke.sh helpers/DreepyHelper-macos-arm64
 
   windows:
     needs: linux
@@ -151,23 +150,149 @@ jobs:
         run: cargo test --locked --workspace
         working-directory: helper/bitperfect
       - run: bun run build:helper
-      - name: Upload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-helper
+          path: dist/DreepyHelper.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # The Android app is not built again: its signing key is only in the cache of the branch that android-apk.yml runs on,
+  # which a release cannot read. The release takes the APK of a passing run of that workflow made from the same app and
+  # core sources as the commit being released, so it has the same key and has passed its tests.
+  android:
+    needs: linux
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Take the APK built from these sources
         env:
-          TAG: ${{ needs.linux.outputs.tag }}
-        run: gh release upload "$TAG" --clobber dist/DreepyHelper.exe
+          VERSION: ${{ needs.linux.outputs.version }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-apk.yml/runs?status=success&per_page=50" \
+            --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' > runs.txt
+          found=
+          while read -r id sha; do
+            git cat-file -e "$sha^{commit}" 2>/dev/null || continue
+            git diff --quiet "$sha" HEAD -- core android/app android/build.gradle android/settings.gradle android/gradle.properties android/gradle || continue
+            gh run download "$id" --pattern 'Dreepy-android-build-*' --dir apk && { found="$id $sha"; break; }
+          done < runs.txt
+          [ -n "$found" ] || { echo "No passing Android (APK) run was built from this commit's app and core sources. Run that workflow on its branch first."; exit 1; }
+          mkdir dist && cp apk/*/Dreepy.apk "dist/Dreepy-$VERSION-android.apk"
+          echo "APK from run ${found% *} (commit ${found#* })" >> "$GITHUB_STEP_SUMMARY"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "dist/Dreepy-$VERSION-android.apk" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-android
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  # Dreepy for desktop (desktop/build.sh). The names start with DreepyPlayer, so no old desktop app takes one for itself.
+  desktop:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-x64, runner: windows-latest }
+          - { os: linux-x64, runner: ubuntu-24.04 }
+          - { os: macos-arm64, runner: macos-15 }
+          - { os: macos-x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # the patches must meet files with the line endings they were made from
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - run: rustup update stable && rustup default stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libpulse-dev libfontconfig1-dev libpipewire-0.3-dev libspa-0.2-dev
+      - run: desktop/build.sh --release
+      - name: Package
+        env:
+          VERSION: ${{ needs.linux.outputs.version }}
+          OS: ${{ matrix.os }}
+        run: |
+          mkdir out
+          bin=desktop/.upstream/target/release/hummingbird
+          name="DreepyPlayer-$VERSION-$OS"
+          case "$RUNNER_OS" in
+            Windows) cp "$bin.exe" "out/$name.exe" ;;
+            Linux)
+              mkdir "$name" && cp "$bin" "$name/dreepy" && cp desktop/.upstream/LICENSE THIRD_PARTY.md "$name/"
+              tar -czf "out/$name.tar.gz" "$name" ;;
+            macOS)
+              app=Dreepy.app/Contents
+              mkdir -p "$app/MacOS" && cp "$bin" "$app/MacOS/Dreepy"
+              printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' \
+                '<key>CFBundleExecutable</key><string>Dreepy</string>' \
+                '<key>CFBundleIdentifier</key><string>app.dreepy.desktop</string>' \
+                '<key>CFBundleName</key><string>Dreepy</string>' \
+                '<key>CFBundlePackageType</key><string>APPL</string>' \
+                "<key>CFBundleShortVersionString</key><string>$VERSION</string>" \
+                '<key>NSHighResolutionCapable</key><true/>' \
+                '<key>NSLocalNetworkUsageDescription</key><string>Sync with your phone and head tracking.</string>' \
+                '</dict></plist>' > "$app/Info.plist"
+              plutil -lint "$app/Info.plist"
+              codesign --force --deep -s - Dreepy.app
+              ditto -c -k --keepParent Dreepy.app "out/$name.zip" ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-desktop-${{ matrix.os }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
 
   # Published only when every file is there and every check passed.
   publish:
-    needs: [linux, windows, linux-arm, macos-check]
+    needs: [linux, windows, linux-arm, macos-check, android, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: The files
+        run: |
+          ls -l dist | tee -a "$GITHUB_STEP_SUMMARY"
+          n=$(ls dist | wc -l)
+          [ "$n" = 11 ] || { echo "expected 11 files, found $n"; exit 1; }
+          # the names old 1.x desktop apps update themselves from (ARCHITECTURE.md, Releases)
+          if ls dist | grep -E '^(Dreepy\.exe|Dreepy-.*\.AppImage|Dreepy-macos-.*)$'; then echo "a forbidden asset name"; exit 1; fi
+          [ "$PUBLISH" = true ] || echo "Dry run: nothing is published." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Publish
+        if: env.PUBLISH == 'true'
         env:
           TAG: ${{ needs.linux.outputs.tag }}
+          VERSION: ${{ needs.linux.outputs.version }}
+          SHA: ${{ github.sha }}
         run: |
+          subject=$(git log -1 --format=%s)
+          exists=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\")] | length")
+          if [ "$exists" = 0 ]; then
+            if [[ "$TAG" == v* ]]; then
+              notes=(--generate-notes)
+              [ ! -f ".github/release-notes/$TAG.md" ] || notes=(--notes-file ".github/release-notes/$TAG.md")
+              gh release create "$TAG" --draft --verify-tag --title "Dreepy ${VERSION%.0}" "${notes[@]}"
+            else
+              gh release create "$TAG" --draft --prerelease --target "$SHA" --title "$subject" --notes "$subject"
+            fi
+          fi
+          gh release upload "$TAG" --clobber dist/*
           if [[ "$TAG" == v* ]]; then gh release edit "$TAG" --draft=false --latest; else gh release edit "$TAG" --draft=false; fi
       - name: Keep the newest 3 commit releases, drop stale commit drafts
+        if: env.PUBLISH == 'true'
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
           jq -r '[.[] | select((.tag_name | startswith("commit-")) and .draft == false)] | sort_by(.tag_name) | reverse | .[3:] | .[].tag_name' releases.json |
