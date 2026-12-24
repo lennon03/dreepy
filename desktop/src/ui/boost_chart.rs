@@ -451,7 +451,25 @@ fn paint(
             dot(window, p(now_x, flat(k.now)), 4.0, color(k.color));
         }
         if let Some(ear) = &c.ear {
-            for (k, db, boost) in ear.next.iter().chain(&ear.open) {
+            // where another dot would help: dashed, with the plot showing through
+            for (k, db, boost) in &ear.next {
+                let at = p(x(*db), y(*boost));
+                let (cx_, cy) = (at.x, at.y);
+                let mut path = PathBuilder::stroke(px(1.5)).dash_array(&[px(3.0), px(3.0)]);
+                for i in 0..=32 {
+                    let a = std::f32::consts::TAU * i as f32 / 32.0;
+                    let to = point(cx_ + px(6.0 * a.cos()), cy + px(6.0 * a.sin()));
+                    if i == 0 {
+                        path.move_to(to);
+                    } else {
+                        path.line_to(to);
+                    }
+                }
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, color(*k));
+                }
+            }
+            for (k, db, boost) in &ear.open {
                 dot(window, p(x(*db), y(*boost)), 7.0, color(*k));
                 dot(window, p(x(*db), y(*boost)), 4.5, back);
             }

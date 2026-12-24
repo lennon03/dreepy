@@ -83,8 +83,8 @@ Screenshots `*-ear-*.png`.
 - [x] Dot table with Turn up / down / Here and remove; Use this sound with what is missing
 - [x] Result card: name, date, In use / Use this sound, Undo, Edit, the graph with marker names, the table, the Curve
       values and type; pick, rename, duplicate, delete
-- [~] Suggested dots are solid rings (dashed on the web)
-- [~] No "Loop 10 s" (the player cannot loop a part), no "Filters" fold-out, no keys on the dots, no Compare songs strip
+- [x] Suggested dots are dashed rings; "Filters" folds out each group's switch and filters
+- [~] No "Loop 10 s" (the player cannot loop a part), no keys on the dots, no Compare songs strip
 - [ ] Set by comparing (`EarCompare`)
 
 ## To do

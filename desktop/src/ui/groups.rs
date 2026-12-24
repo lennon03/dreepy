@@ -259,7 +259,7 @@ fn card(
             "No table yet. Make one with Set by ear.".into()
         }));
     }
-    body.child(filters(g)).into_any_element()
+    body.child(filters(g, true)).into_any_element()
 }
 
 /// One slider for the strongest filter; the others keep their share of it.
@@ -465,13 +465,51 @@ fn param_field<'a>(params: &'a mut CurveParams, key: &str) -> Option<&'a mut Opt
 }
 
 /// One row per filter, with the names of the columns above.
-fn filters(g: &VolumeGroup) -> impl IntoElement {
-    let columns = |type_: AnyElement,
-                   freq: AnyElement,
-                   q: AnyElement,
-                   gain: AnyElement,
-                   on: AnyElement,
-                   gone: AnyElement| {
+/// Inside Set by ear, which has the gains itself: each group's switch and filters, without the gains and the curves.
+pub fn by_ear(v: &View) -> impl IntoElement {
+    let mut all = super::widgets::column();
+    for (i, g) in v.settings.groups.iter().enumerate() {
+        let id = g.id.clone();
+        let color = if g.enabled { series(i) } else { DIM };
+        all = all.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .p(px(12.0))
+                .w_full()
+                .border_1()
+                .border_color(rgba(LINE))
+                .rounded(px(12.0))
+                .child(
+                    line()
+                        .child(
+                            div()
+                                .w(px(10.0))
+                                .h(px(10.0))
+                                .rounded(px(5.0))
+                                .bg(rgba(color)),
+                        )
+                        .child(div().flex_1().child(g.name.clone()))
+                        .child(switch(
+                            format!("dreepy-ear-group-on-{id}"),
+                            g.enabled,
+                            move |on, cx| change(cx, &id, |g| g.enabled = on),
+                        )),
+                )
+                .child(filters(g, false)),
+        );
+    }
+    all
+}
+
+fn filters(g: &VolumeGroup, gains: bool) -> impl IntoElement {
+    let columns = move |type_: AnyElement,
+                        freq: AnyElement,
+                        q: AnyElement,
+                        gain: AnyElement,
+                        on: AnyElement,
+                        gone: AnyElement| {
         let cell = |c: AnyElement| div().flex_1().min_w_0().child(c);
         div()
             .flex()
@@ -481,7 +519,7 @@ fn filters(g: &VolumeGroup) -> impl IntoElement {
             .child(div().w(px(56.0)).flex_shrink_0().child(type_))
             .child(cell(freq))
             .child(cell(q))
-            .child(cell(gain))
+            .children(gains.then(|| cell(gain)))
             .child(div().w(px(32.0)).flex_shrink_0().child(on))
             .child(div().w(px(28.0)).flex_shrink_0().child(gone))
     };

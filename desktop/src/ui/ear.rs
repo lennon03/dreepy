@@ -22,6 +22,7 @@ use super::{
     boost_chart::{BoostChart, Curve, EarDot, EarLayer, POINTS, eased, percent_ticks, series},
     eq_controls::NumField,
     eq_graph::DIM,
+    groups::by_ear,
     level_slider::LevelSlider,
     logic::{
         Draft, MAX_DOTS, Undo, boost_text, chart_range, ear_names, ear_range, grown_range,
@@ -660,6 +661,24 @@ fn map_step(
             );
         }
         body = body.child(table);
+    }
+
+    let open_filters = session(cx).ear.filters;
+    body = body.child(line().child(btn(
+        "dreepy-ear-filters",
+        if open_filters {
+            "▾ Filters"
+        } else {
+            "▸ Filters"
+        },
+        |_, cx| {
+            let ear = &mut session(cx).ear;
+            ear.filters = !ear.filters;
+            cx.refresh_windows();
+        },
+    )));
+    if open_filters {
+        body = body.child(by_ear(v));
     }
 
     // ----- finishing -----

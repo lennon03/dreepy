@@ -79,6 +79,8 @@ pub struct Ear {
     pub renaming: bool,
     /// The curve's values are open on the result.
     pub details: bool,
+    /// The groups' filters are open in the flow.
+    pub filters: bool,
     /// The id of the result last put in use, for its Undo.
     pub undo: Option<(String, Undo)>,
 }
