@@ -4,7 +4,7 @@
 // Gestures are real touch events. Prints PASS / FAIL and every console error; with shotsDir it saves a screenshot of each screen.
 // Needs `playwright`, Chromium (BROWSER=<path>) and ffmpeg. Nothing is played aloud (--mute-audio, and the files are silent).
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,6 +55,12 @@ function makeLibrary() {
   Bun.write(join(LIB, "done"), "");
 }
 makeLibrary();
+// full-scale noise, both channels their own, for the Pure check: any change to a sample shows. Served in place of the songs while asked for.
+const NOISE = { 16: { rate: 44100, file: join(LIB, "noise16.flac") }, 24: { rate: 96000, file: join(LIB, "noise24.flac") } } as const;
+for (const [bits, n] of Object.entries(NOISE)) if (!existsSync(n.file)) ffmpeg("-f", "lavfi", "-i", `aevalsrc=random(0)*2-1|random(1)*2-1:s=${n.rate}:d=30`, "-c:a", "flac", ...(bits === "16" ? ["-sample_fmt", "s16"] : ["-sample_fmt", "s32", "-bits_per_raw_sample", "24"]), n.file);
+let noise: 16 | 24 | null = null;
+const classes = mkdtempSync(join(tmpdir(), "dreepy-convert-"));
+execFileSync("javac", ["-d", classes, join(ROOT, "android/app/src/main/java/app/dreepy/player/usb/Pcm.java"), join(ROOT, "android/usb-harness/Convert.java")]);
 const scan = fakeScan(join(LIB, "songs"));
 
 // ---------- the app, served as Capacitor serves it, and the library behind the fake plugin ----------
@@ -64,7 +70,7 @@ const server = Bun.serve({
     const p = decodeURIComponent(new URL(r.url).pathname);
     if (p === "/_dreepy_cover") return scan.cover(new URL(r.url));
     if (p.startsWith("/_file/")) {
-      const f = Bun.file(join(LIB, "songs", p.slice("/_file/".length)));
+      const f = Bun.file(noise && p.endsWith(".flac") ? NOISE[noise].file : join(LIB, "songs", p.slice("/_file/".length)));
       const m = r.headers.get("range")?.match(/bytes=(\d+)-(\d*)/);
       if (!m) return new Response(f);
       const from = Number(m[1]), to = Math.min(f.size, m[2] ? Number(m[2]) + 1 : f.size);
@@ -109,6 +115,7 @@ function bridge() {
         return;
       }
       const samples = new Float32Array(d);
+      (usb as any).kept?.push(samples.slice());
       usb.frames += samples.length / 2;
       usb.loud ||= samples.some((v) => v !== 0);
       usb.queued += samples.length / 2;
@@ -133,8 +140,8 @@ function bridge() {
     if (method === "status") return structuredClone(open ?? { open: false, sdk: 34 });
     const dac = usb.dacs.find((d) => !o.device || d.name === o.device);
     if (!dac) return { ok: false, reason: "No USB DAC is connected" };
-    const mixed = dac.formats.some((f: any) => f.rate === o.rate);
-    if (!mixed && !dac.driver?.includes(o.rate)) return { ok: false, reason: `${dac.name} does not take ${o.rate / 1000} kHz` };
+    const mixed = o.route !== "usb" && dac.formats.some((f: any) => f.rate === o.rate);
+    if (!mixed && (o.route === "mixer" || !dac.driver?.includes(o.rate))) return { ok: false, reason: `${dac.name} does not take ${o.rate / 1000} kHz` };
     if (!mixed && !dac.allowed) return { ok: false, needsPermission: true, reason: `Dreepy's own USB driver needs your permission to use ${dac.name}` };
     usb.rate = o.rate; usb.queued = 0; usb.playing = usb.started = false; usb.wake = -1;
     open = { open: true, sdk: 34, device: dac.name, routed: dac.name, rate: o.rate, bits: 32, sourceBits: o.sourceBits, trackRate: o.rate, trackEncoding: 22, accepted: `bit-perfect, ${o.rate} Hz, encoding 22`, bitPerfect: true, underruns: 0, starved: 0, dropped: 0, written: 0, queued: 0 };
@@ -978,7 +985,8 @@ try {
   // not scrollIntoViewIfNeeded: centring would also scroll the shell's clipped frame, which no finger can
   const into = (l: any) => l.evaluate((e: Element) => e.scrollIntoView({ block: "nearest" }));
   const press = async (l: any) => { await still(); await into(l); await l.tap(); };
-  const flip = () => press(card.getByRole("switch"));
+  const dacSwitch = card.getByRole("switch", { name: "USB DAC output" });
+  const flip = () => press(dacSwitch);
   const named = (name: string) => card.getByRole("button", { name });
   await settings();
   await into(card);
@@ -989,7 +997,7 @@ try {
   await shot("bp-2-warning");
   await press(named("Cancel"));
   await still();
-  check((await card.getByRole("switch").getAttribute("aria-checked")) === "false", "Cancel leaves it off");
+  check((await dacSwitch.getAttribute("aria-checked")) === "false", "Cancel leaves it off");
   await mini$("Pause"); await mini$("Play"); // a fresh place
   const at = (await media()).position;
   await flip();
@@ -1139,6 +1147,150 @@ try {
   check((await playing()) && offAgain.asked === null && (await dac()).frames === offAgain.frames, "switched off it is as before");
   await mini$("Pause");
 
+  // Pure, and the choice of route. A song element wired straight to real speakers would be Pure's samples outside the DAC
+  await page.evaluate(() => {
+    const w = window as any, connect = AudioNode.prototype.connect as any;
+    w.__bare = 0;
+    AudioNode.prototype.connect = function (this: AudioNode, to: any, ...rest: any[]) {
+      if (this instanceof MediaElementAudioSourceNode && to instanceof AudioDestinationNode) w.__bare++;
+      return connect.call(this, to, ...rest);
+    };
+    // songs play at their own speed again (the plays section left every play() at 16 times, which is resampling)
+    const play = HTMLMediaElement.prototype.play;
+    w.__play = play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) { const r = play.call(this); this.defaultPlaybackRate = this.playbackRate = 1; return r; };
+    w.__usb.dacs = [{ name: "Test DAC", formats: [{ rate: 44100, bits: 16 }, { rate: 96000, bits: 24 }, { rate: 8000, bits: 16 }], driver: [8000, 44100], allowed: true }];
+    w.__usb.on.devices({});
+  });
+  /** What goes to the DAC for `ms` of the next song (noise of `bits`), and the file's own samples. */
+  const sent = async (bits: 16 | 24, ms = 2500) => {
+    noise = bits;
+    await tap(".minibar .what");
+    await still();
+    await page.evaluate(() => ((window as any).__usb.kept = []));
+    await tap(`.now ${button("Next track")}`);
+    await sleep(1500);
+    if (!(await playing())) await tap(`.now ${button("Play")}`);
+    await sleep(ms);
+    await tap(`.now ${button("Pause")}`);
+    await sleep(500);
+    const b64 = await page.evaluate(() => {
+      const chunks: Float32Array[] = (window as any).__usb.kept, all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+      let at = 0;
+      for (const c of chunks) { all.set(c, at); at += c.length; }
+      (window as any).__usb.kept = null;
+      const bytes = new Uint8Array(all.buffer);
+      let s = "";
+      for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return btoa(s);
+    });
+    await tap(`.now ${button("Collapse")}`);
+    await still();
+    return Buffer.from(b64, "base64");
+  };
+  /** The converter's PCM (the Java the app runs) against the file, frame for frame from the first sound. */
+  const compare = (floats: Buffer, bits: 16 | 24, out: 16 | 24 | 32) => {
+    const pcm = execFileSync("java", ["-cp", classes, "Convert", String(out), String(bits)], { input: floats, maxBuffer: 1 << 28 });
+    const src = execFileSync("ffmpeg", ["-loglevel", "error", "-i", NOISE[bits].file, "-f", "s32le", "-"], { maxBuffer: 1 << 28 });
+    const width = out / 8, frames = pcm.length / width / 2;
+    const got = (i: number) => pcm.readIntLE(i * width, width === 4 ? 4 : width);
+    const want = (i: number) => (src.readInt32LE(i * 4) >> (32 - bits)) * 2 ** (out - bits);
+    let first = 0;
+    while (first < frames && !got(first * 2) && !got(first * 2 + 1)) first++;
+    // where in the file the first sound is from (its start, give or take what the element dropped)
+    let from = -1;
+    for (let at = 0; at < src.length / 8 - 16 && from < 0; at++) {
+      let same = true;
+      for (let k = 0; same && k < 32; k++) same = got(first * 2 + k) === want(at * 2 + k);
+      if (same) from = at;
+    }
+    let n = 0, wrong = 0, end = frames; // (after the pause the element gives zeros, which fill the last message)
+    while (end > first && !got((end - 1) * 2) && !got((end - 1) * 2 + 1)) end--;
+    for (; from >= 0 && first + n < end && from + n < src.length / 8; n++) if (got((first + n) * 2) !== want((from + n) * 2) || got((first + n) * 2 + 1) !== want((from + n) * 2 + 1)) wrong++;
+    return { heard: frames - first, frames: n, wrong, from };
+  };
+  await settings();
+  await flip();
+  await press(named("Turn on"));
+  await sleep(1000);
+  await leave();
+  const plain = compare(await sent(16), 16, 16);
+  check(plain.heard > 4096 && plain.from < 0, "without Pure the chain changes the samples (so the check can fail)", JSON.stringify(plain));
+  await settings();
+  const pure = card.getByRole("switch", { name: "Pure" });
+  await press(pure);
+  await still();
+  check((await card.innerText()).includes("no longer matched in loudness") && (await pure.getAttribute("aria-checked")) === "true" && !(await page.evaluate(() => (window as any).__usb.kept)) && !(await card.innerText()).includes("Pure is on"), "Pure warns first");
+  await shot("dac-1-pure-warning");
+  await press(named("Turn on Pure"));
+  await sleep(1000);
+  check(!(await playing()), "and is applied paused");
+  await leave();
+  for (const bits of [16, 24] as const) {
+    const floats = await sent(bits);
+    for (const out of bits === 16 ? [16, 24, 32] as const : [24, 32] as const) {
+      const r = compare(floats, bits, out);
+      check(r.from >= 0 && r.from < 4096 && r.frames > NOISE[bits].rate && r.wrong === 0, `Pure: a ${bits}-bit file reaches the converter's ${out} bits sample for sample`, JSON.stringify(r));
+    }
+  }
+  await settings();
+  await into(card);
+  check((await card.innerText()).includes("Pure is on") && (await card.innerText()).includes("bit-perfect)"), "the card says what Pure does to this song");
+  await shot("dac-2-pure-on");
+  await leave();
+  await openSettings("Loudness");
+  check((await page.locator(".shared.skipped").count()) > 0, "the sound pages say Pure skips them, greyed");
+  await shot("dac-3-greyed");
+  await leave();
+  await tap(".minibar .what");
+  await still();
+  check((await page.locator(".now").innerText()).includes("Pure · bit-perfect") && (await page.locator(".now .volume.pure").count()) === 1 && !(await page.locator(".now .volume [role=slider]").count()), "Now Playing says Pure is on, in the volume's place");
+  await shot("dac-4-now-pure");
+  // pulled out: the chain is back before anything reaches the speaker
+  await page.evaluate(() => { const u = (window as any).__usb; u.dacs = []; u.rate = 0; u.on.lost({ reason: "The DAC was unplugged" }); });
+  await sleep(1500);
+  check(!(await playing()) && !(await page.locator(".now .volume.pure").count()) && (await page.locator(".now .volume [role=slider]").count()) === 1 && !(await page.locator(".now").innerText()).includes("Pure"), "unplugged: paused, and the volume is Dreepy's again", JSON.stringify([await playing(), await page.locator(".now .volume").allInnerTexts(), await page.locator(".now").getAttribute("class")]));
+  await tap(`.now ${button("Play")}`);
+  await sleep(1000);
+  check((await playing()) && (await dac()).asked === null && (await page.evaluate(() => (window as any).__bare)) === 0, "the speaker gets the whole chain, never the bare song");
+  await tap(`.now ${button("Pause")}`);
+  await tap(`.now ${button("Collapse")}`);
+  await still();
+
+  // the route
+  await page.evaluate(() => { const u = (window as any).__usb; u.dacs = [{ name: "Test DAC", formats: [{ rate: 96000, bits: 24 }], driver: [96000], allowed: true }]; u.on.devices({}); });
+  await sleep(1000);
+  await settings();
+  const route = card.getByRole("combobox", { name: "Route" });
+  await into(route);
+  await route.selectOption("usb");
+  await still();
+  check((await card.innerText()).includes("Turn your DAC or amplifier down first") && (await dac()).opened.route === "auto", "changing the route warns first");
+  await press(named("Change route"));
+  await sleep(2500);
+  check((await dac()).opened.route === "usb" && !(await playing()) && (await card.innerText()).includes("own USB driver"), "Dreepy's driver is forced, the song waiting paused");
+  await into(route);
+  await shot("dac-5-route");
+  await page.evaluate(() => ((window as any).__usb.dacs[0].formats = []));
+  await route.selectOption("mixer");
+  await still();
+  await press(named("Change route"));
+  await sleep(3500);
+  check((await dac()).opened.route === "mixer" && (await dac()).asked === null && (await card.innerText()).includes("Playing the normal way"), "a forced route that cannot be used plays the normal way, and says why");
+  await into(card);
+  await shot("dac-6-forced");
+  await route.selectOption("auto");
+  await still();
+  await press(named("Change route"));
+  await sleep(1000);
+  await press(pure);
+  await sleep(500);
+  await flip();
+  await sleep(800);
+  await leave();
+  noise = null;
+  await page.evaluate(() => (HTMLMediaElement.prototype.play = (window as any).__play));
+
   // the Atmos song: its mark, the view, the Isolation tab
   await openList("Songs");
   await page.evaluate(() => (document.querySelector("section[aria-label=Songs] .view")!.scrollTop = 0));
@@ -1202,5 +1354,6 @@ try {
   await browser.close();
   server.stop(true);
   scan.done();
+  rmSync(classes, { recursive: true, force: true });
 }
 process.exit(failed ? 1 : 0);

@@ -202,7 +202,10 @@ async function prepare(t: Track, src: string) {
   if (!song) return normal("The file's sample rate cannot be read");
   if (song.channels > 2) return normal(`A ${song.channels}-channel file: the DAC gets stereo only`);
   const next = `${song.rate}:${song.bits}`;
-  if (link && !ended) send("flush");
+  if (link && !ended) {
+    link.node.port.postMessage("flush"); // also what the tap still holds of the last song
+    send("flush");
+  }
   else if (usb.active && next !== format) await drain(); // the end of the last song, before the DAC changes rate
   ended = false;
   const r = await native.open({ device: usb.device ?? undefined, rate: song.rate, sourceBits: song.bits, route: usb.route });
