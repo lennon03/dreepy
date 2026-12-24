@@ -77,7 +77,8 @@ class AndroidDeck(
     private var binaural = false
     private var token = 0
 
-    private val lab = LabPlayback()
+    /** Made when the lab is first used. */
+    private val lab by lazy { LabPlayback() }
     private var labProfile: LoudnessProfile? = null
     /** The profile `lab` has: setting one makes it plan again, so only a change is told. */
     private var labHas: LoudnessProfile? = null
@@ -182,11 +183,15 @@ class AndroidDeck(
         var config = settings.loudnessLab?.takeIf { settings.eqEnabled && it.mode != LabMode.OFF }
         // hybrid's EQ stands in for the volume boost, so with the boost off only its gain is left
         if (config?.mode == LabMode.HYBRID && !settings.volumeEqEnabled) config = config.copy(mode = LabMode.DYNAMIC)
+        if (config == null || profile == null) {
+            c.processor.setLab(null, rampSec)
+            return
+        }
         if (profile !== labHas) {
             labHas = profile
             lab.setProfile(profile)
         }
-        val stage = if (config == null || profile == null) null else lab.tick(
+        val stage = lab.tick(
             LabTick(
                 lab = config, timeSec = timeSec, levelDb = sound.live.value.levelDb, flatDb = flatAtDb(settings), sampleRate = rate,
                 flat = sound.holdOriginal.value,
