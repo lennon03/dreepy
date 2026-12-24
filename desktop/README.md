@@ -19,6 +19,9 @@ Edit `desktop/src` (and `desktop/sync`), never the copy in `desktop/.upstream` (
 
 ## Taking an upstream update
 
+`desktop/upstreams.sh update hummingbird` does the following and puts the pin back if a step fails; it also covers OpenJOC and
+the Android USB code (`docs/next/UPDATES.md`). By hand:
+
 ```sh
 desktop/update.sh              # or: desktop/update.sh <commit or tag>
 desktop/build.sh --test

@@ -1,0 +1,45 @@
+name: Upstreams
+
+# Reports whether Hummingbird, OpenJOC or BitPerfect-Android-DAC has a newer version than we pin (docs/next/UPDATES.md). It
+# only reads: it writes a summary of the run and never changes a pin. The run is green when there are newer versions (they
+# show as warnings) and fails only when a check could not be made.
+#
+# GitHub runs `schedule` from the default branch only, and offers "Run workflow" only once this file is there. Until then
+# the run on push covers the working branch.
+on:
+  schedule:
+    - cron: '23 6 * * 1' # Mondays
+  workflow_dispatch:
+  push:
+    branches: ['claude/zealous-goodall-yu2615']
+    paths:
+      - '.github/workflows/upstreams.yml'
+      - 'desktop/upstreams.sh'
+      - 'desktop/upstream.env'
+      - 'core/Cargo.toml'
+      - 'android/tools/usb-upstream.env'
+      - 'android/tools/sync-usb-upstream.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Look for newer versions
+        shell: bash
+        run: |
+          rc=0
+          desktop/upstreams.sh check > report.txt 2>&1 || rc=$?
+          cat report.txt
+          { echo '### Upstreams'; echo '~~~~'; cat report.txt; echo '~~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          sed -n 's/^\([A-Za-z-]*\): NEWER, .*/::warning title=Newer upstream::\1 has a newer version, see the run summary./p' report.txt
+          case $rc in
+            0 | 10) ;;
+            *) echo '::error title=Upstream check::A check could not be made, see the run summary.'; exit 1 ;;
+          esac

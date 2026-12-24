@@ -26,7 +26,6 @@ Written 2026-12-24 when the desktop thread was wrapped up. Branch `claude/zealou
 - The Sync tab on Windows, and macOS altogether.
 - The Set by comparing loop's timing (the silent test device runs much faster than real time).
 - The collapsed sidebar, system file dialogs, a light theme, a real GPU on Linux, a head model download over the internet.
-- `update.sh` since the seventh patch was added.
 
 ## Head tracking: what is untested
 
@@ -40,10 +39,10 @@ Written 2026-12-24 when the desktop thread was wrapped up. Branch `claude/zealou
   Android's documented ones.
 - A turning head with the KU100 or KEMAR head or the user's own SOFA file (the tests turn the Dreepy head).
 
-## Not started
+## Upstream updates
 
-1. **The update pipeline** for the three upstreams (end of `docs/next/NATIVE.md`): Hummingbird, OpenJOC,
-   BitPerfect-Android-DAC. Only `update.sh` for Hummingbird exists.
+`desktop/upstreams.sh` reports and moves the three pins (Hummingbird, OpenJOC, BitPerfect-Android-DAC):
+`docs/next/UPDATES.md`. `.github/workflows/upstreams.yml` reports weekly once it is on the default branch.
 
 ## Choices in the sync that the spec did not make
 

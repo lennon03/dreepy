@@ -30,7 +30,7 @@ failed=""
 merged=""
 for p in "$desktop"/patches/*.patch; do
     name=${p##*/}
-    if git -C "$tmp/tree" apply --whitespace=nowarn "$p" 2>/dev/null; then
+    if git -C "$tmp/tree" apply --whitespace=nowarn "$p" 2>"$tmp/$name.why"; then
         commit "$name"
     elif git -C "$tmp/tree" apply --3way --whitespace=nowarn "$p" >/dev/null 2>&1; then
         commit "$name"
@@ -47,6 +47,7 @@ if [ -n "$failed" ]; then
     echo "These patches no longer apply:" >&2
     for name in $failed; do
         echo "  $name  ($(grep '^+++ b/' "$desktop/patches/$name" | sed 's|^+++ b/||' | tr '\n' ' '))" >&2
+        grep '^error' "$tmp/$name.why" | sed 's/^/      /' >&2
     done
     echo "Nothing was changed. Fix them against $new: each only adds a few hook lines." >&2
     exit 1
