@@ -139,7 +139,9 @@ step() {
         return 0
     fi
     echo "FAILED: $title, step \"$what\"" >&2
-    grep -E '^(error|fatal|cp:|FAILURE|\* What went wrong)|^ *--> |^e: |\.\.\. FAILED|panicked at|Test.* FAILED|Patch no longer applies' \
+    # errors and failed tests; the "-->" places of errors only, not of warnings
+    awk '/^warning/ { w = 1 } /^error/ { w = 0 } /^ *--> / { if (!w) print; next }
+        /^(error|fatal|cp:|FAILURE|\* What went wrong|e: )|\.\.\. FAILED|panicked at|Test.* FAILED|Patch no longer applies/' \
         "$log" | head -40 >&2 || true
     echo "   last lines of $log:" >&2
     tail -n 25 "$log" | sed 's/^/   | /' >&2
