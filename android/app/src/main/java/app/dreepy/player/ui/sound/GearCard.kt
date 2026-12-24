@@ -30,6 +30,9 @@ import app.dreepy.player.AppGraph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 
 private const val DEFAULT_SENS = 112.0
 private const val DEFAULT_VRMS = 1.0
@@ -107,7 +110,7 @@ fun GearCard(graph: AppGraph, now: Now) {
         Divider()
         SetRow("Target") { Pick("Target", options("target", g.targetCurveId), g.targetCurveId, { id -> gear { it.copy(targetCurveId = id) } }) }
         Divider()
-        SetRow("Import a file", sub = message.ifEmpty { "Frequency response: CSV or text" }) {
+        SetRow("Import a file", Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, sub = message.ifEmpty { "Frequency response: CSV or text" }) {
             OutlinedButton(onClick = { pick.open(context, arrayOf("text/*", "application/octet-stream")) }) { Text("Choose file") }
         }
         Segments(listOf("iem" to name, "target" to "Target"), importKind, { importKind = it }, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))

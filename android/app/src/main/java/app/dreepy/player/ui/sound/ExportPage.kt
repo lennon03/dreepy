@@ -29,6 +29,9 @@ import app.dreepy.core.switchProfile
 import app.dreepy.core.unreadSystemDb
 import app.dreepy.player.AppGraph
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 
 private const val WARN_LIMIT = 100.0
 
@@ -99,7 +102,7 @@ fun ExportPage(graph: AppGraph) {
         }
     }
     Card(Modifier) {
-        SetRow("All settings", sub = problem.ifEmpty { null }) {
+        SetRow("All settings", Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, sub = problem.ifEmpty { null }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { import.launch(arrayOf("application/json", "application/octet-stream", "text/*")) }) { Text("Import") }
                 OutlinedButton(onClick = { export.open(context, "Dreepy settings ${java.time.LocalDate.now()}.json") }) { Text("Export") }

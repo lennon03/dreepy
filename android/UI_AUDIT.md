@@ -96,6 +96,7 @@ with Stop); no animated autoplay besides playback progress.
 - "Stop" in Set by ear compare still acts at once: it is how the sound is stopped and the volume goes back.
 - Removing a song from the compare strip has no undo: nothing is lost, "Add this song" puts it back.
 - Out-of-range or unreadable numbers are corrected silently (the field shows the value in use) with no inline message.
+- A few untouched strings keep a straight apostrophe ("Don't know", "Can't tell", "song's").
 - Times stay `m:ss` in every locale. Scan report and USB diagnostics stay in English with a point (they are for reporting bugs).
 - Most strings are still written in the code, not in resources; there is no translation.
 
