@@ -29,11 +29,13 @@ data class UsbStatus(
     val dropped: Long,
     val written: Long,
     val queued: Int,
+    /** "DAC at full": the sound is turned down in the app. */
+    val turnedDown: Boolean = false,
 ) {
     /** The file's 16 or 24-bit samples arrive as they are. A float holds 24 bits, so a 32-bit file does not. */
     val exact: Boolean get() = (sourceBits == 16 || sourceBits == 24) && bits >= sourceBits
 
-    val bitPerfect: Boolean get() = exact && confirmed
+    val bitPerfect: Boolean get() = exact && confirmed && !turnedDown
 }
 
 /** What the settings page shows. */
@@ -45,6 +47,8 @@ data class UsbUi(
     val follow: Boolean = false,
     val route: RouteChoice = RouteChoice.AUTO,
     val pure: Boolean = false,
+    /** "DAC at full, volume in Dreepy" (our driver only). */
+    val full: Boolean = false,
     /** The song of the player goes to the DAC. */
     val active: Boolean = false,
     /** Why it does not, while the setting is on. */

@@ -69,6 +69,15 @@ interface DacDriver {
     /** A level the user chose; kept for this DAC. */
     fun choose(q: Int)
 
+    /**
+     * Hold the DAC's own volume at full and turn down in the app (AppVolume); [level] and [choose] are then the app's volume.
+     * Call with nothing streaming. False: the DAC did not take it.
+     */
+    fun holdFull(on: Boolean): Boolean = true
+
+    /** The samples are turned down in the app, so what leaves is not the file's. */
+    fun turnsDown(): Boolean = false
+
     fun stats(): DriverStats
 
     /** Hands the DAC back to Android. Its volume stays as it is. */

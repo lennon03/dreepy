@@ -46,6 +46,8 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
     private var profile: DacProfile? = null
     private var report = ""
     private var volume: DacVolume? = null
+    private val app = AppVolume(::set)
+    private var holds = false
     /** The feature unit channel that answered the last read: 0 the master, 1 the left. */
     private var answers = 0
     private var level = 0
@@ -145,6 +147,7 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
         report = result.report
         volume = null
         answers = 0
+        app.gone()
         if (found.hasHardwareVolume) {
             val min = found.volumeMinDb ?: -127.0
             val max = found.volumeMaxDb ?: 0.0
@@ -155,6 +158,7 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
                     return "${dac.name} did not take a volume setting, so nothing is sent to it"
                 }
                 volume = v
+                if (holds) app.hold(level, v.snap(0.0))
             }
         }
         NativeUsbAudioBridge.setBufferDurationMs(BUFFER_MS)
@@ -241,14 +245,27 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
         if (device != null) NativeUsbAudioBridge.stopStream()
     }
 
-    override fun output(rate: Int, bits: Int): Output = EngineOutput(this, rate, bits)
+    override fun output(rate: Int, bits: Int): Output = GainOutput(EngineOutput(this, rate, bits), bits, app::gain)
 
     override fun volume() = volume
-    override fun level() = level
+    override fun level() = app.heard ?: level
+
+    override fun holdFull(on: Boolean): Boolean {
+        holds = on
+        val v = volume ?: return true
+        return if (on) app.hold(level, v.snap(0.0)) else app.release()
+    }
+
+    override fun turnsDown() = app.gain() < 1.0
 
     override fun choose(q: Int) {
         val d = device ?: return
         if (volume == null) return
+        app.heard?.let {
+            app.choose(q)
+            levels.chose("${d.vendorId}:${d.productId}:${name(d)}", app.heard!!)
+            return
+        }
         val before = level
         if (!set(q)) {
             set(before)
@@ -268,6 +285,8 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
 
     override fun close() {
         if (device == null) return
+        app.release() // the DAC goes back to what was heard before it is let go
+        app.gone()
         try {
             NativeUsbAudioBridge.close(restoreUnityVolume = false) // the DAC's volume stays: nothing raises it by itself
         } catch (e: RuntimeException) {

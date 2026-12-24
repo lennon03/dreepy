@@ -72,6 +72,26 @@ fun barsOf(wave: ByteArray, count: Int): FloatArray {
     return FloatArray(count) { max(.06, max(0.0, min(1.0, (db[it] - top + 24) / 24)).pow(1.4)).toFloat() }
 }
 
+/** A seek that was asked for: the second, and when. */
+internal data class Sought(val sec: Double, val atNanos: Long)
+
+/** `sec`: what the bars show for a report. `arrived`: the seek is over and reports count again. */
+internal data class Reported(val sec: Double, val arrived: Boolean)
+
+/**
+ * The player reports the position a few times a second and the bars run on in between, so a report can be a little behind
+ * what is drawn: a small step back is not taken. After a seek, reports from before it are passed over (for a while).
+ */
+internal fun reported(report: Double, shown: Double, sought: Sought?, nowNanos: Long): Reported {
+    if (sought != null) {
+        val there = report > sought.sec - 1 && report < sought.sec + 2
+        if (!there && nowNanos - sought.atNanos < 1_500_000_000) return Reported(shown, false)
+        if (!there) return Reported(report, true)
+    }
+    val back = shown - report
+    return Reported(if (back > 0 && back < .4) shown else report, sought != null)
+}
+
 /** The song's levels, asked for a moment after it starts (skipping through songs reads none of them). */
 @Composable
 private fun rememberWave(library: Library?, song: Song, on: Boolean, measured: Boolean): ByteArray? {
@@ -116,14 +136,18 @@ fun SeekBar(
 
     // between two reports of the position the bars move on by the clock
     var clock by remember { mutableDoubleStateOf(position.timeSec) }
+    // where the finger let go, until the player says it is there: a report from before the seek must not pull the bars back
+    var sought by remember(song.id) { mutableStateOf<Sought?>(null) }
     LaunchedEffect(position, playing, song.id) {
-        clock = position.timeSec
+        val from = reported(position.timeSec, clock, sought, System.nanoTime())
+        if (from.arrived) sought = null
+        clock = from.sec
         if (!playing) return@LaunchedEffect
         val start = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val ahead = (now - start) / 1e9
-            clock = position.timeSec + min(.25, ahead)
+            clock = from.sec + min(.25, ahead)
             if (ahead >= .25) break
         }
     }
@@ -168,7 +192,7 @@ fun SeekBar(
                             change.consume()
                             scrub = to(change.position.x)
                         }
-                        if (ok) scrub?.let { seek(it); clock = it }
+                        if (ok) scrub?.let { sought = Sought(it, System.nanoTime()); clock = it; seek(it) }
                         scrub = null
                     }
                 },
