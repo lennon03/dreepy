@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -41,7 +44,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -56,7 +63,9 @@ import app.dreepy.player.library.letterIndex
 import app.dreepy.player.ui.common.LocalDock
 import app.dreepy.player.ui.common.LocalMotion
 import app.dreepy.player.ui.common.Nav
+import app.dreepy.player.ui.common.ms
 import app.dreepy.player.ui.theme.Dreepy
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -88,6 +97,29 @@ fun ZoomList(
     val scope = rememberCoroutineScope()
     val openPlaying = LocalMotion.current.flight
 
+    // a change of density: the new layout starts at about the old one's size and grows (or shrinks) into place, about the
+    // fingers. One transform over the grid: nothing is laid out again on the way
+    val motion = LocalMotion.current
+    val pivot = remember { floatArrayOf(.5f, .4f) }
+    val before = remember(listing.view) { intArrayOf(level) }
+    val zoom = remember(level, listing.view) {
+        val from = before[0]
+        before[0] = level
+        Animatable(if (!motion.zoom || from == level) 1f else if (level < from) .84f else 1.18f)
+    }
+    var zooming by remember { mutableStateOf(false) }
+    val length = ms(260)
+    LaunchedEffect(zoom) {
+        if (zoom.value != 1f) {
+            zooming = true
+            try {
+                zoom.animateTo(1f, tween(length, easing = FastOutSlowInEasing))
+            } finally {
+                zooming = false
+            }
+        }
+    }
+
     // keep the item under the fingers where it is when the density changes
     val now by rememberUpdatedState(Triple(level, listing.view, listing.size))
     val pinch = Modifier.pointerInput(Unit) {
@@ -106,6 +138,8 @@ fun ZoomList(
                 val (from, view, _) = now
                 val to = pinchStep(ratio, from) ?: continue
                 ratio = 1f
+                pivot[0] = (at.x / size.width).coerceIn(0f, 1f)
+                pivot[1] = (at.y / size.height).coerceIn(0f, 1f)
                 val item = state.layoutInfo.visibleItemsInfo.lastOrNull { it.offset.y <= at.y && it.offset.x <= at.x }
                 nav.setZoom(view, to)
                 if (item != null && item.index >= head) state.requestScrollToItem(item.index, -item.offset.y)
@@ -113,15 +147,25 @@ fun ZoomList(
         }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().then(pinch)) {
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds().then(pinch)) {
         LazyVerticalGrid(
             GridCells.Fixed(cols),
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().graphicsLayer {
+                val z = zoom.value
+                if (z != 1f) {
+                    transformOrigin = TransformOrigin(pivot[0], pivot[1])
+                    scaleX = z
+                    scaleY = z
+                    alpha = (1f - abs(1f - z) * 3.2f).coerceIn(0f, 1f)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+            },
             state = state,
             contentPadding = PaddingValues(start = 8.dp, end = if (letters != null) 22.dp else 8.dp, bottom = bottom + 8.dp),
         ) {
             if (header != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }, contentType = "head") { header() }
-            items(listing.size, listing, level, nav, currentId, openPlaying)
+            // the items' own sliding to their new places would pull against the zoom
+            items(listing.size, listing, level, nav, currentId, openPlaying, !zooming && zoom.value == 1f)
             if (listing.size == 0) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     listing.empty, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
@@ -135,7 +179,7 @@ fun ZoomList(
     }
 }
 
-private fun LazyGridScope.items(count: Int, listing: Listing, level: Int, nav: Nav, currentId: Long?, openPlaying: Boolean) {
+private fun LazyGridScope.items(count: Int, listing: Listing, level: Int, nav: Nav, currentId: Long?, openPlaying: Boolean, glide: Boolean) {
     items(count, key = listing.key, contentType = { "cell" }) { i ->
         val cell = remember(listing, i) { listing.cell(i) }
         val key = listing.key(i).toString()
@@ -150,7 +194,7 @@ private fun LazyGridScope.items(count: Int, listing: Listing, level: Int, nav: N
                 else cell.pick()
             },
             onMenu = cell.menu?.let { menu -> { nav.menu = menu() } },
-            modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+            modifier = if (glide) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier,
         )
     }
 }

@@ -178,6 +178,15 @@ class FlightTest {
     }
 
     @Test
+    fun aNewDensityZoomsIntoPlace() {
+        show()
+        frames("zoom-in", 32, 128) { compose.runOnUiThread { nav.setZoom("tracks", 0) } }
+        shot("zoom-in-done")
+        frames("zoom-out", 32, 128) { compose.runOnUiThread { nav.setZoom("tracks", 2) } }
+        assertEquals(2, nav.zoom["tracks"])
+    }
+
+    @Test
     fun removedAnimationsLeaveThePlainWay() {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
