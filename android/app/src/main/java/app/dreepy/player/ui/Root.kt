@@ -254,7 +254,9 @@ fun Shell(
                 val underSheets = rememberBehind()
                 val underDock = rememberBehind()
                 Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().keptAs(underSheets, frost)) {
+                    // kept for the sheets only while one is up
+                    val sheeted = nav.menu != null || nav.addTo != null || nav.nameBox != null || nav.confirm != null
+                    Box(Modifier.fillMaxSize().keptAs(underSheets, frost && sheeted)) {
                     var dockPx by remember { mutableStateOf(0) }
                     // the dock's height less the mini player's place
                     tiles.floor = with(LocalDensity.current) { (dockPx - 66.dp.toPx()).coerceAtLeast(0f) }

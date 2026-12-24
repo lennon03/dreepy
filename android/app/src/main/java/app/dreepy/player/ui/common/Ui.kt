@@ -140,8 +140,9 @@ fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier {
     val solid = LocalSolid.current
     val behind = LocalBehind.current.takeIf { canFrost && !solid }
     val clipped = clip(shape)
-    // dark enough that white text reads over a white cover under it
-    val filled = if (behind != null) clipped.frosted(behind, Color(0xC4222228), LocalGround.current.value)
+    // dark enough that white text reads over a white cover under it; the ground is read while drawing
+    val ground = LocalGround.current
+    val filled = if (behind != null) clipped.frosted(behind, Color(0xC4222228)) { ground.value }
     else clipped.background(if (solid) Color(0xFF222226) else Color(0xF5222228))
     return filled.border(1.dp, Color.White.copy(alpha = .09f), shape)
 }

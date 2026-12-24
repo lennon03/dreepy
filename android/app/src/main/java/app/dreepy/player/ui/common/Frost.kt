@@ -47,7 +47,7 @@ fun Modifier.keptAs(behind: Behind, on: Boolean): Modifier = if (!on) this else 
 
 /** What is behind this part, blurred, under `tint`; `under` is what shows where nothing lies behind. Clip before this. */
 @Composable
-fun Modifier.frosted(behind: Behind, tint: Color, under: Color = Color.Black): Modifier {
+fun Modifier.frosted(behind: Behind, tint: Color, under: () -> Color = { Color.Black }): Modifier {
     val blur = rememberGraphicsLayer()
     var mine by remember { mutableStateOf<LayoutCoordinates?>(null) }
     return onGloballyPositioned { mine = it }.drawWithContent {
@@ -58,7 +58,7 @@ fun Modifier.frosted(behind: Behind, tint: Color, under: Color = Color.Black): M
             val r = 20.dp.toPx()
             blur.renderEffect = BlurEffect(r, r, TileMode.Clamp)
             blur.record {
-                drawRect(under)
+                drawRect(under())
                 translate(-at.x, -at.y) { drawLayer(behind.layer) }
             }
             drawLayer(blur)

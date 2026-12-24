@@ -17,6 +17,8 @@ Last check at `82b7ab0`: release build, 243 unit tests and lint with no errors.
 
 ## Not tested
 Only what the user reports has run on real hardware. Not on a phone yet: the fixes and additions above, and
+- theatre mode, the blur (its cost while scrolling), the pinch morph with real fingers, the measuring notification and
+  its permission question, sync of single songs;
 - animations: nothing measured or seen on a device. Check a long grid and fast scrolling, the back gesture following the
   finger (never run), swipe speeds, the like haptic, the dragged queue row, landscape, "Fast animations", reduced motion;
   never looked at in pictures: waveform growth, scroll bubble, messages, menu shake, row removal, cover fade;
@@ -28,23 +30,30 @@ Only what the user reports has run on real hardware. Not on a phone yet: the fix
 - USB: DAC at full, the bit-perfect mixer route, plugging and unplugging, other DACs.
 The cloud emulator (software, no KVM) runs the app and draws its first screen; its own system service crashes under load.
 
+## Gaps closed after the wrap-up (2026-12-24; none of it run on a phone)
+Clear history; "coming up" under shuffle; "Measure all songs" in a foreground service; DAC volume keys and the media
+session; single songs in phone sync (copy from the phone only); "USB DAC output" in the output menu; "Compare while
+tuning"; theatre mode; a short guide of the app's own (`app/src/main/assets/guide`); blur behind the mini player, tab bar
+and sheets (Android 12+); the pinch morph between densities; the narrower animations below.
+
 ## Known gaps against the old app
-- Single songs (added under Library settings) are not synced; Android keeps about 500 such files (128 before Android 11).
-  The picker has not been tried on a phone.
-- Now Playing: no Theatre mode, guide, Isolation tab, "Compare while tuning" or USB menu item; no blur behind floating
-  parts; pinch steps between densities without morphing; "Clear history" only hides it; under shuffle "coming up" does
-  not leave out what was heard.
-- USB: upstream's anti-freeze silent-track guard is not ported; Xiaomi XRING hub mode keeps the driver off; a DAC volume
-  changed by the volume keys reaches the media session only at the next state change.
-- "Measure all songs" runs without a service, so Android may stop it in the background.
-- No gapless playback.
+- No Isolation tab: the core's Atmos decoder cannot solo objects or speakers (the web uses a patched OpenJOC, which the
+  new apps do not take). It needs a core change first.
+- No gapless playback, on purpose. Each song is its own load: the old sound closes, the next song's gain is taken, then its
+  sink opens (on a DAC, the stream). Gapless needs the next song chosen and measured ahead, the processor's gain switched
+  at the exact sample, positions and events held back to the audible boundary, the choice undone when the queue, shuffle or
+  repeat changes, and encoder delay trimmed. That rewrites the rules that keep a gain still while its song plays and
+  touches when the DAC stream closes.
+- Selection bar, the pages' top buttons: no blur (they lie inside what would be blurred).
+- "Compare songs" adds the song that plays, the queue, or a song from its menu; it has no song or playlist picker of its own.
+- Theatre mode: no long press on the title for its menu, and the screen may sleep.
+- USB: upstream's anti-freeze silent-track guard is not ported; Xiaomi XRING hub mode keeps the driver off.
 - Settings graphs are plain versions of the web's. The "settings fidelity" rework is for desktop only: do not do it here.
 
-## Narrower than the animation list
-- Swiping up to the queue does not drag the animation; it plays when the swipe ends.
-- A cover opening its page does not dim the list behind; menu links, the artist in Now Playing and "Liked Tracks" slide as before.
-- Only the first page over the library, search, sheets and Now Playing follow the back gesture.
-- A removed row fades without sliding; a search filter change fades the new results in.
+## Still narrower than the animation list
+- Menu links ("Go to artist", "Go to album") and the artist in Now Playing have no tile to fly from: the page slides.
+- A Back gesture on a deeper page or a settings sub-page shows the plain ground under it, not the page it goes back to.
+- A pinch morph moves what is on screen in the new layout; items that leave the screen do not travel out.
 
 ## Next steps
 1. On the phone, with the release build: covers and scrolling, seeking, the DAC's volume keys, a few formats and an Atmos

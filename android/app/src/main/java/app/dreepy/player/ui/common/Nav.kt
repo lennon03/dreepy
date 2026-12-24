@@ -177,6 +177,7 @@ class Nav(private val store: NavStore = NavStore.None) {
     }
 
     private fun asked() {
+        theatre = false // what is asked for would open under it
         selected = null // it belongs to the list that was left
         menu = null
         queue = false
