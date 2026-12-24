@@ -142,4 +142,17 @@ class AnimationsTest {
         settle()
         assertTrue(player.calls.contains("seek"))
     }
+
+    @Test
+    fun thePanelsTradePlaces() {
+        show()
+        act { nav.openNow() }
+        frames("to-lyrics", 40, 120, 200) { compose.onNodeWithContentDescription("Lyrics").performClick() }
+        shot("in-lyrics")
+        frames("to-queue", 120) { compose.runOnUiThread { nav.queue = true; nav.lyrics = false } }
+        frames("to-cover", 40, 120) { compose.onNodeWithContentDescription("Show cover").performClick() }
+        shot("on-cover")
+        compose.onAllNodesWithContentDescription("Show cover").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Like").assertCountEquals(1)
+    }
 }

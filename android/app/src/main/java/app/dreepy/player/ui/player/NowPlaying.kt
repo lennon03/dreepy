@@ -1,5 +1,25 @@
 package app.dreepy.player.ui.player
 
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContent
+import app.dreepy.player.ui.common.EaseOut
+import app.dreepy.player.ui.common.Anim
 import app.dreepy.player.ui.common.LocalMotion
 import app.dreepy.player.ui.common.readCover
 import app.dreepy.player.ui.common.LocalLibrary
@@ -178,66 +198,151 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     val swipe = remember { Swipe() }
     val library = LocalLibrary.current
     val turns = LocalTurns.current
+    // cover, lyrics and queue trade places: 0 the cover, 1 a panel. The big cover is what becomes the header's small one
+    val motion = LocalMotion.current
+    val trade = motion[Anim.PANELS] && nav.now
+    val want = if (mode == "art") 0f else 1f
+    val k = remember { Animatable(want) }
+    val opening = ms(300)
+    val closing = ms(240)
+    LaunchedEffect(want, trade) {
+        if (!trade) k.snapTo(want) else k.animateTo(want, tween(if (want == 1f) opening else closing, easing = EaseOut))
+    }
+    val traded = { if (trade) k.value else want }
+    val coming = { ((traded() - .3f) / .7f).coerceIn(0f, 1f) }
+    val artShows by remember(mode, trade) { derivedStateOf { mode == "art" || (trade && k.value < 1f) } }
+    val panelShows by remember(mode, trade) { derivedStateOf { mode != "art" || (trade && k.value > 0f) } }
+    // the panel that was last open, for while it leaves
+    val last = remember { arrayOf("lyrics") }
+    if (mode != "art") last[0] = mode
+    var stageAt by remember { mutableStateOf(Rect.Zero) }
+    var whoAt by remember { mutableStateOf(Rect.Zero) }
+    var headAt by remember { mutableStateOf(Rect.Zero) }
+    val toHead = Modifier.graphicsLayer {
+        val q = traded()
+        if (q > 0f && cover.width > 0 && headAt.width > 0) {
+            transformOrigin = TransformOrigin(0f, 0f)
+            translationX = q * (headAt.left - cover.left)
+            translationY = q * (headAt.top - cover.top)
+            scaleX = 1f + (headAt.width / cover.width - 1f) * q
+            scaleY = scaleX
+        }
+    }
+    val bigCover: @Composable (Dp) -> Unit = { side ->
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                val f = sheet.flight
+                // the mini player's cover, where the sheet's own movement leaves it; or the tile's
+                val from = when (f.way) {
+                    Way.MINI -> sheet.miniArt.translate(0f, -sheet.mini.top)
+                    Way.TILE -> f.art
+                    else -> return@graphicsLayer
+                }
+                val q = sheet.p
+                if (cover.width <= 0) {
+                    if (f.way == Way.TILE) alpha = 0f
+                } else if (q != 1f && from.width > 0) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = (1 - q) * (from.left - cover.left)
+                    translationY = (1 - q) * (from.top - cover.top)
+                    val grown = from.width / cover.width + (1 - from.width / cover.width) * q
+                    scaleX = grown
+                    scaleY = grown
+                }
+            },
+        ) {
+            SongTurn(
+                t, Modifier.fillMaxSize(), shift = { size.width * .24f }, small = .08f, swipe = swipe,
+                prepare = { readCover(library, it, 1024) },
+            ) { s ->
+                Cover(
+                    s, 1024,
+                    Modifier.fillMaxSize().graphicsLayer { if (!still && s.id == t.id && swipe.id == s.id) swiped(swipe.x) }
+                        .shadow(16.dp, RoundedCornerShape(14.dp)),
+                    14.dp, fallbackSize = side / 3, standIn = true,
+                )
+            }
+        }
+    }
     val stage: @Composable (Modifier) -> Unit = { modifier ->
-            Box(modifier.padding(vertical = 4.dp)) {
-                if (mode == "art") {
-                    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                        val side = min(maxWidth, maxHeight)
-                        Box(
-                            Modifier.size(side).onGloballyPositioned { cover = it.boundsInRoot().translate(-root) }
-                                .swipeSongs(swipe, t.id, { env.act.player.next() }, { env.act.player.prev() }),
-                        ) {
-                            Box(
-                                Modifier.fillMaxSize().graphicsLayer {
-                                    val f = sheet.flight
-                                    // the mini player's cover, where the sheet's own movement leaves it; or the tile's
-                                    val from = when (f.way) {
-                                        Way.MINI -> sheet.miniArt.translate(0f, -sheet.mini.top)
-                                        Way.TILE -> f.art
-                                        else -> return@graphicsLayer
-                                    }
-                                    val q = sheet.p
-                                    if (cover.width <= 0) {
-                                        if (f.way == Way.TILE) alpha = 0f
-                                    } else if (q != 1f && from.width > 0) {
-                                        transformOrigin = TransformOrigin(0f, 0f)
-                                        translationX = (1 - q) * (from.left - cover.left)
-                                        translationY = (1 - q) * (from.top - cover.top)
-                                        val k = from.width / cover.width + (1 - from.width / cover.width) * q
-                                        scaleX = k
-                                        scaleY = k
-                                    }
-                                },
-                            ) {
-                                SongTurn(
-                                    t, Modifier.fillMaxSize(), shift = { size.width * .24f }, small = .08f, swipe = swipe,
-                                    prepare = { readCover(library, it, 1024) },
-                                ) { s ->
-                                    Cover(
-                                        s, 1024,
-                                        Modifier.fillMaxSize().graphicsLayer { if (!still && s.id == t.id && swipe.id == s.id) swiped(swipe.x) }
-                                            .shadow(16.dp, RoundedCornerShape(14.dp)),
-                                        14.dp, fallbackSize = side / 3, standIn = true,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }) {
-                        Who(env, t, state, compact = true)
-                        if (mode == "queue") Queue(env, state, history, Modifier.weight(1f))
-                        else Box(Modifier.weight(1f).padding(top = 8.dp)) {
+        Box(modifier.padding(vertical = 4.dp).onGloballyPositioned { stageAt = it.boundsInRoot().translate(-root) }) {
+            if (panelShows) Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }) {
+                val arriving = Modifier.graphicsLayer { alpha = coming() }
+                Who(
+                    env, t, state, compact = true,
+                    Words(
+                        title = arriving, artist = arriving, rest = arriving,
+                        cover = Modifier.onGloballyPositioned { headAt = it.boundsInRoot().translate(-root) }
+                            // the big cover stands for it until it has arrived
+                            .graphicsLayer { alpha = if (traded() >= 1f) 1f else 0f },
+                    ),
+                )
+                Box(
+                    Modifier.weight(1f).graphicsLayer {
+                        val a = coming()
+                        alpha = a
+                        translationY = (1 - a) * 24.dp.toPx()
+                    },
+                ) {
+                    val slide = ms(260)
+                    val dx = with(LocalDensity.current) { 16.dp.roundToPx() }
+                    AnimatedContent(
+                        last[0], Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            if (!trade) EnterTransition.None togetherWith ExitTransition.None
+                            else (fadeIn(tween(slide)) + slideInHorizontally(tween(slide)) { if (targetState == "queue") dx else -dx }) togetherWith fadeOut(tween(slide))
+                        },
+                        label = "panel",
+                    ) { panel ->
+                        if (panel == "queue") Queue(env, state, history, Modifier.fillMaxSize())
+                        else Box(Modifier.fillMaxSize().padding(top = 8.dp)) {
                             LyricsPanel(env.act.library, t, prefs.lyricsWeb, state.playing, { position().timeSec }) { env.act.player.seek(it) }
                         }
                     }
                 }
             }
+            if (artShows) {
+                if (mode == "art") BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                    val side = min(maxWidth, maxHeight)
+                    Box(
+                        Modifier.size(side).onGloballyPositioned { cover = it.boundsInRoot().translate(-root) }.then(toHead)
+                            .swipeSongs(swipe, t.id, { env.act.player.next() }, { env.act.player.prev() }),
+                    ) { bigCover(side) }
+                } else {
+                    // leaving for the header: drawn where it was, over the panel that comes in
+                    val side = with(LocalDensity.current) { cover.width.toDp() }
+                    Box(
+                        Modifier.offset { IntOffset((cover.left - stageAt.left).roundToInt(), (cover.top - stageAt.top).roundToInt()) }
+                            .size(side).then(toHead).clearAndSetSemantics {},
+                    ) { bigCover(side) }
+                    // and the big title and artist go out where they stood
+                    Box(
+                        Modifier.offset { IntOffset((whoAt.left - stageAt.left).roundToInt(), (whoAt.top - stageAt.top).roundToInt()) }
+                            .width(with(LocalDensity.current) { whoAt.width.toDp() })
+                            .graphicsLayer { alpha = (1f - traded() * 2.5f).coerceIn(0f, 1f) }.clearAndSetSemantics {},
+                    ) { Who(env, t, state, compact = false) }
+                }
+            }
+        }
     }
+    // the controls keep to the foot: when the volume row leaves or comes back, they glide to their new place
+    var volumePx by remember { mutableIntStateOf(0) }
+    val hasVolume = mode != "queue"
+    val had = remember { booleanArrayOf(hasVolume) }
+    val glide = remember(hasVolume) {
+        val changed = had[0] != hasVolume
+        had[0] = hasVolume
+        Animatable(if (changed && trade) (if (hasVolume) volumePx else -volumePx).toFloat() else 0f)
+    }
+    LaunchedEffect(glide) { glide.animateTo(0f, tween(opening, easing = EaseOut)) }
+    val moved = Modifier.graphicsLayer { translationY = glide.value }
     val controls: @Composable ColumnScope.() -> Unit = {
-            if (mode == "art") Box(Modifier.heightIn(min = if (short) 46.dp else 60.dp)) { Who(env, t, state, compact = false, words) }
+            if (mode == "art") Box(
+                Modifier.heightIn(min = if (short) 46.dp else 60.dp).onGloballyPositioned { whoAt = it.boundsInRoot().translate(-root) }
+                    .graphicsLayer { alpha = 1f - traded() },
+            ) { Who(env, t, state, compact = false, words) }
 
-            Box(Modifier.fillMaxWidth().then(fading).padding(top = if (short) 2.dp else 8.dp).zIndex(1f)) {
+            Box(Modifier.fillMaxWidth().then(moved).then(fading).padding(top = if (short) 2.dp else 8.dp).zIndex(1f)) {
                 SeekBar(
                     env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, short,
                     { env.act.player.seek(it) },
@@ -249,13 +354,13 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 }
             }
             state.loop?.let { loop ->
-                Row(Modifier.align(Alignment.CenterHorizontally).then(fading), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.CenterHorizontally).then(moved).then(fading), verticalAlignment = Alignment.CenterVertically) {
                     Text("A–B loop", fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
                     IconBtn(Ic.X, "End the A-B loop", { env.act.player.setLoop(null) }, size = 30.dp, iconSize = 14.dp)
                 }
             }
             Row(
-                Modifier.fillMaxWidth().height(if (short) 62.dp else 84.dp).then(fading),
+                Modifier.fillMaxWidth().height(if (short) 62.dp else 84.dp).then(moved).then(fading),
                 horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -264,7 +369,9 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = h, iconSize = 48.dp)
                 IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); env.act.player.next() }, size = h, iconSize = 38.dp, nudge = 1)
             }
-            if (mode != "queue") {
+            // back from the queue it shows as the controls above it make room
+            val room = Modifier.graphicsLayer { alpha = if (volumePx > 0) (1f - abs(glide.value) / volumePx).coerceIn(0f, 1f) else 1f }
+            if (mode != "queue") Box(Modifier.onSizeChanged { volumePx = it.height }.then(room)) {
                 if (state.pure) Text(
                     "Pure is on: Dreepy's volume is off. Set it on the DAC", Modifier.fillMaxWidth().then(fading).padding(12.dp),
                     fontSize = 12.sp, color = Color.White.copy(alpha = .66f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -381,7 +488,13 @@ private fun Foot(icon: Ic, label: String, small: Boolean, on: Boolean = false, t
 }
 
 /** What each part of `Who` does while Now Playing comes and goes. */
-private class Words(val title: Modifier = Modifier, val artist: Modifier = Modifier, val rest: Modifier = Modifier)
+private class Words(
+    val title: Modifier = Modifier,
+    val artist: Modifier = Modifier,
+    val rest: Modifier = Modifier,
+    /** The header's small cover. */
+    val cover: Modifier = Modifier,
+)
 
 /** Title, artist, notes; like and more. */
 @Composable
@@ -391,7 +504,7 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val library = LocalLibrary.current
         if (compact) SongTurn(
-            t, Modifier.size(56.dp).clickable { nav.queue = false; nav.lyrics = false }.semantics { contentDescription = "Show cover" },
+            t, words.cover.size(56.dp).clickable { nav.queue = false; nav.lyrics = false }.semantics { contentDescription = "Show cover" },
             shift = { size.width * .24f }, small = .08f, prepare = { readCover(library, it, 96) },
         ) { Cover(it, 96, Modifier.size(56.dp), 8.dp) }
         Column(Modifier.weight(1f)) {

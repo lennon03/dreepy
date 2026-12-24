@@ -24,6 +24,7 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     TABS("tabs", "Tab bar", "The pill slides to the chosen tab"),
     SWIPE("swipe", "Swipe between songs", "Sideways on the cover or the mini player"),
     SONG("song", "Song change", "Cover and title leave one way, the next arrives from the other"),
+    PANELS("panels", "Player panels", "Cover, lyrics and queue trade places"),
     LYRICS("lyrics", "Lyrics", "The line at hand grows and lights up"),
     WAVE("wave", "Waveform", "Bars grow in, and rise a little under the finger"),
 }
