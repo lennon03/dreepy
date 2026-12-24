@@ -1,0 +1,293 @@
+package app.dreepy.player.ui.library
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.dreepy.player.library.Playlist
+import app.dreepy.player.library.Song
+import app.dreepy.player.library.albumKeyOf
+import app.dreepy.player.library.LIKED
+import app.dreepy.player.ui.common.CircBtn
+import app.dreepy.player.ui.common.Cover
+import app.dreepy.player.ui.common.DragHandle
+import app.dreepy.player.ui.common.Env
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Icon
+import app.dreepy.player.ui.common.IconBtn
+import app.dreepy.player.ui.common.LocalDock
+import app.dreepy.player.ui.common.NameBox
+import app.dreepy.player.ui.common.Page
+import app.dreepy.player.ui.common.ConfirmBox
+import app.dreepy.player.ui.common.Toggled
+import app.dreepy.player.ui.common.WideBtn
+import app.dreepy.player.ui.common.fmtTime
+import app.dreepy.player.ui.common.glass
+import app.dreepy.player.ui.common.plural
+import app.dreepy.player.ui.common.rememberReorder
+import app.dreepy.player.ui.common.reorderRow
+import app.dreepy.player.ui.theme.Dreepy
+
+/** A detail page over the library. `playing`: the player is not paused. */
+@Composable
+fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        when (page) {
+            is Page.Album -> AlbumPage(env, page.key, currentId, playing)
+            is Page.Artist -> ArtistPage(env, page.name, currentId, playing)
+            is Page.Playlist -> PlaylistPage(env, page.id, currentId, playing)
+            Page.Liked -> PlaylistPage(env, null, currentId, playing)
+        }
+        if (env.nav.selected != null && !env.nav.searchOpen) {
+            SelectionBar(env, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun Gone(env: Env, title: String, message: String) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CircBtn(Ic.ArrowLeft, "Back", { env.nav.back() })
+            Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(message, color = Dreepy.text2, fontSize = 14.sp) }
+    }
+}
+
+/**
+ * The frame of an album, artist or playlist page: back and actions on top; then the cover, what it is, its name, a line or
+ * two, Play, Shuffle and Select; then the list, with the library's sort, densities, letters and selection. The name moves up
+ * into the top bar once it has scrolled away.
+ */
+@Composable
+private fun Detail(
+    env: Env,
+    type: String,
+    name: String,
+    meta: String,
+    listing: Listing,
+    currentId: Long?,
+    /** The song that plays is one of these. */
+    current: Boolean,
+    playing: Boolean,
+    section: String,
+    cover: @Composable () -> Unit,
+    by: (@Composable () -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+    footer: (androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit)? = null,
+) {
+    val nav = env.nav
+    val state = rememberLazyGridState()
+    val density = LocalDensity.current
+    // the header's cover and title take about this much before the name is out of sight
+    val away by remember(state) {
+        derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > with(density) { 330.dp.toPx() } }
+    }
+    val alpha by animateFloatAsState(if (away) 1f else 0f, tween(160), label = "title")
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
+            Text(name, Modifier.weight(1f).padding(horizontal = 12.dp).alpha(alpha), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (actions != null) Row(Modifier.glass(RoundedCornerShape(23.dp)).padding(horizontal = 4.dp)) { actions() }
+        }
+        val tracks = listing.songs()
+        val on = current && playing
+        ZoomList(listing, nav, currentId, Modifier.weight(1f), state, header = {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.Start) {
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 20.dp).size(240.dp)) { cover() }
+                Text(type, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Toggled)
+                Text(name, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
+                by?.invoke()
+                Text(meta, fontSize = 13.sp, color = Dreepy.text2)
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WideBtn(Modifier.weight(1f), { if (current) env.act.player.toggle() else env.act.play(tracks) }, if (on) Ic.PlayerPause else Ic.PlayerPlay, if (on) "Pause" else "Play", enabled = tracks.isNotEmpty(), height = 46.dp)
+                    WideBtn(Modifier.weight(1f), { env.act.shuffle(tracks) }, Ic.ArrowsShuffle, "Shuffle", primary = true, enabled = tracks.isNotEmpty(), height = 46.dp)
+                    WideBtn(Modifier.width(52.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), height = 46.dp, tint = if (nav.selected != null) Color(0xFF4DA3FF) else null)
+                }
+                HorizontalDivider(color = Dreepy.border)
+                if (listing.size > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(section, Modifier.weight(1f).padding(start = 8.dp, top = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
+                    IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) }, size = 40.dp)
+                    IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) }, size = 40.dp)
+                }
+            }
+        }, footer = footer)
+    }
+}
+
+@Composable
+private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean) {
+    val a = env.data.albumByKey[key] ?: return Gone(env, "Album", "This album is no longer in the library.")
+    val nav = env.nav
+    val sorts = nav.sorts
+    val listing = remember(env, a, sorts) {
+        val discs = a.songs.map { it.discNo ?: 1 }.toSet().size > 1
+        env.listings.ownListing("page:album", "Tracks", "Track number", a.songs, { it }, { it.id }, cell = { t, list, i ->
+            val base = env.listings.songCell(t, list, i)
+            Cell(
+                base.title, "${if (discs) "Disc ${t.discNo ?: 1} • " else ""}${if (t.artist != a.artist) "${t.artist} • " else ""}${fmtTime(t.durationSec)}",
+                number = t.trackNo ?: (a.songs.indexOf(t) + 1), songId = t.id, spatial = t.spatial, songs = base.songs, menu = base.menu, pick = base.pick,
+            )
+        })
+    }
+    val ids = a.songs.map { it.id }
+    val liked = env.act.allLiked(ids)
+    Detail(
+        env, "Album", a.title, "${a.year?.let { "$it • " } ?: ""}${plural(a.songs.size, "track")} • ${fmtTime(a.seconds)}", listing, currentId,
+        current = a.songs.any { it.id == currentId }, playing = playing, section = "Tracks",
+        cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 12.dp, Ic.Disc, 80.dp) },
+        by = {
+            Text(a.artist, Modifier.clickable { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 15.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        actions = {
+            IconBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike all" else "Like all", { env.act.toggleLike(ids) }, color = if (liked) Dreepy.accent else Dreepy.text)
+            IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.albumMenu(a) })
+        },
+    )
+}
+
+@Composable
+private fun ArtistPage(env: Env, name: String, currentId: Long?, playing: Boolean) {
+    val a = env.data.artistByName[name] ?: return Gone(env, "Artist", "This artist has no albums in the library.")
+    val nav = env.nav
+    val sorts = nav.sorts
+    val listing = remember(env, a, sorts) { env.listings.artistAlbums("page:artist", a.albums, "Release order") }
+    val tracks = remember(listing) { listing.songs() }
+    val liked = tracks.filter { it.id in env.data.liked }
+    Detail(
+        env, "Artist", a.name, "${plural(a.albums.size, "album")} • ${plural(a.songCount, "track")}", listing, currentId,
+        current = tracks.any { it.id == currentId }, playing = playing, section = "Albums",
+        cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 1000.dp, Ic.Microphone2, 80.dp) },
+        actions = { IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.artistMenu(a) }) },
+        footer = if (liked.isEmpty()) null else ({
+            item(key = "liked-head", span = { GridItemSpan(maxLineSpan) }) {
+                Text("Liked Tracks", Modifier.padding(start = 8.dp, top = 28.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
+            }
+            items(liked.size, key = { "liked${liked[it].id}" }, span = { GridItemSpan(maxLineSpan) }) { i ->
+                val t = liked[i]
+                val picked = nav.selected?.containsKey(t.id.toString())
+                CellView(
+                    Cell(t.title, "${t.album} • ${fmtTime(t.durationSec)}", art = t, songId = t.id, spatial = t.spatial, pick = {}), 2,
+                    current = t.id == currentId, picked = picked,
+                    onPick = { if (nav.selected != null) nav.toggleSelected(t.id.toString()) { listOf(t) } else env.act.play(liked, i) },
+                    onMenu = { nav.menu = env.act.selectable(env.act.songMenu(t, liked, i), t.id.toString()) { listOf(t) } },
+                )
+            }
+        }),
+    )
+}
+
+/** A position in the playlist goes along, since missing songs are skipped. */
+private class Entry(val song: Song, val at: Int)
+
+@Composable
+private fun PlaylistPage(env: Env, id: Long?, currentId: Long?, playing: Boolean) {
+    val nav = env.nav
+    val p = if (id == null) env.data.likedPlaylist else env.data.playlists.firstOrNull { it.id == id }
+    if (id != null && p == null) return Gone(env, "Playlist", "This playlist is gone.")
+    val rows = remember(env, p) { p?.songIds.orEmpty().mapIndexedNotNull { at, sid -> env.data.songById[sid]?.let { Entry(it, at) } } }
+    val name = if (id == null) LIKED else p!!.name
+    val sorts = nav.sorts
+    // its own order until another is chosen; that one only for looking: editing and dragging are the playlist's
+    val listing = remember(env, rows, sorts) {
+        env.listings.ownListing(
+            if (id == null) "page:liked" else "page:playlist:$id", "Tracks", "Playlist order", rows, { it.song }, { it.at },
+            empty = if (id == null) "Songs you star appear here." else "Hold a song or album and choose Add to playlist.",
+            cell = { r, list, i ->
+                val base = env.listings.songCell(r.song, list, i, "${r.song.artist} • ${fmtTime(r.song.durationSec)}")
+                Cell(
+                    base.title, base.sub, art = base.art, songId = r.song.id, spatial = r.song.spatial, songs = base.songs, pick = base.pick,
+                    menu = { env.act.selectable(env.act.songMenu(r.song, list, i, p, r.at), r.at.toString()) { listOf(r.song) } },
+                )
+            },
+        )
+    }
+    val songs = rows.map { it.song }
+    Detail(
+        env, "Playlist", name, "${plural(songs.size, "track")} • ${fmtTime(songs.sumOf { it.durationSec })}", listing, currentId,
+        current = songs.any { it.id == currentId }, playing = playing, section = "Tracks",
+        cover = {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
+                Icon(if (id == null) Ic.Star else Ic.Playlist, size = 112.dp, color = Dreepy.text2)
+            }
+        },
+        actions = if (p == null) null else ({
+            IconBtn(Ic.Pencil, "Edit playlist", { nav.editing = true })
+            IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.playlistMenu(p, songs) })
+        }),
+    )
+    if (nav.editing && p != null) Editing(env, p, rows, name, id == null)
+}
+
+/** Songs are reordered and removed here, with a handle per row; renaming and deleting are there too. */
+@Composable
+private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, liked: Boolean) {
+    val nav = env.nav
+    val list = rememberLazyListState()
+    val reorder = rememberReorder(list)
+    val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Ic.X, "Done editing", { nav.back() })
+            Text("Editing $name", Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!liked) {
+                IconBtn(Ic.Pencil, "Rename playlist", { nav.nameBox = NameBox(p.id, p.name) })
+                IconBtn(Ic.Trash, "Delete playlist", {
+                    nav.confirm = ConfirmBox("Delete playlist?", "“${p.name}” is removed. Its songs stay in the library.", "Delete") { env.act.deletePlaylist(p.id) }
+                })
+            }
+        }
+        HorizontalDivider(color = Dreepy.border)
+        if (rows.isEmpty()) Text("No songs.", Modifier.fillMaxWidth().padding(24.dp), color = Dreepy.text2)
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalDock.current)) {
+            itemsIndexed(rows, key = { _, r -> r.song.id * 100000 + r.at }) { i, r ->
+                Box(Modifier.reorderRow(reorder, i).background(if (reorder.from == i) Dreepy.bg3 else Color.Black)) {
+                    CellView(Cell(r.song.title, r.song.artist, art = r.song, pick = {}), 2, current = false, picked = null, onPick = {}, onMenu = null, modifier = Modifier.padding(start = 8.dp), end = {
+                        IconBtn(Ic.X, "Remove ${r.song.title}", { env.act.removeFromPlaylist(p, r.at) }, color = Dreepy.text2)
+                        DragHandle(reorder, i, rows.size, 0, rowPx, "Move ${r.song.title}") { from, to ->
+                            if (from in rows.indices && to in rows.indices) env.act.moveInPlaylist(p, rows[from].at, rows[to].at)
+                        }
+                    })
+                }
+            }
+        }
+    }
+}

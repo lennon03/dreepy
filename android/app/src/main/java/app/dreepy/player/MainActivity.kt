@@ -7,8 +7,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import app.dreepy.player.ui.Root
+import app.dreepy.player.ui.common.Nav
+import app.dreepy.player.ui.common.NavStore
 import app.dreepy.player.ui.theme.DreepyTheme
+
+/** Where the user is, kept while the activity is made again (a turned phone). */
+class NavModel : ViewModel() {
+    var nav: Nav? = null
+}
 
 class MainActivity : ComponentActivity() {
     private val graph get() = (application as DreepyApp).graph
@@ -19,7 +28,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // the volume keys move the media volume, also while nothing plays
         volumeControlStream = AudioManager.STREAM_MUSIC
-        setContent { DreepyTheme { Root(graph) } }
+        val model = ViewModelProvider(this)[NavModel::class.java]
+        val nav = model.nav ?: Nav(NavStore.Prefs(applicationContext)).also { model.nav = it }
+        setContent { DreepyTheme { Root(graph, nav) { moveTaskToBack(true) } } }
     }
 
     override fun onStop() {

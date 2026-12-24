@@ -1,0 +1,199 @@
+package app.dreepy.player.ui.common
+
+import android.graphics.Bitmap
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.dreepy.player.library.Library
+import app.dreepy.player.library.Song
+import app.dreepy.player.ui.theme.Dreepy
+
+/** The library, for covers. */
+val LocalLibrary = staticCompositionLocalOf<Library?> { null }
+
+/** What floats over the foot of the screen (mini player and bar): lists end above it. */
+val LocalDock = compositionLocalOf { 0.dp }
+
+/** "Reduce glass effects": solid fills. */
+val LocalSolid = compositionLocalOf { false }
+
+/** Animation lengths in ms; "fast animations" halves them. */
+val LocalPace = compositionLocalOf { 1f }
+
+@Composable
+fun ms(full: Int): Int = (full * LocalPace.current).toInt()
+
+val Toggled = Color(0xFF6EA8FF)
+val Faint = Color(0xFFFFFFFF).copy(alpha = .66f)
+
+private val parsed = HashMap<Ic, List<androidx.compose.ui.graphics.Path>>()
+
+@Composable
+fun Icon(icon: Ic, modifier: Modifier = Modifier, size: Dp = 20.dp, color: Color = Dreepy.text, label: String? = null) {
+    val paths = remember(icon) { parsed.getOrPut(icon) { icon.paths.map { PathParser().parsePathString(it).toPath() } } }
+    Box(
+        modifier.size(size).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
+            .drawBehind {
+                val k = this.size.minDimension / 24f
+                scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+                    for (p in paths) {
+                        if (icon.filled) drawPath(p, SolidColor(color))
+                        else drawPath(p, SolidColor(color), style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                }
+            },
+    )
+}
+
+/** A button that is only an icon; its name is for screen readers. */
+@Composable
+fun IconBtn(
+    icon: Ic,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    iconSize: Dp = 20.dp,
+    color: Color = Dreepy.text,
+    enabled: Boolean = true,
+    shape: androidx.compose.ui.graphics.Shape = CircleShape,
+) {
+    Box(
+        modifier.size(size).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }.alpha(if (enabled) 1f else .4f),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, size = iconSize, color = color) }
+}
+
+/** The floating parts' fill: dark and a little see-through, or solid. */
+@Composable
+fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val fill = if (LocalSolid.current) Color(0xFF222226) else Color(0xF5222228)
+    return clip(shape).background(fill).border(1.dp, Color.White.copy(alpha = .09f), shape)
+}
+
+/** A round glass button (back, more, like). */
+@Composable
+fun CircBtn(icon: Ic, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Dreepy.text, size: Dp = 42.dp) {
+    Box(
+        modifier.size(size).glass(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, size = 21.dp, color = color) }
+}
+
+/** A wide button with a label, as over a list ("Play", "Shuffle"). */
+@Composable
+fun WideBtn(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    icon: Ic? = null,
+    text: String = "",
+    label: String = text,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    height: Dp = 40.dp,
+    tint: Color? = null,
+    content: @Composable RowScope.() -> Unit = {},
+) {
+    val ink = tint ?: if (primary) Dreepy.primaryText else Dreepy.text
+    Row(
+        modifier.height(height).clip(RoundedCornerShape(12.dp)).background(if (primary) Dreepy.primary else Dreepy.bg2)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
+            .alpha(if (enabled) 1f else .4f).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, size = 18.dp, color = ink)
+        if (text.isNotEmpty()) Text(text, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        content()
+    }
+}
+
+@Composable
+fun Badge(text: String, modifier: Modifier = Modifier, color: Color = Dreepy.text2) {
+    Text(
+        text,
+        modifier.border(1.dp, color.copy(alpha = .5f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        color = color,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+    )
+}
+
+/** Covers already on screen once, so that a row scrolled back to does not flash. */
+private val shown = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 24).coerceAtMost(32L shl 20).toInt()) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
+
+@Composable
+fun rememberCover(song: Song?, px: Int): ImageBitmap? {
+    val library = LocalLibrary.current
+    val wanted = song?.takeIf { it.hasArt }
+    val key = wanted?.let { "${it.uri}\n${it.modified}\n$px" }
+    val state = produceState(key?.let(shown::get), key, library) {
+        value = key?.let(shown::get)
+        if (value != null || wanted == null || library == null) return@produceState
+        val bitmap: Bitmap = library.cover(wanted, px) ?: return@produceState
+        value = bitmap.asImageBitmap().also { shown.put(key!!, it) }
+    }
+    return state.value
+}
+
+/** A song's cover, or a symbol while it has none. Sized by `modifier`; `px` is the size asked of the library. */
+@Composable
+fun Cover(song: Song?, px: Int, modifier: Modifier, corner: Dp = 6.dp, fallback: Ic = Ic.Music, fallbackSize: Dp = 20.dp) {
+    val image = rememberCover(song, px)
+    val shape = RoundedCornerShape(corner)
+    Box(modifier.clip(shape).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
+        if (image != null) Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        else Icon(fallback, size = fallbackSize, color = Dreepy.textOff)
+    }
+}
+
+/** A tap target that does nothing to look at (a shade). */
+@Composable
+fun Modifier.tapAway(onClick: () -> Unit): Modifier =
+    clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)

@@ -1,0 +1,179 @@
+package app.dreepy.player.ui.library
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.dreepy.player.library.ScanState
+import app.dreepy.player.ui.common.CircBtn
+import app.dreepy.player.ui.common.Env
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Icon
+import app.dreepy.player.ui.common.IconBtn
+import app.dreepy.player.ui.common.LocalDock
+import app.dreepy.player.ui.common.MenuItem
+import app.dreepy.player.ui.common.NameBox
+import app.dreepy.player.ui.common.Page
+import app.dreepy.player.ui.common.WideBtn
+import app.dreepy.player.ui.common.glass
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.sound.SettingsPage
+import app.dreepy.player.ui.theme.Dreepy
+import kotlinx.coroutines.delay
+
+/** The library: its front page (a row per view) and the lists, each with a big title and a glass group of buttons. */
+@Composable
+fun LibraryScreen(env: Env, scan: ScanState, noFolders: Boolean, currentId: Long?, hasSong: Boolean) {
+    val nav = env.nav
+    val states = rememberSaveableStateHolder()
+    val length = ms(260)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AnimatedContent(
+            nav.list to nav.inside,
+            transitionSpec = {
+                val deeper = depth(targetState.first, targetState.second) >= depth(initialState.first, initialState.second)
+                val dir = if (deeper) 1 else -1
+                (slideInHorizontally(tween(length)) { dir * it / 4 } + fadeIn(tween(length))) togetherWith
+                    (slideOutHorizontally(tween(length)) { -dir * it / 4 } + fadeOut(tween(length / 2)))
+            },
+            label = "list",
+        ) { (list, inside) ->
+            states.SaveableStateProvider("$list/${inside.joinToString("/")}") {
+                Screen(env, list, inside, scan, noFolders, currentId, hasSong)
+            }
+        }
+        if (nav.selected != null && !nav.searchOpen && nav.page == null) {
+            SelectionBar(env, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
+        }
+    }
+}
+
+private fun depth(list: ListId?, inside: List<String>) = if (list == null) 0 else 1 + inside.size
+
+@Composable
+private fun Screen(env: Env, list: ListId?, inside: List<String>, scan: ScanState, noFolders: Boolean, currentId: Long?, hasSong: Boolean) {
+    val nav = env.nav
+    val sorts = nav.sorts
+    val listing = remember(env, list, inside, sorts) { list?.let { env.listings.listing(it, inside) } }
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = if (list != null) 14.dp else 20.dp, end = 16.dp, top = 8.dp, bottom = 6.dp).height(54.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (list != null) CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
+            Text(
+                listing?.title ?: "Library", Modifier.weight(1f), fontSize = if (list == null) 32.sp else 20.sp,
+                lineHeight = if (list == null) 40.sp else 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(Modifier.glass(RoundedCornerShape(23.dp)).padding(horizontal = 4.dp)) {
+                if (listing == null) {
+                    IconBtn(Ic.ArrowsShuffle, "Shuffle all", { env.act.shuffle(env.listings.listing(ListId.TRACKS, emptyList()).songs()) }, enabled = env.data.songs.isNotEmpty())
+                    IconBtn(Ic.Plus, "Add playlist", { nav.nameBox = NameBox(null) })
+                } else {
+                    if (listing.sorts.isNotEmpty()) IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) })
+                    IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) })
+                }
+                IconBtn(Ic.Settings, "More", { nav.menu = listOf(MenuItem("Settings", Ic.Settings) { nav.openSettings(SettingsPage.SOUND) }) })
+            }
+        }
+        if (scan.running) Text("Scanning ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}", Modifier.padding(start = 20.dp, bottom = 6.dp), fontSize = 12.sp, color = Dreepy.text2)
+        if (scan.error != null) Text(scan.error, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp), fontSize = 12.sp, color = Dreepy.error)
+        when {
+            env.data.songs.isEmpty() && (noFolders || !scan.running) -> Empty(env, scan)
+            list == null -> Front(env, hasSong)
+            else -> {
+                if (list != ListId.PLAYLISTS) ListActions(env, listing!!.songs, listing.size)
+                ZoomList(listing!!, nav, currentId, Modifier.weight(1f), rememberLazyGridState())
+            }
+        }
+    }
+}
+
+@Composable
+private fun Front(env: Env, hasSong: Boolean) {
+    val nav = env.nav
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current)) {
+        items(ListId.entries, key = { it.name }) { l ->
+            Row(
+                Modifier.fillMaxWidth().height(54.dp).clickable {
+                    when (l) {
+                        ListId.LIKED -> nav.go(Page.Liked)
+                        ListId.QUEUE -> nav.openQueue(hasSong)
+                        else -> nav.openList(l)
+                    }
+                }.padding(start = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Icon(l.icon, size = 24.dp)
+                Box(Modifier.weight(1f).height(54.dp).padding(end = 20.dp)) {
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(l.label, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                        Icon(Ic.ChevronRight, size = 18.dp, color = Color.White.copy(alpha = .35f))
+                    }
+                    HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Color.White.copy(alpha = .14f))
+                }
+            }
+        }
+    }
+}
+
+/** The first run, or a library with nothing in it. */
+@Composable
+private fun Empty(env: Env, scan: ScanState) {
+    val add = rememberFolderPicker(env.act.library)
+    // the stored library is read a moment after the start: say nothing until it had the time
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(400)
+        shown = true
+    }
+    if (!shown) return
+    Column(Modifier.fillMaxSize().padding(bottom = LocalDock.current), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Text(if (scan.running) "Scanning your music..." else "No music yet.", fontSize = 14.sp, color = Dreepy.text2)
+        if (!scan.running) WideBtn(onClick = add, icon = Ic.CirclePlus, text = "Add Folders", primary = true, height = 44.dp)
+        Text(
+            "Settings", Modifier.clickable { env.nav.openSettings(SettingsPage.LIBRARY) }.padding(12.dp).semantics { contentDescription = "Library settings" },
+            fontSize = 13.sp, color = Dreepy.accent,
+        )
+    }
+}

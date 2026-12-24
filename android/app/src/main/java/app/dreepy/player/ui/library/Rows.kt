@@ -1,0 +1,144 @@
+package app.dreepy.player.ui.library
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.dreepy.player.ui.common.Badge
+import app.dreepy.player.ui.common.Cover
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Icon
+import app.dreepy.player.ui.common.IconBtn
+import app.dreepy.player.ui.common.Toggled
+import app.dreepy.player.ui.theme.Dreepy
+
+private val CurrentFill = Color.White.copy(alpha = .08f)
+private val PickedFill = Color(0x2E4DA3FF)
+
+/** A cover, a symbol or a track's number, with the mark of the song that plays. */
+@Composable
+private fun Art(cell: Cell, current: Boolean, px: Int, modifier: Modifier, small: Boolean) {
+    val corner = if (cell.round) 1000.dp else if (small) 6.dp else 10.dp
+    Box(modifier, contentAlignment = Alignment.Center) {
+        val symbol = cell.number != null || cell.icon != null
+        if (symbol) {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
+                if (cell.number != null) {
+                    if (!current) Text(cell.number.toString(), color = Dreepy.text2, fontSize = 16.sp)
+                } else Icon(cell.icon!!, size = if (small) 20.dp else 40.dp, color = Dreepy.text2)
+            }
+        } else Cover(cell.art, px, Modifier.fillMaxSize(), corner, fallbackSize = if (small) 20.dp else 40.dp)
+        if (current) {
+            Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(if (symbol) Color.Transparent else Color(0x8A000000)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Ic.Volume, color = if (symbol) Toggled else Dreepy.text, label = "Playing") }
+        }
+    }
+}
+
+@Composable
+private fun Mark(on: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(22.dp).clip(CircleShape).background(if (on) Color(0xFF4DA3FF) else Color(0x88000000))
+            .semantics { contentDescription = if (on) "Picked" else "Not picked" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Icon(Ic.Check, size = 14.dp, color = Color.Black)
+        else Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0x99000000)))
+    }
+}
+
+@Composable
+private fun Texts(cell: Cell, current: Boolean, modifier: Modifier, titleSize: Int = 15, subSize: Int = 13, sub: Boolean = true) {
+    Column(modifier) {
+        Text(
+            cell.title, color = if (current) Toggled else Dreepy.text, fontSize = titleSize.sp, lineHeight = (titleSize + 5).sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (sub && (cell.sub.isNotEmpty() || cell.spatial)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (cell.spatial) Badge("Spatial")
+                Text(cell.sub, color = Dreepy.text2, fontSize = subSize.sp, lineHeight = (subSize + 5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/**
+ * One item of a list at a density (0 large covers, 1 covers and names, 2 rows, 3 text only, 4 two columns).
+ * `picked`: null while nothing is selected.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun CellView(
+    cell: Cell,
+    level: Int,
+    current: Boolean,
+    picked: Boolean?,
+    onPick: () -> Unit,
+    onMenu: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    end: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val base = modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+        .background(if (picked == true) PickedFill else if (current && level >= 2) CurrentFill else Color.Transparent)
+        .combinedClickable(onClick = onPick, onLongClick = onMenu)
+        .semantics {
+            if (picked != null) selected = picked
+            if (level == 0) contentDescription = cell.title
+        }
+    when (level) {
+        0, 1 -> Box(base) {
+            Column(Modifier.fillMaxWidth().padding(4.dp)) {
+                Art(cell, current, if (level == 0) 512 else 256, Modifier.fillMaxWidth().aspectRatio(1f), small = false)
+                if (level == 1) Texts(cell, current, Modifier.fillMaxWidth().height(40.dp).padding(top = 4.dp), 13, 12)
+            }
+            if (picked != null) Mark(picked, Modifier.align(Alignment.TopEnd).padding(10.dp))
+        }
+        2 -> Row(base.height(64.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Art(cell, current, 96, Modifier.size(48.dp), small = true)
+            Texts(cell, current, Modifier.weight(1f).padding(start = 14.dp, end = 4.dp))
+            End(cell, picked, onMenu, 44.dp, end)
+        }
+        else -> Row(base.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Texts(cell, current, Modifier.weight(1f).padding(end = 4.dp), if (level == 4) 14 else 15)
+            End(cell, picked, onMenu.takeIf { level == 3 }, 40.dp, end)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.End(cell: Cell, picked: Boolean?, onMenu: (() -> Unit)?, size: Dp, end: (@Composable RowScope.() -> Unit)?) {
+    when {
+        end != null -> end()
+        picked != null -> Mark(picked, Modifier.padding(horizontal = 10.dp))
+        onMenu != null -> IconBtn(Ic.DotsVertical, "More for ${cell.title}", onMenu, size = size, color = Dreepy.text2)
+    }
+}
