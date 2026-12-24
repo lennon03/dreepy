@@ -42,7 +42,9 @@ class PagesTest {
         EarSession.activeId = null
         EarSession.attach(ApplicationProvider.getApplicationContext())
         Magic.last = null
-        graph = AppGraph(ApplicationProvider.getApplicationContext())
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 10, 0)
+        graph = AppGraph(context)
     }
 
     private fun show(start: SettingsPage = SettingsPage.SOUND, vararg taps: String) {

@@ -76,7 +76,7 @@ class SoundStore(context: Context, private val scope: CoroutineScope, private va
 
     /** What the chain does for `of`, at once (`live` follows a moment later): a new song's gain is set before its first sample. */
     fun levelFor(of: PlayContext): MathResult =
-        compute(stored.value, Now(phone.volume.value, usb.value, of, boostOverride.value, holdOriginal.value to measuring.value))
+        compute(stored.value, Now(phone.volume.value, usb.value, of, boostOverride.value, Triple(holdOriginal.value, measuring.value, follow.value)))
 
     private fun compute(settings: Settings, n: Now): MathResult {
         val readable = n.flags.third && n.volume.available && !n.usb.active
