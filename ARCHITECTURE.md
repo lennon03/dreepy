@@ -51,6 +51,13 @@
 
 Svelte 5 with runes. Stores are `.svelte.ts` files.
 
+## Core and desktop (native rewrite)
+
+The plan is [docs/next/NATIVE.md](docs/next/NATIVE.md).
+
+- `core/`: the Rust crate with all audio math and processing, ported from `shared/*.ts` with its tests; [core/INTERFACE.md](core/INTERFACE.md) is its contract (Rust for desktop, UniFFI and a C ABI for Android). `shared/` stays the reference until the web version is removed: a change to the math there has to be made in `core/` too.
+- `desktop/`: Hummingbird, pinned and patched; [desktop/README.md](desktop/README.md). Our module (`desktop/src/`) keeps the settings (`dreepy.json`), works out the level on every volume, song and format change, and gives the result to the core's processor, which runs after Hummingbird's equalizer.
+
 ## Android app
 
 The web app in a Capacitor WebView (`android/`, `capacitor.config.ts`, `build-android.ts` -> `dist/android`; `web/android/`). The website has no Capacitor code.

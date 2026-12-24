@@ -363,3 +363,11 @@ SOFTWARE.
 ## libusb (https://github.com/libusb/libusb, v1.0.27)
 
 android/app/src/main/cpp/libusb holds the sources the Android build needs, unchanged. It is built as a shared library of its own (libusb-1.0.so) that the app loads, so it can be replaced by another build. Copyright its authors (android/app/src/main/cpp/libusb/AUTHORS). GNU Lesser General Public License 2.1 or later; the full text is android/app/src/main/cpp/libusb/COPYING.
+
+## Native apps: core and desktop (core/, desktop/)
+
+- **Hummingbird** (https://github.com/hummingbird-player/hummingbird, commit 9affb90, Apache 2.0, licence text above). The desktop app is Hummingbird built with our patches (`desktop/patches/`, which change a few lines of its files) and our own module. Its source is fetched at build time and is not in this repository. Its own dependencies keep their licences, among them Symphonia (MPL 2.0) and GPUI (Apache 2.0).
+- **OpenJOC** (https://github.com/chyinan/OpenJOC, commit f83b8fac2d3953966fb987df13850bf15408d7b7, Apache 2.0), unpatched, as a Rust dependency of `core/`. The native apps do not use the patched WebAssembly build in `vendor/openjoc`.
+- The head models are the same as the web version's (next sections): Dreepy's own is inside the core (`core/data/dreepy-default.sofa`); the SADIE II sets are downloaded on first use.
+- The frequency responses in `core/data/` are copies of the files in `data/`.
+- Other Rust dependencies of `core/`: UniFFI (MPL 2.0), realfft (MIT), serde and serde_json (MIT or Apache 2.0), sha2 (MIT or Apache 2.0), thiserror (MIT or Apache 2.0).

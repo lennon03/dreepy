@@ -84,6 +84,10 @@ bun scripts/screenshots.ts   # the guide's screenshots, with invented demo data
 
 How everything works: [ARCHITECTURE.md](ARCHITECTURE.md). What comes next: [roadmap.txt](roadmap.txt).
 
+## Native apps (in progress)
+
+The desktop app (Hummingbird plus Dreepy) is built with `desktop/build.sh`: see [desktop/README.md](desktop/README.md). The shared audio core is in [core/](core/INTERFACE.md). Plan: [docs/next/NATIVE.md](docs/next/NATIVE.md).
+
 ## Credits
 
 The look is based on [Hummingbird](https://github.com/hummingbird-player/hummingbird). All third-party work and licences: [THIRD_PARTY.md](THIRD_PARTY.md).
