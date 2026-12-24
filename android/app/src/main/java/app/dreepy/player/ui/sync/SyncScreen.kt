@@ -206,7 +206,7 @@ fun SyncPage(
                 folder == null -> Body("Add a music folder first (an empty one is fine): a sync copies into it.")
                 else -> {
                     if (folders.size > 1) FolderChoice(folders, folder, onFolder)
-                    Body("On the computer, open Dreepy's website in Chrome or Edge: Settings, Library, Sync with phone.")
+                    Body("On the computer, open the Dreepy desktop app: Settings, Dreepy, Sync. Type the address and code shown here.")
                     state.error?.let {
                         Text(it, color = Dreepy.error, fontSize = 15.sp, lineHeight = 22.sp)
                         if (state.address.isEmpty()) Button(onRetry) { Text("Try again") }
