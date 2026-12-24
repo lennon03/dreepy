@@ -15,6 +15,7 @@ pub mod defaults;
 pub mod dsp;
 pub mod ear;
 pub mod files;
+pub mod head;
 pub mod loudness;
 pub mod magic;
 pub mod math;
