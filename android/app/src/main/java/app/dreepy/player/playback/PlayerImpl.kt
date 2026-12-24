@@ -61,6 +61,19 @@ class PlayerImpl private constructor(private val core: PlayerCore) : Player by c
                     }
                 }
             }
+            // "Measure all songs" keeps going in the background (the run is started from the app, so the app is in front)
+            scope.launch {
+                core.measureStatus.map { it.running }.distinctUntilChanged().collect { running ->
+                    if (!running) return@collect
+                    try {
+                        app.startForegroundService(Intent(app, MeasureService::class.java))
+                    } catch (e: IllegalStateException) {
+                        Log.w("Dreepy", "measuring service not started", e)
+                    } catch (e: SecurityException) {
+                        Log.w("Dreepy", "measuring service not started", e)
+                    }
+                }
+            }
             return PlayerImpl(core)
         }
 

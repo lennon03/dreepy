@@ -28,6 +28,10 @@
             android:name=".playback.PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <service
+            android:name=".playback.MeasureService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
     </application>
 
     <!-- a USB DAC for Dreepy's own driver; phones without USB host still install -->
@@ -39,10 +43,15 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- playback in the background. No POST_NOTIFICATIONS: media session notifications are exempt. -->
+    <!-- playback in the background. Its notification needs no permission: media session notifications are exempt. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- "Measure all songs" in the background (Android 14: data sync, from 15: media processing) and its notification with
+         Stop, asked for when Measure is first pressed -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- asked when the USB DAC output is switched on, and in Advanced: playback must not be stopped in the background -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- the USB DAC's mixer attributes -->

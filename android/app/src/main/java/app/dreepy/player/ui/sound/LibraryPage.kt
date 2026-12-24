@@ -3,6 +3,9 @@ package app.dreepy.player.ui.sound
 import app.dreepy.player.ui.common.open
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -117,6 +120,9 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
 @Composable
 private fun MeasureRows(graph: AppGraph, songs: Int, scanning: Boolean) {
     val m by graph.player.measureStatus.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // the run does not wait for the answer: without the permission it only has no notification
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     SetRow(
         "Loudness of every song",
         sub = when {
@@ -127,7 +133,12 @@ private fun MeasureRows(graph: AppGraph, songs: Int, scanning: Boolean) {
         },
     ) {
         if (m.running) OutlinedButton(onClick = { graph.player.stopMeasuring() }) { Text("Stop") }
-        else OutlinedButton(enabled = m.missing > 0 && !scanning, onClick = { graph.player.measureAll() }) { Text("Measure") }
+        else OutlinedButton(enabled = m.missing > 0 && !scanning, onClick = {
+            graph.player.measureAll()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }) { Text("Measure") }
     }
     if (m.failed.isNotEmpty()) SelectionContainer {
         Text(
