@@ -2,19 +2,17 @@
 
 ## Lists
 
-- Tap a song to play the list from it. Hold a song for its menu.
+- Hold a song for its menu. “Select” there picks several.
 - Pinch a list to change its density.
-- "Select" in a menu picks several songs.
 
 ## Now Playing
 
-- Drag it down to close it. Swipe up for the queue.
-- Swipe the cover sideways for the next or the previous song.
-- At the foot: lyrics, sound output and queue.
-- "More" has "Theatre mode": the whole screen with the art, the lyrics and the queue.
+- Drag down to close, swipe up for the queue.
+- Swipe the cover sideways to change song.
+- “More” has “Theatre mode”.
 
 ## Queue
 
-- The history of what was played is above the queue: scroll up.
-- Drag the lines at the right of a song to move it.
-- With shuffle on, the queue lists the songs that have not played yet.
+- Scroll up for the history.
+- Drag a song by its lines to move it, or tap them.
+- With shuffle on, the queue lists songs not yet played.
