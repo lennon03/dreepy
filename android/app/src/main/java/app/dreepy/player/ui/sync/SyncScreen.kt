@@ -66,6 +66,8 @@ import app.dreepy.player.sync.SafTree
 import app.dreepy.player.sync.SinglesTree
 import app.dreepy.player.sync.statOf
 import app.dreepy.player.sync.SyncSession
+import app.dreepy.player.ui.common.LOCAL_NETWORK_REFUSED
+import app.dreepy.player.ui.common.rememberLocalNetwork
 import app.dreepy.player.sync.SyncState
 import app.dreepy.player.ui.theme.Dreepy
 import java.security.SecureRandom
@@ -96,11 +98,12 @@ fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
     var run by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
 
+    val network = rememberLocalNetwork()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(folder, loaded, run, lifecycle) {
+    DisposableEffect(folder, loaded, run, lifecycle, network) {
         // out of sight, the server is off; back again, it starts again
         val watch = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START && loaded && folder != null) {
+            if (event == Lifecycle.Event.ON_START && network == true && loaded && folder != null) {
                 val files = if (folder.single) {
                     val resolver = context.contentResolver
                     SinglesTree({ graph.library.songs.value.filter { it.folderId == folder.id } }, statOf(resolver), resolver::openInputStream)
@@ -152,7 +155,11 @@ fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
         loaded = loaded,
         folders = folders,
         folder = folder,
-        state = if (notice != null && state.error == null) state.copy(error = notice) else state,
+        state = when {
+            network == false -> state.copy(error = LOCAL_NETWORK_REFUSED)
+            notice != null && state.error == null -> state.copy(error = notice)
+            else -> state
+        },
         onFolder = {
             notice = null
             chosen = it

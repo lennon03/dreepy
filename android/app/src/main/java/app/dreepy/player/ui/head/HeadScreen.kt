@@ -4,6 +4,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import app.dreepy.player.ui.common.TopBar
+import app.dreepy.player.ui.common.LOCAL_NETWORK_REFUSED
+import app.dreepy.player.ui.common.rememberLocalNetwork
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,10 +71,11 @@ fun HeadTracker(onBack: () -> Unit) {
         val state by session.state.collectAsStateWithLifecycle()
         var dim by rememberSaveable { mutableStateOf(false) }
 
+        val network = rememberLocalNetwork()
         val lifecycle = LocalLifecycleOwner.current.lifecycle
-        DisposableEffect(lifecycle) {
+        DisposableEffect(lifecycle, network) {
             val watch = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_START) session.start()
+                if (event == Lifecycle.Event.ON_START && network == true) session.start()
                 else if (event == Lifecycle.Event.ON_STOP) session.stop()
             }
             lifecycle.addObserver(watch)
@@ -96,7 +99,7 @@ fun HeadTracker(onBack: () -> Unit) {
             onDispose {}
         }
 
-        HeadPage(state, dim, { dim = it }, onBack)
+        HeadPage(if (network == false) HeadState(error = LOCAL_NETWORK_REFUSED) else state, dim, { dim = it }, onBack)
     }
 }
 
