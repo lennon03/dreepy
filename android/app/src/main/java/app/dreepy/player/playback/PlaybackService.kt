@@ -16,7 +16,6 @@ import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaMetadata
-import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
@@ -59,7 +58,11 @@ class PlaybackService : Service() {
     private var shown: String? = null
     private var reportedSec = 0.0
     private var reportedAt = 0L
-    private var provider: VolumeProvider? = null
+    /** The volume keys and the system's slider go to the DAC while it has a volume of its own, else to the phone as ever. */
+    private val volume = SessionVolume(
+        local = { session.setPlaybackToLocal(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()) },
+        remote = { session.setPlaybackToRemote(it) },
+    )
 
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -158,7 +161,7 @@ class PlaybackService : Service() {
                     graph.player.state.value.let { if (it.current != null) show(it) }
                 }
             }
-            launch { graph.usb.remoteVolume.collect(::volumeRoute) }
+            launch { graph.usb.remoteVolume.collect(volume::route) }
         }
     }
 
@@ -171,36 +174,12 @@ class PlaybackService : Service() {
         stopSelf()
     }
 
-    /** The volume keys and the system's slider go to the DAC while it has a volume of its own, else to the phone as ever. */
-    private fun volumeRoute(to: RemoteVolume?) {
-        if (to == null) {
-            provider = null
-            session.setPlaybackToLocal(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
-            return
-        }
-        val p = object : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, to.max, to.current()) {
-            override fun onSetVolumeTo(volume: Int) {
-                to.set(volume)
-                currentVolume = to.current()
-            }
-
-            override fun onAdjustVolume(direction: Int) {
-                if (direction != 0) {
-                    to.step(Integer.signum(direction))
-                    currentVolume = to.current()
-                }
-            }
-        }
-        provider = p
-        session.setPlaybackToRemote(p)
-    }
-
     @SuppressLint("MissingPermission", "NotificationPermission") // media session notifications need no POST_NOTIFICATIONS
     private fun show(state: PlayerState) {
         val was = playing
         playing = state.playing || state.loading
         if (playing) awake.acquire() else if (was) awake.acquire(LINGER_MS)
-        provider?.let { p -> graph.usb.remoteVolume.value?.let { p.currentVolume = it.current() } }
+        volume.refresh()
         metadata(state.current!!)
         playbackState(state)
         getSystemService(NotificationManager::class.java).notify(ID, notification())
