@@ -2,6 +2,9 @@ package app.dreepy.player.ui.common
 
 import android.content.Context
 import android.provider.Settings
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
@@ -12,6 +15,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.dreepy.player.ui.sound.UiPrefs
+
+/** The toggles of the Animations page past the first four (reference transition, mini player, zoom), in page order. */
+enum class Anim(val key: String, val label: String, val note: String? = null, val default: Boolean = true) {
+    PRESS("press", "Press feedback", "Buttons, tiles and rows give under the finger"),
+    ICONS("icons", "Icon changes", "Play and pause, shuffle, repeat and the chips"),
+    LIKE("like", "Like", "The star pops, with a light tick"),
+    TABS("tabs", "Tab bar", "The pill slides to the chosen tab"),
+}
+
+/** The web app's ease-out. */
+val EaseOut = CubicBezierEasing(.22f, 1f, .36f, 1f)
+
+/** Settles without going past; `pace`: see [LocalPace]. */
+fun <T> snapSpring(pace: Float, threshold: T? = null): FiniteAnimationSpec<T> = spring(1f, 500f / (pace * pace), threshold)
+
+/** Goes a little past and comes back. */
+fun <T> popSpring(pace: Float, threshold: T? = null): FiniteAnimationSpec<T> = spring(.6f, 520f / (pace * pace), threshold)
 
 /** Which animations run: the toggles of the Animations page, all off while the phone has its animations removed. */
 @Immutable
@@ -24,7 +44,14 @@ data class Motion(
     val miniSlide: Boolean = false,
     /** Changing a list's density. */
     val zoom: Boolean = false,
-)
+    /** The phone has its animations removed. */
+    val still: Boolean = false,
+    /** The toggles that are on, whether or not the phone lets things move. */
+    val chosen: Set<Anim> = emptySet(),
+) {
+    /** Is this one to move? */
+    operator fun get(a: Anim): Boolean = !still && a in chosen
+}
 
 val LocalMotion = compositionLocalOf { Motion() }
 
@@ -40,10 +67,12 @@ fun rememberMotion(prefs: UiPrefs): Motion {
         removed = animationsRemoved(context)
         onPauseOrDispose {}
     }
-    return if (removed) Motion() else Motion(
+    val chosen = Anim.entries.filterTo(HashSet()) { prefs.on(it) }
+    return if (removed) Motion(still = true, chosen = chosen) else Motion(
         flight = prefs.animFlight,
         intoTile = prefs.animFlight && prefs.animIntoTile,
         miniSlide = prefs.animMiniSlide,
         zoom = prefs.animZoom,
+        chosen = chosen,
     )
 }

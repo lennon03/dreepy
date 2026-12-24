@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.library
 
+import app.dreepy.player.ui.common.popFill
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -99,7 +100,7 @@ fun SearchPage(env: Env, currentId: Long?) {
             for (k in Kind.entries) {
                 val on = nav.filter == k
                 Row(
-                    Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Dreepy.bg3 else Color.Transparent)
+                    Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).popFill(on, Dreepy.bg3, 17.dp)
                         .border(1.dp, if (on) Toggled else Color.White.copy(alpha = .12f), RoundedCornerShape(17.dp))
                         .clickable(role = Role.Tab) { nav.selected = null; nav.filter = if (on) null else k }
                         .semantics { selected = on }.padding(horizontal = 14.dp),

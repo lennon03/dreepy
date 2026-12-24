@@ -1,5 +1,14 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.LocalIndication
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.LocalMotion
+import app.dreepy.player.ui.common.SwapIcon
+import app.dreepy.player.ui.common.rememberNudge
+import app.dreepy.player.ui.common.popFill
+import app.dreepy.player.ui.common.press
+import app.dreepy.player.ui.common.pressSource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,8 +90,11 @@ fun historyAfter(history: List<Song>, cleared: List<Song>): List<Song> {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> Unit)?, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
+    val source = pressSource()
     Row(
-        modifier.fillMaxWidth().height(ROW).combinedClickable(onClick = onPick, onLongClick = onMenu).padding(start = 24.dp, end = 4.dp),
+        modifier.fillMaxWidth().height(ROW).press(source, .985f)
+            .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = onPick, onLongClick = onMenu)
+            .padding(start = 24.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -184,10 +196,18 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Pill(icon: Ic, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit, onHold: (() -> Unit)?) {
+    val source = pressSource()
+    val hop = if (icon == Ic.ArrowsShuffle && LocalMotion.current[Anim.ICONS]) rememberNudge(1) else null
     Box(
-        modifier.height(40.dp).then(if (on) Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = .85f)) else Modifier.glass(RoundedCornerShape(12.dp)))
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onHold)
+        modifier.height(40.dp).press(source, .97f).then(if (on) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier.glass(RoundedCornerShape(12.dp)))
+            .popFill(on, Color.White.copy(alpha = .85f), 12.dp)
+            .combinedClickable(
+                interactionSource = source, indication = LocalIndication.current, role = Role.Button,
+                onClick = { hop?.run(); onClick() }, onLongClick = onHold,
+            )
             .semantics { contentDescription = label; selected = on },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, size = 21.dp, color = if (on) Color(0xFF222222) else Color.White) }
+    ) {
+        SwapIcon(icon, if (hop == null) Modifier else Modifier.graphicsLayer { translationX = hop.at * density }, 21.dp, if (on) Color(0xFF222222) else Color.White)
+    }
 }

@@ -1,6 +1,7 @@
 package app.dreepy.player.ui.common
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
@@ -69,16 +71,25 @@ val Faint = Color(0xFFFFFFFF).copy(alpha = .66f)
 private val parsed = HashMap<Ic, List<androidx.compose.ui.graphics.Path>>()
 
 @Composable
-fun Icon(icon: Ic, modifier: Modifier = Modifier, size: Dp = 20.dp, color: Color = Dreepy.text, label: String? = null) {
+fun Icon(
+    icon: Ic,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    color: Color = Dreepy.text,
+    label: String? = null,
+    /** A colour that changes on its own: read while drawing, in place of `color`. */
+    tint: (() -> Color)? = null,
+) {
     val paths = remember(icon) { parsed.getOrPut(icon) { icon.paths.map { PathParser().parsePathString(it).toPath() } } }
     Box(
         modifier.size(size).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
             .drawBehind {
                 val k = this.size.minDimension / 24f
+                val ink = tint?.invoke() ?: color
                 scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero) {
                     for (p in paths) {
-                        if (icon.filled) drawPath(p, SolidColor(color))
-                        else drawPath(p, SolidColor(color), style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        if (icon.filled) drawPath(p, SolidColor(ink))
+                        else drawPath(p, SolidColor(ink), style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
             },
@@ -97,12 +108,22 @@ fun IconBtn(
     color: Color = Dreepy.text,
     enabled: Boolean = true,
     shape: androidx.compose.ui.graphics.Shape = CircleShape,
+    /** The icon hops this way (-1 left, 1 right) at a tap, as a "next" does. */
+    nudge: Int = 0,
+    /** In place of the icon. */
+    content: (@Composable () -> Unit)? = null,
 ) {
+    val source = pressSource()
+    val hop = if (nudge != 0 && LocalMotion.current[Anim.ICONS]) rememberNudge(nudge) else null
     Box(
-        modifier.size(size).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        modifier.size(size).press(source, .94f).clip(shape)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button) { hop?.run(); onClick() }
             .semantics { contentDescription = label }.alpha(if (enabled) 1f else .4f),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, size = iconSize, color = color) }
+    ) {
+        if (content != null) content()
+        else SwapIcon(icon, if (hop == null) Modifier else Modifier.graphicsLayer { translationX = hop.at * density }, iconSize, color)
+    }
 }
 
 /** The floating parts' fill: dark and a little see-through, or solid. */
@@ -114,11 +135,21 @@ fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier {
 
 /** A round glass button (back, more, like). */
 @Composable
-fun CircBtn(icon: Ic, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Dreepy.text, size: Dp = 42.dp) {
+fun CircBtn(
+    icon: Ic,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = Dreepy.text,
+    size: Dp = 42.dp,
+    content: (@Composable () -> Unit)? = null,
+) {
+    val source = pressSource()
     Box(
-        modifier.size(size).glass(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        modifier.size(size).press(source, .94f).glass(CircleShape)
+            .clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, size = 21.dp, color = color) }
+    ) { if (content != null) content() else Icon(icon, size = 21.dp, color = color) }
 }
 
 /** A wide button with a label, as over a list ("Play", "Shuffle"). */
@@ -136,14 +167,15 @@ fun WideBtn(
     content: @Composable RowScope.() -> Unit = {},
 ) {
     val ink = tint ?: if (primary) Dreepy.primaryText else Dreepy.text
+    val source = pressSource()
     Row(
-        modifier.height(height).clip(RoundedCornerShape(12.dp)).background(if (primary) Dreepy.primary else Dreepy.bg2)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
+        modifier.height(height).press(source, .97f).clip(RoundedCornerShape(12.dp)).background(if (primary) Dreepy.primary else Dreepy.bg2)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
             .alpha(if (enabled) 1f else .4f).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, size = 18.dp, color = ink)
+        if (icon != null) SwapIcon(icon, size = 18.dp, color = ink)
         if (text.isNotEmpty()) Text(text, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         content()
     }

@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.library
 
+import app.dreepy.player.ui.common.LikeStar
+import app.dreepy.player.ui.common.LikeRing
+import app.dreepy.player.ui.common.rememberLike
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -181,7 +184,12 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
             Text(a.artist, Modifier.clickable { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 15.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         actions = {
-            IconBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike all" else "Like all", { env.act.toggleLike(ids) }, color = if (liked) Dreepy.accent else Dreepy.text)
+            val like = rememberLike(a.key)
+            LikeRing(like, Dreepy.accent) {
+                IconBtn(Ic.Star, if (liked) "Unlike all" else "Like all", { like.tap(liked); env.act.toggleLike(ids) }) {
+                    LikeStar(like, liked, 20.dp, Dreepy.accent, Dreepy.text)
+                }
+            }
             IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.albumMenu(a) })
         },
     )

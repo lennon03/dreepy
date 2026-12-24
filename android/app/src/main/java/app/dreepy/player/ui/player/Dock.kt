@@ -1,5 +1,24 @@
 package app.dreepy.player.ui.player
 
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.LocalIndication
+import app.dreepy.player.ui.common.press
+import app.dreepy.player.ui.common.pressSource
+import app.dreepy.player.ui.common.LocalPace
+import app.dreepy.player.ui.common.LocalMotion
+import app.dreepy.player.ui.common.Anim
 import androidx.compose.foundation.background
 import app.dreepy.player.ui.common.ms
 import androidx.compose.runtime.remember
@@ -95,7 +114,7 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
             }
         }
         IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = 46.dp, iconSize = 24.dp)
-        IconBtn(Ic.PlayerTrackNext, "Next track", { env.act.player.next() }, size = 46.dp, iconSize = 26.dp)
+        IconBtn(Ic.PlayerTrackNext, "Next track", { env.act.player.next() }, size = 46.dp, iconSize = 26.dp, nudge = 1)
     }
 }
 
@@ -110,26 +129,86 @@ fun BottomBar(env: Env, hasSong: Boolean) {
         nav.settings != null -> if (nav.settings == SettingsPage.LIBRARY) "" else "sound"
         else -> "library"
     }
+    val slides = LocalMotion.current[Anim.TABS]
+    val places = remember { mutableStateMapOf<String, Rect>() }
     Row(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(RoundedCornerShape(28.dp)).height(56.dp).padding(horizontal = 6.dp),
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(RoundedCornerShape(28.dp)).height(56.dp).padding(horizontal = 6.dp)
+            .then(if (slides) Modifier.slidingPill(places[here]) else Modifier),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         @Composable
         fun Tab(id: String, label: String, icon: Ic, enabled: Boolean = true, go: () -> Unit) {
             val on = here == id
+            val source = pressSource()
             Box(
-                Modifier.weight(1f).widthIn(max = 72.dp).height(44.dp).clip(RoundedCornerShape(22.dp))
-                    .background(if (on) Color.White.copy(alpha = .11f) else Color.Transparent)
-                    .clickable(enabled = enabled, role = Role.Tab, onClick = go)
+                Modifier.weight(1f).widthIn(max = 72.dp).height(44.dp).onPlaced { places[id] = it.boundsInParent() }
+                    .press(source, .94f).clip(RoundedCornerShape(22.dp))
+                    .background(if (on && !slides) TabFill else Color.Transparent)
+                    .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Tab, onClick = go)
                     .semantics { contentDescription = label; selected = on }.alpha(if (enabled) 1f else .4f),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, size = 25.dp, color = if (on) Color(0xFF4DA3FF) else Color.White.copy(alpha = .66f)) }
+            ) {
+                val lit = remember { Animatable(if (on) 1f else 0f) }
+                val bump = remember { Animatable(1f) }
+                val length = ms(160)
+                val half = ms(100)
+                LaunchedEffect(on, slides) {
+                    val to = if (on) 1f else 0f
+                    if (!slides) lit.snapTo(to)
+                    else if (lit.value != to) {
+                        launch { lit.animateTo(to, tween(length)) }
+                        if (on) {
+                            bump.animateTo(1.08f, tween(half))
+                            bump.animateTo(1f, tween(half))
+                        } else bump.snapTo(1f)
+                    }
+                }
+                Icon(
+                    icon,
+                    Modifier.graphicsLayer {
+                        scaleX = bump.value
+                        scaleY = scaleX
+                    },
+                    25.dp, tint = { lerp(TabInk, TabLit, lit.value) },
+                )
+            }
         }
         Tab("library", "Library", Ic.Books) { nav.openLibrary() }
         Tab("sound", "Sound settings", Ic.Adjustments) { nav.openSettings(SettingsPage.SOUND) }
         Tab("search", "Search", Ic.Search) { nav.openSearch() }
         Tab("queue", "Queue", Ic.Playlist, hasSong) { nav.openQueue(hasSong) }
+    }
+}
+
+private val TabFill = Color.White.copy(alpha = .11f)
+private val TabInk = Color.White.copy(alpha = .66f)
+private val TabLit = Color(0xFF4DA3FF)
+
+/** One pill behind the tabs that slides to the chosen one, `at`; with none chosen it fades where it is. */
+@Composable
+private fun Modifier.slidingPill(at: Rect?): Modifier {
+    val x = remember { Animatable(0f) }
+    val show = remember { Animatable(0f) }
+    var size by remember { mutableStateOf(Rect.Zero) }
+    val pace = LocalPace.current
+    val length = ms(160)
+    LaunchedEffect(at) {
+        if (at == null) show.animateTo(0f, tween(length))
+        else {
+            size = at
+            // the first time, and back from nowhere, it appears in place
+            if (show.value == 0f) x.snapTo(at.left)
+            launch { show.animateTo(1f, tween(length)) }
+            x.animateTo(at.left, spring(.85f, 500f / (pace * pace), .5f))
+        }
+    }
+    return drawBehind {
+        val a = show.value
+        if (a > 0f) drawRoundRect(
+            TabFill.copy(alpha = TabFill.alpha * a), Offset(x.value, size.top), Size(size.width, size.height),
+            CornerRadius(size.height / 2),
+        )
     }
 }
 

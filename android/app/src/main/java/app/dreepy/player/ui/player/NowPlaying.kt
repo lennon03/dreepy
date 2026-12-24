@@ -1,5 +1,13 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.foundation.LocalIndication
+import app.dreepy.player.ui.common.Toggled
+import app.dreepy.player.ui.common.LikeStar
+import app.dreepy.player.ui.common.LikeRing
+import app.dreepy.player.ui.common.rememberLike
+import app.dreepy.player.ui.common.popFill
+import app.dreepy.player.ui.common.press
+import app.dreepy.player.ui.common.pressSource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -232,9 +240,9 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val h = if (short) 56.dp else 72.dp
-                IconBtn(Ic.PlayerTrackPrev, "Previous track", { env.act.player.prev() }, size = h, iconSize = 38.dp)
+                IconBtn(Ic.PlayerTrackPrev, "Previous track", { env.act.player.prev() }, size = h, iconSize = 38.dp, nudge = -1)
                 IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = h, iconSize = 48.dp)
-                IconBtn(Ic.PlayerTrackNext, "Next track", { env.act.player.next() }, size = h, iconSize = 38.dp)
+                IconBtn(Ic.PlayerTrackNext, "Next track", { env.act.player.next() }, size = h, iconSize = 38.dp, nudge = 1)
             }
             if (mode != "queue") {
                 if (state.pure) Text(
@@ -339,12 +347,13 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
 
 @Composable
 private fun Foot(icon: Ic, label: String, small: Boolean, on: Boolean = false, text: String = "", onClick: () -> Unit) {
+    val source = pressSource()
     Column(
-        Modifier.width(116.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick)
+        Modifier.width(116.dp).press(source, .94f).clip(RoundedCornerShape(10.dp)).clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label; selected = on }.padding(top = if (small) 0.dp else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(46.dp, if (small) 34.dp else 38.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Color.White.copy(alpha = .85f) else Color.Transparent), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp, if (small) 34.dp else 38.dp).popFill(on, Color.White.copy(alpha = .85f), 10.dp), contentAlignment = Alignment.Center) {
             Icon(icon, size = 23.dp, color = if (on) Color(0xFF222222) else Color.White.copy(alpha = .78f))
         }
         if (text.isNotEmpty()) Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -371,7 +380,12 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
             val note = state.error ?: measuring?.let { "Measuring the loudness of this song ${(it * 100).toInt()}%" }
             if (note != null) Text(note, words.rest, fontSize = 12.sp, color = if (state.error != null) Dreepy.error else Color.White.copy(alpha = .66f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        CircBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike" else "Like", { env.act.toggleLike(listOf(t.id)) }, words.rest, color = if (liked) Color(0xFF6EA8FF) else Color.White)
+        val like = rememberLike(t.id)
+        LikeRing(like, Toggled, words.rest) {
+            CircBtn(Ic.Star, if (liked) "Unlike" else "Like", { like.tap(liked); env.act.toggleLike(listOf(t.id)) }) {
+                LikeStar(like, liked, 21.dp, Toggled, Color.White)
+            }
+        }
         CircBtn(Ic.DotsVertical, "More", { nav.menu = env.act.songMenu(t) }, words.rest)
     }
 }

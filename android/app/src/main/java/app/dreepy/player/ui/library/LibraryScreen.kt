@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.foundation.LocalIndication
+import app.dreepy.player.ui.common.press
+import app.dreepy.player.ui.common.pressSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -134,8 +137,9 @@ private fun Front(env: Env, hasSong: Boolean) {
     val nav = env.nav
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current)) {
         items(ListId.entries, key = { it.name }) { l ->
+            val source = pressSource()
             Row(
-                Modifier.fillMaxWidth().height(54.dp).clickable {
+                Modifier.fillMaxWidth().height(54.dp).press(source, .985f).clickable(source, LocalIndication.current) {
                     when (l) {
                         ListId.LIKED -> nav.go(Page.Liked)
                         ListId.QUEUE -> nav.openQueue(hasSong)

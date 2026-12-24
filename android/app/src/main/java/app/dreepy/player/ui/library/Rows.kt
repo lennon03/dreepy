@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.foundation.LocalIndication
+import app.dreepy.player.ui.common.press
+import app.dreepy.player.ui.common.pressSource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -124,9 +127,10 @@ fun CellView(
     modifier: Modifier = Modifier,
     end: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val base = modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+    val source = pressSource()
+    val base = modifier.fillMaxWidth().press(source, if (level <= 1) .97f else .985f).clip(RoundedCornerShape(10.dp))
         .background(if (picked == true) PickedFill else if (current && level >= 2) CurrentFill else Color.Transparent)
-        .combinedClickable(onClick = onPick, onLongClick = onMenu)
+        .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = onPick, onLongClick = onMenu)
         .semantics {
             if (picked != null) selected = picked
             if (level == 0) contentDescription = cell.title

@@ -3,6 +3,8 @@ package app.dreepy.player.ui.sound
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import app.dreepy.player.ui.common.Anim
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -38,6 +40,15 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
     private var miniSlideState by mutableStateOf(prefs.getBoolean("anim.miniSlide", true))
     private var zoomState by mutableStateOf(prefs.getBoolean("anim.zoom", true))
     private var tintState by mutableStateOf(prefs.getBoolean("tint", false))
+
+    private val anims = mutableStateMapOf<Anim, Boolean>().also { m -> Anim.entries.forEach { m[it] = prefs.getBoolean("anim.${it.key}", it.default) } }
+
+    fun on(a: Anim): Boolean = anims[a] == true
+
+    fun set(a: Anim, v: Boolean) {
+        anims[a] = v
+        prefs.edit().putBoolean("anim.${a.key}", v).apply()
+    }
 
     var animFlight: Boolean
         get() = flightState
