@@ -65,7 +65,10 @@ object Invented {
     }
 }
 
-class FakeLibrary(all: List<Song> = Invented.songs(), lists: List<Playlist>? = null) : Library {
+class FakeLibrary(
+    all: List<Song> = Invented.songs(), lists: List<Playlist>? = null,
+    private val art: (Song, Int) -> Bitmap = Invented::cover,
+) : Library {
     override val songs = MutableStateFlow(all)
     override val folders = MutableStateFlow(if (all.isEmpty()) emptyList() else listOf(Folder(1, "Music", "content://x")))
     override val playlists = MutableStateFlow(
@@ -101,7 +104,7 @@ class FakeLibrary(all: List<Song> = Invented.songs(), lists: List<Playlist>? = n
     override suspend fun saveLoudnessProfile(songId: Long, json: String) {}
     override suspend fun waveform(songId: Long) = ByteArray(360) { i -> (150 + 60 * kotlin.math.sin(i / 7.0) + (i * 31 % 40)).toInt().toByte() }
     override suspend fun saveWaveform(songId: Long, levels: ByteArray) {}
-    override suspend fun cover(song: Song, px: Int): Bitmap = Invented.cover(song, px)
+    override suspend fun cover(song: Song, px: Int): Bitmap = art(song, px)
     override suspend fun lyrics(song: Song, web: Boolean) = lyricsText
 }
 
