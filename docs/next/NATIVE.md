@@ -48,4 +48,4 @@ Source: https://github.com/AnnChongS/BitPerfect-Android-DAC, `bitperfect-usb-bri
 - Where settings live may follow the host app. The graphs and their interactions must match the web version closely: what is drawn, what can be dragged, clicked, hovered and typed, live feedback, snapping, motion, readouts, undo.
 - Reference: `web/eq/`, `web/settings/`, `web/player/BoostGraph.svelte`. Run the web version and use each control before porting it. Build custom components where the host toolkit's are not enough.
 - Do a checklist per graph and control (web behaviour, ported or not), and compare screenshots side by side.
-- Applies to desktop. Apply it to Android's settings screens too.
+- Desktop only. The user does not want this rework on Android.
