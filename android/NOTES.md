@@ -53,3 +53,6 @@ song. Grouping, sorting, search, lyrics parsing and the play counting rule are p
   Positions are what has left the sink, also across the A-B loop.
 - `PlaybackService` is the media session and notification.
 - Not tried on a phone: decoding, the AudioTrack output, focus, the service and notification, waveforms, Atmos seeking.
+
+`tools/head-phone.sh` runs the app's real head tracking code as a fake phone on a computer (needs only a JDK), for testing the
+computer's end; its commands are at the top of `tools/head-phone/Phone.kt`.
