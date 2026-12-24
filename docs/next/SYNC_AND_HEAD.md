@@ -6,7 +6,7 @@ Owners: the desktop thread writes the wire protocol section here first (both fea
 User: "a compressed sync which compresses everything to opus on the non-main library (main stays high quality meaning flac)".
 - Desktop needs a sync client again (this ends "phone sync is paused"). The Android server exists.
 - A setting says which device is the main library. Main files are never changed, replaced or deleted by a compressed copy.
-- The other device gets Opus (default 160 kb/s, adjustable). Tags, cover, lyrics, ReplayGain and measured loudness carry over.
+- The other device gets Opus (default 320 kb/s, adjustable). Tags, cover, lyrics, ReplayGain and measured loudness carry over.
 - A FLAC and its Opus copy count as the same song on later syncs, including playlists, likes and conflicts. Nothing is encoded twice, and an Opus copy never goes back to main as a new song.
 - Defaults (tell the user if they must change): E-AC-3/Atmos files are copied as they are, since Opus would lose the spatial audio; files already lossy are copied as they are, not re-encoded. Songs that exist only on the non-main device sync to main unchanged.
 - Uncompressed sync stays as it is.
