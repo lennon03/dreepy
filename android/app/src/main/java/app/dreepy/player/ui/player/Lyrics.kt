@@ -1,5 +1,17 @@
 package app.dreepy.player.ui.player
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.EaseOut
+import app.dreepy.player.ui.common.LocalMotion
+import app.dreepy.player.ui.common.Anim
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,33 +77,86 @@ fun LyricsPanel(library: Library?, song: Song, web: Boolean, playing: Boolean, t
         }
         return
     }
-    val at = if (found.synced) lineAt(found.lines, timeSec() + .15) else -1
+    val motion = LocalMotion.current
+    // eased and grown, or coloured and scrolled as before
+    val breathes = Anim.LYRICS in motion.chosen
+    // a tapped line lights at once, before the player says it is there
+    var tapped by remember(found) { mutableStateOf<Int?>(null) }
+    val heard = if (found.synced) lineAt(found.lines, timeSec() + .15) else -1
+    LaunchedEffect(tapped, heard) {
+        if (tapped == null) return@LaunchedEffect
+        if (tapped != heard) delay(1000)
+        tapped = null
+    }
+    val at = tapped ?: heard
     val list = rememberLazyListState()
     var touched by remember { mutableLongStateOf(0L) }
     val density = LocalDensity.current
     LaunchedEffect(list) {
         list.interactionSource.interactions.collect { touched = System.currentTimeMillis() }
     }
+    val scrollMs = ms(420)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val middle = with(density) { (maxHeight / 2 - 30.dp).roundToPx() }
         LaunchedEffect(at, found) {
             // not away from where the reader scrolled to
-            if (at >= 0 && System.currentTimeMillis() - touched > 4000) list.animateScrollToItem(at, -middle)
+            if (at < 0 || System.currentTimeMillis() - touched <= 4000) return@LaunchedEffect
+            if (!breathes) list.animateScrollToItem(at, -middle)
+            else if (motion.still) list.scrollToItem(at, -middle)
+            else {
+                val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }
+                if (item == null) list.animateScrollToItem(at, -middle)
+                else list.animateScrollBy((item.offset - middle).toFloat(), tween(scrollMs, easing = EaseOut))
+            }
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 40.dp)) {
             itemsIndexed(found.lines) { i, line ->
-                val color = when {
-                    !found.synced -> Color.White
-                    i == at -> Color.White
-                    i < at -> Color.White.copy(alpha = .25f)
-                    else -> Color.White.copy(alpha = .44f)
+                val light = when {
+                    !found.synced -> 1f
+                    i == at -> 1f
+                    i < at -> .25f
+                    else -> .44f
                 }
+                val grows = breathes && !motion.still && found.synced
                 Text(
-                    line.text, Modifier.fillMaxWidth().then(line.timeSec?.let { t -> Modifier.clickable { touched = 0; onSeek(t) } } ?: Modifier).padding(vertical = 9.dp),
-                    color = color, fontSize = if (found.synced) 25.sp else 20.sp, lineHeight = if (found.synced) 32.sp else 26.sp,
+                    line.text,
+                    Modifier.fillMaxWidth()
+                        .then(line.timeSec?.let { t -> Modifier.clickable { touched = 0; tapped = i; onSeek(t) } } ?: Modifier)
+                        .then(if (grows) Modifier.breathe(light, i == at, i == tapped) else Modifier)
+                        .padding(vertical = 9.dp),
+                    color = if (grows || light == 1f) Color.White else Color.White.copy(alpha = light),
+                    fontSize = if (found.synced) 25.sp else 20.sp, lineHeight = if (found.synced) 32.sp else 26.sp,
                     fontWeight = FontWeight.ExtraBold,
                 )
             }
         }
+    }
+}
+
+/**
+ * A synced line's light and size, eased as they change: the line at hand is at full size, the others a little smaller from
+ * the left. Laid out at full size, so nothing wraps anew. `now`: it takes its state at once.
+ */
+@Composable
+private fun Modifier.breathe(light: Float, current: Boolean, now: Boolean): Modifier {
+    val alpha = remember { Animatable(light) }
+    val size = remember { Animatable(if (current) 1f else .96f) }
+    val length = ms(260)
+    LaunchedEffect(light, current, now) {
+        val to = if (current) 1f else .96f
+        if (now) {
+            alpha.snapTo(light)
+            size.snapTo(to)
+        } else {
+            launch { alpha.animateTo(light, tween(length)) }
+            size.animateTo(to, tween(length, easing = EaseOut))
+        }
+    }
+    return graphicsLayer {
+        this.alpha = alpha.value
+        scaleX = size.value
+        scaleY = scaleX
+        transformOrigin = TransformOrigin(0f, .5f)
+        compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }

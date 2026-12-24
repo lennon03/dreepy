@@ -129,4 +129,17 @@ class AnimationsTest {
         assertTrue(compose.onAllNodesWithContentDescription("Unlike").fetchSemanticsNodes().isNotEmpty())
         shot("liked")
     }
+
+    @Test
+    fun lyricsAndWaveform() {
+        show()
+        act { nav.openNow() }
+        shot("wave")
+        act { nav.lyrics = true }
+        frames("lyrics", 100, 300) { compose.runOnUiThread { player.position.value = player.position.value.copy(timeSec = 67.0) } }
+        shot("lyrics-done")
+        compose.onAllNodesWithText("salt on every window")[0].performClick()
+        settle()
+        assertTrue(player.calls.contains("seek"))
+    }
 }
