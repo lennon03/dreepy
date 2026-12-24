@@ -88,6 +88,8 @@ android {
                 systemProperty 'robolectric.graphicsMode', 'NATIVE'
                 systemProperty 'roborazzi.test.record', project.findProperty('record') ?: 'true'
                 maxHeapSize = '2g'
+                // the core's bindings use Android's cleaner, which under Robolectric is the JDK's internal one
+                jvmArgs '--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED'
                 // Robolectric fetches its Android jar itself; the mirror is for machines where Maven Central rate limits
                 if (System.getenv('MAVEN_MIRROR')) systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
             }

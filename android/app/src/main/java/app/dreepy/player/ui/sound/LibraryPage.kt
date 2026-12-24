@@ -1,11 +1,7 @@
 package app.dreepy.player.ui.sound
 
-import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -23,13 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dreepy.player.AppGraph
 import app.dreepy.player.ui.theme.Dreepy
-
-private val MEDIA_PERMISSION =
-    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
 fun plural(n: Int, one: String) = "$n ${if (n == 1) one else "${one}s"}"
 
@@ -42,17 +34,23 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
     val scan by graph.library.scan.collectAsStateWithLifecycle()
     val report by graph.library.scanReport.collectAsStateWithLifecycle()
     val confirm = LocalConfirm.current
-    fun granted() = ContextCompat.checkSelfPermission(context, MEDIA_PERMISSION) == PackageManager.PERMISSION_GRANTED
-    var allowed by remember { mutableStateOf(granted()) }
+    var missing by remember { mutableStateOf(graph.library.mediaPermission()) }
+    var then by remember { mutableStateOf<String?>(null) } // what the permission was asked for
     var shown by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(graph.library::addFolder) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        allowed = ok
-        if (ok) graph.library.rescan()
+    // asked before adding and scanning; both go on without it
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        missing = graph.library.mediaPermission()
+        if (then == "add") tree.launch(null) else if (missing == null || then == "scan") graph.library.rescan()
+    }
+    fun after(what: String) {
+        then = what
+        val permission = graph.library.mediaPermission()
+        if (permission != null) ask.launch(permission) else if (what == "add") tree.launch(null) else graph.library.rescan()
     }
     SectionTitle("Folders", "Your files stay on this device.") {
-        Button(onClick = { tree.launch(null) }) { Text("Add folders") }
+        Button(onClick = { after("add") }) { Text("Add folders") }
     }
     Card {
         if (folders.isEmpty()) SetRow("No folders yet")
@@ -72,11 +70,12 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
                 scan.error != null -> scan.error
                 else -> "${plural(songs.size, "track")} in the library."
             },
-        ) { OutlinedButton(enabled = !scan.running && folders.isNotEmpty(), onClick = { graph.library.rescan() }) { Text("Rescan") } }
-        if (!allowed) {
+        ) { OutlinedButton(enabled = !scan.running && folders.isNotEmpty(), onClick = { after("scan") }) { Text("Rescan") } }
+        val permission = missing
+        if (permission != null) {
             Divider()
             SetRow("Music permission", sub = "Lets Dreepy list new songs at once from Android's media index") {
-                OutlinedButton(onClick = { ask.launch(MEDIA_PERMISSION) }) { Text("Allow") }
+                OutlinedButton(onClick = { then = "allow"; ask.launch(permission) }) { Text("Allow") }
             }
         }
     }
