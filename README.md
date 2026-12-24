@@ -76,7 +76,7 @@ bun run build:pwa       # the web version, in dist/pwa
 bun run build:helper    # dist/DreepyHelper.exe (Windows, needs the C# compiler of Windows)
 bun run build:extension # extension/dist
 bun run zip:extension   # dist/dreepy-extension-<version>.zip
-bun run apk             # the Android app (needs Java 21 and ANDROID_HOME): android/app/build/outputs/apk/debug/app-debug.apk
+cd android && ./gradlew :app:assembleDebug   # the Android app (Java 21, ANDROID_HOME, Rust; android/tools/setup-sdk.sh): android/app/build/outputs/apk/debug/app-debug.apk
 bun scripts/screenshots.ts   # the guide's screenshots, with invented demo data
 ```
 
