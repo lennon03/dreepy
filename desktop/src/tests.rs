@@ -51,6 +51,7 @@ struct Fresh {
 
 impl Drop for Fresh {
     fn drop(&mut self) {
+        head::disconnect();
         state::set_enabled(false);
     }
 }
@@ -560,8 +561,17 @@ fn an_atmos_stream_is_tracked_while_a_phone_is_connected() {
     let (tracked, tracked_calls) = all(&|| phone.turn(Some(20.0)));
     assert_eq!(tracked, plain);
     assert!(tracked_calls > plain_calls, "pieces of a few ms: {tracked_calls} {plain_calls}");
+    // upstream's engine, with its queues kept short as for this song: every frame still arrives, unchanged. (Its test
+    // harness cannot open Atmos files, so a WAV stands in for the sound.)
+    let wav = t.dir.join("sine.wav");
+    write_wav_f32(&wav, RATE, 2, &sine(0.1, FRAMES));
+    state::set_track(Some(&path), &Metadata::default());
+    let short = play(&wav);
+    assert!(head::latency().unwrap().measured, "the short queues were in use");
     head::disconnect();
     until("the plain render", || !head::tracking());
+    assert!(short[0].len() >= FRAMES, "{}", short[0].len());
+    assert_eq!(short, play(&wav));
 }
 
 /// Against the app's own `HeadLink` and `HeadServer` on a computer:
