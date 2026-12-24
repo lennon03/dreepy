@@ -64,6 +64,8 @@ import app.dreepy.player.AppGraph
 import app.dreepy.player.library.Folder
 import app.dreepy.player.sync.PhoneApp
 import app.dreepy.player.sync.SafTree
+import app.dreepy.player.sync.SinglesTree
+import app.dreepy.player.sync.statOf
 import app.dreepy.player.sync.SyncSession
 import app.dreepy.player.sync.SyncState
 import app.dreepy.player.ui.theme.Dreepy
@@ -75,8 +77,9 @@ import kotlinx.coroutines.launch
 fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
     val context = LocalContext.current
     val all by graph.library.folders.collectAsStateWithLifecycle()
-    // songs added one by one have no folder to sync
-    val folders = all.filterNot { it.single }
+    val songs by graph.library.songs.collectAsStateWithLifecycle()
+    // the songs added one by one come last, and only while there are any: they can only be copied from the phone
+    val folders = all.filterNot { it.single } + all.filter { f -> f.single && songs.any { it.folderId == f.id } }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         graph.library.awaitLoaded()
@@ -96,9 +99,14 @@ fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
         // out of sight, the server is off; back again, it starts again
         val watch = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START && loaded && folder != null) {
-                val tree = Uri.parse(folder.uri)
-                val saf = SafTree(context.contentResolver, tree, mayWrite(context, tree))
-                session.start(saf, PhoneApp(graph.library, folder.id, deviceId(context), saf))
+                val files = if (folder.single) {
+                    val resolver = context.contentResolver
+                    SinglesTree({ graph.library.songs.value.filter { it.folderId == folder.id } }, statOf(resolver), resolver::openInputStream)
+                } else {
+                    val tree = Uri.parse(folder.uri)
+                    SafTree(context.contentResolver, tree, mayWrite(context, tree))
+                }
+                session.start(files, PhoneApp(graph.library, folder.id, deviceId(context), files))
             } else if (event == Lifecycle.Event.ON_STOP) {
                 session.stop()
             }
@@ -114,7 +122,7 @@ fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
         onDispose {
             // a sync that broke off left files the library has not seen
             val f = last
-            if (session.unread > 0 && f != null) graph.scope.launch { graph.library.rescanFolder(f.id) }
+            if (session.unread > 0 && f != null && !f.single) graph.scope.launch { graph.library.rescanFolder(f.id) }
         }
     }
 
@@ -252,7 +260,11 @@ private fun Connection(folder: Folder, state: SyncState, onAllow: () -> Unit) {
         },
         Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 15.sp, color = Dreepy.text,
     )
-    if (!state.writable) {
+    if (folder.single) {
+        Column(Modifier.panel().padding(16.dp)) {
+            Body("Songs added one by one have no folder: the computer can copy them from the phone, and can change none of them.")
+        }
+    } else if (!state.writable) {
         Column(Modifier.panel().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Body("Dreepy may only read \"${folder.name}\", so the computer can copy from the phone but not to it.")
             Button(onAllow) { Text("Allow changes") }

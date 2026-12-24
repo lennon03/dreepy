@@ -23,6 +23,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -161,6 +162,48 @@ class SyncServerTest {
         assertFalse(app("manifest").getBoolean("writable"))
         assertEquals(403, put("x.mp3", "x".toByteArray()).status)
         assertFalse(File(music, "x.mp3").exists())
+    }
+
+    /** Songs added one by one are copied from the phone only: no request of the computer changes a file or drops a song. */
+    @Test
+    fun songsAddedOneByOneCanOnlyBeRead() {
+        val loose = Files.createTempDirectory("dreepy-singles").toFile()
+        try {
+            val first = File(loose, "a/Loose.flac").apply { parentFile!!.mkdirs(); writeText("the first") }
+            val second = File(loose, "b/loose.flac").apply { parentFile!!.mkdirs(); writeText("the second one") }
+            library.addSongs(listOf(Uri.fromFile(first), Uri.fromFile(second)))
+            runBlocking { library.awaitIdle() }
+            val singles = library.folders.value.single { it.single }
+            val own = { library.songs.value.filter { it.folderId == singles.id } }
+            val tree = SinglesTree(own, { uri -> File(uri.path!!).takeIf { it.isFile }?.let { FileNow(it.length(), it.lastModified()) } }) {
+                File(it.path!!).inputStream()
+            }
+            session.start(tree, PhoneApp(library, singles.id, "phone-1", tree))
+            assertFalse(session.state.value.writable)
+            val m = app("manifest")
+            assertFalse(m.getBoolean("writable"))
+            val files = m.getJSONArray("files").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+                .associate { it.getString("path") to it.getLong("size") }
+            assertEquals(mapOf("Loose.flac" to 9L, "loose (2).flac" to 14L), files)
+            assertEquals("the second one", String(call("GET", "/v1/file?path=loose%20%282%29.flac").body))
+            assertEquals(1, app("prints", JSONObject().put("paths", JSONArray(listOf("Loose.flac")))).getJSONObject("prints").length())
+            assertEquals(403, put("Loose.flac", "over it".toByteArray(), replace = true).status)
+            assertEquals(403, put("new.flac", "new".toByteArray()).status)
+            second.delete()
+            app("apply", JSONObject().put("rescan", true).put("ops", JSONArray().put(
+                JSONObject().put("op", "create").put("name", "Loose ones").put("songs", JSONArray(listOf("Loose.flac"))),
+            )))
+            assertEquals(2, own().size) // one whose file is gone stays listed: the computer's request drops nothing
+            assertEquals("the first", first.readText())
+            assertEquals(1, library.playlists.value.single { it.name == "Loose ones" }.songIds.size)
+            val root = tree.root()
+            val file = tree.list(root)[0]
+            for (change in listOf<() -> Unit>(
+                { tree.delete(file) }, { tree.write(file) }, { tree.rename(root, file, "x.flac") }, { tree.create(root, "x.flac") }, { tree.mkdir(root, "x") },
+            )) assertThrows(java.io.IOException::class.java) { change() }
+        } finally {
+            loose.deleteRecursively()
+        }
     }
 
     @Test

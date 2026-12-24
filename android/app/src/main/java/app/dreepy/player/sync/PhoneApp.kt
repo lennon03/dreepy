@@ -42,9 +42,13 @@ class PhoneApp(
     }
 
     /** The folder's songs by their path inside it. */
-    private fun songsOf(folder: Folder): List<Pair<String, Song>> = library.songs.value.filter { it.folderId == folder.id }.map {
-        val sub = it.dir.removePrefix(folder.name).removePrefix("/")
-        (if (sub.isEmpty()) it.fileName else "$sub/${it.fileName}") to it
+    private fun songsOf(folder: Folder): List<Pair<String, Song>> {
+        val own = library.songs.value.filter { it.folderId == folder.id }
+        if (folder.single) return singleNames(own)
+        return own.map {
+            val sub = it.dir.removePrefix(folder.name).removePrefix("/")
+            (if (sub.isEmpty()) it.fileName else "$sub/${it.fileName}") to it
+        }
     }
 
     private suspend fun manifest(): JSONObject {
@@ -82,7 +86,8 @@ class PhoneApp(
     /** Reads new and changed files into the library, then changes the playlists. */
     private suspend fun apply(ops: List<ListOp>, rescan: Boolean) {
         val folder = folder()
-        if (rescan) library.rescanFolder(folder.id)
+        // nothing can have arrived among the songs added one by one, and looking again would drop those that are gone
+        if (rescan && !folder.single) library.rescanFolder(folder.id)
         val songs = songsOf(folder)
         val byPath = songs.associate { key(it.first) to it.second.id }
         val pathById = songs.associate { it.second.id to it.first }
