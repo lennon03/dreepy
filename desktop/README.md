@@ -78,13 +78,13 @@ is in `docs/next/SYNC_AND_HEAD.md`; the math and datagrams are `core/src/head.rs
   short break heals; the phone's new code after its screen was closed means typing it again.
 - **Delay**: a short queue while tracked (40 ms in the device's own queue, about 5 ms before it, where it is otherwise up to
   about 300 ms). The page shows the round trip, plus the sensor's 10 ms, plus the queued audio as measured, plus 20 ms taken
-  for the device's buffer and 5 ms of crossfade: about 80 ms on a good network. This is not measured at the ear.
+  for the device's buffer and 5 ms of crossfade: about 75 to 80 ms on a good network. This is added up, not measured at the ear.
 - **CPU**, one core of a 2.3 GHz Xeon, share of real time, 7.1.4 / 9.1.6: 6-9 % without tracking, 13-25 % tracked with the head
   still, 25-60 % turning all the time (the figures move from run to run on this shared machine). Print it with
   `cargo test --release --manifest-path core/Cargo.toml -- --ignored --nocapture cpu`.
 
 The short queue has not run on a real sound device: if it crackles, the two numbers are at the top of `src/head.rs`.
-Screenshot: `screenshots/desktop-head.png`.
+Screenshot: `screenshots/desktop-head.png` (against `android/tools/head-phone`, under Xvfb).
 
 ## Sync with the phone
 

@@ -14,7 +14,8 @@ Written 2026-12-24 when the desktop thread was wrapped up. Branch `claude/zealou
 - Windows: `.github/workflows/desktop-windows.yml` builds `Dreepy.exe` and runs the tests whenever what goes into the
   program changes. Download it from the run's page, under Artifacts. The program shares its data folder with an installed
   Hummingbird, and is not signed.
-- Last checked at `3e844e2`: 684 player tests and the sync tests pass on Linux; Windows run 51619474783 (build 6) passed.
+- Last checked at `0b26f6a`: the player and Dreepy tests and the core tests pass on Linux; Windows run 51659438817 (build,
+  sync tests and tests) passed.
 
 ## Untested
 
