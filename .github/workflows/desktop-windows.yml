@@ -27,7 +27,7 @@ jobs:
         run: mkdir out && cp desktop/.upstream/target/release/hummingbird.exe out/Dreepy.exe
       - uses: actions/upload-artifact@v7
         with:
-          name: Dreepy-windows-x64
+          name: Dreepy-windows-x64-build-${{ github.run_number }}
           path: out/Dreepy.exe
           if-no-files-found: error
       # after the download is up, so a failing test does not hold it back
