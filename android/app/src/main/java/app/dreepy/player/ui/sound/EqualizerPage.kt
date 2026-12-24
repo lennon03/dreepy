@@ -109,7 +109,7 @@ fun EqualizerPage(graph: AppGraph) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
     var depth by remember { mutableIntStateOf(0) } // read so Undo's buttons follow the history
-    remember(s.profileId) { EqHistory.follow(s) }
+    remember(s.profileId) { EqHistory.follow(s); true } // at once, before the first edit
     // recorded after a short pause, so one drag is one step
     LaunchedEffect(s.groups, s.fixedFilters, s.preampDb) {
         delay(400)

@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ fun EarCard(graph: AppGraph, now: Now, r: EarResult, chart: Boolean = false, onE
     val used = earResultInUse(s, r, kind)
     val undo = EarSession.used?.takeIf { it.first == r.id && canUndo(it.second, s) }
     var curveOpen by remember { mutableStateOf(false) }
+    val playing by graph.player.state.collectAsState()
     fun color(id: String) = groupColor(s.groups.indexOfFirst { it.id == id })
     Card {
         Block {
@@ -68,7 +70,7 @@ fun EarCard(graph: AppGraph, now: Now, r: EarResult, chart: Boolean = false, onE
                 if (used) Text("✓ In use", color = Dreepy.good, fontWeight = FontWeight.Medium)
                 else Button(enabled = rows.any { it.sendable }, onClick = { useResult(graph, r) }) { Text("Use this sound") }
                 if (undo != null) OutlinedButton(onClick = { if (graph.sound.undoChange(undo.second)) EarSession.used = null }) { Text("Undo") }
-                if (onEdit != null) OutlinedButton(onClick = onEdit, enabled = graph.player.state.value.current != null) { Text("Edit") }
+                if (onEdit != null) OutlinedButton(onClick = onEdit, enabled = playing.current != null) { Text("Edit") }
                 if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete") }
             }
             if (chart) {

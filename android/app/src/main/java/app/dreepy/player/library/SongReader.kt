@@ -75,7 +75,7 @@ class SongReader(private val context: Context, private val open: (Uri) -> Parcel
         return own ?: system(uri)
     }
 
-    private fun system(uri: Uri): RawTags = MediaMetadataRetriever().use { r ->
+    private fun system(uri: Uri): RawTags = retriever { r ->
         r.setDataSource(context, uri)
         fun get(key: Int) = r.extractMetadata(key)
         RawTags(
@@ -93,6 +93,16 @@ class SongReader(private val context: Context, private val open: (Uri) -> Parcel
         )
     }
 
+    /** Not `use`: MediaMetadataRetriever is only AutoCloseable from Android 10. */
+    private fun <T> retriever(block: (MediaMetadataRetriever) -> T): T {
+        val r = MediaMetadataRetriever()
+        try {
+            return block(r)
+        } finally {
+            r.release()
+        }
+    }
+
     /** The picture inside a song's file, or null. */
     fun picture(uri: Uri, ext: String): ByteArray? {
         try {
@@ -105,7 +115,7 @@ class SongReader(private val context: Context, private val open: (Uri) -> Parcel
             return null
         }
         return try {
-            MediaMetadataRetriever().use { it.setDataSource(context, uri); it.embeddedPicture }
+            retriever { it.setDataSource(context, uri); it.embeddedPicture }
         } catch (e: Exception) {
             null
         }

@@ -1,5 +1,6 @@
 package app.dreepy.player
 
+import android.annotation.SuppressLint
 import android.media.AudioManager
 import android.os.Bundle
 import android.view.KeyEvent
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // in front, the keys would move the media stream; on a USB DAC with our driver they move the DAC's volume instead
+    @SuppressLint("RestrictedApi") // Activity's own method; only androidx's override of it is marked
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val key = event.keyCode
         if (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN) {

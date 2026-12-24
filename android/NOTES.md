@@ -21,14 +21,13 @@ is not the same as a phone. Unit tests load the host build of the core through J
 | `ui/` | Compose screens | |
 | `AppGraph.kt` | one of each, made once | |
 
-`media/*.java` and `sync/SyncServer.java` are the old app's plain Java, unchanged: the tests in `web/android/`
+`media/*.java` and `sync/SyncServer.java` are the old app's plain Java (one change: `SyncServer` no longer needs Android 13): the tests in `web/android/`
 and `web/core/sync/` still compile them. Do not move or remove them until an equivalent test under `android/` exists.
 
 ## USB DAC output (`usb/`)
 `UsbOutputImpl` picks the route (`Route`) and keeps the safety rules; `Stream` feeds an `Output` from a ring, and its
-`write` holds the player back. `AndroidMixer` is Android 14's bit-perfect mixer, `EngineDriver` (behind `DacDriver`) our
-own driver over `src/main/cpp`. The driver is still the old cut-down engine: `docs/next/NATIVE.md` wants
-BitPerfect-Android-DAC's code unchanged, which has not been copied yet. The player calls `UsbOutput.takeHold()` after
+`write` holds the player back. `AndroidMixer` is Android 14's bit-perfect mixer, `UpstreamDriver` and `EngineOutput` are our driver over
+BitPerfect-Android-DAC's code (`tools/sync-usb-upstream.sh`; never edit `com/bitperfect/` or `cpp/upstream/`). The player calls `UsbOutput.takeHold()` after
 `open` returns null. Tests: `src/test/java/app/dreepy/player/usb/` (fake mixer and DAC) and `src/test/cpp` (needs g++).
 None of it has run on a DAC.
 

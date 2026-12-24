@@ -236,7 +236,7 @@ public final class SyncServer {
             json(out, 200, "{\"app\":\"dreepy\",\"v\":1,\"writable\":" + tree.writable() + "}");
         } else if (method.equals("POST") && path.startsWith("/v1/app/") && APP.contains(path.substring(8))) {
             long length = length(headers, MAX_JSON);
-            byte[] body = in.readNBytes((int) length);
+            byte[] body = upTo(in, (int) length);
             if (body.length != length) throw new Failure(400, "the request was cut off");
             byte[] answer;
             try {
@@ -418,5 +418,17 @@ public final class SyncServer {
             throw e;
         }
         tree.delete(kept);
+    }
+
+    /** `InputStream.readNBytes` is not there below Android 13. Fewer bytes when the stream ends first. */
+    private static byte[] upTo(InputStream in, int length) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(length, 65536));
+        byte[] buffer = new byte[65536];
+        while (out.size() < length) {
+            int n = in.read(buffer, 0, Math.min(buffer.length, length - out.size()));
+            if (n < 0) break;
+            out.write(buffer, 0, n);
+        }
+        return out.toByteArray();
     }
 }
