@@ -4,6 +4,8 @@
 #[cfg(feature = "online")]
 mod download;
 mod ear;
+mod eq_controls;
+mod eq_graph;
 mod equalizer;
 mod gear;
 mod logic;

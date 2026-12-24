@@ -4,8 +4,8 @@ use std::{collections::HashMap, rc::Rc};
 
 use dreepy_core::{MathResult, Settings};
 use gpui::{
-    App, Context, Div, ElementId, Entity, FontWeight, IntoElement, ParentElement, SharedString,
-    StyleRefinement, Styled, Subscription, Window, div, px, rgba,
+    App, Context, Div, ElementId, Entity, FontWeight, IntoElement, ParentElement, RenderOnce,
+    SharedString, StyleRefinement, Styled, Subscription, Window, div, px, rgba,
 };
 
 use crate::{
@@ -19,7 +19,8 @@ use crate::{
             dropdown::{Dropdown, dropdown},
             icons::{TRASH, icon},
             label::{Label, label},
-            labeled_slider::{LabeledSlider, labeled_slider, parse_leading_number},
+            labeled_slider::parse_leading_number,
+            slider::slider as track_slider,
             textbox::Textbox,
         },
         models::PlaybackInfo,
@@ -295,52 +296,113 @@ pub fn pick<T: Clone + PartialEq + 'static>(
         .on_change(move |v, _, cx| set(v, cx))
 }
 
-/// A slider with a value that can be typed. `set` gets the value rounded to `decimals`.
+/// A slider with its value beside it, which can be typed. `set` gets the value rounded to `decimals`.
+///
+/// Upstream's `labeled_slider` writes the value in a bubble over the ends of the range, where the two run into each other
+/// on a narrow slider; so this is upstream's plain `slider` with a text box.
+#[derive(IntoElement)]
+pub struct ValueSlider {
+    id: SharedString,
+    value: f64,
+    range: (f64, f64),
+    decimals: i32,
+    log: bool,
+    show: Rc<dyn Fn(f64) -> String>,
+    set: Rc<dyn Fn(f64, &mut App)>,
+    value_width: f32,
+}
+
+impl ValueSlider {
+    /// A narrower value box, for short values side by side.
+    pub fn short(mut self) -> Self {
+        self.value_width = 84.0;
+        self
+    }
+}
+
+impl RenderOnce for ValueSlider {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let ValueSlider {
+            id,
+            value,
+            range: (min, max),
+            decimals,
+            log,
+            show,
+            set,
+            value_width,
+        } = self;
+        let scale = move |v: f64| if log { v.max(min).log10() } else { v };
+        let (from, to) = (scale(min), scale(max));
+        let at = ((scale(value) - from) / (to - from).max(f64::EPSILON)).clamp(0.0, 1.0);
+        let dragged = set.clone();
+        let track = track_slider()
+            .id(SharedString::from(format!("{id}-track")))
+            .w_full()
+            .h(px(8.0))
+            .rounded(px(4.0))
+            .value(at as f32)
+            .on_change(move |v, _, cx| {
+                let v = from + (to - from) * f64::from(v);
+                let v = if log { 10f64.powf(v) } else { v };
+                dragged(round_to(v, decimals).clamp(min, max), cx);
+            });
+        let typed = text_field(
+            format!("{id}-value"),
+            &show(value),
+            window,
+            cx,
+            move |text, cx| match parse_leading_number(text) {
+                Some(v) => set(round_to(f64::from(v), decimals).clamp(min, max), cx),
+                None => cx.refresh_windows(),
+            },
+        );
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .w_full()
+            .child(div().flex_1().min_w_0().child(track))
+            .child(div().w(px(value_width)).flex_shrink_0().child(typed))
+    }
+}
+
+/// Room for "100% · 90.0 dB" and "112.0 dB/Vrms".
+const VALUE_WIDTH: f32 = 128.0;
+
 pub fn slider(
     id: impl Into<SharedString>,
     value: f64,
-    (min, max): (f64, f64),
+    range: (f64, f64),
     decimals: i32,
     show: impl Fn(f64) -> String + 'static,
     set: impl Fn(f64, &mut App) + 'static,
-) -> LabeledSlider {
-    let id: SharedString = id.into();
-    labeled_slider(id.clone())
-        .slider_id(SharedString::from(format!("{id}-track")))
-        .w_full()
-        .min(min as f32)
-        .max(max as f32)
-        .step(10f32.powi(-decimals))
-        .value(value as f32)
-        // a double click must not jump to the middle of the range
-        .default_value(value as f32)
-        .format_value(move |v| show(round_to(f64::from(v), decimals)).into())
-        .on_change(move |v, _, cx| set(round_to(f64::from(v), decimals), cx))
+) -> ValueSlider {
+    ValueSlider {
+        id: id.into(),
+        value,
+        range,
+        decimals,
+        log: false,
+        show: Rc::new(show),
+        set: Rc::new(set),
+        value_width: VALUE_WIDTH,
+    }
 }
 
 /// The same on a logarithmic scale (frequency, Q, volts).
 pub fn log_slider(
     id: impl Into<SharedString>,
     value: f64,
-    (min, max): (f64, f64),
+    range: (f64, f64),
     decimals: i32,
     show: impl Fn(f64) -> String + 'static,
     set: impl Fn(f64, &mut App) + 'static,
-) -> LabeledSlider {
-    let id: SharedString = id.into();
-    let from = move |v: f32| round_to(10f64.powf(f64::from(v)), decimals);
-    let at = value.max(min).log10() as f32;
-    let ends = show;
-    labeled_slider(id.clone())
-        .slider_id(SharedString::from(format!("{id}-track")))
-        .w_full()
-        .min(min.log10() as f32)
-        .max(max.log10() as f32)
-        .value(at)
-        .default_value(at)
-        .format_value(move |v| ends(from(v)).into())
-        .parse_value(|t| parse_leading_number(t).filter(|v| *v > 0.0).map(f32::log10))
-        .on_change(move |v, _, cx| set(from(v), cx))
+) -> ValueSlider {
+    ValueSlider {
+        log: true,
+        ..slider(id, value, range, decimals, show, set)
+    }
 }
 
 // ---------- text ----------

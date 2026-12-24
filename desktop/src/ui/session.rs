@@ -9,7 +9,7 @@ use std::{
 use dreepy_core::{CurveKind, MagicResult};
 use gpui::{App, Global, SharedString, Window};
 
-use super::logic::{Draft, Undo};
+use super::logic::{Draft, History, Undo};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum Tab {
@@ -69,6 +69,8 @@ pub struct Session {
     pub renaming: Option<String>,
     pub confirm: Option<Confirm>,
     pub ear: Ear,
+    /// The Equalizer page's undo and redo.
+    pub history: History,
     pub magic: Option<MagicRun>,
     /// Why the Magic value finder gave nothing.
     pub magic_error: Option<&'static str>,

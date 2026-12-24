@@ -108,7 +108,7 @@ impl Render for DreepySettings {
         let body = match tab {
             Tab::Sound => sound::render(&view, window, cx),
             Tab::Gear => gear::render(&view, window, cx),
-            Tab::Equalizer => equalizer::render(&view, cx),
+            Tab::Equalizer => equalizer::render(&view, window, cx),
             Tab::Room => room::render(&view),
             Tab::Ear => ear::render(&view, cx),
             Tab::Tools => tools::render(&view, cx),

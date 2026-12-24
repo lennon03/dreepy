@@ -26,7 +26,7 @@ const MAX_GAIN: f64 = 20.0;
 
 pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
     column()
-        .child(profiles(v, window, cx))
+        .child(profiles(v, true, window, cx))
         .child(now(v))
         .child(boost(v, window, cx))
         .into_any_element()
@@ -34,7 +34,12 @@ pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
 
 // ---------- profiles ----------
 
-fn profiles(v: &View, window: &mut Window, cx: &mut App) -> impl IntoElement {
+pub(super) fn profiles(
+    v: &View,
+    explain: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
     let s = &v.settings;
     let id = s.profile_id.clone();
     let builtin = id == builtin_profile_id();
@@ -120,9 +125,12 @@ fn profiles(v: &View, window: &mut Window, cx: &mut App) -> impl IntoElement {
                     }))
                 }),
         )
-        .child(hint("A profile holds the equalizer, the volume boost and the headphones with their markers and limit. \
-             A change to the built-in sound is saved in a profile of its own.",
-        ))
+        .when(explain, |this| {
+            this.child(hint(
+                "A profile holds the equalizer, the volume boost and the headphones with their markers and limit. \
+                 A change to the built-in sound is saved in a profile of its own.",
+            ))
+        })
 }
 
 // ---------- now ----------
@@ -606,7 +614,7 @@ pub fn filter_rows(
             .flex()
             .flex_col()
             .flex_1()
-            .min_w(px(130.0))
+            .min_w(px(200.0))
             .child(hint(name))
             .child(control)
     };
@@ -670,8 +678,8 @@ pub fn filter_rows(
             line()
                 .items_start()
                 .gap(px(14.0))
-                .child(cell("Frequency", freq.into_any_element()))
-                .child(cell("Q", q.into_any_element()))
-                .child(cell("Gain", gain.into_any_element())),
+                .child(cell("Frequency", freq.short().into_any_element()))
+                .child(cell("Q", q.short().into_any_element()))
+                .child(cell("Gain", gain.short().into_any_element())),
         )
 }

@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 
 use dreepy_core::{
-    EarPoint, EarResult, Marker, Settings, VolumeGroup, flat_at_db, percent_range, sorted_markers,
+    EarPoint, EarResult, Filter, Marker, Settings, VolumeGroup, flat_at_db, percent_range,
+    sorted_markers,
 };
 
 use super::session::Shares;
@@ -43,6 +44,41 @@ pub fn slider_for_db(db: f64) -> f64 {
 }
 
 // ---------- numbers ----------
+
+/// The place of a frequency on the graphs' logarithmic axis: 0 at 20 Hz, 1 at 20 kHz.
+pub fn log_x(freq: f64) -> f64 {
+    (freq / 20.0).ln() / 1000f64.ln()
+}
+
+/// A round step that cuts `span` into about `target` parts (`web/eq/util.ts`).
+pub fn nice_step(span: f64, target: f64) -> f64 {
+    let raw = span / target;
+    let mag = 10f64.powf(raw.log10().floor());
+    let n = raw / mag;
+    mag * if n < 1.5 {
+        1.0
+    } else if n < 3.5 {
+        2.0
+    } else if n < 7.5 {
+        5.0
+    } else {
+        10.0
+    }
+}
+
+/// A number as typed into a field; a comma is a decimal point.
+pub fn parse_number(text: &str) -> Option<f64> {
+    let t = text.trim().replace(',', ".");
+    let digits = t.strip_prefix(['-', '+']).unwrap_or(&t);
+    let valid = digits.chars().any(|c| c.is_ascii_digit())
+        && digits.chars().all(|c| c.is_ascii_digit() || c == '.');
+    valid.then(|| t.parse().ok()).flatten()
+}
+
+/// A field's number: at most `decimals`, without trailing zeros.
+pub fn shown_number(v: f64, decimals: i32) -> String {
+    format!("{}", round_to(v, decimals))
+}
 
 pub fn round_to(v: f64, decimals: i32) -> f64 {
     let k = 10f64.powi(decimals);
@@ -341,6 +377,79 @@ pub fn result_label(r: &EarResult) -> String {
     }
 }
 
+// ---------- the Equalizer page's history ----------
+
+/// What its undo and redo put back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EqSnapshot {
+    pub groups: Vec<VolumeGroup>,
+    pub fixed: Vec<Filter>,
+    pub preamp_db: f64,
+}
+
+const MAX_STEPS: usize = 50;
+
+#[derive(Debug, Default)]
+pub struct History {
+    /// The profile it belongs to.
+    pub profile: Option<String>,
+    /// A change that waits to be recorded.
+    pub pending: Option<EqSnapshot>,
+    done: Vec<EqSnapshot>,
+    undone: Vec<EqSnapshot>,
+}
+
+impl History {
+    pub fn restart(&mut self, profile: String, now: EqSnapshot) {
+        *self = History {
+            profile: Some(profile),
+            done: vec![now],
+            ..History::default()
+        };
+    }
+
+    pub fn current(&self) -> Option<&EqSnapshot> {
+        self.done.last()
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.done.len() > 1
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.undone.is_empty()
+    }
+
+    pub fn record(&mut self, now: EqSnapshot) {
+        self.pending = None;
+        if self.done.last() == Some(&now) {
+            return;
+        }
+        self.done.push(now);
+        if self.done.len() > MAX_STEPS {
+            self.done.remove(0);
+        }
+        self.undone.clear();
+    }
+
+    /// The state before the one in `now`.
+    pub fn undo(&mut self, now: EqSnapshot) -> Option<EqSnapshot> {
+        self.record(now);
+        if !self.can_undo() {
+            return None;
+        }
+        self.undone.extend(self.done.pop());
+        self.done.last().cloned()
+    }
+
+    pub fn redo(&mut self) -> Option<EqSnapshot> {
+        let next = self.undone.pop()?;
+        self.pending = None;
+        self.done.push(next.clone());
+        Some(next)
+    }
+}
+
 // ---------- undo of a change to the groups ----------
 
 /// The sound before and after a change (Magic finder, Set by ear), so it can be put back while nothing else changed it.
@@ -432,6 +541,37 @@ mod tests {
         set_group_boost(&mut s, "bass", 8.0, k);
         assert_eq!(s.groups[0].filters[0].gain_db, 8.0);
         assert_eq!(s.groups[0].filters[1].gain_db, 4.0);
+    }
+
+    #[test]
+    fn equalizer_history() {
+        let at = |preamp_db| EqSnapshot {
+            groups: Vec::new(),
+            fixed: Vec::new(),
+            preamp_db,
+        };
+        let mut h = History::default();
+        h.restart("a".into(), at(0.0));
+        assert!(!h.can_undo());
+        h.record(at(1.0));
+        // a change not recorded yet is undone as a step of its own
+        assert_eq!(h.undo(at(2.0)), Some(at(1.0)));
+        assert_eq!(h.undo(at(1.0)), Some(at(0.0)));
+        assert_eq!(h.undo(at(0.0)), None);
+        assert_eq!(h.redo(), Some(at(1.0)));
+        h.record(at(5.0));
+        assert!(!h.can_redo());
+    }
+
+    #[test]
+    fn typed_numbers_and_axes() {
+        assert_eq!(parse_number(" -3,5"), Some(-3.5));
+        assert_eq!(parse_number("3 dB"), None);
+        assert_eq!(parse_number("-"), None);
+        assert_eq!(shown_number(2.0, 1), "2");
+        assert_eq!(shown_number(0.701, 2), "0.7");
+        assert_eq!(nice_step(12.0, 4.0), 2.0);
+        assert!((log_x(20000.0) - 1.0).abs() < 1e-9);
     }
 
     #[test]
