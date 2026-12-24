@@ -75,6 +75,14 @@ keeps the others, and `hrtfValid` checks them. `AtmosDecoder(mode, hrtf)` takes 
 rendered for headphones: `setConvolutionEnabled(false)` for it. After `drain`, call `reset` before decoding again. The first
 access unit's sound comes out one call late.
 
+## Head tracking
+
+`head::HeadTracker` turns the phone's quaternions into the head's pose (mounting, recentring, easing back when they stop);
+`head::Datagram` is the wire protocol's bytes. `atmos::Decoder::new_tracked` makes a binaural decoder whose listener turns,
+with OpenJOC's own listener orientation: `set_orientation`, then `pull` 256 frames at a time and `push` the next access unit
+when `pull` gives nothing (or call `decode`, which pulls a whole unit). `Decoder::new` is as before. The KU100 and KEMAR
+heads need the feature `head-tracking-builtin`. These are not in the UniFFI or C interfaces.
+
 ## Room file
 
 `processor.setImpulseResponse(wavBytes)` (a WAV with 4, 2 or 1 channels); `impulseResponseInfo(wav)` tells what a file is.
@@ -83,7 +91,7 @@ It adds no latency. It takes a moment: call it off the main thread.
 ## What is not here
 
 Library, tags, lyrics, scrobbling, playlists and sync are each app's own. The web's tab capture loudness estimate and the
-Equalizer APO tables are dropped with those features. Head turning is not carried over (the plan drops the 3D visualiser).
+Equalizer APO tables are dropped with those features.
 Merging settings between two windows is gone, and keys a newer version wrote into the settings JSON are not kept.
 
 ## Tests

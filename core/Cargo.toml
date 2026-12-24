@@ -15,6 +15,9 @@ crate-type = ["lib", "cdylib", "staticlib"]
 default = ["atmos"]
 # E-AC-3 (Atmos) decoding with OpenJOC
 atmos = ["dep:openjoc-api"]
+# head tracking with the KU100 and KEMAR heads: OpenJOC can only turn the listener of its built-in heads when their files
+# are inside the program (about 27 MB). The desktop turns this on; the Dreepy head and own SOFA files need nothing.
+head-tracking-builtin = ["atmos", "openjoc-api/embedded-builtin-hrtf"]
 # builds the binary that writes the Kotlin bindings
 bindgen = ["uniffi/cli"]
 

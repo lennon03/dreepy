@@ -45,6 +45,7 @@ impl Quat {
     }
 
     /// `self` after `first`: `a.mul(b)` turns by b, then by a.
+    #[allow(clippy::should_implement_trait)]
     pub fn mul(self, first: Quat) -> Quat {
         let (a, b) = (self, first);
         Quat {

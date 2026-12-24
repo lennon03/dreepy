@@ -507,6 +507,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "openjoc-hrtf-distribution"
+version = "0.22.1"
+source = "git+https://github.com/chyinan/OpenJOC?rev=f83b8fac2d3953966fb987df13850bf15408d7b7#f83b8fac2d3953966fb987df13850bf15408d7b7"
+dependencies = [
+ "sha2",
+]
+
+[[package]]
+name = "openjoc-hrtf-sadie-ii-d1-ku100"
+version = "0.22.1"
+source = "git+https://github.com/chyinan/OpenJOC?rev=f83b8fac2d3953966fb987df13850bf15408d7b7#f83b8fac2d3953966fb987df13850bf15408d7b7"
+dependencies = [
+ "openjoc-hrtf-distribution",
+]
+
+[[package]]
+name = "openjoc-hrtf-sadie-ii-d2-kemar"
+version = "0.22.1"
+source = "git+https://github.com/chyinan/OpenJOC?rev=f83b8fac2d3953966fb987df13850bf15408d7b7#f83b8fac2d3953966fb987df13850bf15408d7b7"
+dependencies = [
+ "openjoc-hrtf-distribution",
+]
+
+[[package]]
 name = "openjoc-joc"
 version = "0.22.1"
 source = "git+https://github.com/chyinan/OpenJOC?rev=f83b8fac2d3953966fb987df13850bf15408d7b7#f83b8fac2d3953966fb987df13850bf15408d7b7"
@@ -560,6 +584,8 @@ version = "0.22.1"
 source = "git+https://github.com/chyinan/OpenJOC?rev=f83b8fac2d3953966fb987df13850bf15408d7b7#f83b8fac2d3953966fb987df13850bf15408d7b7"
 dependencies = [
  "hdf5-pure",
+ "openjoc-hrtf-sadie-ii-d1-ku100",
+ "openjoc-hrtf-sadie-ii-d2-kemar",
  "openjoc-render",
  "sha2",
 ]
