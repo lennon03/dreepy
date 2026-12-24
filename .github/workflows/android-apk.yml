@@ -1,0 +1,66 @@
+name: Android (APK)
+
+# Builds the native Android app's release APK and keeps it as a download of the run. Runs when what goes into the app
+# changes, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/zealous-goodall-yu2615']
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - 'core/**'
+      - 'android/app/**'
+      - 'android/build.gradle'
+      - 'android/settings.gradle'
+      - 'android/gradle.properties'
+      - 'android/gradle/**'
+      - 'android/tools/setup-sdk.sh'
+
+permissions:
+  contents: read
+
+# a newer push makes the run before it pointless
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: rustup update stable && rustup default stable
+      - name: SDK, NDK, CMake, Rust targets and cargo-ndk
+        run: android/tools/setup-sdk.sh "$ANDROID_HOME"
+      # The release APK is signed with the debug key until there is a release key. Keeping that key between runs lets one
+      # build install over the one before it. GitHub drops a cache that goes unused for a week.
+      - run: echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+      - id: key
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+      - name: Build
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleRelease
+      - if: steps.key.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+      - name: Take the app
+        run: mkdir out && cp android/app/build/outputs/apk/release/app-release.apk out/Dreepy.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dreepy-android-build-${{ github.run_number }}
+          path: out/Dreepy.apk
+          if-no-files-found: error
+      # after the download is up, so a failing test does not hold it back
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
