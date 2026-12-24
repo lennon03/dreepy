@@ -16,7 +16,7 @@ is not the same as a phone. Unit tests load the host build of the core through J
 | `library/` | folders, scanning, tags, media index, covers, lyrics, playlists, plays, grouping and sorting | `Library.kt`, `Model.kt` |
 | `playback/` | decode, processor, queue, outputs, media session and service, test song, measuring, waveform, Atmos | `Player.kt`, `AudioOutput.kt` |
 | `usb/` | USB DAC output: the bit-perfect mixer route and the driver | `playback/UsbOutput.kt` |
-| `sound/` | the core's settings, saved; the level (`SoundStore.live`); the phone's volume | `SoundStore.kt` |
+| `sound/` | the core's settings, saved; the level (`SoundStore.live`); the phone's volume; head models; the room file | `SoundStore.kt`, `HeadModels.kt`, `RoomStore.kt` |
 | `sync/` | phone sync over Wi-Fi: the server (`SyncServer.java`) and the phone's answers | |
 | `ui/` | Compose screens | |
 | `AppGraph.kt` | one of each, made once | |

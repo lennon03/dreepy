@@ -5,12 +5,15 @@ import app.dreepy.player.library.Library
 import app.dreepy.player.library.LibraryImpl
 import app.dreepy.player.playback.Player
 import app.dreepy.player.playback.PlayerImpl
+import app.dreepy.player.sound.HeadModels
 import app.dreepy.player.sound.PhoneVolume
+import app.dreepy.player.sound.RoomStore
 import app.dreepy.player.sound.SoundStore
 import app.dreepy.player.usb.UsbOutputImpl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** The app's parts, one of each, made once in the Application. */
 class AppGraph(context: Context) {
@@ -18,10 +21,14 @@ class AppGraph(context: Context) {
     val phoneVolume = PhoneVolume(context)
     val usb = UsbOutputImpl(context, scope)
     val sound = SoundStore(context, scope, phoneVolume, usb.level)
+    val heads = HeadModels(context)
+    val room = RoomStore(context)
     val library: Library = LibraryImpl(context, scope)
-    val player: Player = PlayerImpl(context, scope, library, sound, usb)
+    val player: Player = PlayerImpl(context, scope, library, sound, heads, room, usb)
 
     init {
         usb.attach(player)
+        scope.launch { room.load() }
+        scope.launch(Dispatchers.IO) { heads.refresh() }
     }
 }
