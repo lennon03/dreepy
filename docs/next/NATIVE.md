@@ -34,3 +34,11 @@ An upstream Hummingbird update must be quick to take.
 - The core's public interface is written first and kept stable. The Android thread starts once it is.
 - Head threads: Sonnet 5.6, high effort. Subthreads: Sonnet 5.6, medium effort. Run one subthread at a time, unless the pieces touch completely separate files.
 - Report what was not tested. Nothing counts as working on real audio hardware until a person has run it.
+
+## Android USB output: take upstream's code, don't rework ours
+Source: https://github.com/AnnChongS/BitPerfect-Android-DAC, `bitperfect-usb-bridge/` (MIT, Kotlin and C++; we were on 8f4eedd).
+- Copy unchanged, at a pinned commit with a sync script (as for Hummingbird): the C++ engine, `jni_bridge.cpp`, `NativeUsbAudioBridge.kt` and its listeners, and the platform helpers that stand alone. This replaces our cut-down engine and `UsbDriver.java`.
+- Do not copy `UsbDacManager.kt` whole: it is built around capturing other apps (MediaProjection, Shizuku, their UI). Write a small manager of our own that follows its open, claim, stream and volume sequence, and feed our player's samples to `prepareCaptureStream` / `pushCapturedPcmFrames`.
+- Keep our volume rules: -20 dB for a new DAC, never above 0 dB, never restored or raised by us. So `nativeClose(restoreUnityVolume = false)`.
+- Upstream is built for minSdk 34 and arm64 only. We are minSdk 26: check what the copied code needs below 34.
+- Keep the Android 14 bit-perfect mixer route we have; upstream does not provide it.
