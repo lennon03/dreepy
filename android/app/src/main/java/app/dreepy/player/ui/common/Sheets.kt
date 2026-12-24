@@ -85,10 +85,13 @@ fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Com
         val peek = peekBack(value != null) { onClose() }
         val drag = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
+        val behind = LocalBehind.current.takeIf { canFrost && !LocalSolid.current }
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(
                 Modifier.offset { IntOffset(0, drag.value.roundToInt()) }.graphicsLayer { translationY = peek.value * .15f * size.height }.fillMaxWidth().heightIn(max = maxHeight * .8f)
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(Dreepy.elev)
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).then(
+                        if (behind != null) Modifier.frosted(behind, Dreepy.elev.copy(alpha = .84f)) else Modifier.background(Dreepy.elev),
+                    )
                     .tapAway {}.pointerInput(Unit) {
                         detectVerticalDragGestures(
                             onDragEnd = { scope.launch { if (drag.value > 80.dp.toPx()) onClose() else drag.animateTo(0f) } },

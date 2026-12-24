@@ -79,6 +79,10 @@ import app.dreepy.player.playback.Player
 import app.dreepy.player.ui.common.Actions
 import app.dreepy.player.ui.common.Env
 import app.dreepy.player.ui.common.LocalDock
+import app.dreepy.player.ui.common.rememberBehind
+import app.dreepy.player.ui.common.keptAs
+import app.dreepy.player.ui.common.canFrost
+import app.dreepy.player.ui.common.LocalBehind
 import app.dreepy.player.ui.common.LocalLibrary
 import app.dreepy.player.ui.common.LocalPace
 import app.dreepy.player.ui.common.LocalSolid
@@ -245,7 +249,12 @@ fun Shell(
             val wanted = !(motion.intoTile && tiles.playingShown)
             miniUp = hasSong && wanted
             Surface(Modifier.fillMaxSize().ground(), color = Color.Transparent, contentColor = Dreepy.text) {
+                // what the floating parts and the sheets see, blurred, behind them
+                val frost = canFrost && !prefs.solid
+                val underSheets = rememberBehind()
+                val underDock = rememberBehind()
                 Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().keptAs(underSheets, frost)) {
                     var dockPx by remember { mutableStateOf(0) }
                     // the dock's height less the mini player's place
                     tiles.floor = with(LocalDensity.current) { (dockPx - 66.dp.toPx()).coerceAtLeast(0f) }
@@ -254,7 +263,7 @@ fun Shell(
                     CompositionLocalProvider(LocalDock provides if (typing) 0.dp else dock) {
                         // behind Now Playing the library grows or shrinks about the tile and fades
                         Box(
-                            Modifier.fillMaxSize().graphicsLayer {
+                            Modifier.fillMaxSize().keptAs(underDock, frost).graphicsLayer {
                                 val f = sheet.flight
                                 val q = sheet.p
                                 if (f.way == Way.TILE && q != 0f) {
@@ -271,14 +280,14 @@ fun Shell(
                                 HeroCover(hero)
                             }
                         }
-                        if (!typing) Column(
+                        if (!typing) CompositionLocalProvider(LocalBehind provides underDock) { Column(
                             Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().padding(top = 6.dp, bottom = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             MessageBox(nav.message)
                             if (hasSong) MiniSlot(env, state, sheet, wanted && !leaving, motion.miniSlide)
                             BottomBar(env, hasSong)
-                        }
+                        } }
                     }
                     if (hasSong && (nav.now || playerThere)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
                     val theatreFade = if (motion[Anim.THEATRE]) ms(220) else 0
@@ -286,7 +295,8 @@ fun Shell(
                         Theatre(env, state, history, { position.value }, volume, prefs)
                     }
                     AddSongs(env)
-                    Sheets(nav, act, data)
+                    }
+                    CompositionLocalProvider(LocalBehind provides underSheets) { Sheets(nav, act, data) }
                 }
             }
         }

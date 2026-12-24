@@ -131,11 +131,19 @@ fun IconBtn(
     }
 }
 
-/** The floating parts' fill: dark and a little see-through, or solid. */
+/**
+ * The floating parts' fill: dark and a little see-through, or solid. Where something moves behind them (see [LocalBehind])
+ * it is blurred, from Android 12 on.
+ */
 @Composable
 fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier {
-    val fill = if (LocalSolid.current) Color(0xFF222226) else Color(0xF5222228)
-    return clip(shape).background(fill).border(1.dp, Color.White.copy(alpha = .09f), shape)
+    val solid = LocalSolid.current
+    val behind = LocalBehind.current.takeIf { canFrost && !solid }
+    val clipped = clip(shape)
+    // dark enough that white text reads over a white cover under it
+    val filled = if (behind != null) clipped.frosted(behind, Color(0xC4222228), LocalGround.current.value)
+    else clipped.background(if (solid) Color(0xFF222226) else Color(0xF5222228))
+    return filled.border(1.dp, Color.White.copy(alpha = .09f), shape)
 }
 
 /** A round glass button (back, more, like). */
