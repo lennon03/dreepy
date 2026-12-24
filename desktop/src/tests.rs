@@ -4,7 +4,9 @@ use std::{
     f64::consts::TAU,
     ffi::OsStr,
     fs::File,
+    io::{BufRead, BufReader, Write},
     net::UdpSocket,
+    process::{Command, Stdio},
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
@@ -560,4 +562,51 @@ fn an_atmos_stream_is_tracked_while_a_phone_is_connected() {
     assert!(tracked_calls > plain_calls, "pieces of a few ms: {tracked_calls} {plain_calls}");
     head::disconnect();
     until("the plain render", || !head::tracking());
+}
+
+/// Against the app's own `HeadLink` and `HeadServer` on a computer:
+/// `cd android/tools/head-phone && ../../gradlew installDist`, then
+/// `DREEPY_FAKE_PHONE=<that folder>/build/install/head-phone/bin/head-phone desktop/build.sh --test -- --ignored fake_phone`.
+#[test]
+#[ignore = "needs the fake phone, which needs a JDK"]
+fn with_the_android_fake_phone() {
+    let program = std::env::var("DREEPY_FAKE_PHONE").expect("DREEPY_FAKE_PHONE");
+    let _t = fresh("dreepy-head-android");
+    let mut phone = Command::new(program).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut said = BufReader::new(phone.stdout.take().unwrap()).lines();
+    let mut tell = phone.stdin.take().unwrap();
+    let mut value = |key: &str| loop {
+        let line = said.next().unwrap().unwrap();
+        if let Some(v) = line.strip_prefix(key) {
+            return v.trim().to_string();
+        }
+    };
+    let code = value("CODE");
+    let address = format!("127.0.0.1:{}", value("PORT"));
+
+    state::set_mounting(Mounting::default());
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    head::connect(&address, wrong);
+    until("the refusal", || matches!(head::status(), Status::Off(Some(_))));
+    head::connect(&address, &code);
+    until("the connection", || head::status() == Status::Connected);
+    until("a round trip", || head::latency().is_some());
+    head::recentre();
+    writeln!(tell, "SPIN 90").unwrap();
+    until("a turn to the left", || (30.0..150.0).contains(&yaw()));
+    writeln!(tell, "SPIN -90").unwrap();
+    until("back to the right", || (-150.0..-30.0).contains(&yaw()));
+    writeln!(tell, "SPIN 0").unwrap();
+    head::recentre();
+    until("straight ahead again", || yaw().abs() < 0.1);
+    writeln!(tell, "PAUSE").unwrap();
+    until("the silence", || head::status() == Status::Waiting);
+    // longer than the phone waits for keepalives: they must have kept the session
+    std::thread::sleep(Duration::from_secs(5));
+    writeln!(tell, "RESUME").unwrap();
+    until("the return", || head::status() == Status::Connected);
+    writeln!(tell, "STOP").unwrap();
+    until("the phone's goodbye", || matches!(head::status(), Status::Off(Some(_))));
+    until("the plain render", || !head::tracking());
+    assert!(phone.wait().unwrap().success());
 }
