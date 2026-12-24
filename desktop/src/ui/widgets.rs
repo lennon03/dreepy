@@ -309,15 +309,6 @@ pub struct ValueSlider {
     log: bool,
     show: Rc<dyn Fn(f64) -> String>,
     set: Rc<dyn Fn(f64, &mut App)>,
-    value_width: f32,
-}
-
-impl ValueSlider {
-    /// A narrower value box, for short values side by side.
-    pub fn short(mut self) -> Self {
-        self.value_width = 84.0;
-        self
-    }
 }
 
 impl RenderOnce for ValueSlider {
@@ -330,7 +321,6 @@ impl RenderOnce for ValueSlider {
             log,
             show,
             set,
-            value_width,
         } = self;
         let scale = move |v: f64| if log { v.max(min).log10() } else { v };
         let (from, to) = (scale(min), scale(max));
@@ -363,7 +353,7 @@ impl RenderOnce for ValueSlider {
             .gap(px(8.0))
             .w_full()
             .child(div().flex_1().min_w_0().child(track))
-            .child(div().w(px(value_width)).flex_shrink_0().child(typed))
+            .child(div().w(px(VALUE_WIDTH)).flex_shrink_0().child(typed))
     }
 }
 
@@ -386,7 +376,6 @@ pub fn slider(
         log: false,
         show: Rc::new(show),
         set: Rc::new(set),
-        value_width: VALUE_WIDTH,
     }
 }
 

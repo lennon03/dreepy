@@ -9,6 +9,7 @@ mod eq_controls;
 mod eq_graph;
 mod equalizer;
 mod gear;
+mod groups;
 mod level_scale;
 mod logic;
 mod page;
@@ -17,6 +18,7 @@ pub(super) mod room;
 mod session;
 mod sound;
 mod tools;
+mod track;
 mod widgets;
 
 pub use page::DreepySettings;

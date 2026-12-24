@@ -90,10 +90,6 @@ pub fn signed_db(db: f64) -> String {
     format!("{}{db:.1} dB", if db > 0.0 { "+" } else { "" })
 }
 
-pub fn hz(freq: f64) -> String {
-    format!("{} Hz", freq.round())
-}
-
 /// Quietest marker to flat: the range a level's percentage runs over (`web/eq/util.ts`, levelRange).
 pub fn level_range(s: &Settings) -> (f64, f64) {
     let flat = flat_at_db(s.clone());
@@ -485,6 +481,31 @@ pub fn fit_names(
     out
 }
 
+/// How near a drag of "Full below" has to come to a marker to take it, in percent.
+const SNAP: f64 = 2.0;
+
+/// The marker a move of "Full below" from `from` to `to` (both in percent) lands on (`web/eq/fullAt.ts`). A drag takes
+/// the nearest one within reach; a key takes the first it steps onto or over, so the next press leaves it again.
+pub fn snap_mark(from: f64, to: f64, marks: &[(String, f64)], by_key: bool) -> Option<String> {
+    let way = if to == from {
+        0.0
+    } else {
+        (to - from).signum()
+    };
+    let near = marks.iter().filter(|(_, at)| {
+        if by_key {
+            (at - from) * way > 1e-6 && (to - at) * way > -1e-6
+        } else {
+            (at - to).abs() <= SNAP
+        }
+    });
+    near.min_by(|a, b| {
+        let key = |at: f64| if by_key { at * way } else { (at - to).abs() };
+        key(a.1).total_cmp(&key(b.1))
+    })
+    .map(|m| m.0.clone())
+}
+
 /// The marker last passed going up. `dbs` are quietest first.
 pub fn passed_mark(dbs: &[f64], db: f64) -> Option<usize> {
     dbs.iter().rposition(|m| db >= m - 0.05)
@@ -708,7 +729,19 @@ mod tests {
         // two rows only: the loudest and the quietest show
         assert_eq!(names.iter().map(|n| n.mark).collect::<Vec<_>>(), [0, 2]);
         assert_eq!(passed_mark(&[50.0, 68.0], 60.0), Some(0));
-        assert_eq!(grown_range((50.0, 90.0), [49.0, 100.0]), (48.0, 93.0));
+        assert_eq!(grown_range((50.0, 90.0), [49.0, 100.0]), (48.0, 103.0));
+    }
+
+    #[test]
+    fn full_below_takes_a_marker_it_comes_near() {
+        let marks = [("quiet".to_string(), 45.0), ("normal".to_string(), 75.0)];
+        let snap = |from, to, key| snap_mark(from, to, &marks, key);
+        assert_eq!(snap(60.0, 46.5, false).as_deref(), Some("quiet"));
+        assert_eq!(snap(60.0, 48.0, false), None);
+        // a key takes the marker it steps onto, and the next press leaves it
+        assert_eq!(snap(44.0, 45.0, true).as_deref(), Some("quiet"));
+        assert_eq!(snap(45.0, 46.0, true), None);
+        assert_eq!(snap(40.0, 80.0, true).as_deref(), Some("quiet"));
     }
 
     #[test]

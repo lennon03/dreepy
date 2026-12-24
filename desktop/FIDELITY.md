@@ -44,9 +44,21 @@ Screenshots `*-preview*.png`.
 - [~] Follow, the wheel and Set by ear rings: not seen working here (no saved result at the time, xdotool wheel not tried)
 - [~] No focus ring on the slider's thumb
 
+## Volume boost groups (`Groups`, `GroupSlider`, `fullAt.ts`)
+
+Screenshots `*-groups*.png`.
+
+- [x] One card per group, two beside each other: colour dot, name, Edit / Done, switch, bin when open (asks; not the last)
+- [x] Boost slider without a thumb, scaling the other filters; dimmed while off
+- [x] Full below: one slider in %, takes a marker a drag comes within 2 % of or a key steps onto, the marker's name under it
+- [x] Curve, its values as slider and typed number (ratio scale for wide ranges), filter rows (type menu, frequency, Q,
+      gain, switch, remove with a question), Add filter, Add group
+- [x] "By volume" switch over the cards
+- [~] Names are taken on Enter or when the box is left, not at every letter
+- [~] Arrows and Page Up / Down on these sliders, and the Set by ear table note: not tried here
+
 ## To do
 
-- [ ] Volume boost groups (`Groups`, `GroupSlider`, Full below slider with marker snapping)
 - [ ] Loudness: markers with colours and Measure flow (`Markers`, `LevelSlider`), why this loud (`LoudWhy`), gear (`Gear`)
 - [ ] Set by ear: the chart with draggable dots (`SetByEar`, `BoostChart`, `EarCard`), comparing (`EarCompare`), history
 - [ ] Magic finder (`MagicFinder`: steps and before / after curves)
