@@ -2,8 +2,13 @@
 //! See INTERFACE.md.
 
 pub mod api;
+pub mod curves;
+pub mod defaults;
+pub mod files;
+pub mod math;
 pub mod objects;
 pub mod types;
+mod util;
 
 pub use api::*;
 pub use objects::*;
