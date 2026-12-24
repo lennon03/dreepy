@@ -59,14 +59,18 @@ class SoundStore(context: Context, private val scope: CoroutineScope, private va
     val holdOriginal = MutableStateFlow(false)
     /** While a marker or the loud volume is measured the volume cap is left out. */
     val measuring = MutableStateFlow(false)
+    private val prefs = context.getSharedPreferences("sound", Context.MODE_PRIVATE)
+    private val follow = MutableStateFlow(prefs.getBoolean("followPhone", true))
+    /** Off: the boost does not follow the phone's volume, it follows the app's own slider (as when it cannot be read). */
+    val followPhone: StateFlow<Boolean> = follow
 
-    private data class Now(val volume: Volume, val usb: UsbLevel, val context: PlayContext, val override: Map<String, Double>?, val flags: Pair<Boolean, Boolean>)
+    private data class Now(val volume: Volume, val usb: UsbLevel, val context: PlayContext, val override: Map<String, Double>?, val flags: Triple<Boolean, Boolean, Boolean>)
 
-    private val now = combine(phone.volume, usb, this.context, boostOverride, combine(holdOriginal, measuring, ::Pair), ::Now)
+    private val now = combine(phone.volume, usb, this.context, boostOverride, combine(holdOriginal, measuring, follow, ::Triple), ::Now)
 
     /** What the chain does now. */
     val live: StateFlow<MathResult> = combine(stored, now) { s, n -> compute(s, n) }
-        .stateIn(scope, SharingStarted.Eagerly, compute(stored.value, Now(phone.volume.value, usb.value, this.context.value, null, false to false)))
+        .stateIn(scope, SharingStarted.Eagerly, compute(stored.value, Now(phone.volume.value, usb.value, this.context.value, null, Triple(false, false, follow.value))))
 
     private var saveJob: Job? = null
 
@@ -75,7 +79,7 @@ class SoundStore(context: Context, private val scope: CoroutineScope, private va
         compute(stored.value, Now(phone.volume.value, usb.value, of, boostOverride.value, holdOriginal.value to measuring.value))
 
     private fun compute(settings: Settings, n: Now): MathResult {
-        val readable = n.volume.available && !n.usb.active
+        val readable = n.flags.third && n.volume.available && !n.usb.active
         val percent = Math.round(n.volume.scalar * 100).toInt()
         val result = computeLevel(
             LevelInput(
@@ -91,6 +95,11 @@ class SoundStore(context: Context, private val scope: CoroutineScope, private va
             )
         )
         return if (n.flags.first) originalLevel(result) else result
+    }
+
+    fun setFollowPhone(on: Boolean) {
+        prefs.edit().putBoolean("followPhone", on).apply()
+        follow.value = on
     }
 
     /** Edit the settings. An edit of the built-in profile's sound moves to a new profile. */

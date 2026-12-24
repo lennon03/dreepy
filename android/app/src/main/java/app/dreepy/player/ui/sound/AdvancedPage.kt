@@ -1,0 +1,71 @@
+package app.dreepy.player.ui.sound
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.dreepy.core.flatAtDb
+import app.dreepy.player.AppGraph
+import app.dreepy.player.BuildConfig
+import app.dreepy.player.ui.usb.UsbSettings
+
+/** Advanced: the USB DAC output first, then the pages fewer people want, and Live math. */
+@Composable
+fun AdvancedPage(graph: AppGraph, go: (Page) -> Unit) {
+    UsbSettings(graph)
+    Card(Modifier.padding(top = 12.dp)) {
+        NavRow("Volume boost") { go(Page.BOOST) }
+        Divider()
+        NavRow("About") { go(Page.ABOUT) }
+    }
+    var math by rememberSaveable { mutableStateOf(false) }
+    Card(Modifier.padding(top = 12.dp)) {
+        SetRow("${if (math) "▾" else "▸"} Live math", onClick = { math = !math })
+        if (math) Block { LiveMath(rememberNow(graph)) }
+    }
+}
+
+@Composable
+private fun LiveMath(now: Now) {
+    val live = now.live
+    val flat = flatAtDb(now.s)
+    for (r in live.rows) Line(r.label, "${sgn(r.db, 2)} dB")
+    Line("Level at the ear", "${fixed(live.levelDb, 2)} dB", bold = true)
+    Line("d = flat at (${fixed(flat, 1)}) - level, at least 0", "${fixed(live.belowFlatDb, 2)} dB")
+    Divider()
+    Text("Group: u, u^p (curve), boost of the largest filter", style = Hint)
+    for (g in live.groups) Line(
+        "${g.name} (${g.curve.name.lowercase()}${if (g.curve == app.dreepy.core.CurveKind.POWER) " ${fixed(g.power, 2)}" else ""})",
+        "${fixed(g.u, 3)}, ${fixed(g.shaped, 3)}, ${sgn(g.boostDb, 2)} dB",
+    )
+    Divider()
+    Line("Peak boost of all filters", "${fixed(live.peakBoostDb, 2)} dB")
+    Line("ReplayGain, preamp and player volume", "${sgn(live.replayGainDb + live.playerVolumeDb, 2)} dB")
+    Line("Clip cut${if (live.capCutDb < 0) " (after the volume cap)" else ""}", "${sgn(live.clipCutDb, 2)} dB")
+    Line("Final level (level + clip cut)", "${fixed(live.finalLevelDb, 2)} dB", bold = true)
+}
+
+@Composable
+private fun Line(label: String, value: String, bold: Boolean = false) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, Modifier.weight(1f), style = Hint)
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+fun AboutPage() {
+    Card {
+        SetRow("Dreepy", sub = "Version ${BuildConfig.VERSION_NAME}")
+    }
+}
