@@ -9,6 +9,7 @@ import android.os.Looper
 import app.dreepy.core.HeadroomChain
 import app.dreepy.core.LabMode
 import app.dreepy.core.Settings
+import app.dreepy.core.activeLoudnessLab
 import app.dreepy.core.cleanSpatialMode
 import app.dreepy.core.headroomPeakDb as coreHeadroomPeakDb
 import app.dreepy.core.hrtfAssets
@@ -40,12 +41,12 @@ class CoreRules(private val heads: HeadModels) : Rules {
         coreHeadroomPeakDb(peakDb, HeadroomChain(labGain, convolution, multichannel))
 }
 
-/** The lab as it applies now (shared/loudness/config.ts `activeLab`). */
-fun activeLab(s: Settings): Lab = when (s.loudnessLab?.mode.takeIf { s.eqEnabled }) {
+/** The lab as it applies now, by the core's rule. */
+fun activeLab(s: Settings): Lab = when (activeLoudnessLab(s)?.mode) {
     null, LabMode.OFF -> Lab.NONE
     LabMode.ISO_STATIC -> Lab.ISO_STATIC
     LabMode.DYNAMIC -> Lab.DYNAMIC
-    LabMode.HYBRID -> if (s.volumeEqEnabled) Lab.HYBRID else Lab.DYNAMIC
+    LabMode.HYBRID -> Lab.HYBRID
 }
 
 class StoreSound(private val sound: SoundStore, room: RoomStore, scope: CoroutineScope) : SoundPort {

@@ -4,6 +4,7 @@ import app.dreepy.core.LoudnessProfile
 import app.dreepy.core.TrackLevel
 import app.dreepy.player.library.Library
 import app.dreepy.player.library.Measurement
+import app.dreepy.player.library.PlayCounting
 import app.dreepy.player.library.Song
 import app.dreepy.player.sound.PlayContext
 import java.io.IOException
@@ -55,7 +56,7 @@ class PlayerCore(
     private var resumeOnGain = false
     private var fails = 0
     private var saved: SavedPlayback? = null
-    private val counter = PlayCounter()
+    private var listen: PlayCounting.Listen? = null
     private val tried = mutableSetOf<String>()
     private var measureJob: Job? = null
     private var lastHistoryId: Long? = null
@@ -442,9 +443,9 @@ class PlayerCore(
         positionFlow.value = Position(timeSec, duration)
         val song = queue.current ?: return
         val playing = stateFlow.value.playing
-        if (counter.look(song.id, timeSec, now(), playing, duration.takeIf { it > 0 } ?: song.durationSec)) {
-            scope.launch { library.recordPlay(song.id) }
-        }
+        val step = PlayCounting.listen(listen, PlayCounting.Sample(song.id, timeSec, now(), playing, duration.takeIf { it > 0 } ?: song.durationSec))
+        listen = step.state
+        if (step.played) scope.launch { library.recordPlay(song.id) }
         if (playing && lastHistoryId != song.id) {
             lastHistoryId = song.id
             historyFlow.update { it + song }

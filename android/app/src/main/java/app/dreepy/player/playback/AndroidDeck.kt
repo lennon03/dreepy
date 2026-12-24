@@ -6,11 +6,11 @@ import android.os.Looper
 import android.util.Log
 import app.dreepy.core.ApplyOptions
 import app.dreepy.core.AtmosDecoder
-import app.dreepy.core.LabMode
 import app.dreepy.core.LabPlayback
 import app.dreepy.core.LabTick
 import app.dreepy.core.LoudnessProfile
 import app.dreepy.core.Processor
+import app.dreepy.core.activeLoudnessLab
 import app.dreepy.core.flatAtDb
 import app.dreepy.core.spatialHrtfId
 import app.dreepy.player.library.Song
@@ -20,6 +20,7 @@ import app.dreepy.player.sound.RoomStore
 import app.dreepy.player.sound.SoundStore
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
@@ -73,6 +74,7 @@ class AndroidDeck(
     /** The chain of the song that plays; null while there is none, or its sink is pure. Guarded by `lock`. */
     private var chain: ProcessorChain? = null
     private val lock = Any()
+    private val roomLock = Any()
     private var roomWav: ByteArray? = null
     private var binaural = false
     private var token = 0
@@ -88,7 +90,16 @@ class AndroidDeck(
     init {
         // any change of what the chain does: the level for what plays now is taken, never a stale one
         scope.launch { sound.live.collect { withChain { it.processor.apply(sound.levelFor(sound.context.value), APPLY) } } }
-        scope.launch { combine(room.room, sound.holdOriginal, ::Pair).collect { (r, hold) -> withChain { setRoom(it.processor, r, hold) } } }
+        scope.launch(Dispatchers.Default) {
+            combine(room.room, sound.holdOriginal, ::Pair).collect { (r, hold) ->
+                val now = synchronized(lock) { chain } ?: return@collect
+                try {
+                    setRoom(now.processor, r, hold)
+                } catch (_: IllegalStateException) {
+                    // the song was closed meanwhile
+                }
+            }
+        }
         scope.launch {
             while (isActive) {
                 delay(100)
@@ -99,7 +110,7 @@ class AndroidDeck(
 
     private inline fun withChain(block: (ProcessorChain) -> Unit) = synchronized(lock) { chain?.let(block) }
 
-    private fun setRoom(p: Processor, r: Room, hold: Boolean) {
+    private fun setRoom(p: Processor, r: Room, hold: Boolean) = synchronized(roomLock) {
         val wav = if (r.on) r.wav else null
         if (wav !== roomWav) {
             roomWav = wav
@@ -157,10 +168,10 @@ class AndroidDeck(
             if (!out.pure) {
                 val p = Processor(format.sampleRate.toUInt(), format.channels.toUInt())
                 made = ProcessorChain(p) { closed -> synchronized(lock) { if (chain === closed) chain = null } }
+                synchronized(roomLock) { roomWav = null }
+                setRoom(p, r, sound.holdOriginal.value)
                 synchronized(lock) {
                     if (this.token == token) {
-                        roomWav = null
-                        setRoom(p, r, sound.holdOriginal.value)
                         p.apply(sound.levelFor(sound.context.value), APPLY)
                         chain = made
                     }
@@ -180,9 +191,7 @@ class AndroidDeck(
         val c = chain ?: return
         val profile = labProfile
         val settings = sound.settings.value
-        var config = settings.loudnessLab?.takeIf { settings.eqEnabled && it.mode != LabMode.OFF }
-        // hybrid's EQ stands in for the volume boost, so with the boost off only its gain is left
-        if (config?.mode == LabMode.HYBRID && !settings.volumeEqEnabled) config = config.copy(mode = LabMode.DYNAMIC)
+        val config = activeLoudnessLab(settings)
         if (config == null || profile == null) {
             c.processor.setLab(null, rampSec)
             return

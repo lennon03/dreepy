@@ -54,14 +54,4 @@ class PlainTest {
         val rms = kotlin.math.sqrt(x.sumOf { it.toDouble() * it } / x.size)
         assertTrue(20 * kotlin.math.log10(rms) in -18.5..-17.5 || x.maxOf { kotlin.math.abs(it) } > 0.88f)
     }
-
-    @Test
-    fun aSeekDoesNotCountAsListening() {
-        val c = PlayCounter()
-        assertEquals(false, c.look(1, 0.0, 0, true, 100.0))
-        assertEquals(false, c.look(1, 80.0, 1000, true, 100.0))
-        var counted = 0
-        for (s in 2..60) if (c.look(1, 80.0 + s % 20, s * 1000L, true, 100.0)) counted++
-        assertEquals(1, counted)
-    }
 }

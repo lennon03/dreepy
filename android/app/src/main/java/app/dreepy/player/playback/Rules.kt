@@ -50,33 +50,3 @@ object Gains {
         frozen.multichannel,
     )
 }
-
-/** When listening counts as a play (shared/plays.ts). */
-class PlayCounter {
-    private var id = 0L
-    private var pos = 0.0
-    private var at = 0L
-    private var heard = 0.0
-    private var counted = false
-    private var fresh = true
-
-    /** `now`: ms. True at the moment the song counts. */
-    fun look(songId: Long, position: Double, now: Long, playing: Boolean, durationSec: Double): Boolean {
-        val again = fresh || id != songId || (counted && position < 2 && position < pos - 1)
-        if (again) {
-            fresh = false
-            id = songId
-            heard = 0.0
-            counted = false
-        } else if (playing) {
-            // only what ran in real time: a seek forward moves the position further than the clock
-            val moved = position - pos
-            if (moved > 0 && moved <= (now - at) / 1000.0 + 1) heard += moved
-        }
-        pos = position
-        at = now
-        if (counted || durationSec <= 0 || heard < minOf(240.0, durationSec / 2)) return false
-        counted = true
-        return true
-    }
-}
