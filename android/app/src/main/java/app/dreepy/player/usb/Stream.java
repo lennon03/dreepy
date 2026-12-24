@@ -177,6 +177,7 @@ public final class Stream {
                     starved++;
                     started = false; // fills up again before it goes on
                 }
+                if (playing && draining && ring.size() == 0) out.drain();
                 if (took > 0) notifyAll(); // room for write()
                 if (gone) {
                     lost = true;
@@ -187,7 +188,7 @@ public final class Stream {
                     notifyAll();
                 } else if (took == 0) {
                     try {
-                        wait(playing && ring.size() > 0 ? 5 : 100);
+                        wait(playing && ring.size() > 0 ? 5 : playing && draining ? 20 : 100);
                     } catch (InterruptedException e) {
                         return;
                     }

@@ -8,15 +8,16 @@ public final class Pcm {
 
     private Pcm() {}
 
+    /** A DAC's 20 bits travel in 3 bytes. */
     public static int bytes(int bits) {
-        return bits / 8;
+        return (bits + 7) / 8;
     }
 
     /** `count` floats of `in` into `out` from 0. Returns the bytes written. */
     public static int convert(float[] in, int count, byte[] out, int bits) {
-        final double full = (double) (1L << (bits - 1));
-        final long max = (1L << (bits - 1)) - 1, min = -(1L << (bits - 1));
-        final int width = bytes(bits);
+        final int width = bytes(bits), container = 8 * width;
+        final double full = (double) (1L << (container - 1));
+        final long max = (1L << (container - 1)) - 1, min = -(1L << (container - 1));
         int at = 0;
         for (int i = 0; i < count; i++) {
             double v = in[i];

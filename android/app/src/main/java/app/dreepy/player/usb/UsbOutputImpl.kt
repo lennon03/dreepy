@@ -43,7 +43,7 @@ class UsbOutputImpl internal constructor(
     driverFactory: (DacDriver.Events) -> DacDriver,
 ) : UsbOutput {
     constructor(context: Context, scope: CoroutineScope) :
-        this(context, scope, AndroidMixer(context.applicationContext), { EngineDriver(context.applicationContext, it) })
+        this(context, scope, AndroidMixer(context.applicationContext), { UpstreamDriver(context.applicationContext, it) })
 
     private val context = context.applicationContext
     private val prefs = this.context.getSharedPreferences("usb", Context.MODE_PRIVATE)
@@ -232,7 +232,7 @@ class UsbOutputImpl internal constructor(
             Formats.why(formats, format.sampleRate, format.bits, driver.name)
         }
         driver.configure(format.sampleRate, chosen.bits)?.let { return "${driver.name}: $it" }
-        session = session(driver.output(), null, dac.id, driver.name, chosen)
+        session = session(driver.output(format.sampleRate, chosen.bits), null, dac.id, driver.name, chosen)
         needed = driver.name
         return null
     }

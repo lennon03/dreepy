@@ -58,7 +58,7 @@ interface DacDriver {
     fun configure(rate: Int, bits: Int): String?
 
     /** The sink for the configured stream; releasing it stops the stream, not the claim. */
-    fun output(): Output
+    fun output(rate: Int, bits: Int): Output
 
     /** Null: the DAC held has no volume control, or none is held. */
     fun volume(): DacVolume?

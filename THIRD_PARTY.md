@@ -334,14 +334,12 @@ The boost curve types in shared/boostcurves.ts (Linear, Classic, Power with an o
 
 ## BitPerfect-Android-DAC (https://github.com/AnnChongS/BitPerfect-Android-DAC, commit 8f4eedd)
 
-The native Android app copies parts of `bitperfect-usb-bridge` **unchanged** (android/tools/sync-usb-upstream.sh, at the same commit): the C++ engine with its JNI (android/app/src/main/cpp/upstream, with upstream's LICENSE file), its parser and packing tests (android/app/src/test/cpp/upstream), and `NativeUsbAudioBridge` with its listeners and the stand-alone platform helpers (android/app/src/main/java/com/bitperfect/usbbridge). The MIT text below covers them.
-
-The Android app's own USB DAC driver (android/app/src/main/cpp/engine) is taken from its rootless edition, `bitperfect-usb-bridge`: the USB Audio descriptor parser, the DAC engine, the isochronous streamer and the integer PCM packing, cut down and changed as the top of each file says. android/app/src/test/cpp/usb_native_test.cpp takes its parser tests. MIT:
+The native Android app's USB DAC driver is its rootless edition, `bitperfect-usb-bridge`, copied **unchanged** at that commit by `android/tools/sync-usb-upstream.sh`: the C++ engine with its JNI (android/app/src/main/cpp/upstream, with upstream's LICENSE file), its parser and packing tests (android/app/src/test/cpp/upstream), and `NativeUsbAudioBridge` with its listeners and the stand-alone platform helpers (android/app/src/main/java/com/bitperfect/usbbridge). Our manager over it is android/app/src/main/java/app/dreepy/player/usb. MIT:
 
 ```
 MIT License
 
-Copyright (c) 2026 BitPerfect Audio Contributors
+Copyright (c) 2026 AnnChongS & BitPerfect Audio Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

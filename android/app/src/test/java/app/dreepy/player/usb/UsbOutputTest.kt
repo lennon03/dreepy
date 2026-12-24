@@ -77,7 +77,7 @@ internal class FakeDriver(context: Context, val events: DacDriver.Events) : DacD
     }
     override fun formats() = listOf(Formats.Format(44100, 16), Formats.Format(44100, 24), Formats.Format(96000, 24))
     override fun configure(rate: Int, bits: Int): String? = null
-    override fun output() = FakeOutput().also { last = it }
+    override fun output(rate: Int, bits: Int) = FakeOutput().also { last = it }
     override fun volume() = control.takeIf { held != null }
     override fun level() = now
     override fun choose(q: Int) {

@@ -18,6 +18,10 @@ public interface Output {
 
     void release();
 
+    /** Called again and again once everything was written and the song is over. */
+    default void drain() {
+    }
+
     /** Frames that have left since the last flush, or -1 when only what was taken is known. */
     default long played() {
         return -1;

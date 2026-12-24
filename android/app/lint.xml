@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- copied code (tools/sync-usb-upstream.sh), written for API 34. SocCompatibilityProfile reads the API 31 fields
+         inside runCatching; AudioPerformanceHintGuard (API 31 and 34) is not used by us: check the SDK before you do. -->
+    <issue id="NewApi">
+        <ignore path="src/main/java/com/bitperfect" />
+    </issue>
+</lint>
