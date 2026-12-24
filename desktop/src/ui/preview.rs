@@ -225,7 +225,7 @@ fn by_volume(
         .read(cx)
         .interface
         .reduced_motion;
-    let range = eased(wanted, still, window, cx);
+    let range = eased("dreepy-preview-range", wanted, still, window, cx);
     let levels: Vec<f64> = (0..POINTS)
         .map(|i| range.0 + (range.1 - range.0) * i as f64 / (POINTS - 1) as f64)
         .collect();
@@ -282,6 +282,9 @@ fn by_volume(
         }
     }
     let chart = BoostChart {
+        id: "dreepy-preview-chart",
+        names: Vec::new(),
+        ear: None,
         range,
         curves,
         level,
@@ -304,7 +307,7 @@ fn by_volume(
 
 /// What is heard at `level`: the gear's curve with the equalizer, without the boost, and the target; each group's share
 /// of the boost filled in its color (`web/eq/ResponseGraph.svelte`).
-fn frequencies(v: &View, level: f64, off: bool) -> FreqGraph {
+pub fn frequencies(v: &View, level: f64, off: bool) -> FreqGraph {
     let s = &v.settings;
     let freqs = log_freqs(260, 20.0, 20000.0);
     let curves = builtin_curves();

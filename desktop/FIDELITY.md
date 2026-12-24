@@ -71,9 +71,25 @@ Screenshots `*-markers.png`, `*-measure.png`, `desktop-loudness.png`.
 - [~] No Escape to cancel; curve files cannot be imported (nothing on the desktop keeps them); no reminder fields
 - [~] "No boost from" (a marker or a level) is desktop only
 
+## Set by ear (`SetByEar`, `BoostChart` in its ear mode, `EarCard`)
+
+Screenshots `*-ear-*.png`.
+
+- [x] Markers / Map steps; the large volume slider with the markers in their colours, which jump there; "Set to x %"
+- [x] One slider per group with its 0 dB line and typed value; Plot values / Plotted; Hold: no boost; Turn up to / Turn
+      back down; next dot suggested
+- [x] Volume change graph with filled dots: drag up and down (the axis holds still), value and cross at the pointer,
+      faint curves before the first dot; frequency response instead
+- [x] Dot table with Turn up / down / Here and remove; Use this sound with what is missing
+- [x] Result card: name, date, In use / Use this sound, Undo, Edit, the graph with marker names, the table, the Curve
+      values and type; pick, rename, duplicate, delete
+- [~] Suggested dots are solid rings (dashed on the web)
+- [~] No "Loop 10 s" (the player cannot loop a part), no "Filters" fold-out, no keys on the dots, no Compare songs strip
+- [ ] Set by comparing (`EarCompare`)
+
 ## To do
 
-- [ ] Set by ear: the chart with draggable dots (`SetByEar`, `BoostChart`, `EarCard`), comparing (`EarCompare`), history
+- [ ] Set by comparing (`EarCompare`)
 - [ ] Magic finder (`MagicFinder`: steps and before / after curves)
 - [ ] Spatial audio cards (`Spatial`), room file (`Brir`), Export and reset
 - [ ] `web/player/BoostGraph.svelte`

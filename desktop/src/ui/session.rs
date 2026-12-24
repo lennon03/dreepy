@@ -68,6 +68,17 @@ pub struct Ear {
     /// "No boost" is held.
     pub bare: bool,
     pub kind: CurveKind,
+    /// The markers step instead of the map.
+    pub marking: bool,
+    /// The frequency response instead of the volume change.
+    pub response: bool,
+    /// The volume slider before "Turn up to", to go back to.
+    pub back: Option<f64>,
+    /// The saved result shown.
+    pub shown: Option<String>,
+    pub renaming: bool,
+    /// The curve's values are open on the result.
+    pub details: bool,
     /// The id of the result last put in use, for its Undo.
     pub undo: Option<(String, Undo)>,
 }

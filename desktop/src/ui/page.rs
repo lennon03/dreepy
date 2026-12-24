@@ -111,7 +111,7 @@ impl Render for DreepySettings {
             Tab::Gear => gear::render(&view, cx),
             Tab::Equalizer => equalizer::render(&view, window, cx),
             Tab::Room => room::render(&view),
-            Tab::Ear => ear::render(&view, cx),
+            Tab::Ear => ear::render(&view, window, cx),
             Tab::Tools => tools::render(&view, cx),
         };
         let confirm = session(cx).confirm.clone();

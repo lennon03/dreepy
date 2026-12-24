@@ -171,6 +171,7 @@ fn measure(v: &View, mark: &Marker) -> AnyElement {
             step: 1.0,
             limit: 0.0,
             text: shown.into(),
+            marks: Vec::new(),
             set: Rc::new(set_player_db_boxed),
         })
         .children((sounding && level < lo).then(|| {
