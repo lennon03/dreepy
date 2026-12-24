@@ -108,5 +108,5 @@ Windows beyond what CI runs, macOS, and large libraries. Nothing was listened to
 
 - The experimental loudness lab (it is in the core; playback does not drive it).
 - A level over more than two channels is computed as for stereo except for the headroom of the downmix.
-- Built and tested on Linux only, with upstream's dummy device. Windows and macOS builds, and any real audio hardware,
-  are untested.
+- Developed and tested on Linux with upstream's dummy device; Windows is built and tested by CI
+  (`.github/workflows/desktop-windows.yml`). macOS and audio on real hardware are untested.
