@@ -102,6 +102,7 @@ import app.dreepy.player.ui.player.PlayerVolume
 import app.dreepy.player.ui.sound.SettingsPage
 import app.dreepy.player.ui.sound.SettingsScreen
 import app.dreepy.player.ui.sound.UiPrefs
+import app.dreepy.player.ui.sound.addToAb
 import app.dreepy.player.ui.theme.Dreepy
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +121,7 @@ fun Root(graph: AppGraph, nav: Nav, onBackground: () -> Unit) {
     }
     Shell(
         graph.library, graph.player, nav, volume, UiPrefs.of(context), onBackground,
+        compare = { added -> graph.sound.update { it.copy(abIds = addToAb(it.abIds, added.map { s -> s.id })) } },
         settingsScreen = { page, onBack -> SettingsScreen(graph, page, onBack) },
     )
 }
@@ -158,12 +160,13 @@ fun Shell(
     prefs: UiPrefs,
     onBackground: () -> Unit,
     compute: CoroutineContext = Dispatchers.Default,
+    compare: ((List<app.dreepy.player.library.Song>) -> Unit)? = null,
     settingsScreen: @Composable (SettingsPage, () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val data = rememberViews(library, compute)
     val current = rememberUpdatedState(data)
-    val act = remember(nav, library, player) { Actions(nav, library, player, scope) { current.value } }
+    val act = remember(nav, library, player) { Actions(nav, library, player, scope, { current.value }, compare) }
     val env = remember(act, data) { Env(nav, act, data) }
     val state by player.state.collectAsStateWithLifecycle()
     val history by player.history.collectAsStateWithLifecycle()

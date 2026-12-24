@@ -23,6 +23,8 @@ class Actions(
     private val scope: CoroutineScope,
     /** The library as it is now. */
     val views: () -> LibraryViews,
+    /** "Compare while tuning": adds to the sound settings' list; null where there is none. */
+    private val compare: ((List<Song>) -> Unit)? = null,
 ) {
     private fun keep(what: String, run: suspend () -> Unit) {
         scope.launch {
@@ -132,6 +134,7 @@ class Actions(
         addAll(playItems(listOf(song)))
         if (list != null && index >= 0) add(MenuItem("Play from here") { play(list, index) })
         add(queueItem(listOf(song)))
+        compare?.let { add(MenuItem("Compare while tuning", Ic.Plus) { it(listOf(song)) }) }
         add(null)
         addAll(goItems(song))
         add(null)

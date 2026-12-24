@@ -85,8 +85,12 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
     }
 }
 
+private val TUNING = setOf(Page.SOUND, Page.LOUDNESS, Page.EAR, Page.MAGIC, Page.EQUALIZER, Page.BOOST)
+
 @Composable
 private fun PageBody(graph: AppGraph, page: Page, go: (Page) -> Unit) {
+    // the pages one tunes the sound on
+    if (page in TUNING) AbStrip(graph, always = page == Page.EAR)
     when (page) {
         Page.SOUND -> SoundPage(graph, go)
         Page.LOUDNESS -> LoudnessPage(graph)

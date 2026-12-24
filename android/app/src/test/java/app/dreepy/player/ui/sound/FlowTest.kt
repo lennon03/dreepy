@@ -61,6 +61,17 @@ class FlowTest {
     private fun shot(name: String) = compose.onRoot().captureRoboImage("build/screenshots/sound/$name.png")
 
     @Test
+    fun setByEarHasTheSongsToCompare() {
+        assertEquals(listOf(1L, 2L), addToAb(listOf(1L), listOf(2L, 1L)))
+        assertEquals(AB_MAX, addToAb(emptyList(), (1L..20L).toList()).size)
+        show()
+        tap("Set by ear")
+        compose.onNodeWithText("Pick a few songs", substring = true).assertExists()
+        tap("Add this song")
+        assertEquals(listOf(1L), graph.sound.settings.value.abIds)
+    }
+
+    @Test
     fun plotAndUse() {
         val ids = graph.sound.settings.value.groups.map { it.id }
         EarSession.draft = EarDraft(
