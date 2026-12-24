@@ -228,9 +228,9 @@ class FormatsAndRouteTest {
     fun theMostBitsAtTheFilesRate() {
         assertEquals(32, Formats.choose(dac, 44100, 16)!!.bits)
         assertNull("no fewer bits than the file", Formats.choose(dac, 96000, 24))
-        assertEquals("This is a 24-bit file, and X takes fewer bits at 96 kHz", Formats.why(dac, 96000, 24, "X"))
+        assertEquals("This is a 24-bit file, and X takes fewer bits at 96\u00a0kHz", Formats.why(dac, 96000, 24, "X"))
         assertNull(Formats.choose(dac, 88200, 16))
-        assertEquals("X does not take 88.2 kHz", Formats.why(dac, 88200, 16, "X"))
+        assertEquals("X does not take 88.2\u00a0kHz", Formats.why(dac, 88200, 16, "X"))
         assertTrue(Formats.why(emptyList(), 44100, 16, "X").startsWith("This phone does not offer"))
     }
 

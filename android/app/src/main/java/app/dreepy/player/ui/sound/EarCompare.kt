@@ -59,6 +59,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 
 private const val GAP = 8.0 // dB between the two volumes
 private const val PART_S = 4.0 // seconds of the song
@@ -77,6 +81,7 @@ fun EarCompare(graph: AppGraph) {
     val position by graph.player.position.collectAsStateWithLifecycle()
     val s = now.s
     val cur = player.current
+    val confirm = LocalConfirm.current
     val groups = tunable(now)
     val marks = marksOf(s.markers)
     val lo = chartRange(s).first
@@ -219,13 +224,13 @@ fun EarCompare(graph: AppGraph) {
             OutlinedButton(onClick = { saved = null }) { Text("Compare again") }
         }
         step == null -> {
-            Text("Dreepy plays a song at a loud volume, then two versions at a quiet one. Press the one that sounds closer.", Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = Hint)
+            Text("Plays loud, then two quiet versions. Pick the closer one.", Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = Hint)
             Card {
                 Block {
                     LevelPick(now, "Quiet volume", quiet, lo, chartRange(s).second, loud - GAP) { quietAt = it }
                     LevelPick(now, "Loud volume", loud, lo, chartRange(s).second, hi) { quietAt = min(quiet, it - GAP); loudAt = it }
-                    if (!possible) Note("Turn up the phone volume: the player cannot reach a loud volume now.")
-                    if (groups.isEmpty()) Note("No group in this profile has a filter that is on and not 0 dB, so there is nothing to tune.")
+                    if (!possible) Note("Turn up the phone volume.")
+                    if (groups.isEmpty()) Note("Nothing to tune: turn on a filter that is not 0\u00a0dB.")
                     Button(enabled = cur != null && s.volumeEqEnabled && groups.isNotEmpty() && possible, onClick = ::start) { Text("Play, up to ${now.scale.text(loud)}") }
                     if (cur == null) Text("Play a song first", style = Hint)
                 }
@@ -235,8 +240,8 @@ fun EarCompare(graph: AppGraph) {
             Block {
                 fun nameOf(id: String) = s.groups.firstOrNull { it.id == id }?.name ?: id
                 Text(if (q != null) "Which ${nameOf(q.group).lowercase()} is closer to Loud?" else "Your sound", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (!done) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    repeat(asked.size) { Dot(if (it < step.n) Dreepy.text else Dreepy.bg3, 6.dp) }
+                if (!done) Row(Modifier.semantics { contentDescription = "Question ${step.n + 1} of ${asked.size}" }, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    repeat(asked.size) { Dot(if (it < step.n) Dreepy.text else Dreepy.textOff.copy(alpha = .5f), 6.dp) }
                 }
                 val tiles = if (done) listOf(Triple("loud", "Loud", loud), Triple("off", "Off", quiet), Triple("on", "On", quiet))
                 else listOf(Triple("loud", "Loud", loud), Triple("A", "A", levelOf(q?.at ?: 1.0)), Triple("B", "B", levelOf(q?.at ?: 1.0)))
@@ -261,12 +266,12 @@ fun EarCompare(graph: AppGraph) {
                     val v = best(id, 1.0)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Dot(groupColor(s.groups.indexOfFirst { it.id == id }))
-                        Text(g.name, maxLines = 1)
+                        Text(g.name, Modifier.widthIn(max = 96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         ValueSlider("${g.name} boost", v, min(0.0, most)..max(0.0, most), { x ->
                             val base = compareBestAt(step.guesses.getValue(id), 1.0).mean
                             if (abs(base) > 0.01) scales = scales + (id to x / base)
                             side = "on"; hold = true
-                        }, Modifier.weight(1f), text = "${sgn(v)} dB")
+                        }, Modifier.weight(1f), text = "${sgn(v)}\u00a0dB")
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,7 +286,7 @@ fun EarCompare(graph: AppGraph) {
                             useResult(graph, r)
                             saved = r
                         }) { Text("Use this sound") }
-                        OutlinedButton(onClick = ::start) { Text("Start over") }
+                        OutlinedButton(onClick = { confirm(Confirm("Start over?", "Your answers are not saved.", "Start over", ::start)) }) { Text("Start over") }
                     } else OutlinedButton(onClick = { answer(Answer.SAME) }) { Text("Can't tell") }
                     if (run.size > 1) TextButton(onClick = { run = run.dropLast(1); scales = emptyMap(); restart(listOf("loud")) }) { Text("Back") }
                     if (!player.playing) OutlinedButton(onClick = { graph.player.toggle() }) { Text("Play") }
@@ -323,7 +328,7 @@ private fun SimpleGraph(
         }
     }
     val yr = dbScale(lines.flatMap { l -> l.second.map { it.second } }) // the boosts set the scale, not how unsure they are
-    Canvas(Modifier.fillMaxWidth().height(220.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(220.dp).semantics { contentDescription = "Boost by volume" }) {
         val left = 34.dp.toPx()
         val top = 18.dp.toPx()
         val w = size.width - left - 14.dp.toPx()

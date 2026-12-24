@@ -53,6 +53,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 
 /** The steps of Undo and Redo: groups, filters and preamp. Kept outside the page, per profile. */
 internal object EqHistory {
@@ -130,11 +132,11 @@ fun EqualizerPage(graph: AppGraph) {
             try {
                 val r = parsePeq(readPicked(context, uri, 1024 * 1024).second.decodeToString(), MAX_FILTERS.toUInt())
                 if (r.filters.isEmpty()) {
-                    message = "No peaking or shelf filters found in that file."
+                    message = "No peaking or shelf filters in that file."
                 } else {
                     EqHistory.record(graph.sound.now)
                     graph.sound.update { it.copy(fixedFilters = r.filters, preampDb = r.preampDb?.coerceIn(-20.0, 20.0) ?: it.preampDb) }
-                    message = "Imported ${r.filters.size} bands${if (r.skipped > 0u) "; skipped ${r.skipped} that cannot be used here" else ""}."
+                    message = "Imported ${r.filters.size} bands${if (r.skipped > 0u) "; skipped ${r.skipped} unsupported" else ""}."
                 }
             } catch (e: Exception) {
                 message = "Import failed: ${e.message}"
@@ -149,8 +151,8 @@ fun EqualizerPage(graph: AppGraph) {
         Divider()
         Block { EqGraph(now) }
         Divider()
-        NumberRow("Preamp", s.preampDb, -20.0..20.0, 0.5, { v -> graph.sound.update { it.copy(preampDb = v) } }, "Added to every song", 1, "dB")
-        if (now.live.clipCutDb < -0.05) Text("${fixed(now.live.clipCutDb, 1)} dB more to avoid clipping", Modifier.padding(horizontal = 16.dp), style = Hint)
+        NumberRow("Preamp", s.preampDb, -20.0..20.0, 0.5, { v -> graph.sound.update { it.copy(preampDb = v) } }, null, 1, "dB")
+        if (now.live.clipCutDb < -0.05) Text("Clipping guard: ${fixed(now.live.clipCutDb, 1)}\u00a0dB", Modifier.padding(horizontal = 16.dp), style = Hint)
         FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val d = depth
             OutlinedButton(enabled = d >= 0 && EqHistory.canUndo(), onClick = { graph.sound.update { EqHistory.undo(it) }; depth++ }) { Text("Undo") }
@@ -160,7 +162,7 @@ fun EqualizerPage(graph: AppGraph) {
                 export.open(context, "${s.profiles.firstOrNull { it.id == s.profileId }?.name ?: "Fixed"} EQ.txt")
             }) { Text("Export") }
             OutlinedButton(enabled = bands.isNotEmpty(), onClick = {
-                confirm(Confirm("Reset bands", "Remove all EQ bands from this profile?", "Reset") { bands { emptyList() } })
+                confirm(Confirm("Reset bands", "Remove all bands from this profile?", "Reset") { bands { emptyList() } })
             }) { Text("Reset") }
         }
         Divider()
@@ -173,7 +175,7 @@ fun EqualizerPage(graph: AppGraph) {
         }
         TextButton(enabled = bands.size < MAX_FILTERS, onClick = { bands { it + Filter(1000.0, 1.0, 0.0) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Add band") }
     }
-    if (message.isNotEmpty()) Text(message, Modifier.padding(8.dp), style = Hint)
+    if (message.isNotEmpty()) Text(message, Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = Hint)
 }
 
 /** Writes a picked document; the problem in words, or null. */

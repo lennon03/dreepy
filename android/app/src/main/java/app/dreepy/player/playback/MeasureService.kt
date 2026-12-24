@@ -132,7 +132,7 @@ class MeasureService : Service() {
             )
             val builder = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Measuring loudness")
+                .setContentTitle("Measuring loudness…")
                 .setContentText("${minOf(m.done + 1, m.total)} of ${m.total} songs")
                 .setProgress(m.total, m.done, false)
                 .setContentIntent(open)

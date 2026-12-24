@@ -84,11 +84,20 @@ import app.dreepy.player.ui.common.plural
 import app.dreepy.player.ui.common.rememberReorder
 import app.dreepy.player.ui.common.reorderRow
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 
 /** A detail page over the library. `playing`: the player is not paused. */
 @Composable
 fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
-    Box(Modifier.fillMaxSize().ground().opaque()) {
+    val title = when (page) {
+        is Page.Album -> "Album"
+        is Page.Artist -> "Artist"
+        is Page.Playlist, Page.Liked -> "Playlist"
+    }
+    Box(Modifier.fillMaxSize().ground().opaque().semantics { paneTitle = title }) {
         // right after a turn of the phone the library is built again: nothing is "gone" yet
         if (env.data.songs.isNotEmpty()) when (page) {
             is Page.Album -> AlbumPage(env, page.key, currentId, playing)
@@ -105,7 +114,7 @@ private fun Gone(env: Env, title: String, message: String) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CircBtn(Ic.ArrowLeft, "Back", { env.nav.back() })
-            Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, Modifier.semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(message, color = Dreepy.text2, fontSize = 14.sp) }
     }
@@ -167,20 +176,20 @@ private fun Detail(
                 ) { cover() }
                 Column(rise) {
                 Text(type, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Toggled)
-                Text(name, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text(name, Modifier.semantics { heading() }, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
                 by?.invoke()
                 Text(meta, fontSize = 13.sp, color = Dreepy.text2)
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WideBtn(Modifier.weight(1f), { if (current) env.act.player.toggle() else env.act.play(tracks) }, if (on) Ic.PlayerPause else Ic.PlayerPlay, if (on) "Pause" else "Play", enabled = tracks.isNotEmpty(), height = 46.dp)
-                    WideBtn(Modifier.weight(1f), { env.act.shuffle(tracks) }, Ic.ArrowsShuffle, "Shuffle", primary = true, enabled = tracks.isNotEmpty(), height = 46.dp)
-                    WideBtn(Modifier.width(52.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), height = 46.dp, tint = if (nav.selected != null) Color(0xFF4DA3FF) else null)
+                    WideBtn(Modifier.weight(1f), { if (current) env.act.player.toggle() else env.act.play(tracks) }, if (on) Ic.PlayerPause else Ic.PlayerPlay, if (on) "Pause" else "Play", enabled = tracks.isNotEmpty(), height = 48.dp)
+                    WideBtn(Modifier.weight(1f), { env.act.shuffle(tracks) }, Ic.ArrowsShuffle, "Shuffle", primary = true, enabled = tracks.isNotEmpty(), height = 48.dp)
+                    WideBtn(Modifier.width(52.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), height = 48.dp, tint = if (nav.selected != null) Color(0xFF4DA3FF) else null)
                 }
                 HorizontalDivider(color = Dreepy.border)
                 }
                 if (listing.size > 0) Row(rise, verticalAlignment = Alignment.CenterVertically) {
                     Text(section, Modifier.weight(1f).padding(start = 8.dp, top = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
-                    IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) }, size = 40.dp)
-                    IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) }, size = 40.dp)
+                    IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) })
+                    IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) })
                 }
             }
         }, footer = footer)
@@ -209,7 +218,7 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
         current = a.songs.any { it.id == currentId }, playing = playing, section = "Tracks",
         cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 12.dp, Ic.Disc, 80.dp) },
         by = {
-            Text(a.artist, Modifier.clickable { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 15.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.artist, Modifier.clickable(role = Role.Button) { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 15.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         actions = {
             val like = rememberLike(a.key)
@@ -238,7 +247,7 @@ private fun ArtistPage(env: Env, name: String, currentId: Long?, playing: Boolea
         actions = { IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.artistMenu(a) }) },
         footer = if (liked.isEmpty()) null else ({
             item(key = "liked-head", span = { GridItemSpan(maxLineSpan) }) {
-                Text("Liked Tracks", Modifier.padding(start = 8.dp, top = 28.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
+                Text("Liked tracks", Modifier.padding(start = 8.dp, top = 28.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
             }
             items(liked.size, key = { "liked${liked[it].id}" }, span = { GridItemSpan(maxLineSpan) }) { i ->
                 val t = liked[i]
@@ -269,7 +278,7 @@ private fun PlaylistPage(env: Env, id: Long?, currentId: Long?, playing: Boolean
     val listing = remember(env, rows, sorts) {
         env.listings.ownListing(
             if (id == null) "page:liked" else "page:playlist:$id", "Tracks", "Playlist order", rows, { it.song }, { it.at },
-            empty = if (id == null) "Songs you star appear here." else "Hold a song or album and choose Add to playlist.",
+            empty = if (id == null) "Star a song to add it here." else "Hold a song or album, then Add to playlist.",
             cell = { r, list, i ->
                 val base = env.listings.songCell(r.song, list, i, "${r.song.artist} • ${fmtTime(r.song.durationSec)}")
                 Cell(
@@ -311,11 +320,11 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
     }.ground().opaque().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.X, "Done editing", { nav.back() })
-            Text("Editing $name", Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Editing $name", Modifier.weight(1f).semantics { heading() }.padding(horizontal = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!liked) {
                 IconBtn(Ic.Pencil, "Rename playlist", { nav.nameBox = NameBox(p.id, p.name) })
                 IconBtn(Ic.Trash, "Delete playlist", {
-                    nav.confirm = ConfirmBox("Delete playlist?", "“${p.name}” is removed. Its songs stay in the library.", "Delete") { env.act.deletePlaylist(p.id) }
+                    nav.confirm = ConfirmBox("Delete “${p.name}”?", "Its songs stay in the library.", "Delete") { env.act.deletePlaylist(p.id) }
                 })
             }
         }
@@ -334,7 +343,7 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
                 Box(place.reorderRow(reorder, i).then(if (reorder.from == i) Modifier.background(Dreepy.bg3) else Modifier.ground())) {
                     CellView(Cell(r.song.title, r.song.artist, art = r.song, pick = {}), 2, current = false, picked = null, onPick = {}, onMenu = null, modifier = Modifier.padding(start = 8.dp), end = {
                         IconBtn(Ic.X, "Remove ${r.song.title}", { env.act.removeFromPlaylist(p, r.at) }, color = Dreepy.text2)
-                        DragHandle(reorder, i, rows.size, 0, rowPx, "Move ${r.song.title}") { from, to ->
+                        DragHandle(reorder, i, rows.size, 0, rowPx, "Move ${r.song.title}", { nav.menu = it }) { from, to ->
                             if (from in rows.indices && to in rows.indices) env.act.moveInPlaylist(p, rows[from].at, rows[to].at)
                         }
                     })

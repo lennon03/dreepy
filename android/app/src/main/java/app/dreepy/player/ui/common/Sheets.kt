@@ -67,6 +67,12 @@ import app.dreepy.player.library.LibraryViews
 import app.dreepy.player.ui.theme.Dreepy
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 
 /** A sheet from the bottom over a shade: menus, the name box, the confirm dialog. It can be dragged away. */
 @Composable
@@ -100,8 +106,8 @@ fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Com
                             change.consume()
                             scope.launch { drag.snapTo((drag.value + amount).coerceAtLeast(0f)) }
                         }
-                    }.navigationBarsPadding().imePadding().padding(horizontal = 8.dp).padding(bottom = 8.dp)
-                    .semantics { contentDescription = label },
+                    }.navigationBarsPadding().imePadding().sideInsets().padding(horizontal = 8.dp).padding(bottom = 8.dp)
+                    .semantics { paneTitle = label },
             ) {
                 Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF545459)))
                 kept?.let { content(it) }
@@ -111,7 +117,9 @@ fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Com
 }
 
 @Composable
-private fun PickRow(label: String, icon: Ic?, onClick: () -> Unit, color: Color = Dreepy.text, end: String = "", shake: Boolean = false) {
+private fun PickRow(
+    label: String, icon: Ic?, onClick: () -> Unit, color: Color = Dreepy.text, end: String = "", shake: Boolean = false, checked: Boolean = false,
+) {
     // "press again": two shakes of the head
     val at = remember { Animatable(0f) }
     val shakes = LocalMotion.current[Anim.MESSAGES]
@@ -122,7 +130,9 @@ private fun PickRow(label: String, icon: Ic?, onClick: () -> Unit, color: Color 
         }
     }
     Row(
-        Modifier.graphicsLayer { translationX = at.value * density }.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.graphicsLayer { translationX = at.value * density }.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
+            // "tap again" is said aloud
+            .semantics { if (checked) selected = true; if (shake) liveRegion = LiveRegionMode.Polite }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -134,7 +144,7 @@ private fun PickRow(label: String, icon: Ic?, onClick: () -> Unit, color: Color 
 
 @Composable
 private fun Title(text: String) =
-    Text(text, Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(text, Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 
 @Composable
 private fun MenuSheet(nav: Nav) {
@@ -155,6 +165,7 @@ private fun MenuSheet(nav: Nav) {
                     },
                     color = if (armed === item) Dreepy.error else Dreepy.text,
                     shake = armed === item,
+                    checked = item.checked,
                 )
             }
         }
@@ -167,7 +178,7 @@ private fun AddToSheet(nav: Nav, act: Actions, data: LibraryViews) {
         Title("Add to playlist")
         LazyColumn {
             item {
-                PickRow("New Playlist", Ic.Plus, {
+                PickRow("New playlist", Ic.Plus, {
                     nav.addTo = null
                     nav.nameBox = NameBox(null, add = ids)
                 })
@@ -225,7 +236,7 @@ private fun NameSheet(nav: Nav, act: Actions) {
 private fun ConfirmSheet(nav: Nav) {
     Sheet(nav.confirm, { nav.confirm = null }, "Confirm") { box ->
         Title(box.title)
-        Text(box.message, Modifier.padding(horizontal = 12.dp), color = Dreepy.text2, fontSize = 14.sp)
+        if (box.message.isNotEmpty()) Text(box.message, Modifier.padding(horizontal = 12.dp), color = Dreepy.text2, fontSize = 14.sp)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             DialogButton("Cancel", { nav.confirm = null })

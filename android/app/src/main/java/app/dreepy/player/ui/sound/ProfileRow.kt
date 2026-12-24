@@ -39,7 +39,7 @@ fun ProfileRow(graph: AppGraph, now: Now) {
                 "Duplicate" to if (canAdd) ({ graph.sound.changeProfile { duplicateProfile(it, newId()) }; naming = true }) else null,
                 "Rename…" to if (builtIn) null else ({ naming = true }),
                 "Remove…" to if (builtIn) null else ({
-                    confirm(Confirm("Remove profile", "Remove the profile \"${active?.name}\"?", "Remove") { graph.sound.changeProfile { removeProfile(it) } })
+                    confirm(Confirm("Remove profile", "Remove “${active?.name}”?", "Remove") { graph.sound.changeProfile { removeProfile(it) } })
                 }),
             ),
         )
@@ -61,7 +61,7 @@ fun NameDialog(title: String, initial: String, onDone: () -> Unit, onName: (Stri
         onDismissRequest = onDone,
         title = { Text(title) },
         text = { OutlinedTextField(text, { text = it.take(100) }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { if (text.isNotBlank()) onName(text.trim()); onDone() }) { Text("Save") } },
+        confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onName(text.trim()); onDone() }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
     )
 }

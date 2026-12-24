@@ -181,7 +181,7 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
 
     private fun groupListing(view: String, title: String, groups: List<SongGroup>, icon: Ic?, empty: String) = rows(
         view, title, groups,
-        listOf(Col("name", "Name", { it.name }, { it.name }), Col("tracks", "# of Tracks", { it.songs.size.toString() }, { it.songs.size })),
+        listOf(Col("name", "Name", { it.name }, { it.name }), Col("tracks", "Tracks", { it.songs.size.toString() }, { it.songs.size })),
         "name", { it.key }, { it.songs }, setOf("name"),
         { g ->
             Cell(
@@ -203,8 +203,8 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
     )
     private val artistCols = listOf<Col<Artist>>(
         Col("name", "Name", { it.name }, { it.name }),
-        Col("albums", "# of Albums", { it.albums.size.toString() }, { it.albums.size }),
-        Col("tracks", "# of Tracks", { it.songCount.toString() }, { it.songCount }),
+        Col("albums", "Albums", { it.albums.size.toString() }, { it.albums.size }),
+        Col("tracks", "Tracks", { it.songCount.toString() }, { it.songCount }),
     )
 
     private fun albumCell(a: Album) = Cell(
@@ -251,7 +251,7 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
         val cols = listOf<Col<PlaylistRow>>(
             Col("made", "Date created", { "" }, { if (it.name == LIKED) -1L else it.p!!.id }),
             Col("name", "Name", { it.name }, { it.name }),
-            Col("tracks", "# of Tracks", { it.n.toString() }, { it.n }),
+            Col("tracks", "Tracks", { it.n.toString() }, { it.n }),
         )
         val key = { x: PlaylistRow -> ("p${x.p?.id ?: "liked"}") as Any }
         val songs = { x: PlaylistRow -> x.p?.let(::songsOf) ?: emptyList() }
@@ -269,7 +269,7 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
         val out = if (own) inOwnOrder(view, "Playlists", "Relevance", all, cols.drop(1), key, songs, setOf("name"), cell)
         else rows(view, "Playlists", all, cols, "made", key, songs, setOf("name"), cell)
         if (only != null) return out
-        val new = Cell(title = "New Playlist", icon = Ic.Plus, pick = { nav.nameBox = NameBox(null) })
+        val new = Cell(title = "New playlist", icon = Ic.Plus, pick = { nav.nameBox = NameBox(null) })
         return Listing(
             out.view, out.title, out.size + 1, { if (it == out.size) "new" else out.key(it) },
             { if (it == out.size) new else out.cell(it) }, out.songs, out.sorts, out.by, out.desc, null,
@@ -354,13 +354,13 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
     private companion object {
         val ICONS = mapOf(ListId.FOLDERS to Ic.FolderSearch, ListId.GENRES to Ic.Guitar, ListId.YEARS to Ic.Sparkle, ListId.COMPOSERS to Ic.Pencil)
         val EMPTY = mapOf(
-            ListId.GENRES to "No song says its genre.",
-            ListId.YEARS to "No song says its year.",
-            ListId.COMPOSERS to "No composers yet. They are read from the songs' tags: songs scanned before need a rescan (Library settings).",
+            ListId.GENRES to "No genres in your songs’ tags.",
+            ListId.YEARS to "No years in your songs’ tags.",
+            ListId.COMPOSERS to "No composer tags. Rescan in Library settings.",
             ListId.FOLDERS to "No folders.",
-            ListId.MOST to "Nothing yet. Plays are counted from now on, once half a song (or 4 minutes) has been heard.",
-            ListId.RECENT to "Nothing yet. A song appears here once half of it (or 4 minutes) has been heard.",
-            ListId.LONG to "No songs of 10 minutes or more.",
+            ListId.MOST to "Nothing yet. A play counts after half a song or 4\u00a0min.",
+            ListId.RECENT to "Nothing yet. Songs show after half or 4\u00a0min played.",
+            ListId.LONG to "No songs of 10\u00a0minutes or more.",
         )
     }
 }

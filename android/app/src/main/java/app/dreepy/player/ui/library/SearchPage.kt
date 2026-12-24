@@ -80,6 +80,11 @@ import app.dreepy.player.ui.common.opaque
 import app.dreepy.player.ui.theme.Dreepy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.material3.minimumInteractiveComponentSize
 
 /** Search, full screen: back and the field, filter chips, grouped results. */
 @Composable
@@ -96,7 +101,7 @@ fun SearchPage(env: Env, currentId: Long?) {
         snapshotFlow { nav.query }.collectLatest { delay(80); terms = searchTerms(it) }
     }
     Column(
-        Modifier.fillMaxSize().graphicsLayer {
+        Modifier.fillMaxSize().semantics { paneTitle = "Search" }.graphicsLayer {
             // only when Back would close the search itself
             val v = if (nav.selected == null && nav.menu == null) peek.value else 0f
             translationX = v * .2f * size.width
@@ -107,7 +112,7 @@ fun SearchPage(env: Env, currentId: Long?) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
             Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = .08f)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                if (nav.query.isEmpty()) Text("Search your library", color = Dreepy.textOff, fontSize = 16.sp)
+                if (nav.query.isEmpty()) Text("Search your library…", color = Dreepy.textOff, fontSize = 16.sp)
                 BasicTextField(
                     nav.query, { nav.query = it }, Modifier.fillMaxWidth().focusRequester(field).semantics { contentDescription = "Search" },
                     singleLine = true, textStyle = TextStyle(color = Dreepy.text, fontSize = 16.sp), cursorBrush = SolidColor(Dreepy.accent),
@@ -115,13 +120,13 @@ fun SearchPage(env: Env, currentId: Long?) {
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                 )
             }
-            if (nav.query.isNotEmpty()) IconBtn(Ic.X, "Clear search", { nav.query = ""; runCatching { field.requestFocus() } }, size = 40.dp, iconSize = 18.dp)
+            if (nav.query.isNotEmpty()) IconBtn(Ic.X, "Clear search", { nav.query = ""; runCatching { field.requestFocus() } }, iconSize = 18.dp)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (k in Kind.entries) {
                 val on = nav.filter == k
                 Row(
-                    Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).popFill(on, Dreepy.bg3, 17.dp)
+                    Modifier.minimumInteractiveComponentSize().height(34.dp).clip(RoundedCornerShape(17.dp)).popFill(on, Dreepy.bg3, 17.dp)
                         .border(1.dp, if (on) Toggled else Color.White.copy(alpha = .12f), RoundedCornerShape(17.dp))
                         .clickable(role = Role.Tab) { nav.selected = null; nav.filter = if (on) null else k }
                         .semantics { selected = on }.padding(horizontal = 14.dp),
@@ -190,8 +195,8 @@ private fun Results(env: Env, terms: List<String>, filter: Kind?, currentId: Lon
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
                 Heading(alone.title, Modifier.weight(1f))
-                IconBtn(Ic.Selector, "Sort", { focus.clearFocus(); nav.menu = sortMenu(env, alone) }, size = 40.dp)
-                IconBtn(Ic.LayoutGrid, "View", { focus.clearFocus(); nav.menu = viewMenu(env, alone) }, size = 40.dp)
+                IconBtn(Ic.Selector, "Sort", { focus.clearFocus(); nav.menu = sortMenu(env, alone) })
+                IconBtn(Ic.LayoutGrid, "View", { focus.clearFocus(); nav.menu = viewMenu(env, alone) })
             }
             ListActions(env, alone.songs, alone.size)
             ZoomList(alone, nav, currentId, Modifier.weight(1f), rememberLazyGridState())
@@ -201,7 +206,7 @@ private fun Results(env: Env, terms: List<String>, filter: Kind?, currentId: Lon
 
 @Composable
 private fun Heading(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
+    Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
 
 /** Unfiltered: each group sorts by itself. */
 @Composable
@@ -222,9 +227,9 @@ private fun Grouped(env: Env, results: app.dreepy.player.library.SearchResults?,
     val list = rememberLazyListState()
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focus.clearFocus() }
     if (groups.isEmpty()) {
-        Text(
-            if (results == null) "Artists, albums, tracks and playlists" else "No results",
-            Modifier.fillMaxWidth().padding(48.dp), color = Dreepy.text2, fontSize = 14.sp, textAlign = TextAlign.Center,
+        if (results != null) Text(
+            "No results",
+            Modifier.fillMaxWidth().padding(48.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.text2, fontSize = 14.sp, textAlign = TextAlign.Center,
         )
         return
     }
@@ -235,7 +240,7 @@ private fun Grouped(env: Env, results: app.dreepy.player.library.SearchResults?,
                     if (n > 0) HorizontalDivider(color = Dreepy.border)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
                         Heading(group.title, Modifier.weight(1f))
-                        IconBtn(Ic.Selector, "Sort ${group.title.lowercase()}", { focus.clearFocus(); nav.menu = sortMenu(env, group) }, size = 40.dp)
+                        IconBtn(Ic.Selector, "Sort ${group.title.lowercase()}", { focus.clearFocus(); nav.menu = sortMenu(env, group) })
                     }
                     if (group.view == "search:all:tracks") ListActions(env, group.songs, group.size)
                 }

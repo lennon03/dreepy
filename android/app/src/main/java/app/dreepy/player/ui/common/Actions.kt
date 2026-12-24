@@ -34,7 +34,7 @@ class Actions(
                 throw e
             } catch (e: Exception) {
                 Log.w("Dreepy", what, e)
-                nav.message = "$what: ${e.message ?: "failed"}"
+                nav.message = "$what: ${e.message ?: "try again"}"
             }
         }
     }
@@ -100,7 +100,23 @@ class Actions(
     }
 
     fun removeFromPlaylist(p: Playlist, at: Int) = keep("Could not remove") {
+        val gone = p.songIds.getOrNull(at) ?: return@keep
         library.setPlaylistSongs(p.id, p.songIds.filterIndexed { i, _ -> i != at })
+        nav.undo = Undo("Removed from ${p.name}") {
+            val now = songsOfPlaylist(p.id)?.toMutableList() ?: return@Undo
+            now.add(at.coerceAtMost(now.size), gone)
+            keep("Could not undo") { library.setPlaylistSongs(p.id, now) }
+        }
+    }
+
+    /** Takes a song out of the queue; Undo puts it back where it was. */
+    private fun removeFromQueue(song: Song, index: Int) {
+        player.removeAt(index)
+        nav.undo = Undo("Removed from the queue") {
+            player.addToQueue(listOf(song))
+            val end = player.state.value.queue.lastIndex
+            if (index < end) player.move(end, index)
+        }
     }
 
     fun toggleLike(ids: List<Long>) = keep("Could not like") { library.toggleLiked(ids) }
@@ -176,10 +192,10 @@ class Actions(
 
     fun queueMenu(song: Song, index: Int): Menu = goItems(song).reversed() + listOf(
         null, addItem(listOf(song)), likeItem(listOf(song)), null,
-        MenuItem("Remove", Ic.X) { player.removeAt(index) },
+        MenuItem("Remove", Ic.X) { removeFromQueue(song, index) },
     )
 
-    fun repeatMenu(): Menu = listOf(Repeat.OFF to "Off", Repeat.ALL to "Repeat", Repeat.ONE to "Repeat One").map { (id, label) ->
+    fun repeatMenu(): Menu = listOf(Repeat.OFF to "Off", Repeat.ALL to "Repeat", Repeat.ONE to "Repeat one").map { (id, label) ->
         MenuItem(label, checked = player.state.value.repeat == id) { player.setRepeat(id) }
     }
 

@@ -63,6 +63,8 @@ import app.dreepy.player.ui.player.Queue
 import app.dreepy.player.ui.player.SeekBar
 import app.dreepy.player.ui.player.VolumeRow
 import app.dreepy.player.ui.sound.UiPrefs
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 
 private val PLAIN = Color(0xFF121213)
 
@@ -128,14 +130,14 @@ fun Theatre(env: Env, state: PlayerState, history: List<Song>, position: () -> P
             }
             val scope = Parts(env, state, t, history, position, volume, prefs)
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconBtn(Ic.Minimize, "Exit theatre mode", { nav.theatre = false }, iconSize = 18.dp)
                     Spacer(Modifier.weight(1f))
                     val lyricsOn = if (single) shown == TheatreLayout.Panel.LYRICS else nav.theatreLyrics
                     val queueOn = if (single) shown == TheatreLayout.Panel.QUEUE else nav.theatreQueue
-                    if (single) IconBtn(Ic.Disc, "Album art", { show(false, false) }, iconSize = 18.dp, color = if (shown == null) Toggled else Color.White)
-                    IconBtn(Ic.Microphone2, "Theatre lyrics", { if (single) show(false, !lyricsOn) else show(nav.theatreQueue, !nav.theatreLyrics) }, iconSize = 18.dp, color = if (lyricsOn) Toggled else Color.White)
-                    IconBtn(Ic.Playlist, "Theatre queue", { if (single) show(!queueOn, false) else show(!nav.theatreQueue, nav.theatreLyrics) }, iconSize = 18.dp, color = if (queueOn) Toggled else Color.White)
+                    if (single) IconBtn(Ic.Disc, "Album art", { show(false, false) }, iconSize = 18.dp, on = shown == null, color = if (shown == null) Toggled else Color.White)
+                    IconBtn(Ic.Microphone2, "Theatre lyrics", { if (single) show(false, !lyricsOn) else show(nav.theatreQueue, !nav.theatreLyrics) }, iconSize = 18.dp, on = lyricsOn, color = if (lyricsOn) Toggled else Color.White)
+                    IconBtn(Ic.Playlist, "Theatre queue", { if (single) show(!queueOn, false) else show(!nav.theatreQueue, nav.theatreLyrics) }, iconSize = 18.dp, on = queueOn, color = if (queueOn) Toggled else Color.White)
                 }
                 val pad = layout.padding.dp
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = pad, end = pad, bottom = pad, top = pad / 2)) {
@@ -186,7 +188,7 @@ private class Parts(
     fun Art(size: Float) {
         Cover(
             t, 1024,
-            Modifier.size(size.dp).clickable {
+            Modifier.size(size.dp).clickable(role = Role.Button) {
                 env.nav.theatre = false
                 env.nav.closeNow()
                 env.act.goAlbum(t)
@@ -200,14 +202,14 @@ private class Parts(
         val liked = t.id in env.data.liked
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(t.title, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.title, Modifier.semantics { heading() }, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val measuring = state.measuring
                 Text(
                     state.error ?: if (measuring != null) "Measuring loudness…" else t.artist, fontSize = 17.sp,
-                    color = Color.White.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike" else "Like", { env.act.toggleLike(listOf(t.id)) }, color = if (liked) Toggled else Color.White.copy(alpha = .66f))
+            IconBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike" else "Like", { env.act.toggleLike(listOf(t.id)) }, color = if (liked) Toggled else Color.White.copy(alpha = .75f))
         }
     }
 
@@ -225,13 +227,14 @@ private class Parts(
         val player = env.act.player
         if (withInfo) Box(Modifier.height(60.dp), contentAlignment = Alignment.CenterStart) { Info() }
         SeekBar(env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, true, { player.seek(it) }) {}
-        Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.ArrowsShuffle, "Shuffle", { player.setShuffle(!state.shuffle) }, iconSize = 18.dp, color = if (state.shuffle) Toggled else Color.White)
+        Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Ic.ArrowsShuffle, "Shuffle", { player.setShuffle(!state.shuffle) }, iconSize = 18.dp, on = state.shuffle, color = if (state.shuffle) Toggled else Color.White)
             IconBtn(Ic.PlayerTrackPrev, "Previous track", { turns.ask(-1); player.prev() }, size = 48.dp, iconSize = 26.dp, nudge = -1)
             IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { player.toggle() }, size = 64.dp, iconSize = 36.dp)
             IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); player.next() }, size = 48.dp, iconSize = 26.dp, nudge = 1)
             IconBtn(
-                if (state.repeat == Repeat.ONE) Ic.RepeatOnce else Ic.Repeat, "Repeat", { env.act.cycleRepeat() }, iconSize = 18.dp,
+                if (state.repeat == Repeat.ONE) Ic.RepeatOnce else Ic.Repeat,
+                when (state.repeat) { Repeat.OFF -> "Repeat: Off"; Repeat.ALL -> "Repeat"; Repeat.ONE -> "Repeat one" }, { env.act.cycleRepeat() }, iconSize = 18.dp,
                 color = if (state.repeat != Repeat.OFF) Toggled else Color.White,
             )
         }

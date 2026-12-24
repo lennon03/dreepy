@@ -72,6 +72,10 @@ import app.dreepy.player.ui.common.ms
 import app.dreepy.player.ui.sound.SettingsPage
 import app.dreepy.player.ui.theme.Dreepy
 import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 
 /** The library: its front page (a row per view) and the lists, each with a big title and a glass group of buttons. */
 @Composable
@@ -113,7 +117,7 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, scan: ScanStat
         ) {
             if (list != null) CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
             Text(
-                listing?.title ?: "Library", Modifier.weight(1f), fontSize = if (list == null) 32.sp else 20.sp,
+                listing?.title ?: "Library", Modifier.weight(1f).semantics { heading() }, fontSize = if (list == null) 32.sp else 20.sp,
                 lineHeight = if (list == null) 40.sp else 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -131,8 +135,8 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, scan: ScanStat
                 ) })
             }
         }
-        if (scan.running) Text("Scanning ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}", Modifier.padding(start = 20.dp, bottom = 6.dp), fontSize = 12.sp, color = Dreepy.text2)
-        if (scan.error != null) Text(scan.error, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp), fontSize = 12.sp, color = Dreepy.error)
+        if (scan.running) Text("Scanning… ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}", Modifier.padding(start = 20.dp, bottom = 6.dp), fontSize = 12.sp, color = Dreepy.text2)
+        if (scan.error != null) Text(scan.error, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp, color = Dreepy.error)
         when {
             env.data.songs.isEmpty() && (noFolders || !scan.running) -> Empty(env, scan)
             list == null -> Front(env, hasSong)
@@ -156,7 +160,7 @@ private fun Front(env: Env, hasSong: Boolean) {
             val tiles = LocalTiles.current
             val star = remember { arrayOfNulls<LayoutCoordinates>(1) }
             Row(
-                Modifier.fillMaxWidth().height(54.dp).press(source, .985f).clickable(source, LocalIndication.current) {
+                Modifier.fillMaxWidth().height(54.dp).press(source, .985f).clickable(source, LocalIndication.current, role = Role.Button) {
                     val from = if (opens) tiles?.rect(star[0]) else null
                     if (from != null) hero?.aim(Launch(null, l.icon, false, from, star))
                     when (l) {
@@ -208,10 +212,10 @@ private fun Empty(env: Env, scan: ScanState) {
         translationY = (1f - up.value) * 12.dp.toPx()
     }
     Column(Modifier.fillMaxSize().then(arrive).padding(bottom = LocalDock.current), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Text(if (scan.running) "Scanning your music..." else "No music yet.", fontSize = 14.sp, color = Dreepy.text2)
-        if (!scan.running) WideBtn(onClick = add, icon = Ic.CirclePlus, text = "Add Folders", primary = true, height = 44.dp)
+        Text(if (scan.running) "Scanning…" else "No music yet.", fontSize = 14.sp, color = Dreepy.text2)
+        if (!scan.running) WideBtn(onClick = add, icon = Ic.CirclePlus, text = "Add folders", primary = true)
         Text(
-            "Settings", Modifier.clickable { env.nav.openSettings(SettingsPage.LIBRARY) }.padding(12.dp).semantics { contentDescription = "Library settings" },
+            "Settings", Modifier.clickable(role = Role.Button) { env.nav.openSettings(SettingsPage.LIBRARY) }.padding(16.dp).semantics { contentDescription = "Library settings" },
             fontSize = 13.sp, color = Dreepy.accent,
         )
     }

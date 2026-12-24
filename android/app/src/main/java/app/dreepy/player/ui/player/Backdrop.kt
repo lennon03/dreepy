@@ -33,7 +33,7 @@ private fun colorsOf(image: ImageBitmap): List<Color> = try {
     val source = image.asAndroidBitmap()
     val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
     val small = Bitmap.createScaledBitmap(soft, 3, 3, true)
-    listOf(cell(small.getPixel(0, 0), 112f), cell(small.getPixel(2, 1), 96f), cell(small.getPixel(1, 2), 38f))
+    listOf(cell(small.getPixel(0, 0), 92f), cell(small.getPixel(2, 1), 80f), cell(small.getPixel(1, 2), 38f))
 } catch (e: IllegalArgumentException) {
     PLAIN
 }

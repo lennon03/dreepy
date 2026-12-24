@@ -42,6 +42,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dreepy.player.head.HeadSession
 import app.dreepy.player.head.HeadState
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import app.dreepy.player.ui.common.sideInsets
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
 
 /**
  * The phone as a head tracker, over everything else: it listens and streams only while this is in front, and keeps the
@@ -88,16 +98,16 @@ fun HeadTracker(onBack: () -> Unit) {
 
 @Composable
 fun HeadPage(state: HeadState, dim: Boolean, onDim: (Boolean) -> Unit, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Dreepy.frame).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Dreepy.frame).statusBarsPadding().navigationBarsPadding().sideInsets().semantics { paneTitle = "Head tracking" }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clickable(onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
                 Text("‹", fontSize = 30.sp, color = Dreepy.text2)
             }
-            Text("Head tracking", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Head tracking", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val error = state.error
-            if (error != null) Text(error, color = Dreepy.error)
+            if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error)
             else if (state.address.isEmpty()) Text("Starting…", color = Dreepy.text2)
             else {
                 Text("On the computer, connect to", color = Dreepy.text2)
@@ -107,16 +117,19 @@ fun HeadPage(state: HeadState, dim: Boolean, onDim: (Boolean) -> Unit, onBack: (
                 Text(
                     if (state.computer.isEmpty()) "Waiting for the computer" else "Connected to ${state.computer}",
                     color = if (state.computer.isEmpty()) Dreepy.text2 else Dreepy.good,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Medium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             Text(
-                "Fix the phone to your head or headphones, then press \"I'm facing straight ahead\" on the computer. Keep this screen open.",
+                "Strap the phone to your head or headphones, then press “I’m facing straight ahead” on the computer. Keep this screen open.",
                 color = Dreepy.textOff, fontSize = 13.sp,
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                Modifier.fillMaxWidth().toggleable(dim, role = Role.Switch, onValueChange = onDim).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text("Dim the screen")
-                Switch(dim, onDim, Modifier.semantics { contentDescription = "Dim the screen" })
+                Switch(dim, null)
             }
         }
     }

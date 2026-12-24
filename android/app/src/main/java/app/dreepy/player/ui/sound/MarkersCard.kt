@@ -77,8 +77,8 @@ private fun MarkerList(graph: AppGraph, now: Now, start: (String) -> Unit) {
             val (lo, hi) = markerBounds(s.markers, m.id)
             // the quietest marker (0%) and the one that sets flat (the top) are fixed in %: they are measured
             val fixedWhy = when {
-                list.first().id == m.id -> "The quietest marker is 0%. Press Measure to change it."
-                s.gear.flatAtMarker == m.id -> "This marker sets the top of the scale."
+                list.first().id == m.id -> "Always 0%. Change it with Measure."
+                s.gear.flatAtMarker == m.id -> "Top of the scale."
                 else -> null
             }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -86,7 +86,7 @@ private fun MarkerList(graph: AppGraph, now: Now, start: (String) -> Unit) {
                 Text(m.name, Modifier.weight(1f), color = markColor(m), fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { renaming = m }) { Text("Rename") }
                 TextButton(onClick = {
-                    confirm(Confirm("Remove marker", "Remove the marker \"${m.name}\"?", "Remove") {
+                    confirm(Confirm("Remove marker", "Remove “${m.name}”?", "Remove") {
                         graph.sound.update { setMarkers(it, it.markers.filter { x -> x.id != m.id }) }
                     })
                 }) { Text("Remove") }
@@ -114,8 +114,8 @@ private fun MarkerList(graph: AppGraph, now: Now, start: (String) -> Unit) {
         FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = s.markers.size < MAX_MARKERS, onClick = { graph.sound.update { addMarker(it.markers).let { m -> it.copy(markers = it.markers + m) } } }) { Text("Add marker") }
             OutlinedButton(onClick = {
-                confirm(Confirm("Default markers", "Replace your markers with the defaults?", "Replace") { graph.sound.update { setMarkers(it, DEFAULT_MARKERS) } })
-            }) { Text("Defaults") }
+                confirm(Confirm("Reset markers", "Replace your markers with the defaults?", "Replace") { graph.sound.update { setMarkers(it, DEFAULT_MARKERS) } })
+            }) { Text("Reset markers") }
             OutlinedButton(onClick = { inDb = !inDb }) { Text(if (inDb) "Edit in %" else "Edit in dB") }
         }
         Divider()
@@ -156,9 +156,9 @@ private fun MeasureCard(graph: AppGraph, now: Now, mark: Mark, end: () -> Unit) 
     val isTop = marksOf(s.markers).lastOrNull()?.id == mark.id
     val vol = s.playerVolumeDb
     val help = when {
-        isTop -> "Raise it slowly to the loudest you still enjoy, not the loudest possible."
-        mark.id == ZERO_ID -> "Turn it down to where you can only just hear it."
-        else -> "Set the volume to where you want \"${mark.name}\"."
+        isTop -> "Raise slowly to the loudest you enjoy, not the loudest possible."
+        mark.id == ZERO_ID -> "Turn down until you can just hear it."
+        else -> "Set the volume for “${mark.name}”."
     }
     Card {
         Block {
@@ -166,8 +166,8 @@ private fun MeasureCard(graph: AppGraph, now: Now, mark: Mark, end: () -> Unit) 
             Text("Test volume", style = Hint)
             ValueSlider("Test volume", vol, PLAYER_MIN_DB..0.0, { v -> graph.sound.update { it.copy(playerVolumeDb = Math.round(v).toDouble()) } }, text = playerVolumeText(vol))
             val scale = now.scale
-            if (sounding && level < lo) Note("Raise it ${scale.gap(lo - level)} more: ${if (isTop) "the loudest marker has to stay above the other markers" else "a marker cannot go any lower"}.")
-            if (sounding && level > hi) Note("Lower it ${scale.gap(level - hi)}: ${if (isTop) "a marker cannot go any higher" else "it has to be below the loudest marker"}.")
+            if (sounding && level < lo) Note("Raise ${scale.gap(lo - level)}: ${if (isTop) "it must stay above the other markers" else "lowest a marker can be"}.")
+            if (sounding && level > hi) Note("Lower ${scale.gap(level - hi)}: ${if (isTop) "highest a marker can be" else "it must be below the loudest"}.")
             if (!sounding) Note("Play a song, or the test song.")
             Button(
                 enabled = sounding && vol > PLAYER_MIN_DB && level >= lo && level <= hi,

@@ -36,6 +36,9 @@ import app.dreepy.player.ui.theme.Dreepy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 
 /** "+916" at the end of a mode: 9.1.6 virtual speakers. */
 fun isWide(mode: String) = mode.endsWith("+916")
@@ -48,8 +51,8 @@ private class Head(val name: String, val line: String, val size: String? = null)
 
 private val HEADS = mapOf(
     "binaural-dreepy" to Head("Dreepy head", "Natural. Start here"),
-    "binaural-ku100" to Head("KU100 head", "Studio dummy head, drier", "18 MB"),
-    "binaural-kemar" to Head("KEMAR head", "Lab dummy head", "18 MB"),
+    "binaural-ku100" to Head("KU100 head", "Studio dummy head, drier", "18\u00a0MB"),
+    "binaural-kemar" to Head("KEMAR head", "Lab dummy head", "18\u00a0MB"),
     "stereo" to Head("Stereo", "No 3D, for speakers"),
 )
 
@@ -97,7 +100,7 @@ fun SpatialPage(graph: AppGraph) {
             checking = false
         }
     }
-    SectionTitle("Atmos songs", "In 3D on headphones. Switch heads while a song plays.")
+    SectionTitle("Atmos songs", "3D on headphones")
     Card {
         fun says(m: String): String {
             val id = spatialHrtfId(m) ?: return ""
@@ -110,14 +113,14 @@ fun SpatialPage(graph: AppGraph) {
         fun row(m: String, name: String, line: String, end: @Composable () -> Unit = {}) {
             val say = says(m)
             SetRow(
-                name, sub = if (say.isEmpty()) line else "$line · $say", onClick = { choose(withWide(m, wide)) },
-                lead = { RadioButton(m == mode, null) }, modifier = Modifier.semantics { contentDescription = name },
+                name, sub = if (say.isEmpty()) line else "$line · $say",
+                lead = { RadioButton(m == mode, null) }, modifier = Modifier.selectable(m == mode, role = Role.RadioButton) { choose(withWide(m, wide)) },
             ) { end() }
         }
         for (m in spatialModes()) HEADS[m]?.let { row(m, it.name, it.line) }
         for (h in heads.own) row("binaural-${h.id}", h.name, "Your SOFA file") {
             TextButton(onClick = {
-                confirm(Confirm("Remove head model", "Remove \"${h.name}\"?", "Remove") {
+                confirm(Confirm("Remove head model", "Remove “${h.name}”?", "Remove") {
                     if (mode == "binaural-${h.id}") choose(withWide("binaural-dreepy", wide))
                     graph.heads.remove(h.id)
                 })
@@ -131,7 +134,7 @@ fun SpatialPage(graph: AppGraph) {
             Divider()
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Virtual speakers")
-                Text("9.1.6 adds wide and top middle speakers. Experimental", style = Hint)
+                Text("9.1.6 is experimental", style = Hint)
                 Segments(listOf(false to "7.1.4", true to "9.1.6"), wide, { choose(withWide(mode, it)) })
             }
         }
@@ -142,15 +145,15 @@ fun SpatialPage(graph: AppGraph) {
     if (failed != null) {
         Note(failed, Dreepy.error)
         if (id !in heads.ready) TextButton(onClick = { choose(picked) }) { Text("Try again") }
-    } else if (songs.isNotEmpty() && songs.none { it.spatial }) Text("There are no Atmos songs in your library yet.", Modifier.padding(4.dp), style = Hint)
+    } else if (songs.isNotEmpty() && songs.none { it.spatial }) Text("No Atmos songs yet.", Modifier.padding(4.dp), style = Hint)
     var tracking by rememberSaveable { mutableStateOf(false) }
     Card {
-        SetRow("Head tracking with the computer", sub = "This phone on your head tells the computer which way you face") {
-            OutlinedButton(onClick = { tracking = true }, modifier = Modifier.semantics { contentDescription = "Head tracking" }) { Text("Open") }
+        SetRow("Head tracking with the computer", sub = "Wear the phone as a head tracker") {
+            OutlinedButton(onClick = { tracking = true }, modifier = Modifier.semantics { contentDescription = "Head tracking" }) { Text("Start") }
         }
     }
     if (tracking) HeadTracker { tracking = false }
-    SectionTitle("Stereo songs", "Also Atmos songs played as Stereo.")
+    SectionTitle("Stereo songs", "Also Atmos played as Stereo")
     Card { RoomRows(graph) }
 }
 
@@ -169,19 +172,21 @@ fun RoomRows(graph: AppGraph) {
                 withContext(Dispatchers.Default) { impulseResponseInfo(wav) }
                 graph.room.set(name, wav)
             } catch (e: Exception) {
-                problem = e.message ?: "The file cannot be used."
+                problem = e.message ?: "That file cannot be used."
             }
         }
     }
+    val confirm = LocalConfirm.current
     SetRow(
         "Room file",
-        sub = room.name ?: "A room's sound for headphones (BRIR): a WAV with 4 channels, L to L, L to R, R to L, R to R.",
+        Modifier.toggleable(room.enabled, room.name != null, Role.Switch) { graph.room.setEnabled(it) },
+        sub = room.name ?: "A room for headphones: BRIR WAV, 4 or 2 channels",
     ) {
-        Switch(room.enabled, { graph.room.setEnabled(it) }, enabled = room.name != null, modifier = Modifier.semantics { contentDescription = "Room file" })
+        Switch(room.enabled, null, enabled = room.name != null)
     }
     androidx.compose.foundation.layout.Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { pick.open(context, arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("Load file") }
-        if (room.name != null) TextButton(onClick = { graph.room.remove() }) { Text("Remove") }
+        if (room.name != null) TextButton(onClick = { confirm(Confirm("Remove room file", "Remove “${room.name}”?", "Remove") { graph.room.remove() }) }) { Text("Remove") }
     }
     if (problem.isNotEmpty()) Note(problem, Dreepy.error, Modifier.padding(horizontal = 16.dp))
 }

@@ -124,7 +124,7 @@ fun MagicPage(graph: AppGraph) {
     val ready = follow && volume.available
     Card { ProfileRow(graph, now) }
     Card(Modifier.padding(top = 12.dp)) {
-        Text("Fits the bass and treble to your gear.", Modifier.padding(16.dp), style = Hint)
+        Text("Fits bass and treble to your gear. An estimate: your ears decide.", Modifier.padding(16.dp), style = Hint)
         Divider()
         // ----- 1: what you listen on -----
         val typed = StepGear(graph, now)
@@ -136,7 +136,7 @@ fun MagicPage(graph: AppGraph) {
             Text("2. Phone volume", style = MaterialTheme.typography.titleSmall)
             if (ready) Text("${Math.round(volume.scalar * 100)}% · ${level?.let { "about ${it.roundToInt()} dB at your ear" } ?: "silent"}", style = Hint)
             else if (!follow) OutlinedButton(onClick = { graph.sound.setFollowPhone(true) }) { Text("Follow phone volume") }
-            else Text("It cannot be read here.", style = Hint)
+            else Text("Phone volume unreadable.", style = Hint)
         }
         Divider()
         // ----- 3: the volume that sounds right -----
@@ -148,7 +148,6 @@ fun MagicPage(graph: AppGraph) {
                 Text("dB at your ear", Modifier.weight(1f), style = Hint)
                 NumberField(ref, MAGIC_MIN_DB..MAGIC_MAX_DB, 1.0, ::setRef, "Volume that sounds right, dB", 0)
             }
-            Text("Play music, set it, then take it.", style = Hint)
             OutlinedButton(enabled = ready && level != null, onClick = { setRef(level!!) }) { Text("Use the volume now") }
             var error by remember { mutableStateOf("") }
             Button(enabled = ready && !g.estimated, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -165,8 +164,6 @@ fun MagicPage(graph: AppGraph) {
             else if (!ready) Text("Needs step 2.", style = Hint)
         }
         Magic.last?.let { Result(graph, now, it) }
-        Divider()
-        Text("An estimate, it may be inaccurate. Your ears decide.", Modifier.padding(16.dp), style = Hint)
     }
 }
 
@@ -216,7 +213,6 @@ private fun StepGear(graph: AppGraph, now: Now): Boolean {
     androidx.compose.runtime.LaunchedEffect(follow) { if (follow && draft.value.isNotEmpty()) apply() }
     Block {
         Text("1. Your ${if (g.kind == app.dreepy.core.GearKind.IEM) "IEM" else gearName(g.kind).lowercase()} and amp", style = MaterialTheme.typography.titleSmall)
-        Text("Numbers you have", style = Hint)
         Segments(listOf("v" to "dB/Vrms", "mw" to "dB/mW", "max" to "Max dB"), how, { how = it })
         @Composable
         fun field(f: String, label: String, unit: String, range: ClosedFloatingPointRange<Double>, hint: String) {
@@ -226,18 +222,19 @@ private fun StepGear(graph: AppGraph, now: Now): Boolean {
                 Text(unit, style = Hint)
             }
         }
-        if (how == "max") field("max", "Loudest it plays", "dB", 60.0..180.0, "e.g. 118")
+        if (how == "max") field("max", "Loudest it plays", "dB", 60.0..180.0, "e.g. 118…")
         else {
-            if (how == "v") field("sens", "Sensitivity", "dB/Vrms", 60.0..160.0, "e.g. 121")
+            if (how == "v") field("sens", "Sensitivity", "dB/Vrms", 60.0..160.0, "e.g. 121…")
             else {
-                field("mw", "Sensitivity", "dB/mW", 50.0..150.0, "e.g. 106")
-                field("ohm", "Impedance", "Ω", 1.0..2000.0, "e.g. 32")
+                field("mw", "Sensitivity", "dB/mW", 50.0..150.0, "e.g. 106…")
+                field("ohm", "Impedance", "Ω", 1.0..2000.0, "e.g. 32…")
             }
-            field("vrms", "Amp output", "Vrms", 0.05..50.0, "e.g. 1")
+            field("vrms", "Amp output", "Vrms", 0.05..50.0, "e.g. 1…")
         }
         val t = typed()
-        val line = if (t != null) "Loudest: ${trimNumber(t.first)} dB" else if (!g.estimated) "Loudest: ${trimNumber(g.startingGainDb)} dB" else "From the spec sheets."
-        Text(line + (converted?.let { " · ${trimNumber(it)} dB/Vrms" } ?: ""), style = Hint)
+        val line = if (t != null) "Loudest: ${trimNumber(t.first)}\u00a0dB" else if (!g.estimated) "Loudest: ${trimNumber(g.startingGainDb)}\u00a0dB" else ""
+        val also = converted?.let { "${trimNumber(it)}\u00a0dB/Vrms" } ?: ""
+        if (line.isNotEmpty() || also.isNotEmpty()) Text(listOf(line, also).filter { it.isNotEmpty() }.joinToString(" · "), style = Hint)
     }
     return typed() != null
 }
@@ -274,7 +271,7 @@ private fun Result(graph: AppGraph, now: Now, run: MagicRun) {
                 Spark(was, isNow, groupColor(index))
             }
         }
-        Text("Curves: quiet to loud, grey is before." + if (!s.volumeEqEnabled) " Volume boost is off, so you do not hear it yet." else "", style = Hint)
+        Text("Curves run quiet to loud. Grey: before." + if (!s.volumeEqEnabled) " Volume boost is off, so you do not hear it yet." else "", style = Hint)
     }
 }
 

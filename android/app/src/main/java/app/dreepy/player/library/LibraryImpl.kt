@@ -214,7 +214,7 @@ class LibraryImpl internal constructor(
             runScan { report ->
                 for (f in folderRows.values.toList()) {
                     if (f.uri == SINGLES_URI) scanSingles(f, drop = true, report)
-                    else if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to \"${f.name}\"")
+                    else if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to “${f.name}”. Remove it and add it again.")
                     else scanFolder(f, complete = true, asked = true, report)
                 }
             }
@@ -229,7 +229,7 @@ class LibraryImpl internal constructor(
             runScan { report ->
                 val f = folderRows[id] ?: return@runScan
                 if (f.uri == SINGLES_URI) scanSingles(f, drop = true, report)
-                else if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to \"${f.name}\"")
+                else if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to “${f.name}”. Remove it and add it again.")
                 else scanFolder(f, complete = true, asked = false, report)
             }.join()
         }

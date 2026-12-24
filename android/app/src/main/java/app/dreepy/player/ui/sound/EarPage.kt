@@ -54,6 +54,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.stateDescription
 
 private const val MAX_DOTS = 20
 private const val NEXT_GAP_DB = 10.0
@@ -124,7 +125,7 @@ private fun EarPlot(graph: AppGraph, go: (Page) -> Unit) {
         if (cur != null && s.volumeEqEnabled) { EarSession.draft = newDraft(graph, player, now); open() }
     }
     if (!active || draft == null) {
-        if (draft != null || activeResult == null) Text("Set the bass and treble that sound right at a few volumes. Dreepy draws the curve through them.", Modifier.padding(4.dp), style = Hint)
+        if (draft != null || activeResult == null) Text("Set bass and treble by ear at a few volumes.", Modifier.padding(4.dp), style = Hint)
         if (cur == null && activeResult == null) Note("Play a song first.")
         OffNote(graph, now)
         when {
@@ -139,13 +140,13 @@ private fun EarPlot(graph: AppGraph, go: (Page) -> Unit) {
                                 if (d.loop != null && d.songId == cur.id) graph.player.setLoop(d.loop)
                                 open()
                             }
-                        }) { Text("Continue") }
+                        }) { Text("Continue editing") }
                         val confirm = LocalConfirm.current
                         OutlinedButton(onClick = {
                             val again = saved != null
                             confirm(Confirm(
                                 if (again) "Discard changes" else "Start over",
-                                if (again) "Discard the changes to this result? It keeps the dots it had." else "Throw away the unfinished Set by ear? Its dots are not saved.",
+                                if (again) "The saved dots stay." else "Its dots are not saved.",
                                 if (again) "Discard" else "Start over",
                             ) { EarSession.draft = null })
                         }) { Text(if (saved != null) "Discard changes" else "Start over") }
@@ -185,7 +186,7 @@ private fun ResultPicker(
     // runs `go` at once, or after asking when the draft has dots that are not saved
     fun guard(go: () -> Unit) {
         val d = EarSession.draft
-        if (d != null && d.plotted.isNotEmpty() && (d.editing == null || changed)) confirm(Confirm("Leave this one", "Its dots are not saved.", "Leave", go)) else go()
+        if (d != null && d.plotted.isNotEmpty() && (d.editing == null || changed)) confirm(Confirm("Leave unsaved?", "Its dots are not saved.", "Leave", go)) else go()
     }
     fun drop() { EarSession.draft = null; end() }
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -209,7 +210,7 @@ private fun ResultPicker(
                     },
                     activeResult?.let { r ->
                         "Delete" to {
-                            confirm(Confirm("Delete result", "Delete \"${earLabel(r)}\"? The sound in use stays.", "Delete") {
+                            confirm(Confirm("Delete result", "Delete “${earLabel(r)}”? The current sound stays.", "Delete") {
                                 graph.sound.update { it.copy(earResults = it.earResults.filter { x -> x.id != r.id }) }
                                 EarSession.activeId = null
                                 drop()
@@ -315,13 +316,13 @@ private fun EarFlow(graph: AppGraph, now: Now, player: PlayerState, draft: EarDr
     Card {
         Block {
             LevelPick(now, "Volume", lvl, scale.first, scale.second, reach.second, ::goLevel)
-            if (reach.second < scale.second - 0.5 && lvl > reach.second - 1) Text("The player is at its loudest. Turn up the phone volume to go further.", style = Hint)
+            if (reach.second < scale.second - 0.5 && lvl > reach.second - 1) Text("Turn up the phone volume to go louder.", style = Hint)
             OffNote(graph, now)
             if (cur != null && cur.trackGainDb == null) Note("This song could not be measured. Pick another one.")
-            if (groups.isEmpty()) Note("No group in this profile has a filter that is on and not 0 dB, so there is nothing to tune.")
+            if (groups.isEmpty()) Note("Nothing to tune: turn on a filter that is not 0\u00a0dB.")
 
             if (draft.step == "markers") {
-                Text(if (player.playing) "For each marker, move the volume until it fits the name, then press Set." else "Play the song. For each marker, move the volume until it fits the name, then press Set.")
+                Text(if (player.playing) "Set the volume to fit each name, then press Set." else "Play the song, set the volume to fit each name, then press Set.")
                 for (m in list) {
                     val (a, b) = markerBounds(s.markers, m.id)
                     val why = if (at < a) "Must be louder than ${list.getOrNull(list.size - 2)?.name}" else if (at > b) "Must be quieter than ${list.lastOrNull()?.name}" else ""
@@ -398,7 +399,7 @@ private fun EarFlow(graph: AppGraph, now: Now, player: PlayerState, draft: EarDr
                 } else ResponsePlot(s, now.track, lvl, override = override)
                 if (draft.plotted.isNotEmpty()) DotTable(now, draft, groups, lvl, reach.second, ::goLevel)
                 var filters by remember { mutableStateOf(false) }
-                TextButton(onClick = { filters = !filters }) { Text(if (filters) "Filters ▾" else "Filters ▸") }
+                TextButton(onClick = { filters = !filters }, modifier = Modifier.semantics { contentDescription = "Filters"; stateDescription = if (filters) "Shown" else "Hidden" }) { Text(if (filters) "Filters ▾" else "Filters ▸") }
                 if (filters) GroupList(graph, now, byEar = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Button(enabled = missing.isEmpty(), onClick = ::use) { Text("Use this sound") }
@@ -436,9 +437,9 @@ fun HoldChip(label: String, held: Boolean, onHeld: (Boolean) -> Unit) {
     val change by rememberUpdatedState(onHeld)
     DisposableEffect(Unit) { onDispose { change(false) } }
     Box(
-        Modifier.clip(RoundedCornerShape(20.dp)).background(if (held) Dreepy.primary else Dreepy.bg3).heightIn(min = 40.dp)
+        Modifier.clip(RoundedCornerShape(20.dp)).background(if (held) Dreepy.primary else Dreepy.bg3).heightIn(min = 48.dp)
             .semantics { contentDescription = label }
-            .pointerInput(Unit) { detectTapGestures(onPress = { change(true); tryAwaitRelease(); change(false) }) }
+            .holdable(held) { change(it) }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = MaterialTheme.typography.labelLarge) }
@@ -468,6 +469,7 @@ private fun PlayButtons(graph: AppGraph, player: PlayerState) {
 
 @Composable
 private fun DotTable(now: Now, draft: EarDraft, groups: List<VolumeGroup>, lvl: Double, limit: Double, goLevel: (Double) -> Unit) {
+    val confirm = LocalConfirm.current
     Column {
         for (p in draft.plotted) {
             val here = same(lvl, p.levelDb)
@@ -476,10 +478,10 @@ private fun DotTable(now: Now, draft: EarDraft, groups: List<VolumeGroup>, lvl: 
                     val t = now.scale.text(p.levelDb)
                     Text(if (p.name == t || p.name.endsWith("%")) t else "${p.name} $t", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     TextButton(enabled = !here && p.levelDb <= limit + 0.5, onClick = { goLevel(p.levelDb) }) { Text(if (here) "Here" else if (p.levelDb > lvl) "Turn up" else "Turn down") }
-                    TextButton(onClick = { EarSession.draft = draft.copy(plotted = draft.plotted.filter { it.levelDb != p.levelDb }) }, modifier = Modifier.semantics { contentDescription = "Remove the dot at $t" }) { Text("✕") }
+                    TextButton(onClick = { confirm(Confirm("Remove dot", "Remove the dot at $t?", "Remove") { EarSession.draft = draft.copy(plotted = draft.plotted.filter { it.levelDb != p.levelDb }) }) }, modifier = Modifier.semantics { contentDescription = "Remove the dot at $t" }) { Text("✕") }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (g in groups) p.boosts[g.id]?.let { Text("${g.name} ${sgn(it)} dB", style = Hint) }
+                    for (g in groups) p.boosts[g.id]?.let { Text("${g.name} ${sgn(it)}\u00a0dB", style = Hint) }
                 }
             }
         }

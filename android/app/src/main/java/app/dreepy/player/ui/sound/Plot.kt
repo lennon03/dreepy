@@ -11,7 +11,7 @@ import app.dreepy.player.ui.theme.Dreepy
 
 // Drawing bits the two plots share. Positions are in px; `dp` turns the web's sizes into them.
 
-val AxisStyle = TextStyle(color = Dreepy.text2, fontSize = 11.sp)
+val AxisStyle = TextStyle(color = Dreepy.text2, fontSize = 11.sp, fontFeatureSettings = "tnum")
 val GridColor = Color(0x33909099)
 
 enum class Anchor { START, MIDDLE, END }

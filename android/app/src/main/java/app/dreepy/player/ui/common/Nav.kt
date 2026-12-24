@@ -38,6 +38,9 @@ data class NameBox(val id: Long?, val value: String = "", val add: List<Long> = 
 
 data class ConfirmBox(val title: String, val message: String, val label: String, val run: () -> Unit)
 
+/** Something just removed, and the way to put it back. */
+class Undo(val message: String, val run: () -> Unit)
+
 /** What the library front page and lists remember across starts. */
 interface NavStore {
     fun read(key: String): String?
@@ -121,6 +124,8 @@ class Nav(private val store: NavStore = NavStore.None) {
 
     /** A short line said at the foot (a failure). */
     var message by mutableStateOf<String?>(null)
+    /** The last removal, while it can be taken back. */
+    var undo by mutableStateOf<Undo?>(null)
 
     /** The history's depth at a page opened from the search: Back from it returns to the search. */
     private var found = 0

@@ -37,6 +37,6 @@ public final class Formats {
     }
 
     public static String khz(int rate) {
-        return (rate % 1000 == 0 ? String.valueOf(rate / 1000) : String.valueOf(rate / 1000.0)) + " kHz";
+        return (rate % 1000 == 0 ? String.valueOf(rate / 1000) : String.format("%.1f", rate / 1000.0)) + "\u00a0kHz";
     }
 }

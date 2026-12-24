@@ -113,6 +113,14 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import app.dreepy.player.ui.common.sideInsets
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
 fun Root(graph: AppGraph, nav: Nav, onBackground: () -> Unit) {
@@ -190,7 +198,11 @@ fun Shell(
             nav.theatre = false
         }
     }
-    nav.message?.let { m -> LaunchedEffect(m) { delay(4000); nav.message = null } }
+    // long enough to read, and longer where the phone asks for more time
+    val access = LocalAccessibilityManager.current
+    fun stay(ms: Long, action: Boolean) = access?.calculateRecommendedTimeoutMillis(ms, containsText = true, containsControls = action) ?: ms
+    nav.message?.let { m -> LaunchedEffect(m) { delay(stay(4000, false)); nav.message = null } }
+    nav.undo?.let { u -> LaunchedEffect(u) { delay(stay(6000, true)); nav.undo = null } }
     // nothing open: the app goes to the background, it does not finish. The screens over this one register later and go first
     BackHandler { if (!nav.back()) onBackground() }
 
@@ -278,15 +290,18 @@ fun Shell(
                             },
                         ) {
                             Box(Modifier.fillMaxSize().onPlaced { tiles.anchor = it }) {
-                                Main(env, nav, scan, folders.isEmpty(), currentId, state.playing, hasSong, settingsScreen)
+                                Box(Modifier.fillMaxSize().sideInsets()) {
+                                    Main(env, nav, scan, folders.isEmpty(), currentId, state.playing, hasSong, settingsScreen)
+                                }
                                 HeroCover(hero)
                             }
                         }
                         if (!typing) CompositionLocalProvider(LocalBehind provides underDock) { Column(
-                            Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().padding(top = 6.dp, bottom = 8.dp),
+                            Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().sideInsets().padding(top = 6.dp, bottom = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            MessageBox(nav.message)
+                            // over Now Playing and theatre mode they are drawn there instead
+                            if (!nav.now && !nav.theatre) Notices(nav)
                             if (hasSong) MiniSlot(env, state, sheet, wanted && !leaving, motion.miniSlide)
                             BottomBar(env, hasSong)
                         } }
@@ -297,6 +312,7 @@ fun Shell(
                         Theatre(env, state, history, { position.value }, volume, prefs)
                     }
                     AddSongs(env)
+                    if (nav.now || nav.theatre) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().sideInsets().padding(bottom = 8.dp)) { Notices(nav) }
                     }
                     CompositionLocalProvider(LocalBehind provides underSheets) { Sheets(nav, act, data) }
                 }
@@ -305,11 +321,28 @@ fun Shell(
     }
 }
 
+/** A removal that can be taken back, and a failure. */
+@Composable
+private fun Notices(nav: Nav) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        nav.undo?.let { u ->
+            Row(
+                Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(u.message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TextButton({ nav.undo = null; u.run() }) { Text("Undo") }
+            }
+        }
+        MessageBox(nav.message)
+    }
+}
+
 /** The short line at the foot. It rises in and fades out, keeping its words while it goes. */
 @Composable
 private fun MessageBox(message: String?) {
     val box: @Composable (String) -> Unit = {
-        Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp), color = Dreepy.error, fontSize = 13.sp)
+        Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error, fontSize = 13.sp)
     }
     if (!LocalMotion.current[Anim.MESSAGES]) {
         message?.let { box(it) }

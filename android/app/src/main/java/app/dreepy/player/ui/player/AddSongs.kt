@@ -49,6 +49,9 @@ import app.dreepy.player.ui.common.Env
 import app.dreepy.player.ui.common.Ic
 import app.dreepy.player.ui.common.Sheet
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 
 private const val MOST = 60
 
@@ -67,17 +70,17 @@ fun AddSongs(env: Env) {
             added = added + s.id
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 8.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF16161A)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) Text("Search your library", color = Dreepy.textOff, fontSize = 16.sp)
+            if (query.isEmpty()) Text("Search your library…", color = Dreepy.textOff, fontSize = 16.sp)
             BasicTextField(
                 query, { query = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Search songs to add" }, singleLine = true,
                 textStyle = TextStyle(color = Dreepy.text, fontSize = 16.sp), cursorBrush = SolidColor(Dreepy.accent),
             )
         }
         LazyColumn {
-            if (songs.isEmpty()) item { Text("No results", Modifier.fillMaxWidth().padding(24.dp), color = Dreepy.text2) }
+            if (songs.isEmpty()) item { Text("No results", Modifier.fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.text2) }
             items(songs, key = { it.id }) { s ->
                 Row(
-                    Modifier.fillMaxWidth().height(60.dp).clickable { add(s) }.padding(start = 8.dp, end = 6.dp),
+                    Modifier.fillMaxWidth().height(60.dp).clickable(role = Role.Button) { add(s) }.padding(start = 8.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {

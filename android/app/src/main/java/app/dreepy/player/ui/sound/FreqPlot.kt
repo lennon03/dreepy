@@ -85,7 +85,7 @@ fun FreqPlot(
             }
             label(measure, "dB", x0 - 6.dp.toPx(), top - 6.dp.toPx(), Anchor.END)
             for (f in listOf(100.0, 1000.0, 10000.0)) drawLine(GridColor, Offset(logX(f, x0, w), top), Offset(logX(f, x0, w), bottom))
-            for ((f, t) in listOf(20.0 to "20", 100.0 to "100 Hz", 1000.0 to "1 kHz", 10000.0 to "10 kHz")) {
+            for ((f, t) in listOf(20.0 to "20", 100.0 to "100\u00a0Hz", 1000.0 to "1\u00a0kHz", 10000.0 to "10\u00a0kHz")) {
                 label(measure, t, logX(f, x0, w), bottom + 16.dp.toPx())
             }
             for (a in areas) drawPath(band(xs, a.from.map(::y), a.to.map(::y)), a.color, alpha = 0.32f)

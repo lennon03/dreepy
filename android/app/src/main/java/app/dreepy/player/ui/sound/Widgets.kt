@@ -56,6 +56,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import app.dreepy.player.ui.common.focusRing
 
 /** The volume groups' colours, in order (web util.SERIES); the fixed filters are blue. */
 val SERIES = listOf(0xFFD9A066, 0xFF7FB8C4, 0xFFB795C9, 0xFFCF8080, 0xFF93B58A, 0xFFC9BD78, 0xFF8F97CF, 0xFFA8A29A).map { Color(it) }
@@ -88,7 +108,7 @@ val Hint: androidx.compose.ui.text.TextStyle
 fun SectionTitle(text: String, sub: String? = null, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
     Column(modifier.padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).semantics { heading() })
             end()
         }
         if (sub != null) Text(sub, style = Hint)
@@ -141,17 +161,19 @@ fun SetRow(
 
 /** A row that opens a page. */
 @Composable
-fun NavRow(title: String, value: String = "", onClick: () -> Unit) {
-    SetRow(title, onClick = onClick) {
-        if (value.isNotEmpty()) Text(value, style = Hint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("›", color = Dreepy.textOff, fontSize = 20.sp)
+fun NavRow(title: String, value: String = "", expanded: Boolean? = null, onClick: () -> Unit) {
+    val state = if (expanded == null) Modifier else Modifier.semantics { stateDescription = if (expanded) "Shown" else "Hidden" }
+    SetRow(title, state, onClick = onClick) {
+        if (value.isNotEmpty()) Text(value, Modifier.widthIn(max = 180.dp), style = Hint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("›", Modifier.clearAndSetSemantics {}, color = Dreepy.textOff, fontSize = 20.sp)
     }
 }
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, sub: String? = null, enabled: Boolean = true) {
-    SetRow(title, sub = sub, onClick = if (enabled) ({ onChange(!checked) }) else null) {
-        Switch(checked, onChange, enabled = enabled, modifier = Modifier.semantics { contentDescription = title })
+    // the row and its switch are one thing to press
+    SetRow(title, Modifier.toggleable(checked, enabled, Role.Switch, onValueChange = onChange), sub = sub) {
+        Switch(checked, null, enabled = enabled)
     }
 }
 
@@ -182,8 +204,11 @@ fun <T> Pick(
     Box(modifier) {
         Text(
             (options.firstOrNull { it.first == selected }?.second ?: selected.toString()) + "  ▾",
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Dreepy.bg2).clickable { open = true }
-                .padding(horizontal = 12.dp, vertical = 10.dp).semantics { contentDescription = label }.widthIn(max = 200.dp),
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Dreepy.bg2).clickable(role = Role.DropdownList) { open = true }
+                .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 12.dp).semantics {
+                    contentDescription = label
+                    stateDescription = options.firstOrNull { it.first == selected }?.second ?: selected.toString()
+                }.widthIn(max = 200.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium,
@@ -219,7 +244,7 @@ fun NumberField(
         if (abs(v - value) > 1e-9) onChange(v)
     }
     fun take() {
-        val n = text.trim().replace(',', '.').toDoubleOrNull()
+        val n = parseNumber(text)
         if (n == null || !n.isFinite()) text = shown else if (text != shown) commit(n)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +255,8 @@ fun NumberField(
             enabled = enabled,
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            // the decimal pad has no minus on many keyboards
+            keyboardOptions = KeyboardOptions(keyboardType = if (range.start < 0) KeyboardType.Phone else KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { take(); focus.clearFocus() }),
             modifier = Modifier.width(width).semantics { contentDescription = label }
                 .onFocusChanged { if (focused && !it.isFocused) take(); focused = it.isFocused },
@@ -240,12 +266,35 @@ fun NumberField(
 }
 
 private fun abs(x: Double) = kotlin.math.abs(x)
+
+/** A typed number in any locale's digits, with a point or a comma. */
+internal fun parseNumber(text: String): Double? = text.trim().map { c ->
+    val d = Character.digit(c, 10)
+    if (d >= 0) '0' + d else if (c == ',' || c == '\u066B') '.' else if (c == '\u2212') '-' else c
+}.joinToString("").toDoubleOrNull()
+
+/**
+ * Held by a finger or a key: on until let go. A screen reader, which cannot hold, switches it on and off.
+ */
+@Composable
+fun Modifier.holdable(held: Boolean, set: (Boolean) -> Unit): Modifier {
+    val change by rememberUpdatedState(set)
+    return semantics {
+        role = Role.Button
+        stateDescription = if (held) "On" else "Off"
+        onClick { change(!held); true }
+    }.focusRing().onKeyEvent {
+        val press = it.key == Key.Enter || it.key == Key.DirectionCenter || it.key == Key.Spacebar
+        if (press) change(it.type == KeyEventType.KeyDown)
+        press
+    }.focusable().pointerInput(Unit) { detectTapGestures(onPress = { change(true); tryAwaitRelease(); change(false) }) }
+}
 private fun round(x: Double) = Math.round(x * 10000) / 10000.0
 
 @Composable
 private fun StepButton(sign: String, label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Text(sign, color = if (enabled) Dreepy.text2 else Dreepy.textOff, fontSize = 20.sp) }
 }
@@ -308,7 +357,7 @@ fun Dot(color: Color, size: Dp = 10.dp) = Box(Modifier.size(size).clip(CircleSha
 /** A line of warning or problem. */
 @Composable
 fun Note(text: String, color: Color = Dreepy.warn, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = color)
+    Text(text, modifier.padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = color)
 
 @Composable
 fun Gap(width: Dp = 8.dp) = Spacer(Modifier.width(width))
@@ -322,7 +371,7 @@ fun OptionalNumber(value: Double?, range: ClosedFloatingPointRange<Double>, labe
     val focus = LocalFocusManager.current
     fun take() {
         if (text == shown) return
-        val n = text.trim().replace(',', '.').toDoubleOrNull()
+        val n = parseNumber(text)
         if (n == null || !n.isFinite()) text = shown
         else {
             val v = n.coerceIn(range.start, range.endInclusive)

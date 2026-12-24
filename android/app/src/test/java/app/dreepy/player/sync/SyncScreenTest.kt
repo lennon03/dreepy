@@ -78,7 +78,7 @@ class SyncScreenTest {
     @Test
     fun songsAddedOneByOneCannotBeAllowedToChange() {
         show(SyncState(address = "192.168.1.20", code = "123456"), listOf(Folder(2, "Added songs", "dreepy:single", single = true)))
-        compose.onNodeWithText("Songs added one by one have no folder", substring = true).assertExists()
+        compose.onNodeWithText("Songs added one by one can only be copied", substring = true).assertExists()
         compose.onNodeWithText("Allow changes").assertDoesNotExist()
     }
 

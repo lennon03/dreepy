@@ -211,7 +211,7 @@ fun CellView(
         // while it morphs, its cover reaches outside the cell
         .then(if (morph == null) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier)
         .background(if (picked == true) PickedFill else if (current && level >= 2) CurrentFill else Color.Transparent)
-        .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = pick, onLongClick = onMenu)
+        .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = pick, onLongClick = onMenu, onLongClickLabel = onMenu?.let { "More" })
         .semantics {
             if (picked != null) selected = picked
             if (level == 0) contentDescription = cell.title

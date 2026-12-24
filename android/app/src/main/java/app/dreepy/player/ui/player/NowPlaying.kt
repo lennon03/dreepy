@@ -122,6 +122,12 @@ import app.dreepy.player.ui.common.ms
 import app.dreepy.player.ui.sound.SettingsPage
 import app.dreepy.player.ui.sound.UiPrefs
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.stateDescription
+import app.dreepy.player.ui.common.sideInsets
+import app.dreepy.player.ui.common.keySteps
 
 private const val PLAYER_MIN_DB = -60.0
 
@@ -136,7 +142,7 @@ fun formatText(song: Song, pure: Boolean, binaural: Boolean): String = listOfNot
     buildString {
         append(song.format.uppercase())
         val rate = song.sampleRate
-        if (rate != null) append(if (song.bits != null) " ${song.bits}/${khz(rate)}" else " ${khz(rate)} kHz")
+        if (rate != null) append(if (song.bits != null) " ${song.bits}/${khz(rate)}" else " ${khz(rate)}\u00a0kHz")
     }.ifBlank { null },
     if (song.spatial) (if (binaural) "Atmos binaural" else "Atmos") else null,
     if (pure) "Pure" else null,
@@ -364,8 +370,8 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             }
             state.loop?.let { loop ->
                 Row(Modifier.align(Alignment.CenterHorizontally).then(moved).then(fading), verticalAlignment = Alignment.CenterVertically) {
-                    Text("A–B loop", fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
-                    IconBtn(Ic.X, "End the A-B loop", { env.act.player.setLoop(null) }, size = 30.dp, iconSize = 14.dp)
+                    Text("A–B loop", fontSize = 12.sp, color = Color.White.copy(alpha = .75f))
+                    IconBtn(Ic.X, "End the A-B loop", { env.act.player.setLoop(null) }, iconSize = 14.dp)
                 }
             }
             Row(
@@ -382,8 +388,8 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             val room = Modifier.graphicsLayer { alpha = if (volumePx > 0) (1f - abs(glide.value) / volumePx).coerceIn(0f, 1f) else 1f }
             if (mode != "queue") Box(Modifier.onSizeChanged { volumePx = it.height }.then(room)) {
                 if (state.pure) Text(
-                    "Pure is on: Dreepy's volume is off. Set it on the DAC", Modifier.fillMaxWidth().then(fading).padding(12.dp),
-                    fontSize = 12.sp, color = Color.White.copy(alpha = .66f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    "Pure: set the volume on the DAC", Modifier.fillMaxWidth().then(fading).padding(12.dp),
+                    fontSize = 12.sp, color = Color.White.copy(alpha = .75f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 else VolumeRow(volume, fading)
             }
@@ -481,7 +487,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
         Backdrop(t, prefs.backdrop, Modifier.fillMaxSize().graphicsLayer {
             alpha = (sheet.p * if (sheet.flight.way == Way.TILE) 1.5f else 3f).coerceIn(0f, 1f)
         })
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().sideInsets()) {
             Box(
                 Modifier.align(Alignment.CenterHorizontally).width(96.dp).height(if (short) 18.dp else 28.dp).graphicsLayer { alpha = shown() }
                     .clickable(role = Role.Button) { nav.closeNow() }.semantics { contentDescription = "Collapse" },
@@ -534,7 +540,7 @@ private fun Foot(icon: Ic, label: String, small: Boolean, on: Boolean = false, t
     val source = pressSource()
     Column(
         Modifier.width(116.dp).press(source, .94f).clip(RoundedCornerShape(10.dp)).clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label; selected = on }.padding(top = if (small) 0.dp else 4.dp),
+            .semantics { contentDescription = label; selected = on; if (text.isNotEmpty()) stateDescription = text }.heightIn(min = 48.dp).padding(top = if (small) 0.dp else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(46.dp, if (small) 34.dp else 38.dp).popFill(on, Color.White.copy(alpha = .85f), 10.dp), contentAlignment = Alignment.Center) {
@@ -561,19 +567,19 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val library = LocalLibrary.current
         if (compact) SongTurn(
-            t, words.cover.size(56.dp).clickable { nav.queue = false; nav.lyrics = false }.semantics { contentDescription = "Show cover" },
+            t, words.cover.size(56.dp).clickable(role = Role.Button) { nav.queue = false; nav.lyrics = false }.semantics { contentDescription = "Show cover" },
             shift = { size.width * .24f }, small = .08f, prepare = { readCover(library, it, 96) },
         ) { Cover(it, 96, Modifier.size(56.dp), 8.dp) }
         Column(Modifier.weight(1f)) {
             SongTurn(t, words.title, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
-                Text(it.title, fontSize = if (compact) 15.sp else 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(it.title, Modifier.semantics { heading() }, fontSize = if (compact) 15.sp else 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            SongTurn(t, words.artist.clickable { env.act.goArtist(t) }, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
-                Text(it.artist, fontSize = if (compact) 13.sp else 17.sp, color = Color.White.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SongTurn(t, words.artist.clickable(onClickLabel = "Go to artist", role = Role.Button) { env.act.goArtist(t) }, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
+                Text(it.artist, fontSize = if (compact) 13.sp else 17.sp, color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val measuring = state.measuring
-            val note = state.error ?: measuring?.let { "Measuring the loudness of this song ${(it * 100).toInt()}%" }
-            if (note != null) Text(note, words.rest, fontSize = 12.sp, color = if (state.error != null) Dreepy.error else Color.White.copy(alpha = .66f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val note = state.error ?: measuring?.let { "Measuring loudness… ${(it * 100).toInt()}%" }
+            if (note != null) Text(note, words.rest.then(if (state.error != null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier), fontSize = 12.sp, color = if (state.error != null) Dreepy.error else Color.White.copy(alpha = .75f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         val like = rememberLike(t.id)
         LikeRing(like, Toggled, words.rest) {
@@ -599,13 +605,13 @@ internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier) {
                 before = db
                 volume.set(PLAYER_MIN_DB)
             }
-        }, size = 40.dp, iconSize = 18.dp, color = if (muted) Color.White else Color.White.copy(alpha = .66f))
+        }, iconSize = 18.dp, color = if (muted) Color.White else Color.White.copy(alpha = .75f))
         VolumeTrack(dbToPos(db, PLAYER_MIN_DB, 0.0).toFloat(), {
             val to = posToDb(it.toDouble(), PLAYER_MIN_DB, 0.0, .5)
             if (to > PLAYER_MIN_DB) before = to
             volume.set(to)
         }, Modifier.weight(1f))
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(Ic.Volume, size = 18.dp, color = Color.White.copy(alpha = .66f)) }
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Ic.Volume, size = 18.dp, color = Color.White.copy(alpha = .75f)) }
     }
 }
 
@@ -614,7 +620,7 @@ internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier) {
 private fun VolumeTrack(at: Float, onSet: (Float) -> Unit, modifier: Modifier = Modifier) {
     val set by rememberUpdatedState(onSet)
     Canvas(
-        modifier.height(36.dp).semantics {
+        modifier.height(48.dp).keySteps { way -> set((at + .05f * way).coerceIn(0f, 1f)) }.semantics {
             contentDescription = "Player volume"
             progressBarRangeInfo = ProgressBarRangeInfo(at, 0f..1f)
             setProgress { set(it.coerceIn(0f, 1f)); true }
@@ -638,7 +644,7 @@ private fun VolumeTrack(at: Float, onSet: (Float) -> Unit, modifier: Modifier = 
     ) {
         val h = 7.dp.toPx()
         val y = (size.height - h) / 2
-        drawRoundRect(Color.White.copy(alpha = .2f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
+        drawRoundRect(Color.White.copy(alpha = .35f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
         if (at > 0) drawRoundRect(Color.White.copy(alpha = .78f), Offset(0f, y), Size(size.width * at.coerceAtMost(1f), h), CornerRadius(h / 2))
     }
 }

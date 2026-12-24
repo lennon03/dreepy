@@ -38,15 +38,21 @@ import app.dreepy.core.earRows
 import app.dreepy.core.flatAtDb
 import app.dreepy.player.AppGraph
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 
 /** The fitted values of the curve, by name ("as it is" when the fit keeps the group's own). */
 fun fitWords(s: Settings, row: EarRow, kind: CurveKind, scale: Scale): String {
-    val f = row.fit ?: return "No curve: the quietest volume is not below full"
+    val f = row.fit ?: return "No curve: add a quieter dot"
     val specs = boostCurves().first { it.kind == kind }.params
     val values = if (f.kind == CurveKind.LUT) listOf(f.params?.lut?.let { "table of ${it.size} points" } ?: "table as it is")
     else specs.map { p -> "${p.label} " + (f.params?.let { trimNumber(paramValue(it, p.key) ?: p.def) } ?: "as it is") }
-    val start = "${sgn(f.gainDb)} dB at ${scale.text(flatAtDb(s) - f.spanDb)}"
-    return (listOf(start) + values + if (f.exact) emptyList() else listOf("up to ${fixed(f.missDb, 1)} dB off the dots")).joinToString(", ")
+    val start = "${sgn(f.gainDb)}\u00a0dB at ${scale.text(flatAtDb(s) - f.spanDb)}"
+    return (listOf(start) + values + if (f.exact) emptyList() else listOf("up to ${fixed(f.missDb, 1)}\u00a0dB off the dots")).joinToString(", ")
 }
 
 /** One Set by ear result: what was chosen at each volume, "Use this sound" (with Undo), and the curve through it. */
@@ -93,11 +99,16 @@ fun EarCard(graph: AppGraph, now: Now, r: EarResult, chart: Boolean = false, onE
                 r.points.forEachIndexed { i, p ->
                     Column(Modifier.padding(end = 16.dp)) {
                         Text(if (p.name == scale.text(p.levelDb) || p.name.isEmpty()) scale.text(p.levelDb) else "${p.name} ${scale.text(p.levelDb)}", style = Hint, maxLines = 1)
-                        for (row in rows) Text("${sgn(row.boosts.getOrElse(i) { 0.0 })} dB", style = MaterialTheme.typography.bodySmall)
+                        for (row in rows) Text("${sgn(row.boosts.getOrElse(i) { 0.0 })}\u00a0dB", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-            Text(if (curveOpen) "Curve ▾" else "Curve ▸", Modifier.clickable { curveOpen = !curveOpen }.padding(vertical = 4.dp), style = Hint)
+            Text(
+                if (curveOpen) "Curve ▾" else "Curve ▸",
+                Modifier.clickable(role = Role.Button) { curveOpen = !curveOpen }.heightIn(min = 48.dp).wrapContentHeight()
+                    .semantics { contentDescription = "Curve"; stateDescription = if (curveOpen) "Shown" else "Hidden" },
+                style = Hint,
+            )
             if (curveOpen) {
                 Pick("Curve type to fit", curveLabels(), kind, { Preview.fitKind = it; Preview.earId = r.id; Preview.showFit = true })
                 for (row in rows) Text("${row.name}: ${fitWords(s, row, kind, scale)}", style = Hint)
@@ -113,7 +124,7 @@ fun EarHistory(graph: AppGraph, now: Now, onOpen: () -> Unit) {
     SectionTitle("Set by ear results")
     if (now.s.earResults.isEmpty()) Card {
         Block {
-            Text("No results yet. Set by ear tunes the boost at a few volumes by ear and saves what it finds here.", style = Hint)
+            Text("No results yet.", style = Hint)
             OutlinedButton(onClick = onOpen) { Text("Open Set by ear") }
         }
     } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

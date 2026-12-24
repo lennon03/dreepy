@@ -16,6 +16,8 @@ import app.dreepy.core.cleanSpatialMode
 import app.dreepy.core.spatialModeName
 import app.dreepy.core.spatialModes
 import app.dreepy.player.AppGraph
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 
 /** Spatial audio open in place on the Sound page: how Atmos songs play, and the room file for stereo songs. */
 @Composable
@@ -28,7 +30,7 @@ fun SpatialRows(graph: AppGraph, now: Now, onAll: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
         Text("Atmos songs", Modifier.padding(horizontal = 16.dp), style = Hint)
         for ((m, name) in choices) {
-            SetRow(name, onClick = { choose(withWide(m, isWide(picked))) }, lead = { RadioButton(m == mode, null) }) {
+            SetRow(name, Modifier.selectable(m == mode, role = Role.RadioButton) { choose(withWide(m, isWide(picked))) }, lead = { RadioButton(m == mode, null) }) {
                 val p = app.dreepy.core.spatialHrtfId(m)?.let { heads.downloading[it] }
                 if (p != null) Text("Downloading ${Math.round(p * 100)}%", style = Hint)
             }

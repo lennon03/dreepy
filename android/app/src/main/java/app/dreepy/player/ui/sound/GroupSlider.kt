@@ -52,7 +52,7 @@ fun GroupSlider(graph: AppGraph, s: Settings, g: VolumeGroup, modifier: Modifier
             }
         },
         modifier,
-        text = "${sgn(value)} dB",
+        text = "${sgn(value)}\u00a0dB",
         enabled = enabled && g.filters.isNotEmpty(),
     )
 }

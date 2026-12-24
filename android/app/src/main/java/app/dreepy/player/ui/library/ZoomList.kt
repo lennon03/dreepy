@@ -450,7 +450,7 @@ private fun FastScroll(state: LazyGridState, listing: Listing, head: Int, cols: 
         }
         Box(
             Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (fraction().coerceIn(0f, 1f) * run).roundToInt() + 4.dp.roundToPx()) }
-                .size(28.dp, 48.dp).graphicsLayer { alpha = handle.value }.semantics { contentDescription = "Scroll handle" }
+                .size(if (shown || drag) 48.dp else 28.dp, 48.dp).graphicsLayer { alpha = handle.value }.semantics { contentDescription = "Scroll handle" }
                 .pointerInput(listing, run) {
                     detectDragGestures(
                         onDragStart = {

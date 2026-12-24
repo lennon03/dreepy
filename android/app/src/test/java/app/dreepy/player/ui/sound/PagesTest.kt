@@ -111,7 +111,7 @@ class PagesTest {
                 EarPoint(74.0, null, "70%", ids.associateWith { 3.0 }),
             ),
         )
-        show(taps = arrayOf("Set by ear", "Continue"))
+        show(taps = arrayOf("Set by ear", "Continue editing"))
         shot("ear-start")
     }
 
@@ -182,7 +182,7 @@ class PagesTest {
 
     @Test
     fun advanced() {
-        show(taps = arrayOf("Advanced", "▸ Live math"))
+        show(taps = arrayOf("Advanced", "Live math"))
         shot("advanced")
     }
 

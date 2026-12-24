@@ -75,7 +75,7 @@ private fun GroupCard(graph: AppGraph, now: Now, index: Int, g: VolumeGroup, byE
                 Row {
                     TextButton(onClick = { renaming = true }) { Text("Rename") }
                     TextButton(enabled = s.groups.size > 1, onClick = {
-                        confirm(Confirm("Remove group", "Remove the group \"${g.name}\" and its filters?", "Remove") {
+                        confirm(Confirm("Remove group", "Remove “${g.name}” and its filters?", "Remove") {
                             graph.sound.update { it.copy(groups = it.groups.filter { x -> x.id != g.id }) }
                         })
                     }) { Text("Remove group") }
@@ -84,7 +84,7 @@ private fun GroupCard(graph: AppGraph, now: Now, index: Int, g: VolumeGroup, byE
                 g.filters.forEachIndexed { i, f ->
                     Divider()
                     FilterRow(f, "${g.name} filter ${i + 1}", byEar, { change -> edit { it.copy(filters = it.filters.mapIndexed { j, x -> if (j == i) change(x) else x }) } }) {
-                        confirm(Confirm("Remove filter", "Remove filter ${i + 1} from the group \"${g.name}\"?", "Remove") {
+                        confirm(Confirm("Remove filter", "Remove filter ${i + 1} from “${g.name}”?", "Remove") {
                             edit { it.copy(filters = it.filters.filterIndexed { j, _ -> j != i }) }
                         })
                     }
@@ -129,7 +129,7 @@ private fun CurveControls(graph: AppGraph, now: Now, g: VolumeGroup, still: Bool
         ValueSlider("${g.name} ${p.label}", v, p.min..p.max, ::set, enabled = !still, showText = false)
     }
     if (g.curve == CurveKind.LUT) Text(
-        g.params?.lut?.takeIf { it.isNotEmpty() }?.let { "Table of ${it.size} points from Set by ear" } ?: "No table yet. Make one with Set by ear.",
+        g.params?.lut?.takeIf { it.isNotEmpty() }?.let { "Table of ${it.size} points from Set by ear" } ?: "No table. Make one with Set by ear.",
         style = Hint,
     )
 }

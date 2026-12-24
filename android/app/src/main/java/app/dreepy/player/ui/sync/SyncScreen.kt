@@ -71,6 +71,9 @@ import app.dreepy.player.sync.SyncState
 import app.dreepy.player.ui.theme.Dreepy
 import java.security.SecureRandom
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.Role
 
 /** Library settings opens it; the server runs only while it is in front. */
 @Composable
@@ -197,12 +200,12 @@ fun SyncPage(
     onAllow: () -> Unit,
     onBack: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().semantics { paneTitle = "Sync with computer" }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clickable(onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
                 Text("‹", fontSize = 30.sp, color = Dreepy.text2)
             }
-            Text("Sync with computer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Sync with computer", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()
@@ -211,16 +214,16 @@ fun SyncPage(
         ) {
             when {
                 !loaded -> Hint("Reading the library…")
-                folder == null -> Body("Add a music folder first (an empty one is fine): a sync copies into it.")
+                folder == null -> Body("Add a music folder first (it can be empty).")
                 else -> {
                     if (folders.size > 1) FolderChoice(folders, folder, onFolder)
-                    Body("On the computer, open the Dreepy desktop app: Settings, Dreepy, Sync. Type the address and code shown here.")
+                    Body("In Dreepy on your computer: Settings, Dreepy, Sync. Enter this address and code.")
                     state.error?.let {
-                        Text(it, color = Dreepy.error, fontSize = 15.sp, lineHeight = 22.sp)
+                        Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error, fontSize = 15.sp, lineHeight = 22.sp)
                         if (state.address.isEmpty()) Button(onRetry) { Text("Try again") }
                     }
                     if (state.address.isNotEmpty()) Connection(folder, state, onAllow)
-                    Hint("Keep this screen open: it stays on, and leaving it ends the connection. Both devices need the same Wi-Fi; guest networks often block this.")
+                    Hint("Keep this screen open. Use the same Wi-Fi, not a guest network.")
                 }
             }
         }
@@ -262,13 +265,13 @@ private fun Connection(folder: Folder, state: SyncState, onAllow: () -> Unit) {
     )
     if (folder.single) {
         Column(Modifier.panel().padding(16.dp)) {
-            Body("Songs added one by one have no folder: the computer can copy them from the phone, and can change none of them.")
+            Body("Songs added one by one can only be copied from the phone.")
         }
     } else if (!state.writable) {
         Column(Modifier.panel().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Body("Dreepy may only read \"${folder.name}\", so the computer can copy from the phone but not to it.")
+            Body("The computer can’t copy to “${folder.name}” yet.")
             Button(onAllow) { Text("Allow changes") }
-            Hint("Android asks you to choose the same folder once more.")
+            Hint("Choose the same folder again.")
         }
     }
 }

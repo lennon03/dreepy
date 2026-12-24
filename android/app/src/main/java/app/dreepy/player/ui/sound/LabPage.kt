@@ -23,10 +23,10 @@ fun LabPage(graph: AppGraph) {
     Text("Experimental.", Modifier.padding(4.dp), style = Hint)
     Card {
         val about = mapOf(
-            LabMode.OFF to "Songs play at an even loudness (LUFS)",
-            LabMode.ISO_STATIC to "Loudness by ISO 226 instead of LUFS",
+            LabMode.OFF to "Even loudness (LUFS)",
+            LabMode.ISO_STATIC to "ISO 226 instead of LUFS",
             LabMode.DYNAMIC to "Also evens out quiet and loud parts",
-            LabMode.HYBRID to "Dynamic, with an ISO 226 EQ in place of the volume boost",
+            LabMode.HYBRID to "Dynamic, ISO 226 EQ instead of boost",
         )
         SetRow("Mode", sub = about[lab.mode])
         Segments(
@@ -41,14 +41,14 @@ fun LabPage(graph: AppGraph) {
         }
         if (hybrid) {
             Divider()
-            NumberRow("EQ strength", lab.strength, 0.0..1.25, 0.05, { v -> set { copy(strength = v) } }, "1 is the full ISO 226 difference")
+            NumberRow("EQ strength", lab.strength, 0.0..1.25, 0.05, { v -> set { copy(strength = v) } }, "1 = full ISO 226")
             SetRow("EQ shape")
             Segments(
                 listOf(LabTopology.MUSICAL3_BAND to "3 bands", LabTopology.ISO_FITTED6_BAND to "6 bands"), lab.eqTopology,
                 { t -> set { copy(eqTopology = t) } }, Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
             )
             SwitchRow("Less bass boost in bass-heavy parts", lab.spectralTilt, { v -> set { copy(spectralTilt = v) } })
-            if (lab.spectralTilt) NumberRow("Bass boost left there", lab.minBassScale, 0.0..1.0, 0.05, { v -> set { copy(minBassScale = v) } }, "0 is none, 1 is all of it")
+            if (lab.spectralTilt) NumberRow("Bass boost left there", lab.minBassScale, 0.0..1.0, 0.05, { v -> set { copy(minBassScale = v) } }, "0 none, 1 all")
         }
     }
 }

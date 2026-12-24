@@ -214,7 +214,7 @@ fun BoostPlot(
             label(measure, scale.text(levels[h]), tx, t + 12.dp.toPx(), anchor, AxisStyle.copy(color = Dreepy.text))
             curves.forEachIndexed { k, (i, _, ys) ->
                 drawCircle(groupColor(i), 4.dp.toPx(), Offset(xs[h], y(ys[h])))
-                label(measure, "${sgn(ys[h])} dB", tx, t + (30 + 16 * k).dp.toPx(), anchor, AxisStyle.copy(color = groupColor(i)))
+                label(measure, "${sgn(ys[h])}\u00a0dB", tx, t + (30 + 16 * k).dp.toPx(), anchor, AxisStyle.copy(color = groupColor(i)))
             }
         }
     }

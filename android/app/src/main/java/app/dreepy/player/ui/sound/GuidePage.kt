@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 
 /** A part of a guide page: the little markdown the pages use. */
 sealed class GuideBlock {
@@ -58,10 +60,10 @@ fun GuidePage() {
         NavRow("All pages") { open = null }
         Card {
             Block {
-                Text(page.first, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(page.first, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 for (b in page.second) when (b) {
-                    is GuideBlock.Heading -> Text(b.text, Modifier.padding(top = 14.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    is GuideBlock.Item -> Row(Modifier.padding(top = 4.dp)) {
+                    is GuideBlock.Heading -> Text(b.text, Modifier.padding(top = 14.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    is GuideBlock.Item -> Row(Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) {}) {
                         Text("•", Modifier.padding(end = 8.dp), color = Dreepy.text2, fontSize = 14.sp)
                         Text(b.text, fontSize = 14.sp, lineHeight = 21.sp)
                     }

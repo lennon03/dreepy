@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.sp
 import app.dreepy.player.AppGraph
 import app.dreepy.player.ui.sync.SyncScreen
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.Role
 
 /** Where the settings are entered. */
 enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, ADVANCED, GUIDE }
@@ -76,7 +79,7 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
         Surface(Modifier.fillMaxSize(), color = Dreepy.frame, contentColor = Dreepy.text) {
             if (page == Page.SYNC) SyncScreen(graph, ::back)
             else Column(
-                Modifier.fillMaxSize().graphicsLayer {
+                Modifier.fillMaxSize().semantics { paneTitle = page.title }.graphicsLayer {
                     translationX = peek.value * .2f * size.width
                     scaleX = 1f - .08f * peek.value
                     scaleY = scaleX
@@ -125,9 +128,9 @@ private fun PageBody(graph: AppGraph, page: Page, go: (Page) -> Unit) {
 private fun Header(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(48.dp).clickable(onClick = onBack).semantics { contentDescription = "Back" },
+            Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" },
             contentAlignment = Alignment.Center,
         ) { Text("‹", fontSize = 30.sp, color = Dreepy.text2) }
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }

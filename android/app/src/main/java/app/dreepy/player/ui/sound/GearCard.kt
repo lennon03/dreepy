@@ -47,7 +47,7 @@ suspend fun readPicked(context: android.content.Context, uri: Uri, max: Int): Pa
             val n = input.read(buffer)
             if (n < 0) break
             out.write(buffer, 0, n)
-            require(out.size() <= max) { "The file is larger than ${max / (1024 * 1024)} MB." }
+            require(out.size() <= max) { "The file is larger than ${max / (1024 * 1024)}\u00a0MB." }
         }
         out.toByteArray()
     } ?: throw java.io.IOException("The file cannot be read.")
@@ -89,7 +89,7 @@ fun GearCard(graph: AppGraph, now: Now) {
                 val curve = CurveStore(context).import(file.substringBeforeLast('.'), kind, bytes.decodeToString())
                 gear { if (kind == "iem") it.copy(iemCurveId = curve.id) else it.copy(targetCurveId = curve.id) }
                 imported++
-                message = "Imported \"${curve.name}\"."
+                message = "Imported “${curve.name}”."
             } catch (e: Exception) {
                 message = "Import failed: ${e.message}"
             }
@@ -107,27 +107,27 @@ fun GearCard(graph: AppGraph, now: Now) {
         Divider()
         SetRow("Target") { Pick("Target", options("target", g.targetCurveId), g.targetCurveId, { id -> gear { it.copy(targetCurveId = id) } }) }
         Divider()
-        SetRow("Import a file", sub = message.ifEmpty { "A frequency response, as CSV or text" }) {
+        SetRow("Import a file", sub = message.ifEmpty { "Frequency response: CSV or text" }) {
             OutlinedButton(onClick = { pick.open(context, arrayOf("text/*", "application/octet-stream")) }) { Text("Choose file") }
         }
         Segments(listOf("iem" to name, "target" to "Target"), importKind, { importKind = it }, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
         Divider()
         if (!exactUsed) {
-            SetRow("Max volume", sub = "Estimated. Exact values need Follow the phone volume")
+            SetRow("Max volume", sub = "Estimated. For exact, turn on Follow the phone volume")
         } else {
             val from: MaxFrom? = if (g.estimated) null else g.maxFrom
             Column(Modifier.padding(16.dp)) {
-                Text("Max volume, the loudest your gear can play", style = Hint)
+                Text("Max volume of your gear", style = Hint)
                 Segments(listOf<Pair<MaxFrom?, String>>(MaxFrom.SPECS to "Specs", MaxFrom.DB to "dB", null to "Don't know"), from, ::pickMax)
             }
             when (from) {
-                null -> SetRow("Not exact", sub = "90 dB at your volume limit is assumed")
+                null -> SetRow("Not exact", sub = "Assumes 90\u00a0dB at your volume limit")
                 MaxFrom.SPECS -> {
-                    NumberRow("$name sensitivity", sens, 0.0..200.0, 0.5, { setSpecs(it, vrms) }, "dB/Vrms, from the spec sheet (Kasier: 121).")
-                    NumberRow("Amp output", vrms, 0.01..100.0, 0.1, { setSpecs(sens, it) }, "Vrms at full volume (Dawn Pro 2, 4.4 mm: 4.1). Max volume = sensitivity + 20 log10(Vrms).")
-                    SetRow("Max volume") { Text("${trimNumber(g.startingGainDb)} dB") }
+                    NumberRow("$name sensitivity", sens, 0.0..200.0, 0.5, { setSpecs(it, vrms) }, "dB/Vrms, from the spec sheet")
+                    NumberRow("Amp output", vrms, 0.01..100.0, 0.1, { setSpecs(sens, it) }, "Vrms at full volume")
+                    SetRow("Max volume") { Text("${trimNumber(g.startingGainDb)}\u00a0dB") }
                 }
-                MaxFrom.DB -> NumberRow("Max volume", g.startingGainDb, 0.0..300.0, 0.5, { v -> setMax { it.copy(startingGainDb = v) } }, "dB SPL, the most the gear can reach at full volume.")
+                MaxFrom.DB -> NumberRow("Max volume", g.startingGainDb, 0.0..300.0, 0.5, { v -> setMax { it.copy(startingGainDb = v) } }, "dB SPL")
             }
         }
     }

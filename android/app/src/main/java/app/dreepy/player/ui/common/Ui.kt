@@ -54,6 +54,24 @@ import androidx.compose.ui.unit.sp
 import app.dreepy.player.library.Library
 import app.dreepy.player.library.Song
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
 
 /** The library, for covers. */
 val LocalLibrary = staticCompositionLocalOf<Library?> { null }
@@ -71,7 +89,33 @@ val LocalPace = compositionLocalOf { 1f }
 fun ms(full: Int): Int = (full * LocalPace.current).toInt()
 
 val Toggled = Color(0xFF6EA8FF)
-val Faint = Color(0xFFFFFFFF).copy(alpha = .66f)
+val Faint = Color(0xFFFFFFFF).copy(alpha = .75f)
+
+/** The smallest a thing to press is. */
+val TARGET = 48.dp
+
+/** Keeps clear of a camera cutout or navigation bar at the sides (a turned phone). */
+@Composable
+fun Modifier.sideInsets(): Modifier = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+
+/** A border while a keyboard or D-pad is on something that draws itself and so shows no ripple. */
+@Composable
+fun Modifier.focusRing(corner: Dp = 10.dp): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    return onFocusChanged { focused = it.isFocused }
+        .drawWithContent {
+            drawContent()
+            if (focused) drawRoundRect(Dreepy.accent, style = Stroke(2.dp.toPx()), cornerRadius = CornerRadius(corner.toPx()))
+        }
+}
+
+/** Left and right of a keyboard or D-pad step a bar; [focusRing] shows where the keys go. */
+@Composable
+fun Modifier.keySteps(step: (Int) -> Unit): Modifier = focusRing().onKeyEvent {
+    val way = if (it.key == Key.DirectionLeft) -1 else if (it.key == Key.DirectionRight) 1 else 0
+    if (way != 0 && it.type == KeyEventType.KeyDown) step(way)
+    way != 0
+}.focusable()
 
 private val parsed = HashMap<Ic, List<androidx.compose.ui.graphics.Path>>()
 
@@ -108,22 +152,27 @@ fun IconBtn(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
+    size: Dp = 48.dp,
     iconSize: Dp = 20.dp,
     color: Color = Dreepy.text,
     enabled: Boolean = true,
     shape: androidx.compose.ui.graphics.Shape = CircleShape,
     /** The icon hops this way (-1 left, 1 right) at a tap, as a "next" does. */
     nudge: Int = 0,
+    /** For a button that is a switch: whether it is on. */
+    on: Boolean? = null,
     /** In place of the icon. */
     content: (@Composable () -> Unit)? = null,
 ) {
     val source = pressSource()
     val hop = if (nudge != 0 && LocalMotion.current[Anim.ICONS]) rememberNudge(nudge) else null
     Box(
-        modifier.size(size).press(source, .94f).clip(shape)
+        modifier.size(maxOf(size, TARGET)).press(source, .94f).clip(shape)
             .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button) { hop?.run(); onClick() }
-            .semantics { contentDescription = label }.alpha(if (enabled) 1f else .4f),
+            .semantics {
+                contentDescription = label
+                if (on != null) stateDescription = if (on) "On" else "Off"
+            }.alpha(if (enabled) 1f else .4f),
         contentAlignment = Alignment.Center,
     ) {
         if (content != null) content()
@@ -155,12 +204,12 @@ fun CircBtn(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     color: Color = Dreepy.text,
-    size: Dp = 42.dp,
+    size: Dp = 48.dp,
     content: (@Composable () -> Unit)? = null,
 ) {
     val source = pressSource()
     Box(
-        modifier.size(size).press(source, .94f).glass(CircleShape)
+        modifier.size(maxOf(size, TARGET)).press(source, .94f).glass(CircleShape)
             .clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { if (content != null) content() else Icon(icon, size = 21.dp, color = color) }
@@ -176,21 +225,21 @@ fun WideBtn(
     label: String = text,
     primary: Boolean = false,
     enabled: Boolean = true,
-    height: Dp = 40.dp,
+    height: Dp = TARGET,
     tint: Color? = null,
     content: @Composable RowScope.() -> Unit = {},
 ) {
     val ink = tint ?: if (primary) Dreepy.primaryText else Dreepy.text
     val source = pressSource()
     Row(
-        modifier.height(height).press(source, .97f).clip(RoundedCornerShape(12.dp)).background(if (primary) Dreepy.primary else Dreepy.bg2)
+        modifier.height(maxOf(height, TARGET)).press(source, .97f).clip(RoundedCornerShape(12.dp)).background(if (primary) Dreepy.primary else Dreepy.bg2)
             .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
             .alpha(if (enabled) 1f else .4f).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) SwapIcon(icon, size = 18.dp, color = ink)
-        if (text.isNotEmpty()) Text(text, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (text.isNotEmpty()) Text(text, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         content()
     }
 }

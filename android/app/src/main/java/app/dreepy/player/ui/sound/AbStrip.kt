@@ -27,6 +27,7 @@ import app.dreepy.player.AppGraph
 import app.dreepy.player.library.Song
 import app.dreepy.player.ui.common.Ic
 import app.dreepy.player.ui.common.IconBtn
+import androidx.compose.ui.semantics.heading
 
 /** "Compare songs" holds this many at most (web/player/actions.ts addToAb). */
 const val AB_MAX = 12
@@ -55,10 +56,10 @@ fun AbStrip(graph: AppGraph, always: Boolean = false) {
     }
     Card(Modifier.padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Compare songs", Modifier.weight(1f), style = Hint)
+            Text("Compare songs", Modifier.weight(1f).semantics { heading() }, style = Hint)
             if (list.isNotEmpty()) TextButton({ edit = !edit }) { Text(if (edit) "Done" else "Edit") }
         }
-        if (list.isEmpty()) Text("Pick a few songs to switch between while you tune", Modifier.padding(horizontal = 16.dp), style = Hint)
+        if (list.isEmpty()) Text("Add songs to compare while tuning", Modifier.padding(horizontal = 16.dp), style = Hint)
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             list.forEachIndexed { i, s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -74,9 +75,9 @@ fun AbStrip(graph: AppGraph, always: Boolean = false) {
                             val b = all.indexOf(list[to].id)
                             all.toMutableList().also { it[a] = all[b]; it[b] = all[a] }
                         }
-                        IconBtn(Ic.ChevronLeft, "Move ${s.title} left", { swap(i - 1) }, size = 36.dp, iconSize = 16.dp, enabled = i > 0)
-                        IconBtn(Ic.ChevronRight, "Move ${s.title} right", { swap(i + 1) }, size = 36.dp, iconSize = 16.dp, enabled = i < list.size - 1)
-                        IconBtn(Ic.X, "Remove ${s.title} from the comparison", { set { it - s.id } }, size = 36.dp, iconSize = 16.dp)
+                        IconBtn(Ic.ChevronLeft, "Move ${s.title} left", { swap(i - 1) }, iconSize = 16.dp, enabled = i > 0)
+                        IconBtn(Ic.ChevronRight, "Move ${s.title} right", { swap(i + 1) }, iconSize = 16.dp, enabled = i < list.size - 1)
+                        IconBtn(Ic.X, "Remove ${s.title} from the comparison", { set { it - s.id } }, iconSize = 16.dp)
                     }
                 }
             }

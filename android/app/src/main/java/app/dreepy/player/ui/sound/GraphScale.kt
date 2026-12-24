@@ -69,14 +69,15 @@ fun niceStep(span: Double, target: Int = 5): Double {
 
 /** `x` to `d` places, without "-0". */
 fun fixed(x: Double, d: Int = 2): String =
-    if (!x.isFinite()) "-" else String.format(java.util.Locale.US, "%.${d}f", if (abs(x) < 0.005) 0.0 else x)
+    if (!x.isFinite()) "-" else String.format(java.util.Locale.getDefault(), "%.${d}f", if (abs(x) < 0.005) 0.0 else x)
 
 /** At most `d` places, no trailing zeros. */
 fun trimNumber(x: Double, d: Int = 2): String {
     val s = fixed(x, d)
-    return if ('.' in s) s.trimEnd('0').trimEnd('.') else s
+    val point = java.text.DecimalFormatSymbols.getInstance().decimalSeparator
+    return if (point in s) s.trimEnd(java.text.DecimalFormatSymbols.getInstance().zeroDigit).trimEnd(point) else s
 }
 
 fun sgn(x: Double, d: Int = 1): String = (if (x > 0) "+" else "") + fixed(x, d)
-fun formatDb(g: Double): String = (if (g > 0) "+" else "") + trimNumber(if (abs(g) < 0.05) 0.0 else g, 1) + " dB"
-fun formatHz(f: Double): String = if (f >= 1000) "${trimNumber(f / 1000, 2)} kHz" else "${f.roundToInt()} Hz"
+fun formatDb(g: Double): String = (if (g > 0) "+" else "") + trimNumber(if (abs(g) < 0.05) 0.0 else g, 1) + "\u00a0dB"
+fun formatHz(f: Double): String = if (f >= 1000) "${trimNumber(f / 1000, 2)}\u00a0kHz" else "${f.roundToInt()}\u00a0Hz"

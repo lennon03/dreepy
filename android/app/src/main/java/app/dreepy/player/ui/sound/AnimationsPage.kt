@@ -14,16 +14,16 @@ import app.dreepy.player.ui.common.animationsRemoved
 fun AnimationsPage() {
     val context = LocalContext.current
     val ui = UiPrefs.of(context)
-    if (animationsRemoved(context)) Text("Your phone has animations removed, so none of these run.", Modifier.padding(4.dp), style = Hint)
+    if (animationsRemoved(context)) Text("Off: your phone has animations removed.", Modifier.padding(4.dp), style = Hint)
     Card {
-        SwitchRow("Grid to Now Playing", ui.animFlight, { ui.animFlight = it }, "The playing song's cover grows out of its tile")
+        SwitchRow("Grid to Now Playing", ui.animFlight, { ui.animFlight = it })
         Divider()
         SwitchRow(
             "Close into the song's tile", ui.animIntoTile, { ui.animIntoTile = it },
-            "No mini player while the tile is on screen. Off: the mini player stays",
+            "Hides the mini player while the tile shows",
         )
         Divider()
-        SwitchRow("Mini player slides", ui.animMiniSlide, { ui.animMiniSlide = it }, "In from the bottom edge, and out again")
+        SwitchRow("Mini player slides", ui.animMiniSlide, { ui.animMiniSlide = it })
         Divider()
         SwitchRow("Zoom between list sizes", ui.animZoom, { ui.animZoom = it })
     }
@@ -34,6 +34,6 @@ fun AnimationsPage() {
         }
     }
     Card(Modifier.padding(top = 12.dp)) {
-        SwitchRow("Background in the album's colour", ui.tint, { ui.tint = it }, "Instead of pure black")
+        SwitchRow("Background in the album’s colour", ui.tint, { ui.tint = it })
     }
 }

@@ -20,8 +20,7 @@ fun BoostPage(graph: AppGraph, go: (Page) -> Unit) {
     Card { ProfileRow(graph, now) }
     Card(Modifier.padding(top = 12.dp)) { PreviewCard(graph, now, { go(Page.LOUDNESS) }, original = held) }
     SectionTitle("Bands") {
-        androidx.compose.material3.Text("By volume", style = Hint, modifier = Modifier.padding(end = 8.dp))
-        Switch(now.s.volumeEqEnabled, { v -> graph.sound.update { it.copy(volumeEqEnabled = v) } }, modifier = Modifier.semantics { contentDescription = "By volume: volume boost" })
+        LabelSwitch("By volume", "By volume: volume boost", now.s.volumeEqEnabled) { v -> graph.sound.update { it.copy(volumeEqEnabled = v) } }
     }
     GroupList(graph, now)
     if (now.s.earResults.isNotEmpty()) EarHistory(graph, now) { go(Page.EAR) }

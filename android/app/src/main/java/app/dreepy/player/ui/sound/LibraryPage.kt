@@ -26,11 +26,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dreepy.player.AppGraph
 import app.dreepy.player.ui.theme.Dreepy
+import app.dreepy.player.ui.common.plural
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 
 /** What the song picker offers. Some providers call the less usual formats by no audio type. */
 private val SONG_TYPES = arrayOf("audio/*", "application/ogg", "application/octet-stream", "video/mp4", "video/webm", "video/x-matroska")
-
-fun plural(n: Int, one: String) = "$n ${if (n == 1) one else "${one}s"}"
 
 /** Library settings: the folders, scanning, what the last scan did, sync and lyrics. */
 @Composable
@@ -58,7 +60,7 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
         val permission = graph.library.mediaPermission()
         if (permission != null) ask.launch(permission) else if (what == "add") tree.open(context, null) else graph.library.rescan()
     }
-    SectionTitle("Folders", "Your files stay on this device.") {
+    SectionTitle("Folders") {
         OutlinedButton(onClick = { files.open(context, SONG_TYPES) }, Modifier.padding(end = 8.dp)) { Text("Add songs") }
         Button(onClick = { after("add") }) { Text("Add folders") }
     }
@@ -67,8 +69,8 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
         folders.forEach { f ->
             SetRow(f.name, sub = if (f.single) plural(songs.count { it.folderId == f.id }, "song") else null) {
                 TextButton(onClick = {
-                    val what = if (f.single) "the songs added one by one" else f.name
-                    confirm(Confirm("Remove ${if (f.single) "songs" else "folder"}", "Remove $what from the library? Your files are not deleted.", "Remove") { graph.library.removeFolder(f.id) })
+                    val what = if (f.single) "the songs added one by one" else "“${f.name}”"
+                    confirm(Confirm("Remove ${if (f.single) "songs" else "folder"}", "Remove $what? Your files are not deleted.", "Remove") { graph.library.removeFolder(f.id) })
                 }) { Text("Remove") }
             }
         }
@@ -77,9 +79,9 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
         SetRow(
             "Scan again",
             sub = when {
-                scan.running -> "Scanning ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}"
+                scan.running -> "Scanning… ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}"
                 scan.error != null -> scan.error
-                else -> "${plural(songs.size, "track")} in the library."
+                else -> plural(songs.size, "track")
             },
         ) { OutlinedButton(enabled = !scan.running && folders.isNotEmpty(), onClick = { after("scan") }) { Text("Rescan") } }
         Divider()
@@ -87,7 +89,7 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
         val permission = missing
         if (permission != null) {
             Divider()
-            SetRow("Music permission", sub = "Lets Dreepy list new songs at once from Android's media index") {
+            SetRow("Music permission", sub = "Finds new songs faster") {
                 OutlinedButton(onClick = { then = "allow"; ask.launch(permission) }) { Text("Allow") }
             }
         }
@@ -96,7 +98,7 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
         OutlinedButton(enabled = report.isNotEmpty(), onClick = {
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Dreepy scan report", report.joinToString("\n")))
             copied = true
-        }) { Text(if (copied) "Copied" else "Copy") }
+        }) { Text(if (copied) "Copied" else "Copy", Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     }
     Card {
         if (report.isEmpty()) SetRow("No scan yet")
@@ -109,7 +111,7 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
     }
     SectionTitle("Sync")
     Card {
-        SetRow("Sync with a computer", sub = "Songs, playlists and likes over your Wi-Fi") { OutlinedButton(onClick = onSync) { Text("Open") } }
+        SetRow("Sync with a computer", sub = "Over Wi-Fi") { OutlinedButton(onClick = onSync) { Text("Sync") } }
     }
     SectionTitle("Lyrics")
     val ui = UiPrefs.of(context)
@@ -126,8 +128,8 @@ private fun MeasureRows(graph: AppGraph, songs: Int, scanning: Boolean) {
     SetRow(
         "Loudness of every song",
         sub = when {
-            m.running -> "Measuring ${minOf(m.done + 1, m.total)} / ${m.total}" + (m.part?.let { ", ${Math.round(it * 100)}%" } ?: "")
-            m.missing > 0 -> "${plural(m.missing, "song")} not measured yet. They are when they play."
+            m.running -> "Measuring… ${minOf(m.done + 1, m.total)} / ${m.total}" + (m.part?.let { ", ${Math.round(it * 100)}%" } ?: "")
+            m.missing > 0 -> "${plural(m.missing, "song")} not measured"
             songs > 0 -> "All measured"
             else -> "No songs yet"
         },

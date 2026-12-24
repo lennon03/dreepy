@@ -60,6 +60,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlinx.coroutines.delay
+import app.dreepy.player.ui.common.keySteps
 
 private const val WAVE_SEC = .5
 private const val MOST_BARS = 140
@@ -210,6 +211,7 @@ fun SeekBar(
                     progressBarRangeInfo = ProgressBarRangeInfo(second.toFloat(), 0f..max(duration, .001).toFloat())
                     setProgress { seek(it.toDouble()); true }
                 }
+                .keySteps { way -> if (duration > 0) seek((at() + 5.0 * way).coerceIn(0.0, duration)) }
                 .pointerInput(song.id, line) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
@@ -247,7 +249,7 @@ fun SeekBar(
                     val h = (if (scrub == null) 7.dp else 11.dp).toPx()
                     val w = size.width - 2 * edge
                     val played = if (duration > 0) (at / duration * w).toFloat() else 0f
-                    drawRoundRect(Color.White.copy(alpha = .2f), Offset(edge, (rest - h) / 2), Size(w, h), CornerRadius(h / 2))
+                    drawRoundRect(Color.White.copy(alpha = .35f), Offset(edge, (rest - h) / 2), Size(w, h), CornerRadius(h / 2))
                     if (played > 0) drawRoundRect(Color.White.copy(alpha = .78f), Offset(edge, (rest - h) / 2), Size(played, h), CornerRadius(h / 2))
                     return@Canvas
                 }
@@ -285,9 +287,9 @@ fun SeekBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(fmtTime(second.toDouble()), times, fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
+            Text(fmtTime(second.toDouble()), times, fontSize = 12.sp, color = Color.White.copy(alpha = .75f))
             badge()
-            Text("-" + fmtTime(max(0.0, duration - second)), times, fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
+            Text("-" + fmtTime(max(0.0, duration - second)), times, fontSize = 12.sp, color = Color.White.copy(alpha = .75f))
         }
     }
 }

@@ -27,11 +27,12 @@ import app.dreepy.player.ui.theme.Dreepy
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.ui.semantics.semantics
 
 private const val LO = -30.0
 private const val HI = 20.0
 private fun part(v: Double) = ((v.coerceIn(LO, HI) - LO) / (HI - LO)).toFloat()
-private fun text(x: Double) = if (abs(x) < 0.05) "0 dB" else "${if (x > 0) "+" else "−"}${fixed(abs(x), 1)} dB"
+private fun text(x: Double) = if (abs(x) < 0.05) "0\u00a0dB" else "${if (x > 0) "+" else "−"}${fixed(abs(x), 1)}\u00a0dB"
 
 private val NAMES = mapOf(
     "song" to "The song", "even" to "Evened out", "loud" to "Preamp", "system" to "Phone volume",
@@ -57,7 +58,7 @@ fun LoudWhy(graph: AppGraph, now: Now) {
     val none = when {
         muted -> "Muted."
         r.silent -> "Silent: the phone volume is over your limit."
-        !song -> "Play a song to see why."
+        !song -> "Play a song."
         else -> ""
     }
     if (none.isNotEmpty()) {
@@ -76,8 +77,8 @@ fun LoudWhy(graph: AppGraph, now: Now) {
             text(step.db), step.from, step.to, bar = step.id != "song",
         )
         Line("You hear", text(path.heard), path.heard, path.heard, bar = false, end = true)
-        if (!player.testing && player.current?.let { it.trackGainDb == null } == true) Text("This song’s loudness is not measured yet.", style = Hint)
-        if (app.dreepy.core.activeLoudnessLab(s) != null) Text("The loudness lab changes it further.", style = Hint)
+        if (!player.testing && player.current?.let { it.trackGainDb == null } == true) Text("Song not measured yet.", style = Hint)
+        if (app.dreepy.core.activeLoudnessLab(s) != null) Text("Loudness lab also applies.", style = Hint)
     }
 }
 
@@ -85,7 +86,7 @@ fun LoudWhy(graph: AppGraph, now: Now) {
 private fun Line(name: String, value: String, from: Double, to: Double, bar: Boolean, end: Boolean = false) {
     val color = if (end) Dreepy.text else Dreepy.text2
     val weight = if (end) FontWeight.Medium else FontWeight.Normal
-    Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(26.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall, color = color, fontWeight = weight)
         Canvas(Modifier.weight(1f).height(26.dp)) {
             val mid = size.height / 2

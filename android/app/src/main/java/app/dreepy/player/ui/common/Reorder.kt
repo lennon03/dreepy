@@ -34,6 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.dreepy.player.ui.theme.Dreepy
 import kotlin.math.roundToInt
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 
 /**
  * Reordering rows of one height by a handle (the queue, a playlist being edited): the row follows the finger, the others
@@ -171,14 +175,29 @@ fun Modifier.reorderRow(r: Reorder, at: Int): Modifier {
 }
 
 @Composable
-fun DragHandle(r: Reorder, at: Int, count: Int, first: Int, rowHeight: Float, label: String, onMove: (Int, Int) -> Unit) {
+fun DragHandle(r: Reorder, at: Int, count: Int, first: Int, rowHeight: Float, label: String, onMenu: (Menu) -> Unit, onMove: (Int, Int) -> Unit) {
     val move by rememberUpdatedState(onMove)
     val now by rememberUpdatedState(Triple(at, count, first))
     // the handle moves with its row, so the finger is read in the root's coordinates, not its own
     var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var last by remember { mutableFloatStateOf(0f) }
     Box(
-        Modifier.size(48.dp).onGloballyPositioned { place = it }.semantics(mergeDescendants = true) { contentDescription = label }.pointerInput(r) {
+        Modifier.size(48.dp).onGloballyPositioned { place = it }
+            // without dragging: a tap, Enter or TalkBack moves the row a step
+            .clickable(role = Role.Button) {
+                val (row, rows) = now
+                val up = if (row > 0) MenuItem("Move up") { move(row, row - 1) } else null
+                val down = if (row < rows - 1) MenuItem("Move down") { move(row, row + 1) } else null
+                val items = listOfNotNull(up, down)
+                if (items.isNotEmpty()) onMenu(items)
+            }
+            .semantics {
+                contentDescription = label
+                customActions = listOfNotNull(
+                    if (at > 0) CustomAccessibilityAction("Move up") { move(at, at - 1); true } else null,
+                    if (at < count - 1) CustomAccessibilityAction("Move down") { move(at, at + 1); true } else null,
+                )
+            }.pointerInput(r) {
             detectDragGestures(
                 onDragStart = {
                     r.start(now.first, now.second, now.third, rowHeight)

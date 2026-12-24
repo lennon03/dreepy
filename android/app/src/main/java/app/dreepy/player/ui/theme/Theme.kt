@@ -28,7 +28,7 @@ object Dreepy {
     val rowSelected = Color(0xFF1B294A)
     val good = Color(0xFF63C58D)
     val warn = Color(0xFFD8AB2C)
-    val error = Color(0xFFE54D4D)
+    val error = Color(0xFFF06262) // 4.5:1 also on the glass
     val track = Color(0xFF302F35)
 }
 
@@ -40,6 +40,8 @@ private val Inter = FontFamily(
 )
 
 private val base = Typography()
+/** Digits of one width, so times and columns of numbers do not jump. */
+private const val TNUM = "tnum"
 private val type = Typography(
     displayLarge = base.displayLarge.copy(fontFamily = Inter),
     displayMedium = base.displayMedium.copy(fontFamily = Inter),
@@ -47,15 +49,15 @@ private val type = Typography(
     headlineLarge = base.headlineLarge.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
     headlineMedium = base.headlineMedium.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
     headlineSmall = base.headlineSmall.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
-    titleLarge = base.titleLarge.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
-    titleMedium = base.titleMedium.copy(fontFamily = Inter),
-    titleSmall = base.titleSmall.copy(fontFamily = Inter),
-    bodyLarge = base.bodyLarge.copy(fontFamily = Inter),
-    bodyMedium = base.bodyMedium.copy(fontFamily = Inter),
-    bodySmall = base.bodySmall.copy(fontFamily = Inter),
-    labelLarge = base.labelLarge.copy(fontFamily = Inter),
-    labelMedium = base.labelMedium.copy(fontFamily = Inter),
-    labelSmall = base.labelSmall.copy(fontFamily = Inter),
+    titleLarge = base.titleLarge.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
+    titleMedium = base.titleMedium.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
+    titleSmall = base.titleSmall.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
+    bodyLarge = base.bodyLarge.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
+    bodyMedium = base.bodyMedium.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
+    bodySmall = base.bodySmall.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
+    labelLarge = base.labelLarge.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
+    labelMedium = base.labelMedium.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
+    labelSmall = base.labelSmall.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
 )
 
 /** Dark whatever the phone's theme is. */

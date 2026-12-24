@@ -66,7 +66,7 @@ class FlowTest {
         assertEquals(AB_MAX, addToAb(emptyList(), (1L..20L).toList()).size)
         show()
         tap("Set by ear")
-        compose.onNodeWithText("Pick a few songs", substring = true).assertExists()
+        compose.onNodeWithText("Add songs to compare", substring = true).assertExists()
         tap("Add this song")
         assertEquals(listOf(1L), graph.sound.settings.value.abIds)
     }
@@ -80,7 +80,7 @@ class FlowTest {
         )
         show()
         tap("Set by ear")
-        tap("Continue")
+        tap("Continue editing")
         compose.waitForIdle()
         assertNotNull(graph.sound.boostOverride.value)
         shot("ear-flow")

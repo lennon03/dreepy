@@ -45,6 +45,10 @@ import app.dreepy.player.library.Song
 import app.dreepy.player.library.lineAt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 
 /** The lyrics of the song that plays. With times, the line at hand is lit and kept in the middle; a tap plays from it. */
 @Composable
@@ -63,7 +67,7 @@ fun LyricsPanel(library: Library?, song: Song, web: Boolean, playing: Boolean, t
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "Lyrics could not be fetched."
+            error = "${e.message ?: "Lyrics could not be fetched"}. Check your connection."
         }
         busy = false
     }
@@ -72,7 +76,8 @@ fun LyricsPanel(library: Library?, song: Song, web: Boolean, playing: Boolean, t
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
                 if (error.isNotEmpty()) error else if (busy) "Looking for lyrics…" else "No lyrics for this song.",
-                color = Color.White.copy(alpha = .66f), fontSize = 15.sp, textAlign = TextAlign.Center,
+                color = Color.White.copy(alpha = .75f), fontSize = 15.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         return
@@ -114,16 +119,16 @@ fun LyricsPanel(library: Library?, song: Song, web: Boolean, playing: Boolean, t
                 val light = when {
                     !found.synced -> 1f
                     i == at -> 1f
-                    i < at -> .25f
-                    else -> .44f
+                    i < at -> .45f
+                    else -> .6f
                 }
                 val grows = breathes && !motion.still && found.synced
                 Text(
                     line.text,
                     Modifier.fillMaxWidth()
-                        .then(line.timeSec?.let { t -> Modifier.clickable { touched = 0; tapped = i; onSeek(t) } } ?: Modifier)
+                        .then(line.timeSec?.let { t -> Modifier.clickable(onClickLabel = "Play from here") { touched = 0; tapped = i; onSeek(t) } } ?: Modifier)
                         .then(if (grows) Modifier.breathe(light, i == at, i == tapped) else Modifier)
-                        .padding(vertical = 9.dp),
+                        .then(if (i == at) Modifier.semantics { selected = true } else Modifier).padding(vertical = 9.dp),
                     color = if (grows || light == 1f) Color.White else Color.White.copy(alpha = light),
                     fontSize = if (found.synced) 25.sp else 20.sp, lineHeight = if (found.synced) 32.sp else 26.sp,
                     fontWeight = FontWeight.ExtraBold,

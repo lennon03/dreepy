@@ -49,7 +49,7 @@ class UsbSettingsTest {
     @Test
     fun switchingOnAsksFirst() {
         show()
-        compose.onNodeWithContentDescription("USB DAC output").performClick()
+        compose.onNodeWithText("USB DAC output").performClick()
         compose.onNodeWithText("Turn your DAC or amplifier down first.").assertIsDisplayed()
         assertEquals(null, switched)
         compose.onRoot().captureRoboImage("build/screenshots/usb-warning.png")
@@ -68,7 +68,7 @@ class UsbSettingsTest {
         )
         show()
         compose.onNodeWithText("Direct to DAC").assertIsDisplayed()
-        compose.onNodeWithText("-20 dB. The volume keys move it too").assertIsDisplayed()
+        compose.onNodeWithText("-20\u00a0dB. Volume keys move it too").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/screenshots/usb-driver.png")
     }
 }

@@ -26,6 +26,9 @@ import app.dreepy.core.earFitAt
 import app.dreepy.player.AppGraph
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.heightIn
 
 /** The level the preview shows: the slider's, or the live one when it follows the playing volume. */
 fun previewLevel(now: Now): Double {
@@ -45,10 +48,10 @@ fun BoostNumbers(now: Now, level: Double, word: String = "Volume", override: Map
         Text("$word ${now.scale.text(level)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         if (off.isNotEmpty()) Text(off, style = Hint)
         else groups.forEachIndexed { i, g ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Dot(groupColor(i), 8.dp)
                 Text(g.name, style = Hint, maxLines = 1)
-                if (!secret) Text("${signed(if (original) 0.0 else g.boostDb)} dB", style = MaterialTheme.typography.bodySmall)
+                if (!secret) Text("${signed(if (original) 0.0 else g.boostDb)}\u00a0dB", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -98,7 +101,7 @@ fun PreviewCard(graph: AppGraph, now: Now, onMarkers: () -> Unit, original: Bool
             }
         }
         if (s.gear.estimated || s.gear.maxFrom == app.dreepy.core.MaxFrom.DB) {
-            Text("Estimated level: the boost works all the same.", style = Hint)
+            Text("Level is estimated.", style = Hint)
         }
         if (Preview.view == "volume" && s.earResults.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,15 +118,15 @@ fun PreviewCard(graph: AppGraph, now: Now, onMarkers: () -> Unit, original: Bool
                 )
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(Preview.follow, !tooLoud, Role.Switch) { Preview.follow = it }.heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
                 Text("Follow what plays", style = MaterialTheme.typography.bodySmall)
-                Text(
-                    if (tooLoud) "The playing volume is above the slider's highest level." else "The slider changes the player volume.",
-                    style = Hint,
-                )
+                Text(if (tooLoud) "Playing volume is above the slider." else "Slider sets the player volume.", style = Hint)
             }
-            Switch(Preview.follow, { Preview.follow = it }, enabled = !tooLoud, modifier = Modifier.semantics { contentDescription = "Follow what plays" })
+            Switch(Preview.follow, null, enabled = !tooLoud)
         }
     }
 }

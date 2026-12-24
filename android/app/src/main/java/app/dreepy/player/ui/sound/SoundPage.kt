@@ -36,6 +36,8 @@ import app.dreepy.core.cleanSpatialMode
 import app.dreepy.core.spatialModeName
 import app.dreepy.player.AppGraph
 import app.dreepy.player.ui.theme.Dreepy
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 
 private const val SHOWN = 4 // the rest are on the Volume boost page
 
@@ -75,11 +77,11 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
         NavRow("Magic finder") { go(Page.MAGIC) }
         Divider()
         val bands = s.fixedFilters.count { it.enabled }
-        NavRow("Equalizer", if (bands == 0) "" else "$bands ${if (bands == 1) "band" else "bands"}") { eqOpen = !eqOpen }
+        NavRow("Equalizer", if (bands == 0) "" else "$bands ${if (bands == 1) "band" else "bands"}", eqOpen) { eqOpen = !eqOpen }
         SwitchPair(s.fixedEnabled, s.volumeEqEnabled, { v -> graph.sound.update { it.copy(fixedEnabled = v) } }, { v -> graph.sound.update { it.copy(volumeEqEnabled = v) } })
         if (eqOpen) EqRows(graph, now) { go(Page.EQUALIZER) }
         Divider()
-        NavRow("Spatial audio", spatialModeName(cleanSpatialMode(s.spatialMode)).removePrefix("Headphones (").removeSuffix(")")) { spatialOpen = !spatialOpen }
+        NavRow("Spatial audio", spatialModeName(cleanSpatialMode(s.spatialMode)).removePrefix("Headphones (").removeSuffix(")"), spatialOpen) { spatialOpen = !spatialOpen }
         if (spatialOpen) SpatialRows(graph, now) { go(Page.SPATIAL) }
         Divider()
         NavRow("Library") { go(Page.LIBRARY) }
@@ -101,7 +103,7 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
 @Composable
 fun VolumeWarning(graph: AppGraph, now: Now) {
     val volume by graph.sound.volume.collectAsStateWithLifecycle()
-    if (now.live.silent) Note("Phone volume is over your limit: ${Math.round(volume.scalar * 100)}% (limit ${trimNumber(now.s.volumeWarnPercent)}%). The sound is cut.", Dreepy.error)
+    if (now.live.silent) Note("Phone volume ${Math.round(volume.scalar * 100)}% is over your ${trimNumber(now.s.volumeWarnPercent)}% limit. The sound is cut.", Dreepy.error)
 }
 
 /** Held: the sound without the boost and the equalizer, never louder. */
@@ -113,13 +115,7 @@ private fun HoldButton(graph: AppGraph) {
         Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
             .background(if (held) Dreepy.primary else Dreepy.bg2)
             .semantics { contentDescription = "Hold for original" }
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    graph.sound.holdOriginal.value = true
-                    tryAwaitRelease()
-                    graph.sound.holdOriginal.value = false
-                })
-            },
+            .holdable(held) { graph.sound.holdOriginal.value = it },
         contentAlignment = Alignment.Center,
     ) { Text("Hold for original", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) }
 }
@@ -127,11 +123,21 @@ private fun HoldButton(graph: AppGraph) {
 @Composable
 private fun SwitchPair(eq: Boolean, byVolume: Boolean, onEq: (Boolean) -> Unit, onByVolume: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("EQ", style = Hint)
-        Switch(eq, onEq, modifier = Modifier.semantics { contentDescription = "EQ: the equalizer" })
+        LabelSwitch("EQ", "EQ: the equalizer", eq, onEq)
         Box(Modifier.weight(1f))
-        Text("By volume", style = Hint)
-        Switch(byVolume, onByVolume, modifier = Modifier.semantics { contentDescription = "By volume: volume boost" })
+        LabelSwitch("By volume", "By volume: volume boost", byVolume, onByVolume)
+    }
+}
+
+/** A small label and its switch, pressed as one. */
+@Composable
+internal fun LabelSwitch(text: String, label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp).semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text, style = Hint)
+        Switch(checked, null)
     }
 }
 

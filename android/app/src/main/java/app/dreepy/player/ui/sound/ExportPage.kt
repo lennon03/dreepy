@@ -85,8 +85,8 @@ fun ExportPage(graph: AppGraph) {
             problem = ""
             try {
                 val x = readExport(readPicked(context, uri, 8 * 1024 * 1024).second.decodeToString(), WARN_LIMIT)
-                    ?: throw IllegalArgumentException("this is not a Dreepy settings file, or it is damaged.")
-                confirm(Confirm("Import settings", "Replace all your settings and profiles with the ones in this file?", "Replace") {
+                    ?: throw IllegalArgumentException("not a Dreepy settings file, or damaged.")
+                confirm(Confirm("Import settings", "Replace all settings and profiles with this file’s?", "Replace") {
                     try {
                         importSettings(context, graph, x)
                     } catch (e: Exception) {
@@ -106,11 +106,11 @@ fun ExportPage(graph: AppGraph) {
             }
         }
         Divider()
-        SetRow("Defaults") {
+        SetRow("Reset") {
             OutlinedButton(onClick = {
                 confirm(Confirm(
                     "Reset to defaults",
-                    "Go back to the built-in profile \"${defaultSettings(WARN_LIMIT).profiles.first().name}\" with default headphones, markers, gain and boost amount, and the loudness lab off? Your other profiles and Set by ear results stay.",
+                    "Back to “${defaultSettings(WARN_LIMIT).profiles.first().name}” with default headphones, markers, gain and boost, loudness lab off. Other profiles and Set by ear results stay.",
                     "Reset",
                 ) { resetSettings(graph) })
             }) { Text("Reset to defaults") }

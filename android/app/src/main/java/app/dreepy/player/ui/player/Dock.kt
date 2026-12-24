@@ -76,6 +76,7 @@ import app.dreepy.player.ui.common.Icon
 import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.common.glass
 import app.dreepy.player.ui.sound.SettingsPage
+import androidx.compose.ui.semantics.stateDescription
 
 /** The floating player above the tab bar: cover, title, artist, play / pause, next. A tap or a swipe up opens Now Playing. */
 @Composable
@@ -107,7 +108,7 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
-            Modifier.weight(1f).clickable(role = Role.Button) { nav.openNow() }.semantics { contentDescription = "Open Now Playing" }
+            Modifier.weight(1f).clickable(role = Role.Button) { nav.openNow() }.semantics { contentDescription = "Open Now Playing"; stateDescription = "${t.title}, ${t.artist}" }
                 .swipeSongs(swipe, t.id, { env.act.player.next() }, { env.act.player.prev() })
                 .graphicsLayer { if (!still && swipe.id == t.id) swiped(swipe.x) },
             verticalAlignment = Alignment.CenterVertically,
@@ -178,7 +179,7 @@ fun BottomBar(env: Env, hasSong: Boolean) {
             val on = here == id
             val source = pressSource()
             Box(
-                Modifier.weight(1f).widthIn(max = 72.dp).height(44.dp).onPlaced { places[id] = it.boundsInParent() }
+                Modifier.weight(1f).widthIn(max = 72.dp).height(48.dp).onPlaced { places[id] = it.boundsInParent() }
                     .press(source, .94f).clip(RoundedCornerShape(22.dp))
                     .background(if (on && !slides) TabFill else Color.Transparent)
                     .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Tab, onClick = go)
@@ -223,7 +224,7 @@ fun BottomBar(env: Env, hasSong: Boolean) {
 }
 
 private val TabFill = Color.White.copy(alpha = .11f)
-private val TabInk = Color.White.copy(alpha = .66f)
+private val TabInk = Color.White.copy(alpha = .75f)
 private val TabLit = Color(0xFF4DA3FF)
 
 /** One pill behind the tabs that slides to the chosen one, `at`; with none chosen it fades where it is. */

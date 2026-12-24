@@ -67,6 +67,9 @@ import app.dreepy.player.ui.common.fmtTime
 import app.dreepy.player.ui.common.glass
 import app.dreepy.player.ui.common.rememberReorder
 import app.dreepy.player.ui.common.reorderRow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 
 private val ROW = 56.dp
 
@@ -84,7 +87,7 @@ private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> 
     val source = pressSource()
     Row(
         modifier.fillMaxWidth().height(ROW).press(source, .985f)
-            .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = onPick, onLongClick = onMenu)
+            .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = onPick, onLongClick = onMenu, onLongClickLabel = onMenu?.let { "More" })
             .padding(start = 24.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -92,7 +95,7 @@ private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> 
         Cover(song, 96, Modifier.size(42.dp))
         Column(Modifier.weight(1f)) {
             Text(song.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         end()
     }
@@ -101,11 +104,11 @@ private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> 
 @Composable
 private fun Heading(title: String, label: String, enabled: Boolean, onClear: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(ROW).padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text(
             "Clear", Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClear)
-                .semantics { contentDescription = label }.alpha(if (enabled) 1f else .4f).padding(horizontal = 12.dp, vertical = 10.dp),
-            fontSize = 15.sp, color = Color.White.copy(alpha = .66f),
+                .semantics { contentDescription = label }.alpha(if (enabled) 1f else .4f).heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 12.dp),
+            fontSize = 15.sp, color = Color.White.copy(alpha = .75f),
         )
     }
 }
@@ -134,7 +137,7 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
             Pill(Ic.ArrowsShuffle, "Shuffle", state.shuffle, Modifier.weight(1f), { player.setShuffle(!state.shuffle) }, null)
             Pill(
                 if (state.repeat == Repeat.ONE) Ic.RepeatOnce else Ic.Repeat,
-                when (state.repeat) { Repeat.OFF -> "Repeat: Off"; Repeat.ALL -> "Repeat"; Repeat.ONE -> "Repeat One" },
+                when (state.repeat) { Repeat.OFF -> "Repeat: Off"; Repeat.ALL -> "Repeat"; Repeat.ONE -> "Repeat one" },
                 state.repeat != Repeat.OFF, Modifier.weight(1f), { env.act.cycleRepeat() }, { nav.menu = env.act.repeatMenu() },
             )
         }
@@ -144,14 +147,18 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
             val drawn: List<Any> = remember(comingKeys) { comingKeys.map { "c$it" } }
             LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp), state = list) {
                 if (past.isNotEmpty()) {
-                    item(key = "history") { Heading("History", "Clear history", true) { player.clearHistory() } }
+                    item(key = "history") {
+                        Heading("History", "Clear history", true) {
+                            nav.confirm = ConfirmBox("Clear history?", "", "Clear") { player.clearHistory() }
+                        }
+                    }
                     itemsIndexed(past, key = { i, s -> "past$i:${s.id}" }) { _, s ->
-                        SongRow(s, s.artist, { env.act.replay(s) }, null, Modifier.alpha(.55f))
+                        SongRow(s, s.artist, { env.act.replay(s) }, null, Modifier.alpha(.75f))
                     }
                 }
                 item(key = "queue") {
                     Heading("Queue", "Clear queue", state.queue.isNotEmpty()) {
-                        nav.confirm = ConfirmBox("Clear the queue?", "Playback stops and the queue is emptied.", "Clear") {
+                        nav.confirm = ConfirmBox("Clear the queue?", "Playback stops.", "Clear") {
                             player.clear()
                             nav.closeNow()
                         }
@@ -167,8 +174,8 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
                         { nav.menu = env.act.queueMenu(c.song, c.index) },
                         place.reorderRow(reorder, n).background(if (reorder.from == n) Color(0xF23A3A44) else Color.Transparent),
                     ) {
-                        IconBtn(Ic.DotsVertical, "More for ${c.song.title}", { nav.menu = env.act.queueMenu(c.song, c.index) }, size = 40.dp, color = Color.White.copy(alpha = .5f))
-                        DragHandle(reorder, n, coming.size, first, rowPx, "Move ${c.song.title}") { from, to ->
+                        IconBtn(Ic.DotsVertical, "More for ${c.song.title}", { nav.menu = env.act.queueMenu(c.song, c.index) }, color = Color.White.copy(alpha = .75f))
+                        DragHandle(reorder, n, coming.size, first, rowPx, "Move ${c.song.title}", { nav.menu = it }) { from, to ->
                             val a = coming.getOrNull(from)
                             val b = coming.getOrNull(to)
                             if (a != null && b != null) player.move(a.index, b.index)
@@ -177,7 +184,7 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
                 }
                 item(key = "add") {
                     Row(
-                        Modifier.fillMaxWidth().height(ROW).clickable { nav.adding = true }.padding(horizontal = 24.dp),
+                        Modifier.fillMaxWidth().height(ROW).clickable(role = Role.Button) { nav.adding = true }.padding(horizontal = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -202,11 +209,11 @@ private fun Pill(icon: Ic, label: String, on: Boolean, modifier: Modifier, onCli
     val source = pressSource()
     val hop = if (icon == Ic.ArrowsShuffle && LocalMotion.current[Anim.ICONS]) rememberNudge(1) else null
     Box(
-        modifier.height(40.dp).press(source, .97f).then(if (on) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier.glass(RoundedCornerShape(12.dp)))
+        modifier.height(48.dp).press(source, .97f).then(if (on) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier.glass(RoundedCornerShape(12.dp)))
             .popFill(on, Color.White.copy(alpha = .85f), 12.dp)
             .combinedClickable(
                 interactionSource = source, indication = LocalIndication.current, role = Role.Button,
-                onClick = { hop?.run(); onClick() }, onLongClick = onHold,
+                onClick = { hop?.run(); onClick() }, onLongClick = onHold, onLongClickLabel = onHold?.let { "Repeat options" },
             )
             .semantics { contentDescription = label; selected = on },
         contentAlignment = Alignment.Center,
