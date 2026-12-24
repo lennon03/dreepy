@@ -1,15 +1,12 @@
 package app.dreepy.player.usb;
 
 /**
- * Between the page and an Output: the ring, and the thread that feeds the output as fast as it takes, so the DAC's clock sets the pace.
- * The page is told when a full ring has run down again (it holds its audio context meanwhile). Plain Java (android/usb-harness).
+ * Between the player and an Output: the ring, and the thread that feeds the output as fast as it takes, so the DAC's clock sets the pace.
+ * write() holds the player back while enough waits.
  */
 public final class Stream {
 
     public interface Listener {
-        /** The ring has run down to the frames asked for with wake(). */
-        void low(int frames);
-
         /** The output refused to take more: it is gone. */
         void gone();
 
@@ -19,21 +16,21 @@ public final class Stream {
 
     private final Output out;
     private final Listener listener;
-    private final int frameBytes, prefill;
+    private final int frameBytes, prefill, high;
     private final Ring ring;
     private final byte[] chunk;
     private final Thread thread;
-    private boolean playing, started, draining, closed, starving;
-    private int wakeAt = -1;
+    private boolean playing, started, draining, closed, starving, lost;
     private long written, dropped;
     private int starved;
 
-    /** `rate` frames a second of `frameBytes` each. Holds two seconds; starts once 0.4 s are there. */
+    /** `rate` frames a second of `frameBytes` each. Holds two seconds; starts once 0.4 s are there; write() waits above 0.65 s. */
     public Stream(Output out, int rate, int frameBytes, Listener listener) {
         this.out = out;
         this.listener = listener;
         this.frameBytes = frameBytes;
         prefill = rate * 2 / 5 * frameBytes;
+        high = rate * 13 / 20 * frameBytes;
         ring = new Ring(rate * 2 * frameBytes);
         chunk = new byte[rate / 50 * frameBytes]; // 20 ms
         thread = new Thread(this::run, "Dreepy:usb");
@@ -41,21 +38,53 @@ public final class Stream {
         thread.start();
     }
 
-    /** Returns the frames now waiting. */
-    public synchronized int push(byte[] data, int length) {
-        int took = ring.put(data, length - length % frameBytes);
-        dropped += (length - took) / frameBytes;
+    /**
+     * Takes all of it, waiting while enough is queued. While paused it never waits (the thread that would unpause may be this one):
+     * what the ring cannot hold then is dropped and counted. False: the output is gone or closed.
+     */
+    public synchronized boolean write(byte[] data, int length) {
+        length -= length % frameBytes;
+        while (!closed && !lost && playing && ring.size() > high) {
+            try {
+                wait(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        if (closed || lost) return false;
+        dropped += (length - ring.put(data, length)) / frameBytes;
         notifyAll();
-        return ring.size() / frameBytes;
+        return true;
+    }
+
+    public synchronized boolean playing() {
+        return playing;
+    }
+
+    public synchronized boolean alive() {
+        return !closed && !lost;
     }
 
     public synchronized int queued() {
         return ring.size() / frameBytes;
     }
 
-    /** Tell low() once no more than `frames` wait. */
-    public synchronized void wake(int frames) {
-        wakeAt = frames;
+    /** Frames that left since the last flush: the output's word where it has one. */
+    public synchronized long framesPlayed() {
+        long own = closed ? -1 : out.played();
+        return own < 0 ? framesWritten() : own;
+    }
+
+    /** Throws away what waits, mid-song (the DAC got louder). The dropped frames count as gone by, so the position stays right. */
+    public synchronized void drop() {
+        if (closed) return;
+        written += ring.size();
+        out.pause();
+        out.flush();
+        ring.clear();
+        started = false;
+        if (playing) out.play();
         notifyAll();
     }
 
@@ -79,6 +108,7 @@ public final class Stream {
         out.pause();
         out.flush();
         ring.clear();
+        written = 0;
         started = draining = false;
         if (playing) out.play();
         notifyAll();
@@ -125,7 +155,6 @@ public final class Stream {
 
     private void run() {
         while (true) {
-            int low = -1;
             boolean gone = false;
             synchronized (this) {
                 if (closed) return;
@@ -148,16 +177,15 @@ public final class Stream {
                     starved++;
                     started = false; // fills up again before it goes on
                 }
-                if (wakeAt >= 0 && ring.size() / frameBytes <= wakeAt) {
-                    low = ring.size() / frameBytes;
-                    wakeAt = -1;
-                }
+                if (took > 0) notifyAll(); // room for write()
                 if (gone) {
+                    lost = true;
                     playing = false;
                     out.pause();
                     out.flush();
                     ring.clear();
-                } else if (took == 0 && low < 0) {
+                    notifyAll();
+                } else if (took == 0) {
                     try {
                         wait(playing && ring.size() > 0 ? 5 : 100);
                     } catch (InterruptedException e) {
@@ -165,8 +193,7 @@ public final class Stream {
                     }
                 }
             }
-            // outside the lock: these call back into the plugin
-            if (low >= 0) listener.low(low);
+            // outside the lock: this calls back into the manager
             if (gone) {
                 listener.gone();
                 return;

@@ -11,6 +11,11 @@ interface UsbOutput : OutputProvider {
     fun attach(player: Player)
     /** A volume key (+1, -1) while the app is in front: true when the DAC took it. */
     fun volumeKey(direction: Int): Boolean
+    /**
+     * Ask after `open` returned null: true when the sound just left the DAC's driver, so the song must load on the
+     * phone's output and wait for a press of play.
+     */
+    fun takeHold(): Boolean = false
 }
 
 /** `active`: the phone's volume does not reach the sound, so it is told as unreadable. `dacDb`: set only while the boost follows the DAC's volume. */

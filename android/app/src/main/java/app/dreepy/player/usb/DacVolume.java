@@ -2,7 +2,7 @@ package app.dreepy.player.usb;
 
 /**
  * A DAC's hardware volume control, in the 1/256 dB it speaks: what may be set (never above 0 dB), the steps of the volume keys and of
- * the system's slider. Plain Java (android/usb-harness).
+ * the system's slider. Plain Java (tested on the JVM).
  */
 public final class DacVolume {
 

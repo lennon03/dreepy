@@ -2,7 +2,7 @@ package app.dreepy.player.usb;
 
 import java.util.List;
 
-/** Which of the DAC's bit-perfect formats a song gets, or why none. Plain Java (android/usb-harness). */
+/** Which of the DAC's bit-perfect formats a song gets, or why none. Plain Java (tested on the JVM). */
 public final class Formats {
 
     private Formats() {}

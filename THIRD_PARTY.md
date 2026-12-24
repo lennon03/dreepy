@@ -334,7 +334,7 @@ The boost curve types in shared/boostcurves.ts (Linear, Classic, Power with an o
 
 ## BitPerfect-Android-DAC (https://github.com/AnnChongS/BitPerfect-Android-DAC, commit 8f4eedd)
 
-The Android app's own USB DAC driver (android/app/src/main/cpp/engine) is taken from its rootless edition, `bitperfect-usb-bridge`: the USB Audio descriptor parser, the DAC engine, the isochronous streamer and the integer PCM packing, cut down and changed as the top of each file says. android/usb-harness/native_test.cpp takes its parser tests. MIT:
+The Android app's own USB DAC driver (android/app/src/main/cpp/engine) is taken from its rootless edition, `bitperfect-usb-bridge`: the USB Audio descriptor parser, the DAC engine, the isochronous streamer and the integer PCM packing, cut down and changed as the top of each file says. android/app/src/test/cpp/usb_native_test.cpp takes its parser tests. MIT:
 
 ```
 MIT License

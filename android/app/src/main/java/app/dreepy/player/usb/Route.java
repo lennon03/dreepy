@@ -3,7 +3,7 @@ package app.dreepy.player.usb;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** Which way to the DAC is tried. Each way answers null when it opened, else why not. Plain Java (android/usb-harness). */
+/** Which way to the DAC is tried. Each way answers null when it opened, else why not. Plain Java (tested on the JVM). */
 public final class Route {
 
     private Route() {}

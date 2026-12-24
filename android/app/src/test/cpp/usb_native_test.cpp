@@ -1,4 +1,4 @@
-// The native parts of the USB driver that need no USB, on this machine (web/android/usb.native.test.ts): the descriptor parser with
+// The native parts of the USB driver that need no USB, on this machine (UsbNativeTest.kt): the descriptor parser with
 // made-up DACs, the integer repacking, the ring and the packet pacer. The parser cases are from
 // github.com/AnnChongS/BitPerfect-Android-DAC, bitperfect-usb-bridge, test_uac_parser.cpp, commit 8f4eedd (MIT, THIRD_PARTY.md).
 #include "pcm_converter.h"

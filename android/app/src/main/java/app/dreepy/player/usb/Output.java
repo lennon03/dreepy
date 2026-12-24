@@ -2,7 +2,7 @@ package app.dreepy.player.usb;
 
 /**
  * A way to the DAC: PCM in, at the DAC's own pace. Android's bit-perfect mixer is one (MixerOutput); a USB driver of our own would be
- * the second, chosen in UsbOutputPlugin.openRoute.
+ * the second.
  */
 public interface Output {
     void play();
@@ -17,4 +17,9 @@ public interface Output {
     int write(byte[] data, int length);
 
     void release();
+
+    /** Frames that have left since the last flush, or -1 when only what was taken is known. */
+    default long played() {
+        return -1;
+    }
 }
