@@ -77,7 +77,7 @@ fun LoudWhy(graph: AppGraph, now: Now) {
         )
         Line("You hear", text(path.heard), path.heard, path.heard, bar = false, end = true)
         if (!player.testing && player.current?.let { it.trackGainDb == null } == true) Text("This song’s loudness is not measured yet.", style = Hint)
-        if (s.loudnessLab?.mode?.let { it != app.dreepy.core.LabMode.OFF } == true) Text("The loudness lab changes it further.", style = Hint)
+        if (app.dreepy.core.activeLoudnessLab(s) != null) Text("The loudness lab changes it further.", style = Hint)
     }
 }
 

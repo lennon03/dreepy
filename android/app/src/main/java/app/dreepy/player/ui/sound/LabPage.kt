@@ -3,23 +3,23 @@ package app.dreepy.player.ui.sound
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.dreepy.core.LabMode
-import app.dreepy.core.LabSmoothing
 import app.dreepy.core.LabTopology
 import app.dreepy.core.LoudnessLab
+import app.dreepy.core.defaultLoudnessLab
 import app.dreepy.player.AppGraph
 
-/** The lab's values before the user changes them (the core's default). */
-private val DEFAULT_LAB = LoudnessLab(LabMode.OFF, 0.85, 3.5, LabSmoothing.ZERO_PHASE, 1.5, LabTopology.MUSICAL3_BAND, true, 0.35)
 
 /** Experimental: adaptive ISO 226 loudness. Off by default. */
 @Composable
 fun LabPage(graph: AppGraph) {
     val now = rememberNow(graph)
-    val lab = now.s.loudnessLab ?: DEFAULT_LAB
-    fun set(change: LoudnessLab.() -> LoudnessLab) = graph.sound.update { it.copy(loudnessLab = (it.loudnessLab ?: DEFAULT_LAB).change()) }
+    val defaults = remember { defaultLoudnessLab() }
+    val lab = now.s.loudnessLab ?: defaults
+    fun set(change: LoudnessLab.() -> LoudnessLab) = graph.sound.update { it.copy(loudnessLab = (it.loudnessLab ?: defaults).change()) }
     Text("Experimental.", Modifier.padding(4.dp), style = Hint)
     Card {
         val about = mapOf(
