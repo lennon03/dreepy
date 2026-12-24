@@ -59,7 +59,7 @@ output and bit-perfect code are unchanged.
 
 ## Head tracking with the phone
 
-Settings, Dreepy, Head tracking. The phone's end is the Android app's head tracker screen: type the address and code it shows,
+Settings, Dreepy, Head tracking. The phone's end is the Android app (Settings, Spatial audio, Head tracking with the computer): type the address and code it shows,
 put the phone on your head (on the headphones' band, say), look ahead and press "I'm facing straight ahead". Atmos songs
 played for headphones then stay where they are when you turn; other songs, and Atmos in stereo, play as always. The protocol
 is in `docs/next/SYNC_AND_HEAD.md`; the math and datagrams are `core/src/head.rs`, the client `src/head.rs`, the page

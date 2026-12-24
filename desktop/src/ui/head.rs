@@ -37,7 +37,7 @@ pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
         Status::Off(why) => {
             let (address_box, code_box) = (address.clone(), code.clone());
             column()
-                .child(hint("On the phone: Settings, Head tracker. Type what it shows."))
+                .child(hint("On the phone: Settings, Spatial audio, Head tracking with the computer, Start. Type what it shows."))
                 .child(row("Phone's address", address))
                 .child(row("Code", code))
                 .children(why.clone().map(|w| text(w).text_color(rgb(0xd0605e))))
