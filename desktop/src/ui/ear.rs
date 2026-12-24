@@ -20,6 +20,7 @@ use crate::{
 
 use super::{
     boost_chart::{BoostChart, Curve, EarDot, EarLayer, POINTS, eased, percent_ticks, series},
+    compare,
     eq_controls::NumField,
     eq_graph::DIM,
     groups::by_ear,
@@ -41,7 +42,7 @@ use super::{
 /// The next dot is suggested in a gap wider than this.
 const NEXT_GAP_DB: f64 = 10.0;
 
-fn card() -> gpui::Div {
+pub(super) fn card() -> gpui::Div {
     column()
         .p(px(16.0))
         .gap(px(12.0))
@@ -52,6 +53,7 @@ fn card() -> gpui::Div {
 
 /// Leaves the flow, not the draft: nothing of it is heard any more, and the volume is never left louder than it was.
 pub fn close(cx: &mut App) {
+    compare::end(cx);
     let ear = &mut session(cx).ear;
     ear.bare = false;
     let was_active = std::mem::take(&mut ear.active);
@@ -75,7 +77,7 @@ fn open(cx: &mut App) {
     cx.refresh_windows();
 }
 
-fn song_label(v: &View) -> String {
+pub(super) fn song_label(v: &View) -> String {
     v.song
         .as_ref()
         .and_then(|s| s.path.file_stem())
@@ -85,16 +87,30 @@ fn song_label(v: &View) -> String {
 
 pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
     let ear = &session(cx).ear;
-    let (active, draft) = (ear.active, ear.draft.clone());
+    let (active, draft, comparing) = (ear.active, ear.draft.clone(), ear.comparing);
     let off = !v.settings.volume_eq_enabled;
-    if !active || draft.is_none() || !v.enabled || off {
+    if comparing {
+        compare::keep_valid(v, cx);
+    } else if !active || draft.is_none() || !v.enabled || off {
         state::set_boost_override(None);
     }
+    let way = segmented_control::<bool>("dreepy-ear-way")
+        .option(false, "Plot")
+        .option(true, "Compare")
+        .selected(comparing)
+        .on_change(|to, _, cx| {
+            close(cx);
+            session(cx).ear.comparing = *to;
+            cx.refresh_windows();
+        });
     let mut body = column()
         .child(title("Set by ear"))
-        .child(hint(
-            "Set the bass and treble that sound right at a few volumes. Dreepy draws the curve through them.",
-        ))
+        .child(hint(if comparing {
+            "Dreepy plays a song at a loud volume, then two versions at a quiet one. Press the one that sounds closer."
+        } else {
+            "Set the bass and treble that sound right at a few volumes. Dreepy draws the curve through them."
+        }))
+        .child(div().w(px(180.0)).child(way))
         .when(!v.enabled, |this| {
             this.child(callout("Dreepy is off. Switch it on to use this.").icon(ALERT_CIRCLE))
         })
@@ -108,6 +124,13 @@ pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
             )
         });
     let ready = v.song.is_some() && v.enabled && !off;
+    if comparing {
+        let running = compare::running(cx);
+        return body
+            .child(compare::render(v, window, cx))
+            .when(!running, |d| d.child(results(v, window, cx)))
+            .into_any_element();
+    }
     let mut flowing = false;
     match draft {
         Some(draft) if active && v.enabled && !off => {
@@ -217,12 +240,12 @@ fn level_now(v: &View) -> f64 {
 }
 
 /// The levels the player volume alone reaches now: from almost muted to full, at most the volume limit.
-fn reach(v: &View) -> (f64, f64) {
+pub(super) fn reach(v: &View) -> (f64, f64) {
     let at0 = v.result.level_db - v.result.cap_cut_db - v.volume_db;
     (at0 - 59.0, at0.min(volume_cap_db(v.settings.clone())))
 }
 
-fn markers_under(s: &Settings) -> Vec<(SharedString, f64, u32)> {
+pub(super) fn markers_under(s: &Settings) -> Vec<(SharedString, f64, u32)> {
     marks_of(&s.markers)
         .into_iter()
         .map(|(m, color)| (m.name.into(), m.db, color))
@@ -381,7 +404,7 @@ fn marker_step(v: &View, level: f64) -> impl IntoElement {
     )
 }
 
-fn dot(color: u32) -> gpui::Div {
+pub(super) fn dot(color: u32) -> gpui::Div {
     div()
         .w(px(10.0))
         .h(px(10.0))
@@ -810,6 +833,7 @@ fn chart(
             open,
             next: ahead,
             faint: draft.points.is_empty(),
+            fixed: false,
             drag: Rc::new(|at, group, to, cx| {
                 if let Some(draft) = &mut session(cx).ear.draft {
                     if let Some(p) = draft.points.iter_mut().find(|p| p.level_db == at) {
@@ -837,7 +861,7 @@ fn chart(
     }
 }
 
-fn marks_in(s: &Settings, range: (f64, f64)) -> Vec<f64> {
+pub(super) fn marks_in(s: &Settings, range: (f64, f64)) -> Vec<f64> {
     s.markers
         .iter()
         .map(|m| m.db)
@@ -845,7 +869,7 @@ fn marks_in(s: &Settings, range: (f64, f64)) -> Vec<f64> {
         .collect()
 }
 
-fn reduced_motion(cx: &App) -> bool {
+pub(super) fn reduced_motion(cx: &App) -> bool {
     cx.global::<SettingsGlobal>()
         .model
         .read(cx)
@@ -854,7 +878,7 @@ fn reduced_motion(cx: &App) -> bool {
 }
 
 /// Moves the player volume (never the computer's) so that the level at the ear is `db`, as far as it goes.
-fn go(cx: &mut App, db: f64) {
+pub(super) fn go(cx: &mut App, db: f64) {
     let Some(v) = state::view() else {
         return;
     };
@@ -924,7 +948,7 @@ fn finish(cx: &mut App, level: f64, sound: HashMap<String, f64>) {
 }
 
 /// Puts a result in the groups of the active profile.
-fn apply(cx: &mut App, result: EarResult) {
+pub(super) fn apply(cx: &mut App, result: EarResult) {
     let Some(before) = state::view().map(|v| v.settings) else {
         return;
     };
@@ -1209,6 +1233,7 @@ fn results(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
             open: Vec::new(),
             next: Vec::new(),
             faint: false,
+            fixed: true,
             drag: Rc::new(|_, _, _, _| {}),
             remove: Rc::new(|_, _| {}),
         }),

@@ -9,7 +9,10 @@ use std::{
 use dreepy_core::{CurveKind, MagicResult};
 use gpui::{App, Global, SharedString, Window};
 
-use super::logic::{Draft, History, Undo};
+use super::{
+    compare::Compare,
+    logic::{Draft, History, Undo},
+};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum Tab {
@@ -61,6 +64,9 @@ pub struct Shares {
 #[derive(Default)]
 pub struct Ear {
     pub draft: Option<Draft>,
+    /// Set by comparing versions instead of plotting dots.
+    pub comparing: bool,
+    pub compare: Compare,
     /// The flow is open: its sliders are heard.
     pub active: bool,
     /// The volume slider when the flow was opened; it is never left louder.

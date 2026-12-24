@@ -85,7 +85,10 @@ Screenshots `*-ear-*.png`.
       values and type; pick, rename, duplicate, delete
 - [x] Suggested dots are dashed rings; "Filters" folds out each group's switch and filters
 - [~] No "Loop 10 s" (the player cannot loop a part), no keys on the dots, no Compare songs strip
-- [ ] Set by comparing (`EarCompare`)
+- [x] Plot | Compare: Set by comparing (`EarCompare`): quiet and loud volumes, A/B/Can't tell/Back, hover or press a tile to
+      hear it, Detailed and Simple graphs, fine sliders, Use this sound; screenshots `*-compare*.png`
+- [~] The loop is made by seeking back every 4 s; its timing could not be checked here (the silent test device runs
+      much faster than real time)
 
 ## Magic finder, Spatial audio, Export and reset (`MagicFinder`, `Spatial`, `Brir`, `ExportReset`)
 
@@ -101,6 +104,5 @@ Screenshots `*-magic*.png`, `*-spatial.png`, `*-export.png`.
 
 ## To do
 
-- [ ] Set by comparing (`EarCompare`)
 - [ ] `web/player/BoostGraph.svelte`: the sidebar picture of the player, not a settings graph; it needs a new hook in
       upstream's sidebar (a patch), which this folder of work does not change

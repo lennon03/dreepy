@@ -2,6 +2,7 @@
 //! picked with a segmented control.
 
 mod boost_chart;
+mod compare;
 #[cfg(feature = "online")]
 mod download;
 mod ear;

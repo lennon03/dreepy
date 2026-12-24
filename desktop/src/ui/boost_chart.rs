@@ -59,6 +59,8 @@ pub struct EarLayer {
     pub next: Vec<(u32, f64, f64)>,
     /// Nothing is plotted: the curves are faint.
     pub faint: bool,
+    /// Only shown: no dragging and no cross.
+    pub fixed: bool,
     pub drag: Rc<dyn Fn(f64, &str, f64, &mut App)>,
     pub remove: Rc<dyn Fn(f64, &mut App)>,
 }
@@ -350,7 +352,7 @@ fn paint(
             false,
         );
     }
-    if let Some(ear) = &c.ear {
+    if let Some(ear) = c.ear.as_ref().filter(|e| !e.fixed) {
         let dots: Vec<(Point<Pixels>, EarDot)> = ear
             .plotted
             .iter()
@@ -496,7 +498,7 @@ fn paint(
                     let value = format!("{} dB", boost_text(d.boost));
                     label(window, cx, value, text, p(at, y(d.boost) + 4.0), anchor);
                 }
-                if pick.read(cx).drag.is_none() {
+                if !ear.fixed && pick.read(cx).drag.is_none() {
                     let highest = picked.iter().map(|d| y(d.boost)).fold(f32::MAX, f32::min);
                     let cross = (px_, (highest - 27.0).max(TOP + 10.0));
                     dot(window, p(cross.0, cross.1), 10.0, rgb(0x303032).into());
