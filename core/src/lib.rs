@@ -2,6 +2,8 @@
 //! See INTERFACE.md.
 
 pub mod api;
+#[cfg(feature = "atmos")]
+pub mod atmos;
 pub mod convolution;
 pub mod curves;
 pub mod defaults;
