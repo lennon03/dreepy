@@ -5,7 +5,7 @@ import { albumMenu, artistMenu, playlistMenu, trackMenu } from "../../player/act
 import { albumCols, artistCols, sortRows, type Col } from "../../player/columns";
 import { lib, LIKED, type Album, type Artist } from "../../player/library.svelte";
 import { fmtTime, nav, plural, type Menu } from "../../player/nav.svelte";
-import { folderGroups, folderTree, groupTracks, longSongs, mostPlayed, recentlyAdded, recentlyPlayed, sortName, sortTracks, TRACK_SORTS, type Group, type TrackSort } from "../../../shared/library";
+import { folderGroups, folderTree, groupTracks, longSongs, mostPlayed, recentlyAdded, recentlyPlayed, sortByTrack, sortName, sortTracks, TRACK_SORTS, type Group, type TrackSort } from "../../../shared/library";
 import type { Playlist, Track } from "../../../shared/types";
 import { LISTS, type List } from "./layout";
 import { ui } from "./state.svelte";
@@ -41,7 +41,7 @@ export function sortMenu(l: Listing) {
     { label: "Descending", checked: l.desc, run: () => set(l.by, true) },
   ]);
 }
-export const viewMenu = (l: Listing) => openMenu(LEVELS.map((label, i) => ({ label, checked: (ui.zoom[l.view] ?? l.level) === i, run: () => (ui.zoomAsk = i) })));
+export const viewMenu = (l: Listing) => openMenu(LEVELS.map((label, i) => ({ label, checked: (ui.zoom[l.view] ?? l.level) === i, run: () => (ui.zoomAsk = { view: l.view, to: i }) })));
 
 /** A menu with "Select" added: the way into selecting more than one. */
 export const selectable = (items: Menu, key: string, tracks: () => Track[]): Menu => [...items, "sep", { label: "Select", icon: "check", run: () => ui.toggleSelected(key, tracks) }];
@@ -65,6 +65,42 @@ export function songListing(view: string, title: string, tracks: Track[], by: Tr
     level: 2, empty,
   };
 }
+
+/**
+ * Songs that come in an order of their own (an album's, a playlist's, a search's relevance), which `own` names: the default, beside
+ * the usual sorts. `at`: the row's place in that order. `cell`: what differs from a song's row anywhere.
+ */
+export function ownListing<T>(view: string, title: string, own: string, all: T[], track: (r: T) => Track, o: { id: (r: T) => string | number; cell?: (r: T, list: Track[], i: number) => Partial<Cell>; empty?: string }): Listing {
+  const s = sortOf(view, "own"), key = s.by as TrackSort;
+  const items = s.by === "own" ? (s.desc ? [...all].reverse() : all) : sortByTrack(all, track, key, s.desc);
+  const list = items.map(track), name = s.by === "own" ? null : sortName(key);
+  return {
+    view, title, items, id: o.id, songs: () => list, by: s.by, desc: s.desc, level: 2, empty: o.empty ?? "",
+    sorts: [{ id: "own", label: own }, ...TRACK_SORTS.filter((x) => x.id !== "folder")],
+    name: name ? (r: T) => name(track(r)) : undefined,
+    label: (i) => (list[i] && key === "year" ? String(list[i]!.year ?? "") : ""),
+    of: (r: T, i) => ({ ...songCell(list[i]!, list, i), ...o.cell?.(r, list, i) }),
+  };
+}
+
+/** Albums, artists or playlists in an order of their own, beside the sorts of their list. */
+function inOwnOrder<T>(view: string, title: string, own: string, all: T[], cols: Col<T>[], o: Parameters<typeof rows<T>>[5]): Listing {
+  const at = new Map(all.map((x, i) => [x, i]));
+  return rows(view, title, all, [{ id: "own", label: own, width: 0, text: () => "", by: (x) => at.get(x)! }, ...cols], "own", o);
+}
+
+/** An artist's albums, as they come on the artist's page or in a search. */
+export function artistAlbums(view: string, albums: Album[], own: string): Listing {
+  return inOwnOrder(view, "Albums", own, albums, albumCols.filter((c) => c.id !== "artist"), albumRow(2, ""));
+}
+
+/** The groups of an unfiltered search, sorted one by one; by relevance until asked. */
+export const foundArtists = (artists: Artist[]) => inOwnOrder("search:all:artists", "Artists", "Relevance", artists, artistCols, artistRow(""));
+export const foundAlbums = (albums: Album[]) => inOwnOrder("search:all:albums", "Albums", "Relevance", albums, albumCols, albumRow(2, ""));
+export const foundPlaylists = (all: Playlist[]) => inOwnOrder("search:all:playlists", "Playlists", "Relevance", all, [
+  { id: "name", label: "Name", width: 0, text: (p) => p.name, by: (p) => p.name },
+  { id: "tracks", label: "# of Tracks", width: 0, text: (p) => String(p.trackIds.length), by: (p) => p.trackIds.length },
+], { id: (p) => p.id, tracks: songsOf, named: ["name"], empty: "", cell: (p) => ({ title: p.name, pick: () => {} }) });
 
 function rows<T>(view: string, title: string, all: T[], cols: Col<T>[], by: string, o: { id: (x: T) => string | number; cell: (x: T) => Cell; tracks: (x: T) => Track[]; named: string[]; level?: number; empty: string }): Listing {
   const s = sortOf(view, by);
@@ -110,19 +146,21 @@ const EMPTY: Partial<Record<List, string>> = {
   long: "No songs of 10 minutes or more.",
 };
 
+const albumRow = (level: number, empty: string) => ({
+  id: (a: Album) => a.key, tracks: (a: Album) => a.tracks, named: ["title", "artist"], level, empty,
+  cell: (a: Album): Cell => ({ title: a.title, sub: a.artist, art: a.artTrack?.id ?? null, tracks: () => a.tracks, pick: () => nav.go({ kind: "album", key: a.key }), menu: (e) => nav.openMenu(e, selectable(albumMenu(a), a.key, () => a.tracks)) }),
+});
 export function albumListing(view: string, title: string, albums: Album[], level: number, empty = ""): Listing {
-  return rows(view, title, albums, albumCols, "artist", {
-    id: (a) => a.key, tracks: (a) => a.tracks, named: ["title", "artist"], level, empty,
-    cell: (a) => ({ title: a.title, sub: a.artist, art: a.artTrack?.id ?? null, tracks: () => a.tracks, pick: () => nav.go({ kind: "album", key: a.key }), menu: (e) => nav.openMenu(e, selectable(albumMenu(a), a.key, () => a.tracks)) }),
-  });
+  return rows(view, title, albums, albumCols, "artist", albumRow(level, empty));
 }
 
+const artistSongs = (a: Artist) => a.albums.flatMap((x) => x.tracks);
+const artistRow = (empty: string) => ({
+  id: (a: Artist) => a.name, tracks: artistSongs, named: ["name"], empty,
+  cell: (a: Artist): Cell => ({ title: a.name, sub: `${plural(a.albums.length, "album")} • ${plural(a.trackCount, "track")}`, art: a.artTrack?.id ?? null, round: true, tracks: () => artistSongs(a), pick: () => nav.go({ kind: "artist", name: a.name }), menu: (e) => nav.openMenu(e, selectable(artistMenu(a), a.name, () => artistSongs(a))) }),
+});
 export function artistListing(view: string, title: string, artists: Artist[], empty = ""): Listing {
-  const all = (a: Artist) => a.albums.flatMap((x) => x.tracks);
-  return rows(view, title, artists, artistCols, "name", {
-    id: (a) => a.name, tracks: all, named: ["name"], empty,
-    cell: (a) => ({ title: a.name, sub: `${plural(a.albums.length, "album")} • ${plural(a.trackCount, "track")}`, art: a.artTrack?.id ?? null, round: true, tracks: () => all(a), pick: () => nav.go({ kind: "artist", name: a.name }), menu: (e) => nav.openMenu(e, selectable(artistMenu(a), a.name, () => all(a))) }),
-  });
+  return rows(view, title, artists, artistCols, "name", artistRow(empty));
 }
 
 /** `only`: these, for the search (which cannot make one). */
@@ -175,12 +213,16 @@ export function listing(list: List, inside: string[]): Listing {
     let at = inside.at(-1) ?? "";
     if (!inside.length) while (tree.get(at)!.folders.length === 1 && !tree.get(at)!.tracks.length) at = tree.get(at)!.folders[0]!;
     const folder = tree.get(at) ?? tree.get("")!;
-    const under = (path: string) => sortTracks(tracks.filter((t) => t.dir === path || t.dir?.startsWith(path + "/")), "folder");
-    const songs = sortTracks(folder.tracks, "folder");
-    const items: (string | Track)[] = [...folder.folders, ...songs];
+    const sort = sortOf("tree", "folder"), key = sort.by as TrackSort;
+    const under = (path: string) => sortTracks(tracks.filter((t) => t.dir === path || t.dir?.startsWith(path + "/")), key, sort.desc);
+    const songs = sortTracks(folder.tracks, key, sort.desc);
+    // folders stay first, by name
+    const items: (string | Track)[] = [...(sort.desc ? [...folder.folders].reverse() : folder.folders), ...songs];
+    // letters only where one alphabet runs through the list
+    const name = folder.folders.length ? null : sortName(key);
     return {
-      view: "tree", title: inside.length ? folder.name : title, items, id: (x) => (typeof x === "string" ? x : x.id), sorts: [], by: "", desc: false, level: 2, empty,
-      songs: () => under(at),
+      view: "tree", title: inside.length ? folder.name : title, items, id: (x) => (typeof x === "string" ? x : x.id), sorts: TRACK_SORTS, by: sort.by, desc: sort.desc, level: 2, empty,
+      songs: () => under(at), name: name ? (x: Track) => name(x) : undefined,
       of: (x: string | Track) => typeof x === "string"
         ? { title: tree.get(x)!.name, sub: plural(tree.get(x)!.count, "track"), icon: "folder-search", tracks: () => under(x), pick: () => ui.openInside(x), menu: (e) => nav.openMenu(e, selectable(playlistMenu({ id: lib.likedPlaylist?.id ?? -1, name: tree.get(x)!.name, trackIds: [] }, under(x), { x: 0, y: 0 }), x, () => under(x))) }
         : songCell(x, songs, songs.indexOf(x)),

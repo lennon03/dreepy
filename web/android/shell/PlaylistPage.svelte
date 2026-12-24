@@ -13,7 +13,7 @@
   import { dragRow, shifted, type Drag } from "./drag";
   import Row from "./Row.svelte";
   import { ui } from "./state.svelte";
-  import TrackBadges from "./TrackBadges.svelte";
+  import { ownListing, selectable } from "./views.svelte";
 
   const ROW = 64;
   let { id }: { id: number | null } = $props(); // null: Liked Songs
@@ -21,6 +21,14 @@
   /** Position in the playlist goes along, since missing songs are skipped. */
   const rows = $derived((p?.trackIds ?? []).map((tid, at) => ({ t: lib.trackById.get(tid), at })).filter((r): r is { t: Track; at: number } => !!r.t));
   const tracks = $derived(rows.map((r) => r.t));
+  // its own order until another is chosen; that one only for looking: editing and dragging are the playlist's
+  const listing = $derived.by(() => ownListing(id === null ? "page:liked" : "page:playlist:" + id, "Tracks", "Playlist order", rows, (r) => r.t, {
+    id: (r) => r.at,
+    cell: (r, list, i) => ({
+      sub: `${r.t.artist} • ${fmtTime(r.t.durationSec)}`,
+      menu: (e) => nav.openMenu(e, selectable(trackMenu(r.t, { list, index: i, playlist: p ?? undefined, at: r.at }), String(r.at), () => [r.t])),
+    }),
+  }));
   const name = $derived(id === null ? LIKED : (p?.name ?? "Playlist"));
   const meta = $derived(`${plural(tracks.length, "track")} • ${fmtTime(tracks.reduce((s, t) => s + t.durationSec, 0))}`);
 
@@ -35,7 +43,7 @@
     if (x) nav.confirm = { title: "Delete playlist?", message: `“${x.name}” is removed. Its songs stay in the library.`, label: "Delete", run: () => { ui.editing = false; void deletePlaylist(x.id); } };
   };
 </script>
-<Detail type="Playlist" {name} {meta} {tracks} current={!!player.current && !!p?.trackIds.includes(player.current.id)} memo={"m:playlist:" + id} items={rows} section="Tracks"
+<Detail type="Playlist" {name} {meta} {listing} current={!!player.current && !!p?.trackIds.includes(player.current.id)} memo={"m:playlist:" + id} section="Tracks"
   empty={id === null ? "Songs you star appear here." : "Hold a song or album and choose Add to playlist."}>
   {#snippet cover()}<div class="box"><Icon name={id === null ? "star" : "playlist"} size={112} /></div>{/snippet}
   {#snippet actions()}
@@ -43,12 +51,6 @@
       <button class="nav-btn press" aria-label="Edit playlist" onclick={() => (ui.editing = true)}><Icon name="pencil" size={20} /></button>
       <button class="nav-btn press" aria-label="More" onclick={(e) => nav.openMenu(e, playlistMenu(p, tracks, { x: 0, y: 0 }))}><Icon name="dots-vertical" size={20} /></button>
     {/if}
-  {/snippet}
-  {#snippet row(r, i)}
-    <Row art={r.t.hasArt ? r.t.id : null} title={r.t.title} sub="{r.t.artist} • {fmtTime(r.t.durationSec)}" current={r.t.id === player.current?.id}
-      onpick={() => player.playTracks(tracks, i)} onmore={(e) => nav.openMenu(e, trackMenu(r.t, { list: tracks, index: i, playlist: p ?? undefined, at: r.at }))}>
-      {#snippet badge()}<TrackBadges track={r.t} />{/snippet}
-    </Row>
   {/snippet}
 </Detail>
 {#if ui.editing && p}

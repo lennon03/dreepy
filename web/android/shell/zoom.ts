@@ -6,7 +6,7 @@ import type { Track } from "../../../shared/types";
 
 /** What one item of a list shows and does, whatever the density. */
 export interface Cell {
-  title: string; sub?: string; art?: number | null; icon?: IconName; round?: boolean; current?: boolean; spatial?: boolean;
+  title: string; sub?: string; art?: number | null; icon?: IconName; /** In the cover's place (an album's track number). */ number?: number; round?: boolean; current?: boolean; spatial?: boolean;
   pick: () => void; menu?: (e: MouseEvent) => void;
   /** Its songs: what selecting it adds. Without, it cannot be selected. */
   tracks?: () => Track[];

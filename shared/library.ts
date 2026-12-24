@@ -30,9 +30,12 @@ const CMP: Record<TrackSort, (a: Track, b: Track) => number> = {
 };
 
 /** A new list; equal ones keep the order they came in, in either direction. */
-export function sortTracks(tracks: Track[], by: TrackSort, desc = false): Track[] {
+export const sortTracks = (tracks: Track[], by: TrackSort, desc = false): Track[] => sortByTrack(tracks, (t) => t, by, desc);
+
+/** The same for rows that carry a song (a playlist's, with their place in it). */
+export function sortByTrack<T>(rows: T[], track: (r: T) => Track, by: TrackSort, desc = false): T[] {
   const c = CMP[by];
-  return [...tracks].sort(desc ? (a, b) => c(b, a) : c);
+  return [...rows].sort(desc ? (a, b) => c(track(b), track(a)) : (a, b) => c(track(a), track(b)));
 }
 
 /** The text a name sort goes by (what the alphabet slider runs through); null: the sort is not by a name. */

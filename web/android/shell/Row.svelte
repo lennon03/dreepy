@@ -4,12 +4,12 @@
   import Art from "../../player/ui/Art.svelte";
   import Icon from "../../player/ui/Icon.svelte";
   import type { IconName } from "../../player/ui/icons";
-  let { art = null, icon, number, round = false, title, sub = "", current = false, dim = false, onpick, onmore, badge, end }: {
-    art?: number | null; icon?: IconName; number?: number; round?: boolean; title: string; sub?: string; current?: boolean; dim?: boolean;
+  let { art = null, icon, number, round = false, title, sub = "", current = false, dim = false, picked = false, onpick, onmore, badge, end }: {
+    art?: number | null; icon?: IconName; number?: number; round?: boolean; title: string; sub?: string; current?: boolean; dim?: boolean; /** Selected. */ picked?: boolean;
     onpick: () => void; onmore?: (e: MouseEvent) => void; badge?: Snippet; end?: Snippet;
   } = $props();
 </script>
-<div class="row press" class:current class:dim role="button" tabindex="0" onclick={onpick} onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onpick(); }}
+<div class="row press" class:current class:dim class:picked role="button" tabindex="0" onclick={onpick} onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onpick(); }}
   oncontextmenu={(e) => { e.preventDefault(); onmore?.(e); }}>
   <span class="cover" class:round>{#if number !== undefined}<span class="symbol number">{number}</span>{:else if icon}<span class="symbol"><Icon name={icon} size={20} /></span>{:else}<Art id={art} size={48} radius={round ? 24 : 6} />{/if}
     {#if current}<span class="playing" style:border-radius={round ? "50%" : "6px"}><Icon name="volume" size={20} /></span>{/if}</span>
@@ -23,6 +23,7 @@
   .current { background: var(--row-current); }
   .current .t { color: var(--toggled); }
   .dim { opacity: .5; }
+  .picked { background: #4da3ff2e; }
   .cover { flex: none; position: relative; width: 48px; height: 48px; }
   .symbol { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 6px; background: var(--art-bg); color: var(--text2); }
   .number { font-size: 16px; }

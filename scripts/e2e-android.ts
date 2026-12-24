@@ -667,6 +667,22 @@ try {
   await page.locator("section[aria-label=Albums] .tile").nth(1).tap();
   await still(); await sleep(800);
   await shot("4b-album");
+  // the pages have the library's controls
+  const sorted = (all: string[]) => all.every((t, i) => !i || all[i - 1]!.localeCompare(t, undefined, { sensitivity: "base", numeric: true }) <= 0);
+  const pageSort = async (name: string) => { await inPage(button("Sort")).tap(); await still(); await menuitem(name); await still(); };
+  const trackOrder = await songTitles();
+  await pageSort("Title");
+  check(sorted(await songTitles()) && String(await songTitles()) !== String(trackOrder), "an album sorts by title");
+  await pageSort("Track number");
+  check(String(await songTitles()) === String(trackOrder), "and is back in track order");
+  await inPage(button("Select")).tap(); await still();
+  await inPage(".cell.row >> nth=0").tap(); await inPage(".cell.row >> nth=1").tap(); await sleep(300);
+  check((await page.locator("[aria-label=Selection]").count()) === 1 && (await page.locator("[aria-label=Selection]").innerText()).includes("2 tracks selected"), "songs of a page are picked");
+  await shot("dac-7-album-select");
+  check((await back()) && (await sleep(500), !(await visible("[aria-label=Selection]"))) && (await visible(".page")), "Back ends the selection, not the page");
+  await inPage(button("View")).tap(); await still(); await menuitem("Two columns"); await still();
+  check((await inPage(".zoom").getAttribute("data-level")) === "4", "a page has the densities");
+  await inPage(button("View")).tap(); await still(); await menuitem("List"); await still();
   await inPage("button.primary").tap();
   await still(); await sleep(800);
   await inPage(".buttons button").first().tap(); // pause: it is Play or Pause for the album that plays
@@ -709,6 +725,15 @@ try {
   await shot("4b-playlist");
   const was = await songTitles();
   check(was.length === 8, "the album is in the playlist", was.length);
+  await pageSort("Title");
+  check(sorted(await songTitles()), "a playlist sorts for looking");
+  await shot("dac-8-playlist-sorted");
+  await inPage(button("Edit playlist")).tap();
+  await still();
+  check(String(await page.locator(".page .edit .item .t").allTextContents()) === String(was), "editing is still in its own order");
+  await back(); await still();
+  await pageSort("Playlist order");
+  check(String(await songTitles()) === String(was), "and its own order is one choice away");
   await inPage(button("Edit playlist")).tap();
   await still();
   await shot("4b-edit");
@@ -756,6 +781,9 @@ try {
   await page.locator('section[aria-label="Album artists"] .row').first().tap();
   await still(); await sleep(800);
   await shot("4b-artist");
+  await inPage(button("View")).tap(); await still(); await menuitem("Covers and names"); await still(); await sleep(500);
+  check((await inPage(".cell.tile").count()) > 0 && (await inPage(button("Sort")).count()) === 1, "an artist's albums sort and zoom");
+  await shot("dac-9-artist");
   await back();
   await still();
 
@@ -770,6 +798,7 @@ try {
   // half the song goes by, sixteen times as fast (still sound that really played: each look at it moved less than a second)
   await page.evaluate(() => {
     const play = HTMLMediaElement.prototype.play;
+    (window as any).__play = play;
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) { this.defaultPlaybackRate = this.playbackRate = 16; (window as any).__el = this; return play.call(this); };
   });
   await tap(".minibar " + button("Pause")).catch(() => {});
@@ -778,7 +807,8 @@ try {
   for (let i = 0; i < 60 && !(await plays()).length; i++) await sleep(500);
   const counted = await plays();
   check(counted.length === 1 && counted[0]!.plays === 1, "half a song heard counts one play, kept with the song", JSON.stringify(counted));
-  await page.evaluate(() => { const el = (window as any).__el as HTMLMediaElement; el.defaultPlaybackRate = el.playbackRate = 1; });
+  // its own speed again, also for what plays later
+  await page.evaluate(() => { const el = (window as any).__el as HTMLMediaElement; el.defaultPlaybackRate = el.playbackRate = 1; HTMLMediaElement.prototype.play = (window as any).__play; });
   for (const name of ["Most played", "Recently played"]) {
     await openList(null);
     await page.locator(".library .view-row", { hasText: name }).tap(); await still();
@@ -797,6 +827,17 @@ try {
       check((await page.locator(".library .row").count()) > 0, "a folder opens its songs");
       await back(); await still();
     }
+    if (name === "Folder hierarchy") {
+      const shownNames = () => page.locator(`section[aria-label="${name}"] .cell .t`).allTextContents();
+      const before = await shownNames();
+      await tap(`.library .screen ${button("Sort")}`); await still();
+      await page.getByRole("menuitem", { name: "Descending", exact: true }).tap(); await still();
+      const after = await shownNames();
+      check(after.length > 1 && after[0] !== before[0] && after.every((t, i) => !i || after[i - 1]!.localeCompare(t, undefined, { sensitivity: "base", numeric: true }) >= 0), "the folder tree sorts", `${before.slice(0, 2)} -> ${(await shownNames()).slice(0, 2)}`);
+      await shot("dac-10-tree");
+      await tap(`.library .screen ${button("Sort")}`); await still();
+      await page.getByRole("menuitem", { name: "Ascending", exact: true }).tap(); await still();
+    }
     await openList(null);
   }
   await openList("Songs");
@@ -808,6 +849,17 @@ try {
   await page.locator("input[aria-label=Search]").fill("salt");
   await sleep(1200);
   await shot("4b-search");
+  const results = () => page.locator(".search .results section", { has: page.locator("h2", { hasText: "Tracks" }) }).locator(".row .t").allInnerTexts();
+  const relevant = await results();
+  await tap(".search " + button("Sort tracks")); await still();
+  await page.getByRole("menuitem", { name: "Title", exact: true }).tap(); await still();
+  const byName$ = await results();
+  check(byName$.length > 1 && byName$.every((t, i) => !i || byName$[i - 1]!.localeCompare(t, undefined, { sensitivity: "base", numeric: true }) <= 0), "unfiltered results sort by group");
+  await shot("dac-11-search-sorted");
+  await tap(".search " + button("Sort tracks")); await still();
+  await page.getByRole("menuitem", { name: "Relevance", exact: true }).tap(); await still();
+  check(String(await results()) === String(relevant), "and back to relevance");
+  await page.evaluate(() => (document.querySelector(".search .results")!.scrollTop = 0));
   await page.getByRole("button", { name: "Albums", exact: true }).tap();
   await sleep(600);
   await shot("4b-search-albums");
@@ -1155,10 +1207,6 @@ try {
       if (this instanceof MediaElementAudioSourceNode && to instanceof AudioDestinationNode) w.__bare++;
       return connect.call(this, to, ...rest);
     };
-    // songs play at their own speed again (the plays section left every play() at 16 times, which is resampling)
-    const play = HTMLMediaElement.prototype.play;
-    w.__play = play;
-    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) { const r = play.call(this); this.defaultPlaybackRate = this.playbackRate = 1; return r; };
     w.__usb.dacs = [{ name: "Test DAC", formats: [{ rate: 44100, bits: 16 }, { rate: 96000, bits: 24 }, { rate: 8000, bits: 16 }], driver: [8000, 44100], allowed: true }];
     w.__usb.on.devices({});
   });
@@ -1289,7 +1337,6 @@ try {
   await sleep(800);
   await leave();
   noise = null;
-  await page.evaluate(() => (HTMLMediaElement.prototype.play = (window as any).__play));
 
   // the Atmos song: its mark, the view, the Isolation tab
   await openList("Songs");

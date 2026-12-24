@@ -1,17 +1,21 @@
-<script lang="ts" generics="T">
+<script lang="ts">
   // The frame of an album, artist or playlist page, arranged after Auxio: back and actions on top; then the cover, what it is, its
-  // name, a line or two, Play and Shuffle; then the rows. The name moves up into the top bar once it has scrolled away.
+  // name, a line or two, Play, Shuffle and Select; then the list, with the library's sort, densities, letters and selection. The name
+  // moves up into the top bar once it has scrolled away.
   import type { Snippet } from "svelte";
   import { player } from "../../core";
-  import type { Track } from "../../../shared/types";
   import { shuffle } from "../../player/actions";
+  import { nav } from "../../player/nav.svelte";
   import Icon from "../../player/ui/Icon.svelte";
-  import VirtualList from "../../player/ui/VirtualList.svelte";
+  import SelectionBar from "./SelectionBar.svelte";
   import { ui } from "./state.svelte";
-  let { type, name, meta, tracks, current, memo, items, cover, by, actions, section, row, empty = "" }: {
-    type: string; name: string; meta: string; tracks: Track[]; /** The song that plays is one of these. */ current: boolean; memo: string;
-    items: T[]; cover: Snippet; by?: Snippet; actions: Snippet; section: string; row: Snippet<[T, number]>; empty?: string;
+  import { sortMenu, viewMenu, type Listing } from "./views.svelte";
+  import ZoomList from "./ZoomList.svelte";
+  let { type, name, meta, listing, current, memo, cover, by, actions, section, footer, empty: emptyText = "" }: {
+    type: string; name: string; meta: string; listing: Listing; /** The song that plays is one of these. */ current: boolean; memo: string;
+    cover: Snippet; by?: Snippet; actions: Snippet; section: string; footer?: Snippet; empty?: string;
   } = $props();
+  const tracks = $derived(listing.songs());
   const on = $derived(current && player.playing);
   let title: HTMLHeadingElement | undefined = $state();
   let away = $state(false);
@@ -25,7 +29,7 @@
   <div class="group glass">{@render actions()}</div>
 </header>
 <div class="list" use:watch>
-  <VirtualList {items} rowHeight={64} {memo}>
+  <ZoomList items={listing.items} of={listing.of} id={listing.id} view={listing.view} level={listing.level} name={listing.name} label={listing.label} {memo} {footer}>
     {#snippet header()}
       <div class="head">
         <div class="cover">{@render cover()}</div>
@@ -36,14 +40,21 @@
         <div class="buttons">
           <button class="btn lg press" disabled={!tracks.length} onclick={() => (current ? player.toggle() : player.playTracks(tracks))}><Icon name={on ? "player-pause" : "player-play"} />{on ? "Pause" : "Play"}</button>
           <button class="btn lg primary press" disabled={!tracks.length} onclick={() => shuffle(tracks)}><Icon name="arrows-shuffle" />Shuffle</button>
+          <button class="btn lg press pick" aria-label="Select" aria-pressed={!!ui.selected} disabled={!tracks.length} onclick={() => (ui.selected = ui.selected ? null : new Map())}><Icon name="check" /></button>
         </div>
       </div>
-      {#if items.length}<h2>{section}</h2>{/if}
+      {#if listing.items.length}
+        <div class="section">
+          <h2>{section}</h2>
+          <button class="nav-btn press" aria-label="Sort" onclick={() => sortMenu(listing)}><Icon name="selector" size={20} /></button>
+          <button class="nav-btn press" aria-label="View" onclick={() => viewMenu(listing)}><Icon name="layout-grid" size={20} /></button>
+        </div>
+      {/if}
     {/snippet}
-    {#snippet row(item, i)}{@render row(item, i)}{/snippet}
-    {#snippet footer()}{#if !items.length}<div class="none">{empty}</div>{/if}{/snippet}
-  </VirtualList>
+    {#snippet empty()}<div class="none">{emptyText}</div>{/snippet}
+  </ZoomList>
 </div>
+{#if ui.selected && !nav.searchOpen}<SelectionBar />{/if}
 <style>
   header { flex: none; display: flex; align-items: center; gap: 4px; height: 60px; padding: 0 16px; }
   .group { flex: none; display: flex; padding: 0 4px; border-radius: 23px; }
@@ -62,6 +73,10 @@
   .meta { font-size: 13px; line-height: 20px; color: var(--text2); }
   .buttons { align-self: stretch; display: flex; gap: 8px; margin-top: 14px; }
   .buttons .btn { flex: 1; justify-content: center; height: 46px; border-radius: 14px; font-weight: 600; }
-  h2 { padding: 14px 16px 6px; font-size: 13px; font-weight: 700; color: var(--text2); }
+  .buttons .pick { flex: none; width: 52px; }
+  .pick[aria-pressed=true] { color: #4da3ff; }
+  .section { display: flex; align-items: center; padding-right: 8px; }
+  .section button { width: 40px; height: 40px; }
+  h2 { flex: 1; padding: 14px 16px 6px; font-size: 13px; font-weight: 700; color: var(--text2); }
   .none { padding: 24px; text-align: center; font-size: 14px; color: var(--text2); }
 </style>

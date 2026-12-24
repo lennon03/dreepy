@@ -6,10 +6,11 @@
   import { nav, plural } from "../../player/nav.svelte";
   import { searchLibrary, searchTerms } from "../../player/search";
   import Icon from "../../player/ui/Icon.svelte";
+  import type { Track } from "../../../shared/types";
   import ListActions from "./ListActions.svelte";
   import Row from "./Row.svelte";
   import SelectionBar from "./SelectionBar.svelte";
-  import { albumListing, artistListing, playlistListing, selectable, songListing, sortMenu, viewMenu } from "./views.svelte";
+  import { albumListing, artistListing, foundAlbums, foundArtists, foundPlaylists, ownListing, playlistListing, selectable, songListing, sortMenu, viewMenu, type Listing } from "./views.svelte";
   import ZoomList from "./ZoomList.svelte";
   import { ui } from "./state.svelte";
   import TrackBadges from "./TrackBadges.svelte";
@@ -37,10 +38,19 @@
     if (ui.filter === "playlists") return playlistListing("search:playlists", playlists);
     return null;
   });
+  // unfiltered: each group sorts by itself
+  const groups = $derived({ artists: foundArtists(artists), albums: foundAlbums(albums), playlists: foundPlaylists(playlists), tracks: ownListing("search:all:tracks", "Tracks", "Relevance", tracks, (t) => t, { id: (t) => t.id }) });
+  const marked = (key: string) => !!ui.selected?.has(key);
+  /** A tap: while selecting it picks, else it goes there. */
+  const tapped = (key: string, of: () => Track[], go: () => void) => { if (ui.selected) ui.toggleSelected(key, of); else go(); };
+  const ofArtist = (a: (typeof artists)[number]) => a.albums.flatMap((x) => x.tracks);
   let input: HTMLInputElement;
   // not after coming back from a result: the keyboard would cover what was found
   $effect(() => { if (!ui.query) input.focus(); });
 </script>
+{#snippet heading(l: Listing)}
+  <div class="bar"><h2>{l.title}</h2><button class="nav-btn press" aria-label="Sort {l.title.toLowerCase()}" onclick={() => { input.blur(); sortMenu(l); }}><Icon name="selector" size={20} /></button></div>
+{/snippet}
 <header>
   <button class="circ glass press" aria-label="Back" onclick={() => ui.back()}><Icon name="arrow-left" size={20} /></button>
   <input bind:this={input} bind:value={ui.query} type="text" placeholder="Search your library" aria-label="Search" enterkeyhint="search" autocomplete="off"
@@ -66,35 +76,37 @@
 {:else}
 <div class="results" role="presentation" ontouchmove={() => input.blur()}>
   {#if artists.length}
-    <section><h2>Artists</h2>
-      {#each artists as a (a.name)}
-        <Row art={a.artTrack?.id ?? null} round title={a.name} sub="{plural(a.albums.length, 'album')} • {plural(a.trackCount, 'track')}"
-          onpick={() => nav.go({ kind: "artist", name: a.name })} onmore={(e) => nav.openMenu(e, artistMenu(a))} />
+    <section>{@render heading(groups.artists)}
+      {#each groups.artists.items as a (a.name)}
+        <Row art={a.artTrack?.id ?? null} round title={a.name} sub="{plural(a.albums.length, 'album')} • {plural(a.trackCount, 'track')}" picked={marked(a.name)}
+          onpick={() => tapped(a.name, () => ofArtist(a), () => nav.go({ kind: "artist", name: a.name }))} onmore={(e) => nav.openMenu(e, selectable(artistMenu(a), a.name, () => ofArtist(a)))} />
       {/each}
     </section>
   {/if}
   {#if albums.length}
-    <section><h2>Albums</h2>
-      {#each albums as a (a.key)}
-        <Row art={a.artTrack?.id ?? null} title={a.title} sub={a.artist} onpick={() => nav.go({ kind: "album", key: a.key })} onmore={(e) => nav.openMenu(e, albumMenu(a))} />
+    <section>{@render heading(groups.albums)}
+      {#each groups.albums.items as a (a.key)}
+        <Row art={a.artTrack?.id ?? null} title={a.title} sub={a.artist} picked={marked(a.key)}
+          onpick={() => tapped(a.key, () => a.tracks, () => nav.go({ kind: "album", key: a.key }))} onmore={(e) => nav.openMenu(e, selectable(albumMenu(a), a.key, () => a.tracks))} />
       {/each}
     </section>
   {/if}
   {#if playlists.length}
-    <section><h2>Playlists</h2>
-      {#each playlists as p (p.id)}
-        <Row icon={p.id === lib.likedPlaylist?.id ? "star" : "playlist"} title={p.name} sub={plural(p.trackIds.length, "track")}
-          onpick={() => nav.go(p.id === lib.likedPlaylist?.id ? { kind: "liked" } : { kind: "playlist", id: p.id })}
-          onmore={(e) => nav.openMenu(e, playlistMenu(p, songs(p.trackIds), { x: 0, y: 0 }))} />
+    <section>{@render heading(groups.playlists)}
+      {#each groups.playlists.items as p (p.id)}
+        <Row icon={p.id === lib.likedPlaylist?.id ? "star" : "playlist"} title={p.name} sub={plural(p.trackIds.length, "track")} picked={marked(String(p.id))}
+          onpick={() => tapped(String(p.id), () => songs(p.trackIds), () => nav.go(p.id === lib.likedPlaylist?.id ? { kind: "liked" } : { kind: "playlist", id: p.id }))}
+          onmore={(e) => nav.openMenu(e, selectable(playlistMenu(p, songs(p.trackIds), { x: 0, y: 0 }), String(p.id), () => songs(p.trackIds)))} />
       {/each}
     </section>
   {/if}
   {#if tracks.length}
-    <section><h2>Tracks</h2>
-      <ListActions songs={() => tracks} count={tracks.length} />
-      {#each tracks as t, i (t.id)}
-        <Row art={t.hasArt ? t.id : null} title={t.title} sub={t.artist} current={t.id === player.current?.id}
-          onpick={() => { input.blur(); if (ui.selected) ui.toggleSelected(String(t.id), () => [t]); else player.playTracks(tracks, i); }} onmore={(e) => { input.blur(); nav.openMenu(e, selectable(trackMenu(t, { list: tracks, index: i }), String(t.id), () => [t])); }}>
+    {@const shown = groups.tracks.songs()}
+    <section>{@render heading(groups.tracks)}
+      <ListActions songs={groups.tracks.songs} count={shown.length} />
+      {#each shown as t, i (t.id)}
+        <Row art={t.hasArt ? t.id : null} title={t.title} sub={t.artist} current={t.id === player.current?.id} picked={marked(String(t.id))}
+          onpick={() => { input.blur(); tapped(String(t.id), () => [t], () => player.playTracks(shown, i)); }} onmore={(e) => { input.blur(); nav.openMenu(e, selectable(trackMenu(t, { list: shown, index: i }), String(t.id), () => [t])); }}>
           {#snippet badge()}<TrackBadges track={t} />{/snippet}
         </Row>
       {/each}

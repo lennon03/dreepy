@@ -19,8 +19,8 @@ class Shell {
   /** Each list's density (zoom.ts) and sort, as chosen. */
   zoom = $state.raw<Record<string, number>>({});
   sorts = $state.raw<Record<string, { by: string; desc: boolean }>>({});
-  /** A density picked in the menu, for the list that shows. */
-  zoomAsk = $state<number | null>(null);
+  /** A density picked in the menu, for one list. */
+  zoomAsk = $state.raw<{ view: string; to: number } | null>(null);
   /** Selecting: what is picked, with its songs. */
   selected = $state.raw<Map<string, () => Track[]> | null>(null);
   /** The search over the queue ("Add songs to queue"). */
@@ -138,6 +138,7 @@ class Shell {
   }
 
   private asked() {
+    this.selected = null; // it belongs to the list that was left
     this.guide = null;
     this.sync = false;
     this.queue = this.adding = false;

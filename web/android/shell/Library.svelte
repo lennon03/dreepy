@@ -65,7 +65,7 @@
     {/if}
   </div>
   {/key}
-  {#if ui.selected && !nav.searchOpen}<SelectionBar />{/if}
+  {#if ui.selected && !nav.searchOpen && !ui.detail}<SelectionBar />{/if}
 </div>
 <style>
   .library { position: relative; height: 100%; overflow: clip; } /* clip: nothing may scroll the header away */

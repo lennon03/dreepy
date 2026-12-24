@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { folderGroups, folderTree, groupTracks, letterIndex, letterOf, longSongs, mostPlayed, recentlyAdded, recentlyPlayed, sortTracks } from "./library";
+import { folderGroups, folderTree, groupTracks, letterIndex, letterOf, longSongs, mostPlayed, recentlyAdded, recentlyPlayed, sortTracks, sortByTrack } from "./library";
 import { listen, playAfter, type Listen } from "./plays";
 import type { Track } from "./types";
 
@@ -53,4 +53,11 @@ test("a play counts after half a song heard, not after a seek", () => {
   for (let p = 1; p <= 55; p++) look(p);
   expect(plays).toBe(2);
   expect([playAfter(100), playAfter(3600)]).toEqual([50, 240]);
+});
+
+test("rows sort by their song and keep what else they carry", () => {
+  const row = (at: number, title: string) => ({ at, t: { title } as never });
+  const rows = [row(0, "b"), row(1, "a"), row(2, "b")];
+  expect(sortByTrack(rows, (r) => r.t, "title").map((r) => r.at)).toEqual([1, 0, 2]);
+  expect(sortByTrack(rows, (r) => r.t, "title", true).map((r) => r.at)).toEqual([0, 2, 1]);
 });

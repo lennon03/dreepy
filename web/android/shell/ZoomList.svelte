@@ -12,8 +12,9 @@
   import { heightOf, itemAt, keepInPlace, layout, mix, originOf, pinchStep, range, type Cell } from "./zoom";
   import { ui } from "./state.svelte";
 
-  let { items, of, id, view, level: fallback = 2, name, label, header, empty }: {
-    items: T[]; of: (item: T, i: number) => Cell; id: (item: T) => string | number; /** What the density and scroll are remembered by. */ view: string;
+  let { items, of, id, view, level: fallback = 2, name, label, memo, header, footer, empty }: {
+    items: T[]; of: (item: T, i: number) => Cell; id: (item: T) => string | number; /** What the density is remembered by, and the scroll unless `memo` says. */ view: string;
+    memo?: string; footer?: Snippet;
     level?: number; /** The name the list is sorted by: the letters. */ name?: (item: T) => string; label?: (i: number) => string; header?: Snippet; empty?: Snippet;
   } = $props();
 
@@ -59,7 +60,8 @@
   $effect(() => {
     const ask = ui.zoomAsk;
     if (ask === null || !width) return;
-    untrack(() => { ui.zoomAsk = null; zoomTo(ask); });
+    if (ask.view !== view) return; // another list's (a page lies over the library's)
+    untrack(() => { ui.zoomAsk = null; zoomTo(ask.to); });
   });
 
   // ---------- pinching ----------
@@ -155,7 +157,7 @@
   }
 </script>
 {#snippet list()}
-  <Scroll bind:this={scroll} bind:top bind:height={h} memo={"m:" + view}>
+  <Scroll bind:this={scroll} bind:top bind:height={h} memo={memo ?? "m:" + view}>
     {#if header}<div bind:offsetHeight={head}>{@render header()}</div>{/if}
     <div class="cells" class:moving={!!move} bind:clientWidth={width} style:height="{tall}px">
       {#if width}
@@ -169,7 +171,7 @@
             onclick={() => tap(c, id(items[i]!))} onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) tap(c, id(items[i]!)); }} oncontextmenu={(e) => hold(e, c)}>
             {#if b.co > 0}
               <span class="cover" class:round={c.round} style:width="{b.s}px" style:height="{b.s}px" style:transform="translate({b.cx}px,{b.cy}px) scale({b.cs})" style:opacity={b.co}>
-                {#if c.icon}<span class="symbol"><Icon name={c.icon} size={b.s > 80 ? 40 : 20} /></span>{:else}<Art id={c.art ?? null} size={b.s > 80 ? 256 : 48} radius={c.round ? b.s / 2 : b.s > 80 ? 10 : 6} />{/if}
+                {#if c.number !== undefined}<span class="symbol number">{c.number}</span>{:else if c.icon}<span class="symbol"><Icon name={c.icon} size={b.s > 80 ? 40 : 20} /></span>{:else}<Art id={c.art ?? null} size={b.s > 80 ? 256 : 48} radius={c.round ? b.s / 2 : b.s > 80 ? 10 : 6} />{/if}
                 {#if c.current}<span class="playing"><Icon name="volume" size={20} /></span>{/if}
               </span>
             {/if}
@@ -186,6 +188,7 @@
       {/if}
     </div>
     {#if !items.length}{@render empty?.()}{/if}
+    {@render footer?.()}
   </Scroll>
 {/snippet}
 <div class="zoom" role="presentation" bind:this={box} data-level={level} ontouchstart={touchstart} ontouchend={touchend} ontouchcancel={touchend}>
@@ -213,6 +216,7 @@
   .cover > :global(.art) { width: 100% !important; height: 100% !important; }
   .symbol { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 6px; background: var(--art-bg); color: var(--text2); }
   .round .symbol { border-radius: 50%; }
+  .number { font-size: 16px; }
   .playing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #0000008a; color: var(--text); }
   .round .playing { border-radius: 50%; }
   .tx { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; min-width: 0; }
