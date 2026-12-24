@@ -73,7 +73,8 @@ class PlayerCoreTest {
     @Test
     fun aFailedMeasureLeavesTheGainToTheFixedRule() {
         analysis.result = { null }
-        core.play(listOf(song(9, gain = null, peak = null)))
+        library.songs.value = listOf(song(9, gain = null, peak = null))
+        core.play(library.songs.value)
         assertEquals(TrackLevel(null, null), sound.given.track) // computeLevel then applies the -8 dB
         assertEquals(1, deck.loads.size)
     }

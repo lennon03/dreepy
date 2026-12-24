@@ -145,6 +145,8 @@ class AndroidDeck(
                 format = native
                 offered = if (again) outputs.open(format) else null
             }
+            // the sound just left the DAC's driver: it waits for a press of play
+            val held = offered?.paused ?: ((outputs as? UsbOutput)?.takeHold() == true)
             val out = offered?.sink ?: TrackSink(format)
             sink = out
             main.post { external(token, offered != null) }
@@ -164,7 +166,7 @@ class AndroidDeck(
                 }
                 labStage(0.0)
             }
-            return Opened(source, out, made, upmix, offered?.paused == true)
+            return Opened(source, out, made, upmix, held)
         } catch (e: Throwable) {
             sink?.close()
             source.close()

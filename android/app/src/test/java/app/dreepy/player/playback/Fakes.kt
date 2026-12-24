@@ -32,6 +32,8 @@ class FakeLibrary(initial: List<Song> = emptyList()) : Library {
     override fun addFolder(treeUri: Uri) {}
     override fun removeFolder(id: Long) {}
     override fun rescan() {}
+    override fun mediaPermission(): String? = null
+    override suspend fun ensureRead(songId: Long) = song(songId)
     override suspend fun createPlaylist(name: String) = Playlist(1, name, emptyList())
     override suspend fun renamePlaylist(id: Long, name: String) {}
     override suspend fun setPlaylistSongs(id: Long, songIds: List<Long>) {}

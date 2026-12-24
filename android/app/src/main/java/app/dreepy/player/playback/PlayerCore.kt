@@ -6,6 +6,7 @@ import app.dreepy.player.library.Library
 import app.dreepy.player.library.Measurement
 import app.dreepy.player.library.Song
 import app.dreepy.player.sound.PlayContext
+import java.io.IOException
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -306,10 +307,13 @@ class PlayerCore(
         stateFlow.update { it.copy(loading = true, playing = false, testing = false, measuring = null, pure = false, binaural = false) }
         publish()
         loadJob = scope.launch {
-            var song = library.song(queued.id) ?: queued
-            val render = if (song.spatial) rules.playRender(sound.spatialMode.value) else null
+            var song: Song
+            val render: String?
             var lab: LoudnessProfile? = null
             try {
+                // a song listed by name only has its file read now: its gain and Atmos are known only then
+                song = library.ensureRead(queued.id) ?: throw IOException("The file is gone")
+                render = if (song.spatial) rules.playRender(sound.spatialMode.value) else null
                 // no gain yet: nothing is loaded until the song is measured (a failure plays it at the fixed gain).
                 // An Atmos song never waits for its measure.
                 if (!song.spatial && song.trackGainDb == null) {
@@ -325,6 +329,9 @@ class PlayerCore(
                     lab = analysis.labProfile(song, null)
                 }
             } catch (e: SecurityException) {
+                if (t == token) fail(t, e)
+                return@launch
+            } catch (e: IOException) {
                 if (t == token) fail(t, e)
                 return@launch
             }
@@ -496,11 +503,19 @@ class PlayerCore(
         if (measureJob?.isActive == true) return
         measureJob = scope.launch {
             while (true) {
-                val (song, render) = nextToMeasure() ?: break
-                tried.add(key(song, render))
+                val (listed, render) = nextToMeasure() ?: break
+                tried.add(key(listed, render))
+                var song = listed
                 val found = try {
+                    if (listed.unread) {
+                        song = library.ensureRead(listed.id) ?: continue
+                        // reading the file may have brought the gain (or shown it is Atmos: it comes up again as that)
+                        if (song.spatial != listed.spatial || (song.trackGainDb != null && song.peakDb != null)) continue
+                    }
                     analysis.measure(song, render) {}
                 } catch (_: SecurityException) {
+                    null
+                } catch (_: IOException) {
                     null
                 } ?: continue
                 // a gain that is there is never replaced (an Atmos song's gain of another render is)
