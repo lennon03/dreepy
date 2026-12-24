@@ -2,8 +2,10 @@
 //! See INTERFACE.md.
 
 pub mod api;
+pub mod convolution;
 pub mod curves;
 pub mod defaults;
+pub mod dsp;
 pub mod ear;
 pub mod files;
 pub mod magic;
