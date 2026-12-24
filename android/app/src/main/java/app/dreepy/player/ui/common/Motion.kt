@@ -22,6 +22,8 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     ICONS("icons", "Icon changes", "Play and pause, shuffle, repeat and the chips"),
     LIKE("like", "Like", "The star pops, with a light tick"),
     TABS("tabs", "Tab bar", "The pill slides to the chosen tab"),
+    SWIPE("swipe", "Swipe between songs", "Sideways on the cover or the mini player"),
+    SONG("song", "Song change", "Cover and title leave one way, the next arrives from the other"),
 }
 
 /** The web app's ease-out. */

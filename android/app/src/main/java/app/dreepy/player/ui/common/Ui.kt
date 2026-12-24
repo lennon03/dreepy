@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.common
 
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -241,3 +242,9 @@ fun Modifier.opaque(): Modifier = pointerInput(Unit) {}
 @Composable
 fun Modifier.tapAway(onClick: () -> Unit): Modifier =
     clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+
+/** Waits a moment for a song's cover to be in memory: a cover about to come in then does not show grey first. */
+suspend fun readCover(library: Library?, song: Song, px: Int) {
+    if (library == null || !song.hasArt || library.coverNow(song, px) != null) return
+    withTimeoutOrNull(100) { library.cover(song, px) }
+}

@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.common.LocalMotion
+import app.dreepy.player.ui.common.readCover
+import app.dreepy.player.ui.common.LocalLibrary
 import androidx.compose.foundation.LocalIndication
 import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.common.LikeStar
@@ -130,6 +133,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     var titleAt by remember { mutableStateOf(Rect.Zero) }
     var artistAt by remember { mutableStateOf(Rect.Zero) }
     val screen = LocalConfiguration.current
+    val still = LocalMotion.current.still
     // a turned phone: the cover beside the controls
     val wide = screen.screenWidthDp > screen.screenHeightDp
     val short = screen.screenHeightDp < 700
@@ -171,14 +175,19 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     if (nav.now) BackHandler { nav.back() }
 
     val queueOpen by rememberUpdatedState(nav.queue)
+    val swipe = remember { Swipe() }
+    val library = LocalLibrary.current
+    val turns = LocalTurns.current
     val stage: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier.padding(vertical = 4.dp)) {
                 if (mode == "art") {
                     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                         val side = min(maxWidth, maxHeight)
-                        Box(Modifier.size(side).onGloballyPositioned { cover = it.boundsInRoot().translate(-root) }) {
-                            Cover(
-                                t, 1024,
+                        Box(
+                            Modifier.size(side).onGloballyPositioned { cover = it.boundsInRoot().translate(-root) }
+                                .swipeSongs(swipe, t.id, { env.act.player.next() }, { env.act.player.prev() }),
+                        ) {
+                            Box(
                                 Modifier.fillMaxSize().graphicsLayer {
                                     val f = sheet.flight
                                     // the mini player's cover, where the sheet's own movement leaves it; or the tile's
@@ -198,9 +207,20 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                                         scaleX = k
                                         scaleY = k
                                     }
-                                }.shadow(16.dp, RoundedCornerShape(14.dp)),
-                                14.dp, fallbackSize = side / 3, standIn = true,
-                            )
+                                },
+                            ) {
+                                SongTurn(
+                                    t, Modifier.fillMaxSize(), shift = { size.width * .24f }, small = .08f, swipe = swipe,
+                                    prepare = { readCover(library, it, 1024) },
+                                ) { s ->
+                                    Cover(
+                                        s, 1024,
+                                        Modifier.fillMaxSize().graphicsLayer { if (!still && s.id == t.id && swipe.id == s.id) swiped(swipe.x) }
+                                            .shadow(16.dp, RoundedCornerShape(14.dp)),
+                                        14.dp, fallbackSize = side / 3, standIn = true,
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
@@ -240,9 +260,9 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val h = if (short) 56.dp else 72.dp
-                IconBtn(Ic.PlayerTrackPrev, "Previous track", { env.act.player.prev() }, size = h, iconSize = 38.dp, nudge = -1)
+                IconBtn(Ic.PlayerTrackPrev, "Previous track", { turns.ask(-1); env.act.player.prev() }, size = h, iconSize = 38.dp, nudge = -1)
                 IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = h, iconSize = 48.dp)
-                IconBtn(Ic.PlayerTrackNext, "Next track", { env.act.player.next() }, size = h, iconSize = 38.dp, nudge = 1)
+                IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); env.act.player.next() }, size = h, iconSize = 38.dp, nudge = 1)
             }
             if (mode != "queue") {
                 if (state.pure) Text(
@@ -369,13 +389,18 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
     val nav = env.nav
     val liked = t.id in env.data.liked
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (compact) Cover(t, 96, Modifier.size(56.dp).clickable { nav.queue = false; nav.lyrics = false }.semantics { contentDescription = "Show cover" }, 8.dp)
+        val library = LocalLibrary.current
+        if (compact) SongTurn(
+            t, Modifier.size(56.dp).clickable { nav.queue = false; nav.lyrics = false }.semantics { contentDescription = "Show cover" },
+            shift = { size.width * .24f }, small = .08f, prepare = { readCover(library, it, 96) },
+        ) { Cover(it, 96, Modifier.size(56.dp), 8.dp) }
         Column(Modifier.weight(1f)) {
-            Text(t.title, words.title, fontSize = if (compact) 15.sp else 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                t.artist, words.artist.clickable { env.act.goArtist(t) }, fontSize = if (compact) 13.sp else 17.sp,
-                color = Color.White.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            SongTurn(t, words.title, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
+                Text(it.title, fontSize = if (compact) 15.sp else 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SongTurn(t, words.artist.clickable { env.act.goArtist(t) }, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
+                Text(it.artist, fontSize = if (compact) 13.sp else 17.sp, color = Color.White.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val measuring = state.measuring
             val note = state.error ?: measuring?.let { "Measuring the loudness of this song ${(it * 100).toInt()}%" }
             if (note != null) Text(note, words.rest, fontSize = 12.sp, color = if (state.error != null) Dreepy.error else Color.White.copy(alpha = .66f), maxLines = 2, overflow = TextOverflow.Ellipsis)

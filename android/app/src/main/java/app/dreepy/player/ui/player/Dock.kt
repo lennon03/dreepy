@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.common.readCover
+import app.dreepy.player.ui.common.LocalLibrary
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.lerp
@@ -77,6 +79,10 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
     val t = state.current ?: return
     val nav = env.nav
     val open by rememberUpdatedState({ nav.openNow() })
+    val swipe = remember { Swipe() }
+    val turns = LocalTurns.current
+    val library = LocalLibrary.current
+    val still = LocalMotion.current.still
     Row(
         Modifier.padding(horizontal = 12.dp).fillMaxWidth()
             .graphicsLayer { alpha = (1f - sheet.p * 5f).coerceIn(0f, 1f) }
@@ -97,24 +103,31 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
-            Modifier.weight(1f).clickable(role = Role.Button) { nav.openNow() }.semantics { contentDescription = "Open Now Playing" },
+            Modifier.weight(1f).clickable(role = Role.Button) { nav.openNow() }.semantics { contentDescription = "Open Now Playing" }
+                .swipeSongs(swipe, t.id, { env.act.player.next() }, { env.act.player.prev() })
+                .graphicsLayer { if (!still && swipe.id == t.id) swiped(swipe.x) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.size(40.dp).onGloballyPositioned { sheet.miniArt = it.boundsInRoot() }) {
                 // away while it is the big cover
-                Cover(t, 96, Modifier.size(40.dp).graphicsLayer { alpha = if (sheet.flight.way == Way.MINI && sheet.p > 0f) 0f else 1f }, 8.dp)
+                SongTurn(
+                    t, Modifier.size(40.dp).graphicsLayer { alpha = if (sheet.flight.way == Way.MINI && sheet.p > 0f) 0f else 1f },
+                    shift = { 12.dp.toPx() }, swipe = swipe, prepare = { readCover(library, it, 96) },
+                ) { Cover(it, 96, Modifier.size(40.dp), 8.dp) }
             }
-            Column {
-                Text(t.title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    if (state.measuring != null) "Measuring loudness…" else state.error ?: t.artist,
-                    fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+            SongTurn(t, shift = { 12.dp.toPx() }, swipe = swipe, wait = 40, length = 200) { s ->
+                Column(Modifier.fillMaxWidth()) {
+                    Text(s.title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (s.id != t.id) s.artist else if (state.measuring != null) "Measuring loudness…" else state.error ?: s.artist,
+                        fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = 46.dp, iconSize = 24.dp)
-        IconBtn(Ic.PlayerTrackNext, "Next track", { env.act.player.next() }, size = 46.dp, iconSize = 26.dp, nudge = 1)
+        IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); env.act.player.next() }, size = 46.dp, iconSize = 26.dp, nudge = 1)
     }
 }
 

@@ -1,0 +1,132 @@
+package app.dreepy.player.ui.library
+
+import androidx.compose.material3.Text
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import app.dreepy.player.playback.PlayerState
+import app.dreepy.player.playback.Position
+import app.dreepy.player.ui.Shell
+import app.dreepy.player.ui.common.Nav
+import app.dreepy.player.ui.player.PlayerVolume
+import app.dreepy.player.ui.sound.UiPrefs
+import app.dreepy.player.ui.theme.DreepyTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlin.coroutines.EmptyCoroutineContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The smaller animations: that what they are on still does its job, with pictures part way. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", application = android.app.Application::class)
+class AnimationsTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val library = FakeLibrary()
+    private val player = FakePlayer()
+    private val nav = Nav()
+    private val volume = object : PlayerVolume {
+        override var db = -12.0
+        override fun set(db: Double) { this.db = db }
+    }
+    private val prefs = UiPrefs.of(ApplicationProvider.getApplicationContext())
+
+    private fun show(playing: String = "Drift Salt 6") {
+        prefs.animMiniSlide = true
+        prefs.tint = false
+        prefs.backdrop = true
+        nav.openList(ListId.TRACKS)
+        nav.setZoom("tracks", 2)
+        val queue = library.songs.value
+        val at = queue.indexOfFirst { it.title == playing }
+        player.state.value = PlayerState(queue = queue, index = at)
+        player.position.value = Position(60.0, queue[at].durationSec)
+        compose.setContent {
+            DreepyTheme { Shell(library, player, nav, volume, prefs, {}, EmptyCoroutineContext) { _, _ -> Text("Settings") } }
+        }
+        settle()
+    }
+
+    private fun settle() {
+        compose.mainClock.advanceTimeBy(2000)
+        compose.waitForIdle()
+    }
+
+    private fun act(run: () -> Unit) {
+        compose.runOnUiThread(run)
+        settle()
+    }
+
+    private fun shot(name: String) = compose.onRoot().captureRoboImage("build/screenshots/anim/$name.png")
+
+    private fun frames(name: String, vararg at: Long, start: () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        start()
+        var was = 0L
+        for (t in at) {
+            compose.mainClock.advanceTimeBy(t - was)
+            was = t
+            shot("$name-$t")
+        }
+        compose.mainClock.autoAdvance = true
+        settle()
+    }
+
+    private fun swipe(on: String, by: Float, name: String) {
+        compose.onNodeWithContentDescription(on).performTouchInput {
+            down(Offset(centerX, centerY))
+            repeat(10) { moveBy(Offset(width * by / 10, 0f)) }
+        }
+        compose.waitForIdle()
+        shot(name)
+        compose.onNodeWithContentDescription(on).performTouchInput { up() }
+        settle()
+    }
+
+    @Test
+    fun swipingTheMiniPlayerChangesSong() {
+        show()
+        swipe("Open Now Playing", -.6f, "mini-swiped")
+        swipe("Open Now Playing", .6f, "mini-swiped-back")
+        swipe("Open Now Playing", .1f, "mini-short")
+        assertEquals(listOf("skip", "prev"), player.calls)
+    }
+
+    @Test
+    fun aSongChangesWithADirection() {
+        show()
+        act { nav.openNow() }
+        val next = player.state.value.queue[player.state.value.index + 1].title
+        frames("song", 48, 120, 200) { compose.runOnUiThread { player.state.value = player.state.value.copy(index = player.state.value.index + 1) } }
+        // the leaving copy is gone, and was never there for a screen reader
+        compose.onAllNodes(hasText(next) and hasAnyAncestor(hasContentDescription("Now Playing"))).assertCountEquals(1)
+        shot("song-done")
+    }
+
+    @Test
+    fun theStarAndTheTabs() {
+        show()
+        frames("tab", 64, 128, 400) { compose.onNodeWithContentDescription("Sound settings").performClick() }
+        act { nav.openLibrary() }
+        act { nav.openNow() }
+        frames("like", 80, 160, 260) { compose.onAllNodesWithContentDescription("Like")[0].performClick() }
+        assertTrue(compose.onAllNodesWithContentDescription("Unlike").fetchSemanticsNodes().isNotEmpty())
+        shot("liked")
+    }
+}

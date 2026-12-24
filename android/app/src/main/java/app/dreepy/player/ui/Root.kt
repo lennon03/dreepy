@@ -1,5 +1,7 @@
 package app.dreepy.player.ui
 
+import app.dreepy.player.ui.player.LocalTurns
+import app.dreepy.player.ui.player.Turns
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -172,6 +174,8 @@ fun Shell(
     BackHandler { if (!nav.back()) onBackground() }
 
     val motion = rememberMotion(prefs)
+    val turns = remember { Turns() }
+    turns.see(state)
     val tiles = remember { Tiles() }
     val pace = if (prefs.fastAnimations) .5f else 1f
     // what lay under Now Playing while it was open: it can only go back into a tile of that
@@ -209,6 +213,7 @@ fun Shell(
         LocalPace provides pace,
         LocalMotion provides motion,
         LocalTiles provides tiles,
+        LocalTurns provides turns,
     ) {
         CompositionLocalProvider(LocalGround provides rememberGround(state.current, prefs.tint)) {
             val length = ms(320)
