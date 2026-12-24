@@ -60,6 +60,7 @@ import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.common.WideBtn
 import app.dreepy.player.ui.common.fmtTime
 import app.dreepy.player.ui.common.glass
+import app.dreepy.player.ui.common.ground
 import app.dreepy.player.ui.common.opaque
 import app.dreepy.player.ui.common.plural
 import app.dreepy.player.ui.common.rememberReorder
@@ -69,7 +70,7 @@ import app.dreepy.player.ui.theme.Dreepy
 /** A detail page over the library. `playing`: the player is not paused. */
 @Composable
 fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
-    Box(Modifier.fillMaxSize().background(Color.Black).opaque()) {
+    Box(Modifier.fillMaxSize().ground().opaque()) {
         // right after a turn of the phone the library is built again: nothing is "gone" yet
         if (env.data.songs.isNotEmpty()) when (page) {
             is Page.Album -> AlbumPage(env, page.key, currentId, playing)
@@ -266,7 +267,7 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
     val list = rememberLazyListState()
     val reorder = rememberReorder(list)
     val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
-    Column(Modifier.fillMaxSize().background(Color.Black).opaque().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().ground().opaque().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.X, "Done editing", { nav.back() })
             Text("Editing $name", Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -281,7 +282,7 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
         if (rows.isEmpty()) Text("No songs.", Modifier.fillMaxWidth().padding(24.dp), color = Dreepy.text2)
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalDock.current)) {
             itemsIndexed(rows, key = { _, r -> r.song.id * 100000 + r.at }) { i, r ->
-                Box(Modifier.reorderRow(reorder, i).background(if (reorder.from == i) Dreepy.bg3 else Color.Black)) {
+                Box(Modifier.reorderRow(reorder, i).then(if (reorder.from == i) Modifier.background(Dreepy.bg3) else Modifier.ground())) {
                     CellView(Cell(r.song.title, r.song.artist, art = r.song, pick = {}), 2, current = false, picked = null, onPick = {}, onMenu = null, modifier = Modifier.padding(start = 8.dp), end = {
                         IconBtn(Ic.X, "Remove ${r.song.title}", { env.act.removeFromPlaylist(p, r.at) }, color = Dreepy.text2)
                         DragHandle(reorder, i, rows.size, 0, rowPx, "Move ${r.song.title}") { from, to ->

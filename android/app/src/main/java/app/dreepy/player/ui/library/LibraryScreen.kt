@@ -53,6 +53,7 @@ import app.dreepy.player.ui.common.NameBox
 import app.dreepy.player.ui.common.Page
 import app.dreepy.player.ui.common.WideBtn
 import app.dreepy.player.ui.common.glass
+import app.dreepy.player.ui.common.ground
 import app.dreepy.player.ui.common.ms
 import app.dreepy.player.ui.sound.SettingsPage
 import app.dreepy.player.ui.theme.Dreepy
@@ -64,7 +65,7 @@ fun LibraryScreen(env: Env, scan: ScanState, noFolders: Boolean, currentId: Long
     val nav = env.nav
     val states = rememberSaveableStateHolder()
     val length = ms(260)
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().ground()) {
         AnimatedContent(
             nav.list to nav.inside,
             transitionSpec = {
@@ -92,7 +93,7 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, scan: ScanStat
     val nav = env.nav
     val sorts = nav.sorts
     val listing = remember(env, list, inside, sorts) { list?.let { env.listings.listing(it, inside) } }
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().ground().statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = if (list != null) 14.dp else 20.dp, end = 16.dp, top = 8.dp, bottom = 6.dp).height(54.dp),
             verticalAlignment = Alignment.CenterVertically,

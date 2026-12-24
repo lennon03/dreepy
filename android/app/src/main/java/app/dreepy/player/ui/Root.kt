@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import app.dreepy.player.ui.common.LocalGround
+import app.dreepy.player.ui.common.ground
+import app.dreepy.player.ui.common.rememberGround
 import app.dreepy.player.ui.common.rememberMotion
 import app.dreepy.player.ui.common.Tiles
 import app.dreepy.player.ui.common.LocalTiles
@@ -207,53 +210,55 @@ fun Shell(
         LocalMotion provides motion,
         LocalTiles provides tiles,
     ) {
-        val length = ms(320)
-        LaunchedEffect(nav.now && hasSong) { sheet.settle(nav.now && hasSong, length) }
-        val playerThere by remember { derivedStateOf { sheet.held || sheet.running || sheet.p > 0f } }
-        // the mini player waits while the sheet that leaves over it is still there
-        val leaving by remember {
-            derivedStateOf { sheet.flight.closing && (sheet.flight.way == Way.SLIDE || sheet.flight.way == Way.FADE) && sheet.p > .02f }
-        }
-        val wanted = !(motion.intoTile && tiles.playingShown)
-        miniUp = hasSong && wanted
-        Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Dreepy.text) {
-            Box(Modifier.fillMaxSize()) {
-                var dockPx by remember { mutableStateOf(0) }
-                // the dock's height less the mini player's place
-                tiles.floor = with(LocalDensity.current) { (dockPx - 66.dp.toPx()).coerceAtLeast(0f) }
-                val dock = with(LocalDensity.current) { dockPx.toDp() }
-                val typing = WindowInsets.isImeVisible
-                CompositionLocalProvider(LocalDock provides if (typing) 0.dp else dock) {
-                    // behind Now Playing the library grows or shrinks about the tile and fades
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            val f = sheet.flight
-                            val q = sheet.p
-                            if (f.way == Way.TILE && q != 0f) {
-                                transformOrigin = TransformOrigin(f.pivotX, f.pivotY)
-                                scaleX = 1f + (f.libraryScale - 1f) * q
-                                scaleY = scaleX
-                                alpha = (1f - q * 1.6f).coerceIn(0f, 1f)
-                                compositingStrategy = CompositingStrategy.ModulateAlpha
+        CompositionLocalProvider(LocalGround provides rememberGround(state.current, prefs.tint)) {
+            val length = ms(320)
+            LaunchedEffect(nav.now && hasSong) { sheet.settle(nav.now && hasSong, length) }
+            val playerThere by remember { derivedStateOf { sheet.held || sheet.running || sheet.p > 0f } }
+            // the mini player waits while the sheet that leaves over it is still there
+            val leaving by remember {
+                derivedStateOf { sheet.flight.closing && (sheet.flight.way == Way.SLIDE || sheet.flight.way == Way.FADE) && sheet.p > .02f }
+            }
+            val wanted = !(motion.intoTile && tiles.playingShown)
+            miniUp = hasSong && wanted
+            Surface(Modifier.fillMaxSize().ground(), color = Color.Transparent, contentColor = Dreepy.text) {
+                Box(Modifier.fillMaxSize()) {
+                    var dockPx by remember { mutableStateOf(0) }
+                    // the dock's height less the mini player's place
+                    tiles.floor = with(LocalDensity.current) { (dockPx - 66.dp.toPx()).coerceAtLeast(0f) }
+                    val dock = with(LocalDensity.current) { dockPx.toDp() }
+                    val typing = WindowInsets.isImeVisible
+                    CompositionLocalProvider(LocalDock provides if (typing) 0.dp else dock) {
+                        // behind Now Playing the library grows or shrinks about the tile and fades
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val f = sheet.flight
+                                val q = sheet.p
+                                if (f.way == Way.TILE && q != 0f) {
+                                    transformOrigin = TransformOrigin(f.pivotX, f.pivotY)
+                                    scaleX = 1f + (f.libraryScale - 1f) * q
+                                    scaleY = scaleX
+                                    alpha = (1f - q * 1.6f).coerceIn(0f, 1f)
+                                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                                }
+                            },
+                        ) {
+                            Box(Modifier.fillMaxSize().onPlaced { tiles.anchor = it }) {
+                                Main(env, nav, scan, folders.isEmpty(), currentId, state.playing, hasSong, settingsScreen)
                             }
-                        },
-                    ) {
-                        Box(Modifier.fillMaxSize().onPlaced { tiles.anchor = it }) {
-                            Main(env, nav, scan, folders.isEmpty(), currentId, state.playing, hasSong, settingsScreen)
+                        }
+                        if (!typing) Column(
+                            Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().padding(top = 6.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            nav.message?.let { Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp), color = Dreepy.error, fontSize = 13.sp) }
+                            if (hasSong) MiniSlot(env, state, sheet, wanted && !leaving, motion.miniSlide)
+                            BottomBar(env, hasSong)
                         }
                     }
-                    if (!typing) Column(
-                        Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().padding(top = 6.dp, bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        nav.message?.let { Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp), color = Dreepy.error, fontSize = 13.sp) }
-                        if (hasSong) MiniSlot(env, state, sheet, wanted && !leaving, motion.miniSlide)
-                        BottomBar(env, hasSong)
-                    }
+                    if (hasSong && (nav.now || playerThere)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
+                    AddSongs(env)
+                    Sheets(nav, act, data)
                 }
-                if (hasSong && (nav.now || playerThere)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
-                AddSongs(env)
-                Sheets(nav, act, data)
             }
         }
     }

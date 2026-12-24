@@ -187,6 +187,16 @@ class FlightTest {
     }
 
     @Test
+    fun theGroundTakesTheAlbumsColour() {
+        show(playing = "Drift Salt 6")
+        act { prefs.tint = true }
+        shot("tint-list")
+        act { nav.openList(null) }
+        shot("tint-front")
+        act { prefs.tint = false }
+    }
+
+    @Test
     fun removedAnimationsLeaveThePlainWay() {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)

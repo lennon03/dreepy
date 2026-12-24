@@ -38,6 +38,21 @@ private fun colorsOf(image: ImageBitmap): List<Color> = try {
     PLAIN
 }
 
+/** A cover's colour as a ground for text: its middle, very dark. */
+fun tintOf(image: ImageBitmap): Color {
+    val c = try {
+        val source = image.asAndroidBitmap()
+        val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
+        val small = Bitmap.createScaledBitmap(soft, 3, 3, true)
+        val pixels = (0..8).map { small.getPixel(it % 3, it / 3) }
+        fun mean(shift: Int) = pixels.sumOf { it shr shift and 255 } / pixels.size
+        (mean(16) shl 16) or (mean(8) shl 8) or mean(0)
+    } catch (e: IllegalArgumentException) {
+        return Color.Black
+    }
+    return cell(c, 28f)
+}
+
 /** Soft colour fields from the cover, behind the player: gradients, nothing to redraw. */
 @Composable
 fun Backdrop(song: Song?, on: Boolean, modifier: Modifier = Modifier) {
