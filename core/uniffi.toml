@@ -1,0 +1,4 @@
+[bindings.kotlin]
+package_name = "app.dreepy.core"
+cdylib_name = "dreepy_core"
+android = true

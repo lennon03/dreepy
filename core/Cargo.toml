@@ -1,0 +1,36 @@
+[package]
+name = "dreepy-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Dreepy's audio math and processing: volume boost, profiles, set by ear, filters, loudness."
+publish = false
+
+[lib]
+name = "dreepy_core"
+# lib: the desktop app (path dependency). cdylib: Android (UniFFI and the C ABI). staticlib: for linking into C++.
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[features]
+default = ["atmos"]
+# E-AC-3 (Atmos) decoding with OpenJOC
+atmos = ["dep:openjoc-api"]
+# builds the binary that writes the Kotlin bindings
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["bindgen"]
+
+[dependencies]
+realfft = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+uniffi = "0.33"
+openjoc-api = { git = "https://github.com/chyinan/OpenJOC", rev = "f83b8fac2d3953966fb987df13850bf15408d7b7", default-features = false, optional = true }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
