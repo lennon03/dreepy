@@ -1,8 +1,16 @@
 diff --git a/src/playback/thread.rs b/src/playback/thread.rs
-index a94b52f..c727f1b 100644
+index a94b52f..33a682c 100644
 --- a/src/playback/thread.rs
 +++ b/src/playback/thread.rs
-@@ -495,6 +495,7 @@ impl PlaybackThread {
+@@ -234,6 +234,7 @@ impl PlaybackThread {
+                         track.duration_ms = duration_ms.unwrap_or(0);
+                     }
+                     self.process_metadata_update();
++                    crate::dreepy::opened(self.engine.current_path());
+                     self.update_ts(true);
+                 }
+                 Err(e) => {
+@@ -495,6 +496,7 @@ impl PlaybackThread {
              self.last_track_gain = metadata.metadata.replaygain_track_gain;
              self.last_album_gain = metadata.metadata.replaygain_album_gain;
  
@@ -10,7 +18,7 @@ index a94b52f..c727f1b 100644
              self.reapply_replaygain();
  
              if let Some(track) = self.pending_tracks.back_mut() {
-@@ -520,6 +521,7 @@ impl PlaybackThread {
+@@ -520,6 +522,7 @@ impl PlaybackThread {
              self.last_track_gain,
              self.last_album_gain,
          );

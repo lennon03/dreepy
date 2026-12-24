@@ -55,6 +55,12 @@ pub fn track(path: Option<&Path>, metadata: &Metadata) {
     state::set_track(path, metadata);
 }
 
+/// A file has opened. Upstream reports tags only when a file has some, so one without any is taken up here, or it would
+/// play with the gain of the song before it.
+pub fn opened(path: Option<&Path>) {
+    state::set_opened(path);
+}
+
 /// Upstream is about to apply `gain` as ReplayGain. Gives what it should apply: while Dreepy is on, the song's gain is part
 /// of Dreepy's level math, so upstream applies none.
 pub fn replaygain(gain: f64, settings: &ReplayGainSettings, hint: ReplayGainAutoHint) -> f64 {

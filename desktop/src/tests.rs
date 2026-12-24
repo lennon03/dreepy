@@ -176,6 +176,28 @@ fn a_song_without_tags_is_measured_for_the_next_time() {
 }
 
 #[test]
+fn a_file_with_no_tags_does_not_keep_the_gain_of_the_one_before() {
+    let t = fresh("dreepy-opened");
+    let tagged = t.dir.join("tagged.wav");
+    let bare = t.dir.join("bare.wav");
+    for path in [&tagged, &bare] {
+        write_wav_f32(path, RATE, 2, &sine(0.1, 4800));
+    }
+    let tags = Metadata {
+        replaygain_track_gain: Some(-3.0),
+        ..Metadata::default()
+    };
+    super::track(Some(&tagged), &tags);
+    // the file that is already the song keeps what its tags said
+    super::opened(Some(&tagged));
+    assert_eq!(state::view().unwrap().song.unwrap().track_gain_db, Some(-3.0));
+    super::opened(Some(&bare));
+    let song = state::view().unwrap().song.unwrap();
+    assert_eq!(song.path, bare);
+    assert_eq!(song.track_gain_db, None);
+}
+
+#[test]
 fn an_edit_of_the_built_in_profile_makes_its_own_and_is_saved() {
     let t = fresh("dreepy-settings");
     state::update(|s| s.groups[0].filters[0].gain_db = 5.0);

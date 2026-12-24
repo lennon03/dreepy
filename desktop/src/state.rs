@@ -390,6 +390,13 @@ pub fn set_prefer_album(prefer: bool) {
     });
 }
 
+pub fn set_opened(path: Option<&Path>) {
+    let unknown = with(|st| st.song.as_ref().map(|song| song.path.as_path()) != path).unwrap_or(false);
+    if unknown {
+        set_track(path, &Metadata::default());
+    }
+}
+
 pub fn set_track(path: Option<&Path>, metadata: &Metadata) {
     let Some(path) = path else {
         return;

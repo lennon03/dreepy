@@ -33,7 +33,7 @@ hook lines, so a failing one is a matter of putting the line in its new place.
 | `01-startup` | `main.rs` | our module; `dreepy::init()` before upstream's media providers |
 | `02-processing` | `audio_engine.rs` | the processing stage after their equalizer; the output format |
 | `03-bit-perfect-status` | `events.rs`, `output_details.rs`, `audio_engine.rs` (in 02) | "Dreepy's processing is on" as a reason |
-| `04-volume-replaygain` | `device_controller.rs`, `thread.rs` | the volume, the song and its ReplayGain |
+| `04-volume-replaygain` | `device_controller.rs`, `thread.rs` | the volume, the song (also one with no tags) and its ReplayGain |
 | `05-settings-window` | `ui/settings.rs` | the Dreepy page |
 | `06-test-access` | `playback.rs`, `playback/tests.rs` | lets our tests use their engine harness |
 | `07-sidebar-graph` | `ui/library/sidebar.rs` | the boost picture at the bottom of the sidebar |
