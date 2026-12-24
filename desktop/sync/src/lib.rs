@@ -3,5 +3,10 @@
 //!
 //! `paths` and `plan` are pure: no files, no network.
 
+pub mod client;
+pub mod encode;
+pub mod files;
 pub mod paths;
 pub mod plan;
+pub mod probe;
+pub mod run;
