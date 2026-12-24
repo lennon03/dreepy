@@ -1,4 +1,4 @@
-# Android: where it stands (2026-12-24, wrapped up after the animations, on the user's word)
+# Android: where it stands (2026-12-24, after the UI audit and text cut)
 
 Branch `claude/zealous-goodall-yu2615`. No thread or subthread of the Android work is running, and none has a wake-up set.
 How the app is put together and how to build it: [NOTES.md](NOTES.md).
@@ -13,10 +13,13 @@ single songs, "DAC at full, volume in Dreepy", unrestricted background use.
 Then: head tracking sent to a computer (Sound, spatial) and the phone's side of compressed sync (`docs/next/SYNC_AND_HEAD.md`),
 and the animations of `docs/next/ANIMATIONS.md`: its four reference items and the 19 ideas in [ANIMATION_IDEAS.md](ANIMATION_IDEAS.md),
 each with a switch on the Animations page. All are on by default except "covers fade in" (its cost in frames is not measured).
-Last check at `82b7ab0`: release build, 243 unit tests and lint with no errors.
+Then: the gaps below, and a UI audit with the explaining text cut down ([UI_AUDIT.md](UI_AUDIT.md), which lists what it
+did not fix). Last check: release build, 264 unit tests and lint with no errors.
 
 ## Not tested
 Only what the user reports has run on real hardware. Not on a phone yet: the fixes and additions above, and
+- the UI audit's changes: TalkBack, keyboard use, landscape with a cutout, other locales; Undo for a removed song and
+  the new confirmations have no tests;
 - theatre mode, the blur (its cost while scrolling), the pinch morph with real fingers, the measuring notification and
   its permission question, sync of single songs;
 - animations: nothing measured or seen on a device. Check a long grid and fast scrolling, the back gesture following the
@@ -57,7 +60,7 @@ and sheets (Android 12+); the pinch morph between densities; the narrower animat
 
 ## Next steps
 1. On the phone, with the release build: covers and scrolling, seeking, the DAC's volume keys, a few formats and an Atmos
-   file, lock screen controls, sync with the website.
+   file, lock screen controls, sync with the desktop app.
 2. With the DAC, starting at low volume: plugging and unplugging leave the song paused; "DAC at full" (check that
    switching it on and off does not change the loudness).
 3. Fix what that finds, then the gaps above that matter to the user. Sign a release with a key of its own.
