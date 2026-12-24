@@ -39,5 +39,5 @@
   .shared { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
   .shared :global(b) { font-weight: 600; }
   .skipped { opacity: .45; }
-  .pure { flex: none; padding: 8px 16px; font-size: 13px; color: var(--accent); }
+  .pure { flex: none; padding: max(8px, env(safe-area-inset-top)) 16px 8px; font-size: 13px; color: var(--accent); }
 </style>

@@ -167,7 +167,7 @@
   .warn p { font-size: 13px; line-height: 18px; color: var(--text2); }
   .warn b { color: var(--text); }
   .btns { display: flex; gap: 8px; }
-  .pure .t { color: var(--accent); }
+  .usb .pure .t { color: var(--accent); }
   .pure small { color: var(--text2); }
   .input { max-width: 180px; }
   .vol input { width: 160px; }
