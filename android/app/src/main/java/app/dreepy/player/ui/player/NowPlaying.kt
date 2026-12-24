@@ -555,12 +555,14 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
                 LikeStar(like, liked, 21.dp, Toggled, Color.White)
             }
         }
-        CircBtn(Ic.DotsVertical, "More", { nav.menu = env.act.songMenu(t) }, words.rest)
+        CircBtn(Ic.DotsVertical, "More", {
+            nav.menu = env.act.songMenu(t) + listOf(null, app.dreepy.player.ui.common.MenuItem("Theatre mode", Ic.Maximize) { nav.theatre = true })
+        }, words.rest)
     }
 }
 
 @Composable
-private fun VolumeRow(volume: PlayerVolume, modifier: Modifier) {
+internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier) {
     val db = volume.db
     val muted = db <= PLAYER_MIN_DB
     var before by remember { mutableStateOf(-40.0) }

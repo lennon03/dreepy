@@ -35,6 +35,7 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     BUBBLE("bubble", "Scroll bubble", "It grows out of the edge and follows the finger"),
     SEARCH("search", "Search results", "The first results fade up"),
     MESSAGES("messages", "Messages", "Errors, an empty library and \"press again\""),
+    THEATRE("theatre", "Theatre mode", "It fades in, and its colour follows the cover"),
     COVERS("covers", "Covers fade in", "As they are read. Off to start with: it may cost smoothness", default = false),
 }
 

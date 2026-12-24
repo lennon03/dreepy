@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -150,6 +151,26 @@ class ScreensTest {
         shot("playlist")
         act { nav.editing = true }
         shot("playlist-edit")
+    }
+
+    @Test
+    fun theatreMode() {
+        playing()
+        show()
+        act { nav.openNow() }
+        compose.onAllNodesWithContentDescription("More")[1].performClick() // the library's is under it
+        compose.waitForIdle()
+        compose.onNodeWithText("Theatre mode").performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.onNodeWithContentDescription("Exit theatre mode").assertExists()
+        shot("theatre-lyrics")
+        compose.onNodeWithContentDescription("Theatre queue").performClick()
+        shot("theatre-queue")
+        compose.onNodeWithContentDescription("Album art").performClick()
+        shot("theatre-art")
+        act { dispatcher!!.onBackPressed() }
+        compose.onNodeWithContentDescription("Exit theatre mode").assertDoesNotExist()
+        assertTrue(nav.now) // Now Playing stays under it
     }
 
     @Test

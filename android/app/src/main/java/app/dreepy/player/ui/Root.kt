@@ -102,6 +102,7 @@ import app.dreepy.player.ui.player.PlayerVolume
 import app.dreepy.player.ui.sound.SettingsPage
 import app.dreepy.player.ui.sound.SettingsScreen
 import app.dreepy.player.ui.sound.UiPrefs
+import app.dreepy.player.ui.theatre.Theatre
 import app.dreepy.player.ui.sound.addToAb
 import app.dreepy.player.ui.theme.Dreepy
 import kotlin.coroutines.CoroutineContext
@@ -179,7 +180,12 @@ fun Shell(
 
     // a menu kept over a turn of the phone would act through the screen that is gone
     LaunchedEffect(Unit) { nav.menu = null }
-    LaunchedEffect(hasSong) { if (!hasSong) nav.noSong() }
+    LaunchedEffect(hasSong) {
+        if (!hasSong) {
+            nav.noSong()
+            nav.theatre = false
+        }
+    }
     nav.message?.let { m -> LaunchedEffect(m) { delay(4000); nav.message = null } }
     // nothing open: the app goes to the background, it does not finish. The screens over this one register later and go first
     BackHandler { if (!nav.back()) onBackground() }
@@ -275,6 +281,10 @@ fun Shell(
                         }
                     }
                     if (hasSong && (nav.now || playerThere)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
+                    val theatreFade = if (motion[Anim.THEATRE]) ms(220) else 0
+                    AnimatedVisibility(nav.theatre && hasSong, enter = fadeIn(tween(theatreFade)), exit = fadeOut(tween(theatreFade))) {
+                        Theatre(env, state, history, { position.value }, volume, prefs)
+                    }
                     AddSongs(env)
                     Sheets(nav, act, data)
                 }

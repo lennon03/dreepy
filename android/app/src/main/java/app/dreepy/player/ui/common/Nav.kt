@@ -79,6 +79,10 @@ class Nav(private val store: NavStore = NavStore.None) {
         private set
     val page: Page? get() = pages.lastOrNull()
 
+    /** Theatre mode over everything, and its two panels (kept while the app runs). */
+    var theatre by mutableStateOf(false)
+    var theatreQueue by mutableStateOf(false)
+    var theatreLyrics by mutableStateOf(true)
     /** The search over the queue ("Add songs to queue"). */
     var adding by mutableStateOf(false)
     /** Now Playing is open. */
