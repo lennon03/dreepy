@@ -1,0 +1,22 @@
+diff --git a/src/playback.rs b/src/playback.rs
+index 147b156..c0f43f2 100644
+--- a/src/playback.rs
++++ b/src/playback.rs
+@@ -5,5 +5,5 @@ pub mod interface;
+ pub mod queue;
+ pub mod session_storage;
+ #[cfg(test)]
+-mod tests;
++pub(crate) mod tests;
+ pub mod thread;
+diff --git a/src/playback/tests.rs b/src/playback/tests.rs
+index 7abb8a2..4fdf5aa 100644
+--- a/src/playback/tests.rs
++++ b/src/playback/tests.rs
+@@ -2,5 +2,5 @@ mod alloc_guard;
+ mod bit_transparency;
+ mod eof_drain;
+ mod error_handling;
+-pub(super) mod harness;
++pub(crate) mod harness;
+ mod round_trip;

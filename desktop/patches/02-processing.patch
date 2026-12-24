@@ -1,0 +1,38 @@
+diff --git a/src/playback/thread/audio_engine.rs b/src/playback/thread/audio_engine.rs
+index 1675b8a..ba881c6 100644
+--- a/src/playback/thread/audio_engine.rs
++++ b/src/playback/thread/audio_engine.rs
+@@ -540,6 +540,9 @@ impl AudioEngine {
+         if self.eq.audible() {
+             return altered(BitPerfectBlocker::Equalizer);
+         }
++        if crate::dreepy::audible() {
++            return altered(BitPerfectBlocker::Dreepy);
++        }
+         if !self.device.replaygain_is_unity() {
+             return altered(BitPerfectBlocker::ReplayGain);
+         }
+@@ -826,6 +829,7 @@ impl AudioEngine {
+         }
+         self.eq
+             .set_channel_count(format.channels.to_layout().count().max(1));
++        crate::dreepy::set_format(format.sample_rate, format.channels.to_layout().count());
+     }
+ 
+     fn follows_source_rate(&self) -> bool {
+@@ -1415,6 +1419,7 @@ impl AudioEngine {
+         eq: &mut EqualizerProcessor,
+         tap: &mut SpectrumTap,
+     ) -> Result<(), crate::media::pipeline::WriteError> {
++        crate::dreepy::source_channels(p.source_channel_count);
+         // priming or a format change can exceed the earlier bound, especially with an old
+         // resampler tail still queued, so keep that audio when growing the ring
+         let frames = p.resampler_output.first().map_or(0, Vec::len);
+@@ -1454,6 +1459,7 @@ impl AudioEngine {
+     ) {
+         let tapped = tap.push_pre(planes, frames);
+         eq.process(planes, frames);
++        crate::dreepy::process(planes, frames);
+         tap.push_post(planes, tapped, eq.audible());
+     }
+ 

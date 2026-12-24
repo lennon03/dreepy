@@ -1,0 +1,32 @@
+diff --git a/src/playback/thread.rs b/src/playback/thread.rs
+index a94b52f..c727f1b 100644
+--- a/src/playback/thread.rs
++++ b/src/playback/thread.rs
+@@ -495,6 +495,7 @@ impl PlaybackThread {
+             self.last_track_gain = metadata.metadata.replaygain_track_gain;
+             self.last_album_gain = metadata.metadata.replaygain_album_gain;
+ 
++            crate::dreepy::track(self.engine.current_path(), &metadata.metadata);
+             self.reapply_replaygain();
+ 
+             if let Some(track) = self.pending_tracks.back_mut() {
+@@ -520,6 +521,7 @@ impl PlaybackThread {
+             self.last_track_gain,
+             self.last_album_gain,
+         );
++        let gain = crate::dreepy::replaygain(gain, &self.playback_settings.replaygain, self.rg_auto_hint);
+         if let Err(e) = self.engine.set_replaygain(gain) {
+             warn!("Failed to set ReplayGain: {:?}", e);
+         }
+diff --git a/src/playback/thread/device_controller.rs b/src/playback/thread/device_controller.rs
+index e76cfa2..d4fc85c 100644
+--- a/src/playback/thread/device_controller.rs
++++ b/src/playback/thread/device_controller.rs
+@@ -536,6 +536,7 @@ impl DeviceController {
+             volume * LINEAR_SCALING_COEFFICIENT
+         };
+ 
++        let volume_scaled = crate::dreepy::volume(volume_scaled);
+         self.last_volume = volume_scaled;
+ 
+         if let Some(stream) = &mut self.stream {

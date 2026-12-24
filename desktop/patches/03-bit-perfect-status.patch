@@ -1,0 +1,24 @@
+diff --git a/src/playback/events.rs b/src/playback/events.rs
+index ad2209a..ccb26bb 100644
+--- a/src/playback/events.rs
++++ b/src/playback/events.rs
+@@ -210,6 +210,7 @@ pub enum BitPerfectBlocker {
+     Equalizer,
+     ReplayGain,
+     Volume,
++    Dreepy,
+ }
+ 
+ /// What is playing and how it reaches the device, for the playback details tooltip.
+diff --git a/src/ui/controls/output_details.rs b/src/ui/controls/output_details.rs
+index 34f2b88..8d7effb 100644
+--- a/src/ui/controls/output_details.rs
++++ b/src/ui/controls/output_details.rs
+@@ -245,6 +245,7 @@ fn status_text(status: BitPerfectStatus) -> SharedString {
+                 tr!("BIT_PERFECT_EQUALIZER", "The equalizer is enabled")
+             }
+             BitPerfectBlocker::ReplayGain => tr!("BIT_PERFECT_REPLAYGAIN", "ReplayGain is enabled"),
++            BitPerfectBlocker::Dreepy => tr!("BIT_PERFECT_DREEPY", "Dreepy's processing is on"),
+             BitPerfectBlocker::Volume => {
+                 tr!("BIT_PERFECT_VOLUME", "Hummingbird's volume is below 100%")
+             }

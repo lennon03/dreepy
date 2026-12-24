@@ -1,0 +1,20 @@
+diff --git a/src/main.rs b/src/main.rs
+index 36f38c4..4f6e73a 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -16,6 +16,7 @@ use crate::media::{
+ };
+ 
+ mod devices;
++mod dreepy;
+ mod errors;
+ mod library;
+ mod logging;
+@@ -73,6 +74,7 @@ fn main() -> anyhow::Result<()> {
+ 
+     tracing::info!("version {VERSION_STRING}");
+ 
++    dreepy::init();
+     add_provider(Box::new(LoftyProvider));
+     add_provider(Box::new(SymphoniaProvider));
+ 

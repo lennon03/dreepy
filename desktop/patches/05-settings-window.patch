@@ -1,0 +1,84 @@
+diff --git a/src/ui/settings.rs b/src/ui/settings.rs
+index 36ffff1..5dadcd9 100644
+--- a/src/ui/settings.rs
++++ b/src/ui/settings.rs
+@@ -36,6 +36,7 @@ use crate::{
+         theme::Theme,
+     },
+ };
++use crate::dreepy::ui::DreepySettings;
+ 
+ #[cfg(feature = "update")]
+ use crate::ui::settings::update::UpdateSettings;
+@@ -127,6 +128,7 @@ pub enum SettingsSectionKind {
+     Library,
+     Playback,
+     Equalizer,
++    Dreepy,
+     Services,
+     #[cfg(feature = "update")]
+     Update,
+@@ -139,6 +141,7 @@ impl SettingsSectionKind {
+             Self::Library => "library",
+             Self::Playback => "playback",
+             Self::Equalizer => "equalizer",
++            Self::Dreepy => "dreepy",
+             Self::Services => "services",
+             #[cfg(feature = "update")]
+             Self::Update => "update",
+@@ -151,6 +154,7 @@ impl SettingsSectionKind {
+             Self::Library => BOOKS,
+             Self::Playback => PLAY,
+             Self::Equalizer => ADJUSTMENTS,
++            Self::Dreepy => ADJUSTMENTS,
+             Self::Services => ACCESS_POINT,
+             #[cfg(feature = "update")]
+             Self::Update => super::components::icons::UPDATE,
+@@ -163,6 +167,7 @@ impl SettingsSectionKind {
+             Self::Library => tr!("LIBRARY", "Library").into(),
+             Self::Playback => tr!("PLAYBACK", "Playback").into(),
+             Self::Equalizer => tr!("EQUALIZER", "Equalizer").into(),
++            Self::Dreepy => tr!("DREEPY", "Dreepy").into(),
+             Self::Services => tr!("SERVICES", "Services").into(),
+             #[cfg(feature = "update")]
+             Self::Update => tr!("UPDATE", "Update").into(),
+@@ -181,6 +186,7 @@ enum SettingsSection {
+     Library(Entity<LibrarySettings>),
+     Playback(Entity<PlaybackSettings>),
+     Equalizer(Entity<EqualizerSettings>),
++    Dreepy(Entity<DreepySettings>),
+     Services(Entity<ServicesSettings>),
+     #[cfg(feature = "update")]
+     Update(Entity<UpdateSettings>),
+@@ -193,6 +199,7 @@ impl SettingsSection {
+             SettingsSectionKind::Library => Self::Library(LibrarySettings::new(cx)),
+             SettingsSectionKind::Playback => Self::Playback(PlaybackSettings::new(cx)),
+             SettingsSectionKind::Equalizer => Self::Equalizer(EqualizerSettings::new(cx)),
++            SettingsSectionKind::Dreepy => Self::Dreepy(DreepySettings::new(cx)),
+             SettingsSectionKind::Services => Self::Services(ServicesSettings::new(cx)),
+             #[cfg(feature = "update")]
+             SettingsSectionKind::Update => Self::Update(UpdateSettings::new(cx)),
+@@ -205,6 +212,7 @@ impl SettingsSection {
+             Self::Library(_) => SettingsSectionKind::Library,
+             Self::Playback(_) => SettingsSectionKind::Playback,
+             Self::Equalizer(_) => SettingsSectionKind::Equalizer,
++            Self::Dreepy(_) => SettingsSectionKind::Dreepy,
+             Self::Services(_) => SettingsSectionKind::Services,
+             #[cfg(feature = "update")]
+             Self::Update(_) => SettingsSectionKind::Update,
+@@ -217,6 +225,7 @@ impl SettingsSection {
+             Self::Library(library) => library.clone().into_any_element(),
+             Self::Playback(playback) => playback.clone().into_any_element(),
+             Self::Equalizer(equalizer) => equalizer.clone().into_any_element(),
++            Self::Dreepy(dreepy) => dreepy.clone().into_any_element(),
+             Self::Services(services) => services.clone().into_any_element(),
+             #[cfg(feature = "update")]
+             Self::Update(update) => update.clone().into_any_element(),
+@@ -345,6 +354,7 @@ impl Render for SettingsWindow {
+             .child(self.render_section_item(SettingsSectionKind::Library, cx))
+             .child(self.render_section_item(SettingsSectionKind::Playback, cx))
+             .child(self.render_section_item(SettingsSectionKind::Equalizer, cx))
++            .child(self.render_section_item(SettingsSectionKind::Dreepy, cx))
+             .child(self.render_section_item(SettingsSectionKind::Services, cx));
+ 
+         #[cfg(feature = "update")]

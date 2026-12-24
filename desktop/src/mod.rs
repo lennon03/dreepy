@@ -1,0 +1,68 @@
+//! Dreepy inside Hummingbird. This folder is copied to `src/dreepy/` of the upstream checkout (`desktop/build.sh`); upstream
+//! files reach it only through the one line hooks in `desktop/patches/`.
+//!
+//! The audio math and processing are all in `dreepy-core`. Here: which values go into it (`state`), measuring songs without
+//! tags (`measure`), Atmos files (`atmos`) and the settings page (`ui`).
+
+mod atmos;
+mod measure;
+mod state;
+#[cfg(test)]
+mod tests;
+pub mod ui;
+
+use std::path::Path;
+
+use crate::{
+    media::{lookup_table::add_provider, metadata::Metadata},
+    settings::replaygain::{ReplayGainAutoHint, ReplayGainMode, ReplayGainSettings},
+};
+
+/// Called once at startup, before upstream's media providers are added: the Atmos provider must be asked first.
+pub fn init() {
+    state::load(crate::paths::data_dir());
+    add_provider(Box::new(atmos::AtmosProvider));
+}
+
+/// The output stream was (re)made.
+pub fn set_format(sample_rate: u32, channels: usize) {
+    state::set_format(sample_rate, channels);
+}
+
+/// The channels of the source before upstream's mixer: a downmix needs headroom.
+pub fn source_channels(channels: usize) {
+    state::set_source_channels(channels);
+}
+
+/// The processing stage, after upstream's equalizer, at the device's rate and channel count.
+pub fn process(planes: &mut [Vec<f64>], frames: usize) {
+    state::process(planes, frames);
+}
+
+/// True when the stage alters samples (for upstream's bit-perfect status).
+pub fn audible() -> bool {
+    state::audible()
+}
+
+/// Upstream's volume control was set to `gain` (linear, already on its curve). Gives what the output stream should apply:
+/// while Dreepy is on, it applies the volume itself (the boost follows it, and nothing clips before it).
+pub fn volume(gain: f64) -> f64 {
+    state::set_volume(gain)
+}
+
+/// The metadata of the song being decoded.
+pub fn track(path: Option<&Path>, metadata: &Metadata) {
+    state::set_track(path, metadata);
+}
+
+/// Upstream is about to apply `gain` as ReplayGain. Gives what it should apply: while Dreepy is on, the song's gain is part
+/// of Dreepy's level math, so upstream applies none.
+pub fn replaygain(gain: f64, settings: &ReplayGainSettings, hint: ReplayGainAutoHint) -> f64 {
+    let album = match settings.mode {
+        ReplayGainMode::Album => true,
+        ReplayGainMode::Auto => hint == ReplayGainAutoHint::PreferAlbum,
+        ReplayGainMode::Off | ReplayGainMode::Track => false,
+    };
+    state::set_prefer_album(album);
+    if state::enabled() { 1.0 } else { gain }
+}
