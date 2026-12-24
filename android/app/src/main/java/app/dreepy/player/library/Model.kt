@@ -51,7 +51,11 @@ data class Song(
 )
 
 @Immutable
-data class Folder(val id: Long, val name: String, val uri: String)
+data class Folder(
+    val id: Long, val name: String, val uri: String,
+    /** Not a picked folder: the songs added one by one. */
+    val single: Boolean = false,
+)
 
 @Immutable
 data class Playlist(val id: Long, val name: String, val songIds: List<Long>)

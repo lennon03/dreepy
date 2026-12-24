@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.MediaStore.Audio.Media
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.text.Normalizer
 
@@ -29,7 +30,15 @@ interface MusicSource {
     fun list(tree: Uri, id: String): List<Entry>
     fun uriOf(tree: Uri, id: String): Uri
     fun open(uri: Uri): ParcelFileDescriptor
+    /** Keeps the read permission of one picked file; false when Android has no room for another. Throws when it cannot be kept. */
+    fun takeFile(uri: Uri): Boolean
+    fun releaseFile(uri: Uri)
+    /** What one picked file is now; null when it is gone. Throws when that cannot be known. */
+    fun stat(uri: Uri): Entry?
 }
+
+/** Persisted permissions left free for folders. */
+private const val GRANTS_SPARE = 16
 
 class SafSource(private val context: Context) : MusicSource {
     private val resolver get() = context.contentResolver
@@ -72,6 +81,37 @@ class SafSource(private val context: Context) : MusicSource {
     }
 
     override fun open(uri: Uri): ParcelFileDescriptor = resolver.openFileDescriptor(uri, "r") ?: throw IOException("could not open the file")
+
+    override fun takeFile(uri: Uri): Boolean {
+        val held = resolver.persistedUriPermissions
+        // past its limit Android drops the oldest grants without a word, the folders' among them: stop short of it
+        if (held.none { it.uri == uri } && held.size >= grantLimit - GRANTS_SPARE) return false
+        resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return true
+    }
+
+    override fun releaseFile(uri: Uri) {
+        try {
+            resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: SecurityException) {
+            // not held any more
+        }
+    }
+
+    override fun stat(uri: Uri): Entry? {
+        val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
+        return try {
+            val cursor = resolver.query(uri, columns, null, null, null) ?: throw IOException("Could not read the file")
+            cursor.use { c ->
+                if (!c.moveToFirst()) null
+                else Entry("", uri.toString(), c.getString(0) ?: "", false, c.getLong(1), c.getLong(2))
+            }
+        } catch (e: FileNotFoundException) {
+            null
+        }
+    }
+
+    private val grantLimit get() = if (Build.VERSION.SDK_INT >= 30) 512 else 128
 }
 
 /** What Android's media index knows of a song; `path` is relative to the folder. */

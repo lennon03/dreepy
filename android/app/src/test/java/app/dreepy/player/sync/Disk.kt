@@ -62,6 +62,9 @@ class DiskSource(private val root: File) : MusicSource {
         Entry(if (id.isEmpty()) it.name else "$id/${it.name}", Uri.fromFile(it).toString(), it.name, it.isDirectory, it.length(), it.lastModified())
     }
 
+    override fun takeFile(uri: Uri) = true
+    override fun releaseFile(uri: Uri) {}
+    override fun stat(uri: Uri): app.dreepy.player.library.Entry? = null
     override fun open(uri: Uri): ParcelFileDescriptor = ParcelFileDescriptor.open(File(uri.path!!), ParcelFileDescriptor.MODE_READ_ONLY)
 }
 

@@ -22,7 +22,8 @@ parts would be. In particular:
 - USB: every route and safety rule on real hardware. The screenshots are not a phone.
 
 ## Known gaps against the old app
-- Adding single songs (folders only).
+- Single songs (added under Library settings) are not synced; Android keeps about 500 such files (128 before Android 11).
+  The picker has not been tried on a phone.
 - Now Playing: no Theatre mode, guide, Isolation tab, "Compare while tuning" or USB menu item; no blur behind floating
   parts; pinch steps between densities without morphing; "Clear history" only hides it; under shuffle "coming up" does
   not leave out what was heard.

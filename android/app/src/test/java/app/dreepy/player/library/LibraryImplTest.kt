@@ -29,6 +29,11 @@ private class DiskSource(val root: File) : MusicSource {
     var granted = false
     var released = false
     val opened = ArrayList<String>()
+    val held = HashSet<String>()
+    var room = 100
+    override fun takeFile(uri: Uri) = held.size < room && held.add(uri.toString()).let { true }
+    override fun releaseFile(uri: Uri) { held.remove(uri.toString()) }
+    override fun stat(uri: Uri): Entry? = File(uri.path!!).takeIf { it.exists() }?.let { Entry("", uri.toString(), it.name, false, it.length(), it.lastModified()) }
     override fun take(tree: Uri): PickedFolder { granted = true; return PickedFolder("", "Music") }
     override fun release(tree: Uri) { released = true }
     override fun allowed(tree: Uri) = granted
@@ -310,5 +315,59 @@ class LibraryImplTest {
         // an unreachable lrclib.net keeps the plain lyrics a file has
         web = { throw IOException("offline") }
         assertEquals("inside", lib.lyrics(lib.titled("Beta"), true)!!.lines.single().text)
+    }
+
+    @Test
+    fun songsAddedOneByOneAreListedKeptAndRemoved() {
+        assumeTrue(Fixtures.able)
+        val one = flac("loose/one.flac", "One")
+        val two = flac("other/two.flac", "Two")
+        val notes = File(music, "notes.pdf").also { it.writeText("x") }
+        val library = library()
+        library.addSongs(listOf(Uri.fromFile(one), Uri.fromFile(two), Uri.fromFile(notes)))
+        library.idle()
+        val folder = library.folders.value.single()
+        assertTrue(folder.single)
+        assertEquals("Added songs", folder.name)
+        assertEquals(listOf("One", "Two"), library.songs.value.map { it.title }.sorted())
+        assertEquals("Added songs", library.titled("One").dir)
+        assertEquals("one.flac", library.titled("One").fileName)
+        assertTrue(library.songs.value.none { it.unread })
+        assertEquals(2, source.held.size)
+        assertTrue(library.scan.value.error!!.contains("notes.pdf"))
+
+        // again: nothing twice, and they are there after a restart
+        library.addSongs(listOf(Uri.fromFile(one)))
+        library.idle()
+        assertEquals(2, library.songs.value.size)
+        val again = library()
+        again.idle()
+        assertEquals(2, again.songs.value.size)
+        assertTrue(again.folders.value.single().single)
+
+        // a file that is gone leaves on a rescan, with its permission
+        two.delete()
+        again.rescan()
+        again.idle()
+        assertEquals(listOf("One"), again.songs.value.map { it.title })
+        assertEquals(setOf(Uri.fromFile(one).toString()), source.held)
+
+        again.removeFolder(again.folders.value.single().id)
+        again.idle()
+        assertTrue(again.songs.value.isEmpty())
+        assertTrue(source.held.isEmpty())
+        assertTrue(one.exists())
+    }
+
+    @Test
+    fun noMoreSongsAreTakenThanAndroidAllows() {
+        assumeTrue(Fixtures.able)
+        val files = (1..3).map { Uri.fromFile(flac("s$it.flac", "S$it")) }
+        source.room = 2
+        val library = library()
+        library.addSongs(files)
+        library.idle()
+        assertEquals(2, library.songs.value.size)
+        assertTrue(library.scan.value.error!!.startsWith("1 not added"))
     }
 }

@@ -37,6 +37,10 @@ private const val SHOW_EVERY_MS = 2000L
 /** Scans that follow each other within this are one report. */
 private const val SAME_SCAN_MS = 60_000L
 
+/** The "folder" of the songs added one by one: not a tree, each song has its own permission. */
+internal const val SINGLES_URI = "dreepy:single"
+private const val SINGLES_NAME = "Added songs"
+
 /** A file found in a folder: its path inside it and the document id of the folder it is in. */
 private class Found(val path: String, val entry: Entry, val dirId: String)
 
@@ -131,7 +135,7 @@ class LibraryImpl internal constructor(
     }
 
     private fun publishFolders() {
-        foldersFlow.value = folderRows.values.map { Folder(it.id, it.name, it.uri) }
+        foldersFlow.value = folderRows.values.map { Folder(it.id, it.name, it.uri, it.uri == SINGLES_URI) }
     }
 
     private fun publishPlaylists() {
@@ -149,7 +153,10 @@ class LibraryImpl internal constructor(
         val unfinished = folderRows.values.filter { f -> f.scanning || rows.values.any { it.folderId == f.id && it.unread && !it.unreadable } }
         if (unfinished.isNotEmpty()) {
             runScan { report ->
-                for (f in unfinished) if (source.allowed(Uri.parse(f.uri))) scanFolder(f, complete = false, asked = false, report)
+                for (f in unfinished) {
+                    if (f.uri == SINGLES_URI) scanSingles(f, drop = false, report)
+                    else if (source.allowed(Uri.parse(f.uri))) scanFolder(f, complete = false, asked = false, report)
+                }
             }
         }
     }
@@ -188,7 +195,8 @@ class LibraryImpl internal constructor(
             loaded.join()
             runScan { report ->
                 for (f in folderRows.values.toList()) {
-                    if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to \"${f.name}\"")
+                    if (f.uri == SINGLES_URI) scanSingles(f, drop = true, report)
+                    else if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to \"${f.name}\"")
                     else scanFolder(f, complete = true, asked = true, report)
                 }
             }
@@ -202,7 +210,8 @@ class LibraryImpl internal constructor(
             loaded.join()
             runScan { report ->
                 val f = folderRows[id] ?: return@runScan
-                if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to \"${f.name}\"")
+                if (f.uri == SINGLES_URI) scanSingles(f, drop = true, report)
+                else if (!source.allowed(Uri.parse(f.uri))) scanFlow.value = scanFlow.value.copy(error = "No access to \"${f.name}\"")
                 else scanFolder(f, complete = true, asked = false, report)
             }.join()
         }
@@ -213,17 +222,111 @@ class LibraryImpl internal constructor(
         work.launch {
             loaded.join()
             val folder = folderRows.remove(id) ?: return@launch // a scan of it stops when it sees this
-            val gone = rows.values.filter { it.folderId == id }.map { it.id }.toHashSet()
+            val own = rows.values.filter { it.folderId == id }
+            val gone = own.map { it.id }.toHashSet()
             rows.keys.removeAll(gone)
             db.deleteFolder(id)
             for (p in lists.values.toList()) {
                 val left = p.songIds.filterNot { it in gone }
                 if (left.size != p.songIds.size) lists[p.id] = db.put(p.copy(songIds = left))
             }
-            if (folderRows.values.none { it.uri == folder.uri }) source.release(Uri.parse(folder.uri))
+            if (folder.uri == SINGLES_URI) own.forEach { source.releaseFile(Uri.parse(it.uri)) }
+            else if (folderRows.values.none { it.uri == folder.uri }) source.release(Uri.parse(folder.uri))
             publishFolders()
             publishSongs()
             publishPlaylists()
+        }
+    }
+
+    // ---------- songs added one by one ----------
+    override fun addSongs(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        work.launch {
+            loaded.join()
+            runScan { report ->
+                var folder = folderRows.values.firstOrNull { it.uri == SINGLES_URI }
+                val have = rows.values.filter { it.folderId == folder?.id }.map { it.uri }.toHashSet()
+                val failed = ArrayList<String>()
+                val picked = ArrayList<Entry>()
+                var full = 0
+                for (uri in uris.distinct()) {
+                    if (uri.toString() in have) continue
+                    var name = uri.lastPathSegment ?: uri.toString()
+                    try {
+                        val entry = withContext(Dispatchers.IO) { source.stat(uri) } ?: throw IOException("the file is gone")
+                        name = entry.name
+                        if (extensionOf(name) !in AUDIO_EXTENSIONS) failed.add("$name: not a song Dreepy can play")
+                        else if (!source.takeFile(uri)) full++
+                        else picked.add(entry)
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        failed.add("$name: ${e.message ?: e.javaClass.simpleName}")
+                    }
+                }
+                if (full > 0) failed.add("$full not added: Android lets an app keep only so many single files. Add their folder instead.")
+                if (picked.isNotEmpty()) {
+                    val to = folder ?: FolderRow(uri = SINGLES_URI, name = SINGLES_NAME, docId = "").also {
+                        db.put(it)
+                        folderRows[it.id] = it
+                        publishFolders()
+                        folder = it
+                    }
+                    // listed at once, and kept: a start of the app goes on reading them
+                    val made = picked.map { newRow(to, Found(it.name, it, ""), null) }
+                    db.transaction { for (r in made) db.put(r) }
+                    for (r in made) rows[r.id] = r
+                    publishSongs()
+                }
+                failed.firstOrNull()?.let { scanFlow.value = scanFlow.value.copy(error = it) }
+                val to = folder
+                if (to != null) scanSingles(to, drop = true, report, failed)
+                else if (failed.isNotEmpty()) report.add(FolderReport(SINGLES_NAME).also { it.failed.addAll(failed) })
+            }
+        }
+    }
+
+    /** Reads the added songs that are new or have changed. `drop`: one whose file is gone leaves the library. */
+    private suspend fun scanSingles(folder: FolderRow, drop: Boolean, reports: MutableList<FolderReport>, failed: List<String> = emptyList()) {
+        if (folder.id !in folderRows) return
+        folder.scanning = true
+        db.put(folder)
+        val report = FolderReport(folder.name)
+        report.failed.addAll(failed)
+        val since = SystemClock.elapsedRealtime()
+        try {
+            val own = rows.values.filter { it.folderId == folder.id }
+            report.found = own.size
+            scanFlow.value = scanFlow.value.copy(total = scanFlow.value.total + own.size)
+            for (was in own) {
+                if (folder.id !in folderRows) break
+                val uri = Uri.parse(was.uri)
+                val stat = withContext(Dispatchers.IO) { runCatching { source.stat(uri) } }
+                val entry = stat.getOrNull()
+                if (entry != null) {
+                    val result = if (sameFile(was, entry)) Result.success(null) else withContext(Dispatchers.IO) { readFile(was.uri, extensionOf(entry.name)) }
+                    if (folder.id !in folderRows) break
+                    keep(folder, Found(entry.name.ifEmpty { was.path }, entry, ""), was, result, null, report)
+                } else if (stat.isSuccess) {
+                    if (drop) {
+                        rows.remove(was.id)
+                        db.deleteSong(was.id)
+                        source.releaseFile(uri)
+                    }
+                } else {
+                    val said = "${was.path}: ${stat.exceptionOrNull()?.message}"
+                    report.failed.add(said)
+                    if (scanFlow.value.error == null) scanFlow.value = scanFlow.value.copy(error = said)
+                }
+                scanFlow.value = scanFlow.value.copy(done = scanFlow.value.done + 1)
+            }
+            report.readMs = SystemClock.elapsedRealtime() - since
+            report.totalMs = report.readMs
+            reports.add(report)
+        } finally {
+            if (folder.id in folderRows) {
+                folder.scanning = false
+                db.put(folder)
+            }
         }
     }
 
@@ -519,7 +622,8 @@ class LibraryImpl internal constructor(
         // the listing's size and date are what a scan compares; ask the folder for them
         val entry = withContext(Dispatchers.IO) {
             try {
-                source.list(Uri.parse(folder.uri), row.dirDocId).firstOrNull { it.uri == row.uri }
+                if (folder.uri == SINGLES_URI) source.stat(Uri.parse(row.uri))
+                else source.list(Uri.parse(folder.uri), row.dirDocId).firstOrNull { it.uri == row.uri }
             } catch (e: Exception) {
                 null
             }
@@ -637,7 +741,11 @@ class LibraryImpl internal constructor(
     override suspend fun lyrics(song: Song, web: Boolean): Lyrics? = onDb {
         val row = rows[song.id] ?: return@onDb null
         val folder = folderRows[row.folderId] ?: return@onDb null
-        val local = if (row.id in ownLyrics) ownLyrics[row.id] else {
+        val local = if (row.id in ownLyrics) ownLyrics[row.id] else if (folder.uri == SINGLES_URI) {
+            // nothing lies beside a single file that the app may read
+            val copy = row.copy()
+            withContext(Dispatchers.IO) { insideSong(copy) }.also { if (it != null) ownLyrics[row.id] = it }
+        } else {
             val tree = Uri.parse(folder.uri)
             val open = source.allowed(tree) // without access, nothing is remembered
             val copy = row.copy()

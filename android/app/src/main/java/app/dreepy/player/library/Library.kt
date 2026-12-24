@@ -21,6 +21,11 @@ interface Library {
     /** A tree uri from OpenDocumentTree; takes the persistable permission and scans. */
     fun addFolder(treeUri: Uri)
     fun removeFolder(id: Long)
+    /**
+     * Files from OpenMultipleDocuments: their read permission is kept, and they are listed in one entry of [folders]
+     * (`single`). Removing that entry takes them all out.
+     */
+    fun addSongs(uris: List<Uri>) {}
     fun rescan()
     /**
      * The permission for Android's media index, which lists new songs with their names at once; null when granted. The UI

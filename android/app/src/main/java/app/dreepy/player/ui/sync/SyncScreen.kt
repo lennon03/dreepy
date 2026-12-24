@@ -73,7 +73,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
     val context = LocalContext.current
-    val folders by graph.library.folders.collectAsStateWithLifecycle()
+    val all by graph.library.folders.collectAsStateWithLifecycle()
+    // songs added one by one have no folder to sync
+    val folders = all.filterNot { it.single }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         graph.library.awaitLoaded()

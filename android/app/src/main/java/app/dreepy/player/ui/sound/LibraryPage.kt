@@ -23,6 +23,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dreepy.player.AppGraph
 import app.dreepy.player.ui.theme.Dreepy
 
+/** What the song picker offers. Some providers call the less usual formats by no audio type. */
+private val SONG_TYPES = arrayOf("audio/*", "application/ogg", "application/octet-stream", "video/mp4", "video/webm", "video/x-matroska")
+
 fun plural(n: Int, one: String) = "$n ${if (n == 1) one else "${one}s"}"
 
 /** Library settings: the folders, scanning, what the last scan did, sync and lyrics. */
@@ -39,6 +42,8 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(graph.library::addFolder) }
+    // needs no permission: the picker grants each file
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> graph.library.addSongs(uris) }
     // asked before adding and scanning; both go on without it
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         missing = graph.library.mediaPermission()
@@ -50,14 +55,16 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
         if (permission != null) ask.launch(permission) else if (what == "add") tree.launch(null) else graph.library.rescan()
     }
     SectionTitle("Folders", "Your files stay on this device.") {
+        OutlinedButton(onClick = { files.launch(SONG_TYPES) }, Modifier.padding(end = 8.dp)) { Text("Add songs") }
         Button(onClick = { after("add") }) { Text("Add folders") }
     }
     Card {
         if (folders.isEmpty()) SetRow("No folders yet")
         folders.forEach { f ->
-            SetRow(f.name) {
+            SetRow(f.name, sub = if (f.single) plural(songs.count { it.folderId == f.id }, "song") else null) {
                 TextButton(onClick = {
-                    confirm(Confirm("Remove folder", "Remove ${f.name} from the library? Your files are not deleted.", "Remove") { graph.library.removeFolder(f.id) })
+                    val what = if (f.single) "the songs added one by one" else f.name
+                    confirm(Confirm("Remove ${if (f.single) "songs" else "folder"}", "Remove $what from the library? Your files are not deleted.", "Remove") { graph.library.removeFolder(f.id) })
                 }) { Text("Remove") }
             }
         }
