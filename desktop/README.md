@@ -37,6 +37,7 @@ hook lines, so a failing one is a matter of putting the line in its new place.
 | `05-settings-window` | `ui/settings.rs` | the Dreepy page |
 | `06-test-access` | `playback.rs`, `playback/tests.rs` | lets our tests use their engine harness |
 | `07-sidebar-graph` | `ui/library/sidebar.rs` | the boost picture at the bottom of the sidebar |
+| `08-head-tracking` | `audio_engine.rs` | less audio queued ahead while the head is tracked (two questions to ask) |
 
 The dependencies on `core/` and `sync/` are added by `build.sh` with `cargo add`, so upstream's `Cargo.toml` needs no patch. Upstream's
 output and bit-perfect code are unchanged.
@@ -55,6 +56,35 @@ output and bit-perfect code are unchanged.
   A binaural choice whose head model is not downloaded plays in stereo.
 - **Bit-perfect** status is off whenever Dreepy changes samples. With Dreepy switched off nothing is touched.
 - Settings are in `dreepy.json` in the player's data folder. Export files of the web version can be imported.
+
+## Head tracking with the phone
+
+Settings, Dreepy, Head tracking. The phone's end is the Android app's head tracker screen: type the address and code it shows,
+put the phone on your head (on the headphones' band, say), look ahead and press "I'm facing straight ahead". Atmos songs
+played for headphones then stay where they are when you turn; other songs, and Atmos in stereo, play as always. The protocol
+is in `docs/next/SYNC_AND_HEAD.md`; the math and datagrams are `core/src/head.rs`, the client `src/head.rs`, the page
+`src/ui/head.rs`.
+
+- **How the sound is turned**: by OpenJOC itself (unpatched). Its pinned version can turn the listener: while a phone is
+  connected the decoder is made with that (`Decoder::new_tracked`), renders 5 ms at a time at the head's latest orientation
+  and crossfades each change. With no phone the decoder is made as before, so the output is bit for bit what it was.
+  OpenJOC can only do this for the KU100 and KEMAR heads when their files are inside the program, so the desktop build
+  carries them (feature `head-tracking-builtin`, about 27 MB more). Connecting or disconnecting while such a song plays
+  makes a new decoder, with a short break in the sound.
+- **Mounting**: which way the screen faces and which way its top points (24 choices; default: screen up, top forward). Turning
+  left and right is taken against gravity, so it is right even with a wrong choice or a phone at a slant; the choice (and a
+  level head when you press the button) matters for looking up and down and leaning.
+- **Losing the phone** (no readings for half a second) eases back to straight ahead. The computer keeps saying hello, so a
+  short break heals; the phone's new code after its screen was closed means typing it again.
+- **Delay**: a short queue while tracked (40 ms in the device's own queue, about 5 ms before it, where it is otherwise up to
+  about 300 ms). The page shows the round trip, plus the sensor's 10 ms, plus the queued audio as measured, plus 20 ms taken
+  for the device's buffer and 5 ms of crossfade: about 80 ms on a good network. This is not measured at the ear.
+- **CPU**, one core of a 2.3 GHz Xeon, share of real time, 7.1.4 / 9.1.6: 6-9 % without tracking, 13-25 % tracked with the head
+  still, 25-60 % turning all the time (the figures move from run to run on this shared machine). Print it with
+  `cargo test --release --manifest-path core/Cargo.toml -- --ignored --nocapture cpu`.
+
+The short queue has not run on a real sound device: if it crackles, the two numbers are at the top of `src/head.rs`.
+Screenshot: `screenshots/desktop-head.png`.
 
 ## Sync with the phone
 

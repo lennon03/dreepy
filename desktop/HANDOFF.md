@@ -5,8 +5,9 @@ Written 2026-12-24 when the desktop thread was wrapped up. Branch `claude/zealou
 ## State
 
 - `core/` has the audio math desktop and Android use, with tests ported from `shared/*.ts`.
-- `desktop/` is pinned Hummingbird plus seven hook patches: processing in the playback chain, the settings page, the sidebar
-  boost picture, Atmos playback, and sync with the phone with compressed Opus copies (`sync/`). See `README.md`.
+- `desktop/` is pinned Hummingbird plus eight hook patches: processing in the playback chain, the settings page, the sidebar
+  boost picture, Atmos playback, and sync with the phone with compressed Opus copies (`sync/`), and head tracking with the phone (turns Atmos headphone renders
+  with OpenJOC's listener orientation). See `README.md`.
 - Settings graphs and controls are ported from the web version. What still differs is in `FIDELITY.md`, mainly: no
   Loop 10 s, keys on the dots or Compare songs strip in Set by ear; no on/off switch for the room file; no other sidebar
   visualisers; no Loudness lab page.
@@ -26,12 +27,21 @@ Written 2026-12-24 when the desktop thread was wrapped up. Branch `claude/zealou
 - The collapsed sidebar, system file dialogs, a light theme, a real GPU on Linux, a head model download over the internet.
 - `update.sh` since the seventh patch was added.
 
+## Head tracking: what is untested
+
+- A real phone and real Wi-Fi. It ran against a scripted phone in the tests (`src/tests.rs`) and against the app's own
+  `HeadLink` and `HeadServer` on the computer (`android/tools/head-phone`; the ignored test `with_the_android_fake_phone`).
+- Real audio hardware: the short queue (40 ms in the device's queue) may underrun there, above all in Windows shared mode.
+  Nothing was listened to, so neither the direction of the turned sound by ear nor clicks. Direction is checked on the
+  filters OpenJOC prepares, clicks only by the size of the steps in a quiet test stream.
+- The delay at the ear. The figure shown is added up, with 20 ms assumed for the device's buffer.
+- Whether the mounting choices match a phone really strapped on: the math is tested for all 24, the phone's axes are
+  Android's documented ones.
+- A turning head with the KU100 or KEMAR head or the user's own SOFA file (the tests turn the Dreepy head).
+
 ## Not started
 
-1. **Head tracking with the phone** (`docs/next/SYNC_AND_HEAD.md`). The wire protocol is written there and the Android
-   thread reports its side pushed, not yet run on a phone. Nothing exists on the desktop or in `core/`. From the Android
-   thread: a HELLO from the connected computer's address on a new port keeps the session.
-2. **The update pipeline** for the three upstreams (end of `docs/next/NATIVE.md`): Hummingbird, OpenJOC,
+1. **The update pipeline** for the three upstreams (end of `docs/next/NATIVE.md`): Hummingbird, OpenJOC,
    BitPerfect-Android-DAC. Only `update.sh` for Hummingbird exists.
 
 ## Choices in the sync that the spec did not make
