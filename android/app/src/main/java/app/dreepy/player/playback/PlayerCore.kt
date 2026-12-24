@@ -592,7 +592,7 @@ class PlayerCore(
     }
 
     private fun publish() {
-        stateFlow.update { it.copy(queue = queue.items, index = queue.index, shuffle = queue.shuffle, repeat = queue.repeat) }
+        stateFlow.update { it.copy(queue = queue.items, index = queue.index, shuffle = queue.shuffle, repeat = queue.repeat, heard = queue.heardPositions()) }
     }
 
     private fun Song.with(m: Measurement) = copy(

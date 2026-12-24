@@ -34,6 +34,19 @@ class PlayerCoreTest {
     }
 
     @Test
+    fun theStateTellsWhatShuffleAlreadyPlayed() {
+        core.setShuffle(true)
+        play()
+        assertEquals(setOf(0), core.state.value.heard)
+        core.next()
+        val next = core.state.value.index
+        assertEquals(setOf(0, next), core.state.value.heard)
+        core.playNext(listOf(song(9)))
+        assertFalse(core.state.value.queue.indexOfFirst { it.id == 9L } in core.state.value.heard)
+        assertEquals(2, core.state.value.heard.size)
+    }
+
+    @Test
     fun clearingTheHistoryEmptiesItAndTheCurrentSongReturnsWhenItLeaves() {
         play()
         deck.at(1.0)

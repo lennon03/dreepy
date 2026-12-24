@@ -73,15 +73,9 @@ private val ROW = 56.dp
 /** A song still to come, with its place in the queue. */
 class Coming(val song: Song, val index: Int)
 
-/**
- * What may still come: the songs after this one. With shuffle the player picks among those not played yet, which the player
- * does not tell: those in the session's history are left out.
- */
-fun comingUp(state: PlayerState, history: List<Song>): List<Coming> {
-    val played = if (state.shuffle) history.mapTo(HashSet()) { it.id } else emptySet<Long>()
-    return state.queue.mapIndexedNotNull { i, s ->
-        if (i != state.index && (if (state.shuffle) s.id !in played else i > state.index)) Coming(s, i) else null
-    }
+/** What may still come: the songs after this one; with shuffle, all those not played yet, as the player picks among them. */
+fun comingUp(state: PlayerState): List<Coming> = state.queue.mapIndexedNotNull { i, s ->
+    if (i != state.index && (if (state.shuffle) i !in state.heard else i > state.index)) Coming(s, i) else null
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -123,7 +117,7 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
     val nav = env.nav
     val player = env.act.player
     val past = history
-    val coming = remember(state.queue, state.index, state.shuffle, history) { comingUp(state, history) }
+    val coming = remember(state.queue, state.index, state.shuffle, state.heard) { comingUp(state) }
     val comingKeys = remember(coming) { occurrenceKeys(coming.map { it.song.id }) }
     val rowsMove = LocalMotion.current[Anim.ROWS]
     val leave = ms(160)

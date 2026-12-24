@@ -31,6 +31,8 @@ data class PlayerState(
     val binaural: Boolean = false,
     /** 0..1 while the current song is being measured; null otherwise. */
     val measuring: Float? = null,
+    /** Queue positions already played (what shuffle no longer picks). */
+    val heard: Set<Int> = emptySet(),
 ) {
     val current: Song? get() = queue.getOrNull(index)
 }

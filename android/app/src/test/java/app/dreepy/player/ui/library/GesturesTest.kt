@@ -244,8 +244,8 @@ class GesturesTest {
     @Test
     fun queueRules() {
         val songs = library.songs.value.take(4)
-        assertEquals(listOf(2, 3), comingUp(PlayerState(queue = songs, index = 1), emptyList()).map { it.index })
-        assertEquals(listOf(2, 3), comingUp(PlayerState(queue = songs, index = 1, shuffle = true), listOf(songs[0])).map { it.index })
+        assertEquals(listOf(2, 3), comingUp(PlayerState(queue = songs, index = 1)).map { it.index })
+        assertEquals(listOf(0, 3), comingUp(PlayerState(queue = songs, index = 1, shuffle = true, heard = setOf(1, 2))).map { it.index })
     }
 
     @Test

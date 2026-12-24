@@ -18,6 +18,9 @@ class QueueModel<T>(private val random: Random = Random.Default) {
 
     val current: T? get() = items.getOrNull(index)
 
+    /** The positions played since the queue was made (or since repeat started it over). */
+    fun heardPositions(): Set<Int> = heard.indices.filterTo(HashSet()) { heard[it] }
+
     fun set(list: List<T>, at: Int) {
         items = list.toList()
         heard = MutableList(list.size) { false }
