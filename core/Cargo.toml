@@ -32,7 +32,7 @@ serde_json = "1"
 sha2 = "0.10"
 thiserror = "2"
 uniffi = "0.33"
-openjoc-api = { git = "https://github.com/chyinan/OpenJOC", rev = "f83b8fac2d3953966fb987df13850bf15408d7b7", default-features = false, optional = true }
+openjoc-api = { git = "https://github.com/chyinan/OpenJOC", rev = "de203ad22c22a11e19aa8d99c2a20a1f8711baf9", default-features = false, optional = true }
 
 [profile.release]
 opt-level = 3
