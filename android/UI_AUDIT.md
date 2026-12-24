@@ -246,4 +246,4 @@ with Stop); no animated autoplay besides playback progress.
 | Dreepy may only read "X", so the computer can copy from the phone but not to it. | The computer can’t copy to “X” yet. |
 | Android asks you to choose the same folder once more. | Choose the same folder again. |
 | Fix the phone to your head or headphones, then press "I'm facing straight ahead" on the computer. Keep this screen open. | Strap the phone to your head or headphones, then press “I’m facing straight ahead” on the computer. Keep this screen open. |
-| Guide pages (7) | rewritten at about half the words; the volume safety section is unchanged in substance |
+| Guide pages (7) | rewritten, 724 → 481 words; the volume safety section is unchanged in substance |
