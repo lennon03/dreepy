@@ -252,6 +252,36 @@ class PlayerCoreTest {
     }
 
     @Test
+    fun measureAllTakesTheSongsWithoutAGainAndNamesTheFailures() {
+        library.songs.value = listOf(
+            song(1), song(2, gain = null, peak = null), song(3, gain = null, peak = null),
+            song(4, spatial = true, render = "stereo"),
+        )
+        assertEquals(3, core.measureStatus.value.missing)
+        analysis.result = { if (it.id == 3L) null else Measurement(trackGainDb = -5.0) }
+        core.measureAll()
+        val s = core.measureStatus.value
+        assertFalse(s.running)
+        assertEquals(3 to 3, s.done to s.total)
+        assertEquals(listOf("Music/3.flac: Could not be decoded"), s.failed)
+        assertEquals(listOf(2L, 4L), library.measured.map { it.first })
+        assertTrue(4L to "binaural-dreepy" in analysis.measured)
+    }
+
+    @Test
+    fun measuringStops() {
+        library.songs.value = (1L..5L).map { song(it, gain = null, peak = null) }
+        analysis.gate = CompletableDeferred()
+        core.measureAll()
+        assertTrue(core.measureStatus.value.running)
+        core.stopMeasuring()
+        analysis.gate!!.complete(Unit)
+        assertFalse(core.measureStatus.value.running)
+        assertEquals(0, core.measureStatus.value.done)
+        assertTrue(library.measured.isEmpty())
+    }
+
+    @Test
     fun aPlayCountsOnceAfterHalfTheSong() {
         val list = listOf(song(1, dur = 20.0))
         library.songs.value = list

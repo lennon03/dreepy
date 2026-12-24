@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -44,6 +45,9 @@ class PlayerCore(
     override val state: StateFlow<PlayerState> = stateFlow
     override val position: StateFlow<Position> = positionFlow
     override val history: StateFlow<List<Song>> = historyFlow
+    private val measureFlow = MutableStateFlow(MeasureStatus())
+    override val measureStatus: StateFlow<MeasureStatus> = measureFlow
+    private var allJob: Job? = null
 
     private var token = 0
     /** The song the deck has loaded (or is loading with a set gain). */
@@ -73,6 +77,7 @@ class PlayerCore(
                 queue.refresh { byId[it.id] ?: it }
                 restoreInto(byId)
                 publish()
+                countMissing()
                 measureAhead()
             }
         }
@@ -379,7 +384,57 @@ class PlayerCore(
         )
     }
 
+    // ---------- measure all songs ----------
+
+    private fun needsGain(song: Song) =
+        if (song.spatial) rules.needsSpatialGain(song.trackGainDb, song.spatialRender, rules.playRender(sound.spatialMode.value))
+        else song.trackGainDb == null
+
+    private fun countMissing() {
+        measureFlow.update { it.copy(missing = library.songs.value.count(::needsGain)) }
+    }
+
+    override fun measureAll() {
+        if (allJob?.isActive == true || library.scan.value.running) return
+        val ids = library.songs.value.filter(::needsGain).map { it.id }
+        measureFlow.update { it.copy(running = true, done = 0, total = ids.size, failed = emptyList(), part = null) }
+        allJob = scope.launch {
+            val left = ids.iterator()
+            // two at once
+            List(2) { launch { while (left.hasNext()) measureOne(left.next()) } }.joinAll()
+            measureFlow.update { it.copy(running = false, part = null) }
+        }
+    }
+
+    private suspend fun measureOne(id: Long) {
+        val listed = library.song(id)
+        var problem: String? = null
+        try {
+            val song = if (listed == null) null else library.ensureRead(id)
+            if (song == null) problem = "The file is gone"
+            // reading the file may have brought its gain
+            else if (needsGain(song)) {
+                val render = if (song.spatial) rules.playRender(sound.spatialMode.value) else null
+                val found = analysis.measure(song, render) { part -> measureFlow.update { it.copy(part = part) } }
+                if (found == null) problem = "Could not be decoded" else library.saveMeasurement(id, found)
+            }
+        } catch (e: SecurityException) {
+            problem = e.message ?: "No access"
+        } catch (e: IOException) {
+            problem = e.message ?: "Could not be read"
+        }
+        val name = listed?.let { "${it.dir}/${it.fileName}" } ?: "Song $id"
+        measureFlow.update { it.copy(done = it.done + 1, part = null, failed = if (problem == null) it.failed else it.failed + "$name: $problem") }
+    }
+
+    override fun stopMeasuring() {
+        allJob?.cancel()
+        allJob = null
+        measureFlow.update { it.copy(running = false, part = null) }
+    }
+
     private fun spatialModeChanged(mode: String) {
+        countMissing()
         analysis.wantHead(mode)
         measureAhead()
         val song = queue.current ?: return

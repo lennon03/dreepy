@@ -38,6 +38,19 @@ data class PlayerState(
 @Immutable
 data class Position(val timeSec: Double = 0.0, val durationSec: Double = 0.0)
 
+/** "Measure all songs" (Library settings): `missing` songs have no gain for how they would play now. */
+@Immutable
+data class MeasureStatus(
+    val missing: Int = 0,
+    val running: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0,
+    /** "folder/file: reason" for each song of the last run that could not be measured. */
+    val failed: List<String> = emptyList(),
+    /** 0..1 of a song being measured now; null between songs. */
+    val part: Float? = null,
+)
+
 /** The queue and the transport. Call from the main thread. Playback never starts by itself. */
 interface Player {
     val state: StateFlow<PlayerState>
@@ -70,4 +83,9 @@ interface Player {
 
     /** The output changed (a DAC arrived or left, a route was picked): the song loads again at its position and waits. */
     fun reopenOutput()
+
+    val measureStatus: StateFlow<MeasureStatus>
+    /** Measures every song that has no gain, two at a time. Nothing happens while one runs or the library scans. */
+    fun measureAll()
+    fun stopMeasuring()
 }
