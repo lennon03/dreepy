@@ -141,6 +141,8 @@ fn card(
         NameField {
             id: format!("dreepy-group-name-{}-{}", s.profile_id, g.id).into(),
             value: g.name.clone().into(),
+            boxed: false,
+            color: None,
             set: Rc::new(move |new, cx| {
                 let new = new.to_string();
                 change(cx, &id, |g| g.name = new);

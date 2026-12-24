@@ -57,9 +57,22 @@ Screenshots `*-groups*.png`.
 - [x] A name reads as plain text, with its box under the pointer and while edited; taken at every letter
 - [~] Arrows and Page Up / Down on these sliders, and the Set by ear table note: not tried here
 
+## Loudness (`Loudness`, `Markers`, `LevelSlider`, `LoudWhy`, `Gear`), under "Headphones"
+
+Screenshots `*-markers.png`, `*-measure.png`, `desktop-loudness.png`.
+
+- [x] Markers quietest first with their colours; % or dB typed; the quietest and the flat one fixed in %, with why on
+      hover; Measure, bin (asks), Add, Defaults (asks), "Graphs start below the quietest marker by"
+- [x] Measure: the volume starts quiet and never louder, the large level slider, what to do, the "raise / lower it"
+      warnings, "This is ...", Cancel, the volume back afterwards, no volume limit meanwhile
+- [x] Why this loud: the steps as lanes with the no-boost line, "You hear"
+- [x] Headphones: type, gear and target curve, Specs / dB / Don't know, typed numbers; volume limit, preamp
+- [~] Measure has no built-in test song: play a song
+- [~] No Escape to cancel; curve files cannot be imported (nothing on the desktop keeps them); no reminder fields
+- [~] "No boost from" (a marker or a level) is desktop only
+
 ## To do
 
-- [ ] Loudness: markers with colours and Measure flow (`Markers`, `LevelSlider`), why this loud (`LoudWhy`), gear (`Gear`)
 - [ ] Set by ear: the chart with draggable dots (`SetByEar`, `BoostChart`, `EarCard`), comparing (`EarCompare`), history
 - [ ] Magic finder (`MagicFinder`: steps and before / after curves)
 - [ ] Spatial audio cards (`Spatial`), room file (`Brir`), Export and reset

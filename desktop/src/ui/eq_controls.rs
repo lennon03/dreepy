@@ -505,6 +505,9 @@ impl RenderOnce for TypeMenu {
 pub struct NameField {
     pub id: SharedString,
     pub value: SharedString,
+    /// The box shows all the time.
+    pub boxed: bool,
+    pub color: Option<u32>,
     pub set: Rc<dyn Fn(&str, &mut App)>,
 }
 
@@ -518,7 +521,13 @@ struct Name {
 
 impl RenderOnce for NameField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let NameField { id, value, set } = self;
+        let NameField {
+            id,
+            value,
+            boxed,
+            color,
+            set,
+        } = self;
         let first = set.clone();
         let state = window.use_keyed_state(id.clone(), cx, move |window, cx| {
             let focus = cx.focus_handle();
@@ -560,7 +569,7 @@ impl RenderOnce for NameField {
             .px(px(6.0))
             .py(px(4.0))
             .border_1()
-            .border_color(if editing {
+            .border_color(if editing || boxed {
                 rgba(LINE)
             } else {
                 rgba(0x0000_0000)
@@ -569,6 +578,7 @@ impl RenderOnce for NameField {
             .rounded(px(6.0))
             .cursor_text()
             .font_weight(FontWeight::SEMIBOLD)
+            .when_some(color, |d, c| d.text_color(rgba(c)))
             .track_focus(&focus)
             .child(input)
     }

@@ -73,6 +73,7 @@ struct State {
     last: Option<MathResult>,
     boost_override: Option<HashMap<String, f64>>,
     hold_original: bool,
+    no_cap: bool,
     problem: Option<String>,
 }
 
@@ -163,6 +164,7 @@ pub fn load(data_dir: PathBuf) {
         last: None,
         boost_override: None,
         hold_original: false,
+        no_cap: false,
         problem: None,
     });
 }
@@ -262,7 +264,7 @@ fn input(st: &State, mut settings: Settings) -> LevelInput {
         sample_rate: f64::from(st.sample_rate),
         silent: false,
         peak_db: Some(headroom_peak_db(peak, chain)),
-        no_cap: false,
+        no_cap: st.no_cap,
         dac_db: None,
         boost_override: st.boost_override.clone(),
     }
@@ -553,6 +555,16 @@ pub fn set_hold_original(on: bool) {
     with(|st| {
         st.hold_original = on;
         recompute(st);
+    });
+}
+
+/// While a marker's level is measured the volume limit does not apply.
+pub fn set_no_cap(on: bool) {
+    with(|st| {
+        if st.no_cap != on {
+            st.no_cap = on;
+            recompute(st);
+        }
     });
 }
 

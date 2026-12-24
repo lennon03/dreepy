@@ -306,7 +306,6 @@ pub struct ValueSlider {
     value: f64,
     range: (f64, f64),
     decimals: i32,
-    log: bool,
     show: Rc<dyn Fn(f64) -> String>,
     set: Rc<dyn Fn(f64, &mut App)>,
 }
@@ -318,13 +317,11 @@ impl RenderOnce for ValueSlider {
             value,
             range: (min, max),
             decimals,
-            log,
             show,
             set,
         } = self;
-        let scale = move |v: f64| if log { v.max(min).log10() } else { v };
-        let (from, to) = (scale(min), scale(max));
-        let at = ((scale(value) - from) / (to - from).max(f64::EPSILON)).clamp(0.0, 1.0);
+        let (from, to) = (min, max);
+        let at = ((value - from) / (to - from).max(f64::EPSILON)).clamp(0.0, 1.0);
         let dragged = set.clone();
         let track = track_slider()
             .id(SharedString::from(format!("{id}-track")))
@@ -334,7 +331,6 @@ impl RenderOnce for ValueSlider {
             .value(at as f32)
             .on_change(move |v, _, cx| {
                 let v = from + (to - from) * f64::from(v);
-                let v = if log { 10f64.powf(v) } else { v };
                 dragged(round_to(v, decimals).clamp(min, max), cx);
             });
         let typed = text_field(
@@ -373,24 +369,8 @@ pub fn slider(
         value,
         range,
         decimals,
-        log: false,
         show: Rc::new(show),
         set: Rc::new(set),
-    }
-}
-
-/// The same on a logarithmic scale (frequency, Q, volts).
-pub fn log_slider(
-    id: impl Into<SharedString>,
-    value: f64,
-    range: (f64, f64),
-    decimals: i32,
-    show: impl Fn(f64) -> String + 'static,
-    set: impl Fn(f64, &mut App) + 'static,
-) -> ValueSlider {
-    ValueSlider {
-        log: true,
-        ..slider(id, value, range, decimals, show, set)
     }
 }
 

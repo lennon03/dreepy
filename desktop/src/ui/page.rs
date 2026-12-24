@@ -19,7 +19,7 @@ use crate::{
 };
 
 use super::{
-    ear, equalizer, gear, room,
+    ear, equalizer, gear, markers, room,
     session::{Confirm, Tab, session},
     sound, tools,
     widgets::{check, column, set_enabled},
@@ -47,6 +47,7 @@ impl DreepySettings {
 /// Ends what lasts only while a sub page is open.
 fn leave(cx: &mut App) {
     ear::close(cx);
+    markers::stop(cx);
     state::set_hold_original(false);
     let s = session(cx);
     s.confirm = None;
@@ -107,7 +108,7 @@ impl Render for DreepySettings {
 
         let body = match tab {
             Tab::Sound => sound::render(&view, window, cx),
-            Tab::Gear => gear::render(&view, window, cx),
+            Tab::Gear => gear::render(&view, cx),
             Tab::Equalizer => equalizer::render(&view, window, cx),
             Tab::Room => room::render(&view),
             Tab::Ear => ear::render(&view, cx),

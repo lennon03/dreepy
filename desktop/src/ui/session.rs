@@ -89,6 +89,10 @@ pub struct Session {
     /// The Equalizer page's undo and redo.
     pub history: History,
     pub preview: Preview,
+    /// The marker being measured, and the volume slider as it was.
+    pub measuring: Option<(String, f64)>,
+    /// Markers are edited in dB, not %.
+    pub markers_in_db: bool,
     pub magic: Option<MagicRun>,
     /// Why the Magic value finder gave nothing.
     pub magic_error: Option<&'static str>,
