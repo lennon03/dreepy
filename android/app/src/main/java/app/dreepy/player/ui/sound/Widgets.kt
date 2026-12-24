@@ -373,7 +373,7 @@ fun OptionalNumber(value: Double?, range: ClosedFloatingPointRange<Double>, labe
 /** The volume markers to jump to, in one line. */
 @Composable
 fun MarkChips(marks: List<Mark>, onPick: (Mark) -> Unit) =
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         for (m in marks) MarkChip(m) { onPick(m) }
     }
 
@@ -382,8 +382,8 @@ fun MarkChips(marks: List<Mark>, onPick: (Mark) -> Unit) =
 private fun MarkChip(m: Mark, onClick: () -> Unit) {
     Row(
         Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(16.dp)).background(Dreepy.bg2).clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 32.dp).padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+            .heightIn(min = 32.dp).padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Dot(markColor(m), 8.dp)
         Text(m.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)

@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.unit.Dp
+import app.dreepy.player.ui.common.fadedEdges
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -52,7 +54,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 
 /** The lyrics of the song that plays. With times, the line at hand is lit and kept in the middle; a tap plays from it. */
 @Composable
-fun LyricsPanel(library: Library?, song: Song, web: Boolean, playing: Boolean, timeSec: () -> Double, onSeek: (Double) -> Unit) {
+fun LyricsPanel(library: Library?, song: Song, web: Boolean, playing: Boolean, timeSec: () -> Double, side: Dp = 24.dp, onSeek: (Double) -> Unit) {
     var lyrics by remember(song.id) { mutableStateOf<Lyrics?>(null) }
     var busy by remember(song.id) { mutableStateOf(true) }
     var error by remember(song.id) { mutableStateOf("") }
@@ -114,7 +116,7 @@ fun LyricsPanel(library: Library?, song: Song, web: Boolean, playing: Boolean, t
                 else list.animateScrollBy((item.offset - middle).toFloat(), tween(scrollMs, easing = EaseOut))
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 40.dp)) {
+        LazyColumn(Modifier.fillMaxSize().fadedEdges(28.dp, 48.dp), state = list, contentPadding = PaddingValues(start = side, end = side, top = 24.dp, bottom = 56.dp)) {
             itemsIndexed(found.lines) { i, line ->
                 val light = when {
                     !found.synced -> 1f
@@ -131,7 +133,7 @@ fun LyricsPanel(library: Library?, song: Song, web: Boolean, playing: Boolean, t
                         .then(if (i == at) Modifier.semantics { selected = true } else Modifier).padding(vertical = 9.dp),
                     color = if (grows || light == 1f) Color.White else Color.White.copy(alpha = light),
                     fontSize = if (found.synced) 25.sp else 20.sp, lineHeight = if (found.synced) 32.sp else 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold, letterSpacing = (-.2).sp,
                 )
             }
         }

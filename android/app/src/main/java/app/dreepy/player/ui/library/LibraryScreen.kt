@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import app.dreepy.player.ui.common.roomFor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import app.dreepy.player.ui.common.EaseOut
@@ -111,16 +117,16 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, scan: ScanStat
     val listing = remember(env, list, inside, sorts) { list?.let { env.listings.listing(it, inside) } }
     Column(Modifier.fillMaxSize().ground().statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = if (list != null) 14.dp else 20.dp, end = 16.dp, top = 8.dp, bottom = 6.dp).height(54.dp),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (list != null) CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
-            Text(
-                listing?.title ?: "Library", Modifier.weight(1f).semantics { heading() }, fontSize = if (list == null) 32.sp else 20.sp,
-                lineHeight = if (list == null) 40.sp else 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (listing != null) BasicText(
+                // a long name of a folder or genre gets smaller before it is cut
+                listing.title, Modifier.weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleLarge.copy(color = Dreepy.text), autoSize = TextAutoSize.StepBased(15.sp, 20.sp, 1.sp),
+            ) else Text("Library", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.glass(RoundedCornerShape(23.dp)).padding(horizontal = 4.dp)) {
                 if (listing == null) {
                     IconBtn(Ic.ArrowsShuffle, "Shuffle all", { env.act.shuffle(env.listings.listing(ListId.TRACKS, emptyList()).songs()) }, enabled = env.data.songs.isNotEmpty())
@@ -135,8 +141,8 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, scan: ScanStat
                 ) })
             }
         }
-        if (scan.running) Text("Scanning… ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}", Modifier.padding(start = 20.dp, bottom = 6.dp), fontSize = 12.sp, color = Dreepy.text2)
-        if (scan.error != null) Text(scan.error, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp, color = Dreepy.error)
+        if (scan.running && env.data.songs.isNotEmpty()) Text("Scanning… ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}", Modifier.padding(start = 16.dp, bottom = 8.dp), fontSize = 13.sp, color = Dreepy.text2)
+        if (scan.error != null) Text(scan.error, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 13.sp, color = Dreepy.error)
         when {
             env.data.songs.isEmpty() && (noFolders || !scan.running) -> Empty(env, scan)
             list == null -> Front(env, hasSong)
@@ -151,6 +157,7 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, scan: ScanStat
 @Composable
 private fun Front(env: Env, hasSong: Boolean) {
     val nav = env.nav
+    val row = roomFor(54.dp, 24.sp, around = 16.dp)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current)) {
         items(ListId.entries, key = { it.name }) { l ->
             val source = pressSource()
@@ -160,7 +167,7 @@ private fun Front(env: Env, hasSong: Boolean) {
             val tiles = LocalTiles.current
             val star = remember { arrayOfNulls<LayoutCoordinates>(1) }
             Row(
-                Modifier.fillMaxWidth().height(54.dp).press(source, .985f).clickable(source, LocalIndication.current, role = Role.Button) {
+                Modifier.fillMaxWidth().height(row).press(source, .985f).clickable(source, LocalIndication.current, role = Role.Button) {
                     val from = if (opens) tiles?.rect(star[0]) else null
                     if (from != null) hero?.aim(Launch(null, l.icon, false, from, star))
                     when (l) {
@@ -168,7 +175,7 @@ private fun Front(env: Env, hasSong: Boolean) {
                         ListId.QUEUE -> nav.openQueue(hasSong)
                         else -> nav.openList(l)
                     }
-                }.padding(start = 20.dp),
+                }.padding(start = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
@@ -179,12 +186,12 @@ private fun Front(env: Env, hasSong: Boolean) {
                     else Modifier,
                     24.dp,
                 )
-                Box(Modifier.weight(1f).height(54.dp).padding(end = 20.dp)) {
+                Box(Modifier.weight(1f).height(row).padding(end = 16.dp)) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Text(l.label, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         Icon(Ic.ChevronRight, size = 18.dp, color = Color.White.copy(alpha = .35f))
                     }
-                    HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Color.White.copy(alpha = .14f))
+                    HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Color.White.copy(alpha = .1f))
                 }
             }
         }
@@ -212,11 +219,15 @@ private fun Empty(env: Env, scan: ScanState) {
         translationY = (1f - up.value) * 12.dp.toPx()
     }
     Column(Modifier.fillMaxSize().then(arrive).padding(bottom = LocalDock.current), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Text(if (scan.running) "Scanning…" else "No music yet.", fontSize = 14.sp, color = Dreepy.text2)
-        if (!scan.running) WideBtn(onClick = add, icon = Ic.CirclePlus, text = "Add folders", primary = true)
+        Icon(Ic.Music, size = 44.dp, color = Dreepy.textOff)
         Text(
-            "Settings", Modifier.clickable(role = Role.Button) { env.nav.openSettings(SettingsPage.LIBRARY) }.padding(16.dp).semantics { contentDescription = "Library settings" },
-            fontSize = 13.sp, color = Dreepy.lit,
+            if (!scan.running) "No music yet." else if (scan.total > 0) "Scanning… ${scan.done} / ${scan.total}" else "Scanning…",
+            fontSize = 16.sp, fontWeight = FontWeight.Medium,
+        )
+        if (!scan.running) WideBtn(Modifier.padding(top = 4.dp), add, Ic.Plus, "Add folders", primary = true)
+        Text(
+            "Library settings", Modifier.clickable(role = Role.Button) { env.nav.openSettings(SettingsPage.LIBRARY) }.padding(horizontal = 16.dp).minimumInteractiveComponentSize(),
+            fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Dreepy.lit,
         )
     }
 }

@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.heightIn
 import kotlin.math.abs
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
@@ -64,8 +66,9 @@ import app.dreepy.player.ui.common.keySteps
 
 private const val WAVE_SEC = .5
 private const val MOST_BARS = 140
-private val PLAYED = Color(0xFF507FC4)
-private val AHEAD = Color.White.copy(alpha = .65f)
+// white on any cover's colours: what has played is bright, what comes is not
+private val PLAYED = Color.White.copy(alpha = .92f)
+private val AHEAD = Color.White.copy(alpha = .36f)
 
 /** The waveforms that have grown in once: they are simply there the next time. */
 private val grown = HashSet<Long>()
@@ -142,6 +145,8 @@ fun SeekBar(
     bars: Boolean,
     measured: Boolean,
     small: Boolean,
+    /** From the sides to the times (and the line). */
+    inset: Dp = 24.dp,
     onSeek: (Double) -> Unit,
     badge: @Composable () -> Unit,
 ) {
@@ -178,21 +183,6 @@ fun SeekBar(
         grown.add(song.id)
         grow.animateTo(1f, tween(all, easing = LinearEasing))
     }
-    // under the finger the bars stand a little taller and the times are bigger
-    val lift = remember { Animatable(0f) }
-    val pace = LocalPace.current
-    val up = ms(140)
-    // only the taking and the letting go are watched here, not every move of the finger
-    val taken by remember(song.id) { derivedStateOf { scrub != null } }
-    LaunchedEffect(taken, motion) {
-        if (!motion[Anim.WAVE]) lift.snapTo(0f)
-        else if (taken) lift.animateTo(1f, tween(up, easing = EaseOut))
-        else lift.animateTo(0f, snapSpring(pace, .002f))
-    }
-    val times = Modifier.graphicsLayer {
-        scaleX = 1f + .1f * lift.value
-        scaleY = scaleX
-    }
     val end = if (duration > 0) duration else Double.MAX_VALUE
     fun at() = min(scrub ?: clock, end)
     val second by remember(song.id, end) { derivedStateOf { min(scrub ?: clock, end).toInt() } }
@@ -227,7 +217,7 @@ fun SeekBar(
                         fun to(x: Float): Double {
                             val moved = (x - startX) / density
                             // the bars go with the finger; along the line, the playhead does
-                            val sec = if (line) from + moved * dur / max(1f, size.width / density - 48f) else from - moved * step / 8
+                            val sec = if (line) from + moved * dur / max(1f, size.width / density - 2 * inset.value) else from - moved * step / 8
                             return sec.coerceIn(0.0, dur)
                         }
                         scrub = to(first.position.x)
@@ -240,17 +230,17 @@ fun SeekBar(
                     }
                 },
         ) {
-            Canvas(Modifier.fillMaxSize().graphicsLayer { if (!line) scaleY = 1f + .08f * lift.value }) {
+            Canvas(Modifier.fillMaxSize()) {
                 val at = at()
                 val mid = size.width / 2
                 val rest = size.height
                 if (line) {
-                    val edge = 24.dp.toPx()
-                    val h = (if (scrub == null) 7.dp else 11.dp).toPx()
+                    val edge = inset.toPx()
+                    val h = 7.dp.toPx()
                     val w = size.width - 2 * edge
                     val played = if (duration > 0) (at / duration * w).toFloat() else 0f
-                    drawRoundRect(Color.White.copy(alpha = .35f), Offset(edge, (rest - h) / 2), Size(w, h), CornerRadius(h / 2))
-                    if (played > 0) drawRoundRect(Color.White.copy(alpha = .78f), Offset(edge, (rest - h) / 2), Size(played, h), CornerRadius(h / 2))
+                    drawRoundRect(AHEAD, Offset(edge, (rest - h) / 2), Size(w, h), CornerRadius(h / 2))
+                    if (played > 0) drawRoundRect(PLAYED, Offset(edge, (rest - h) / 2), Size(played, h), CornerRadius(h / 2))
                     return@Canvas
                 }
                 val tall = rest
@@ -270,7 +260,9 @@ fun SeekBar(
                             val track = 6.dp.toPx()
                             h = track + (h - track) * EaseOut.transform(share)
                         }
-                        drawRoundRect(if (x + bar / 2 < mid) PLAYED else AHEAD, Offset(x, middle - h / 2), Size(bar, h), CornerRadius(bar / 2))
+                        // they thin out towards the sides
+                        val near = (min(x + bar, size.width - x) / 28.dp.toPx()).coerceIn(0f, 1f)
+                        drawRoundRect(if (x + bar / 2 < mid) PLAYED else AHEAD, Offset(x, middle - h / 2), Size(bar, h), CornerRadius(bar / 2), alpha = near)
                         i++
                     }
                 } else {
@@ -283,13 +275,13 @@ fun SeekBar(
             }
         }
         Row(
-            Modifier.fillMaxWidth().height(22.dp).padding(horizontal = 24.dp),
+            Modifier.fillMaxWidth().heightIn(min = 22.dp).padding(horizontal = inset),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(fmtTime(second.toDouble()), times, fontSize = 12.sp, color = Color.White.copy(alpha = .75f))
+            Text(fmtTime(second.toDouble()), fontSize = 12.sp, color = Color.White.copy(alpha = .8f))
             badge()
-            Text("-" + fmtTime(max(0.0, duration - second)), times, fontSize = 12.sp, color = Color.White.copy(alpha = .75f))
+            Text("-" + fmtTime(max(0.0, duration - second)), fontSize = 12.sp, color = Color.White.copy(alpha = .8f))
         }
     }
 }

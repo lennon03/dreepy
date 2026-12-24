@@ -228,7 +228,7 @@ class LooksTest {
         EarSession.attach(context)
         Preview.view = "volume"
         val graph = AppGraph(context)
-        compose.setContent { DreepyTheme { SettingsScreen(graph, SettingsPage.GUIDE) {} } }
+        compose.setContent { DreepyTheme { androidx.compose.runtime.CompositionLocalProvider(app.dreepy.player.ui.common.LocalCompute provides kotlin.coroutines.EmptyCoroutineContext) { SettingsScreen(graph, SettingsPage.GUIDE) {} } } }
         shot("guide")
         compose.onAllNodesWithText("USB DAC")[0].performClick()
         shot("guide-page")
@@ -239,7 +239,7 @@ class LooksTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         EarSession.attach(context)
         val graph = AppGraph(context)
-        compose.setContent { DreepyTheme { SettingsScreen(graph, SettingsPage.LOUDNESS) {} } }
+        compose.setContent { DreepyTheme { androidx.compose.runtime.CompositionLocalProvider(app.dreepy.player.ui.common.LocalCompute provides kotlin.coroutines.EmptyCoroutineContext) { SettingsScreen(graph, SettingsPage.LOUDNESS) {} } } }
         compose.onAllNodesWithText("Reset markers")[0].performScrollTo().performClick()
         compose.mainClock.advanceTimeBy(500)
         compose.waitForIdle()

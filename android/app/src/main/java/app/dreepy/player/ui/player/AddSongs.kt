@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.common.IconBtn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
@@ -69,7 +71,7 @@ fun AddSongs(env: Env) {
             env.nav.queued()
             added = added + s.id
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 8.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF16161A)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(Dreepy.bg3).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text("Search your library…", color = Dreepy.textOff, fontSize = 16.sp)
             BasicTextField(
                 query, { query = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Search songs to add" }, singleLine = true,
@@ -80,7 +82,7 @@ fun AddSongs(env: Env) {
             if (songs.isEmpty()) item { Text("No results", Modifier.fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.text2) }
             items(songs, key = { it.id }) { s ->
                 Row(
-                    Modifier.fillMaxWidth().height(60.dp).clickable(role = Role.Button) { add(s) }.padding(start = 8.dp, end = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { add(s) }.padding(start = 8.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -90,8 +92,8 @@ fun AddSongs(env: Env) {
                         Text(s.artist, fontSize = 13.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     val done = s.id in added
-                    if (LocalMotion.current[Anim.ADDED]) CircBtn(Ic.Plus, "Add ${s.title}", { add(s) }) { PlusCheck(done) }
-                    else CircBtn(if (done) Ic.Check else Ic.Plus, "Add ${s.title}", { add(s) })
+                    if (LocalMotion.current[Anim.ADDED]) IconBtn(Ic.Plus, "Add ${s.title}", { add(s) }) { PlusCheck(done) }
+                    else IconBtn(if (done) Ic.Check else Ic.Plus, "Add ${s.title}", { add(s) })
                 }
             }
         }

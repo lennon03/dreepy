@@ -1,5 +1,13 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.common.roomFor
+import kotlin.math.roundToInt
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.core.FastOutLinearInEasing
+import app.dreepy.player.playback.Position
 import app.dreepy.player.ui.theme.Dreepy
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.offset
@@ -81,7 +89,7 @@ import androidx.compose.ui.semantics.stateDescription
 
 /** The floating player above the tab bar: cover, title, artist, play / pause, next. A tap or a swipe up opens Now Playing. */
 @Composable
-fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
+fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet, position: () -> Position) {
     val t = state.current ?: return
     val nav = env.nav
     val open by rememberUpdatedState({ nav.openNow() })
@@ -92,7 +100,7 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
     Row(
         Modifier.padding(horizontal = 12.dp).fillMaxWidth()
             .graphicsLayer { alpha = (1f - sheet.p * 5f).coerceIn(0f, 1f) }
-            .glass(RoundedCornerShape(29.dp)).height(58.dp).padding(start = 9.dp, end = 10.dp)
+            .glass(RoundedCornerShape(29.dp)).height(roomFor(58.dp, 18.sp, 18.sp)).graphicsLayer {}.progress(t.id, position).padding(start = 9.dp, end = 10.dp)
             .pointerInput(sheet) {
                 val velocity = VelocityTracker()
                 detectVerticalDragGestures(
@@ -109,7 +117,7 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
-            Modifier.weight(1f).clickable(role = Role.Button) { nav.openNow() }.semantics { contentDescription = "Open Now Playing"; stateDescription = "${t.title}, ${t.artist}" }
+            Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { nav.openNow() }.semantics { contentDescription = "Open Now Playing"; stateDescription = "${t.title}, ${t.artist}" }
                 .swipeSongs(swipe, t.id, { env.act.player.next() }, { env.act.player.prev() })
                 .graphicsLayer { if (!still && swipe.id == t.id) swiped(swipe.x) },
             verticalAlignment = Alignment.CenterVertically,
@@ -137,9 +145,30 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
     }
 }
 
+/** How far the song is, as a hairline along the foot. It is drawn again only when it has a pixel to go. */
+@Composable
+private fun Modifier.progress(id: Long, position: () -> Position): Modifier {
+    var width by remember { mutableIntStateOf(0) }
+    val done by remember(id) {
+        derivedStateOf {
+            val p = position()
+            if (p.durationSec > 0) (p.timeSec / p.durationSec * width).roundToInt().coerceIn(0, width) else 0
+        }
+    }
+    val inset = 30.dp // past the round ends
+    return onSizeChanged { width = it.width }.drawWithContent {
+        drawContent()
+        val from = inset.toPx()
+        val run = size.width - 2 * from
+        val h = 2.dp.toPx()
+        val y = size.height - h - 1.dp.toPx()
+        if (width > 0 && run > 0) drawRoundRect(Color.White.copy(alpha = .55f), Offset(from, y), Size(run * done / width, h), CornerRadius(h))
+    }
+}
+
 /** The floating tab bar: Library, Sound, Search, Queue. Icons only: the names are for screen readers. */
 @Composable
-fun BottomBar(env: Env, hasSong: Boolean) {
+fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier) {
     val nav = env.nav
     val here = when {
         nav.queue -> "queue"
@@ -170,7 +199,7 @@ fun BottomBar(env: Env, hasSong: Boolean) {
         dot.animateTo(0f, tween(if (motion.still) 0 else fade))
     }
     Row(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(RoundedCornerShape(28.dp)).height(56.dp).padding(horizontal = 6.dp)
+        modifier.padding(horizontal = 12.dp).glass(RoundedCornerShape(28.dp)).height(56.dp).padding(horizontal = 6.dp)
             .then(if (slides) Modifier.slidingPill(places[here]) else Modifier),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
@@ -260,20 +289,20 @@ private fun Modifier.slidingPill(at: Rect?): Modifier {
  * `slide`: it comes out of the foot of the screen and goes back into it.
  */
 @Composable
-fun MiniSlot(env: Env, state: PlayerState, sheet: NowSheet, up: Boolean, slide: Boolean) {
+fun MiniSlot(env: Env, state: PlayerState, sheet: NowSheet, up: Boolean, slide: Boolean, position: () -> Position, modifier: Modifier = Modifier) {
     val rise = remember { Animatable(if (slide) 0f else 1f) }
     val length = ms(240)
     LaunchedEffect(up, slide) {
         val to = if (up) 1f else 0f
-        if (slide) rise.animateTo(to, tween(length)) else rise.snapTo(to)
+        if (slide) rise.animateTo(to, tween(length, easing = if (up) EaseOut else FastOutLinearInEasing)) else rise.snapTo(to)
     }
     val here by remember(up) { derivedStateOf { up || rise.value > 0f } }
-    Box(Modifier.fillMaxWidth().height(58.dp).onGloballyPositioned { sheet.mini = it.boundsInRoot() }) {
+    Box(modifier.height(roomFor(58.dp, 18.sp, 18.sp)).onGloballyPositioned { sheet.mini = it.boundsInRoot() }) {
         if (here) Box(Modifier.graphicsLayer {
             val r = rise.value
             // down behind the tab bar, which is drawn over it, and off the screen
             translationY = (1 - r) * size.height * 2.4f
             alpha = (r * 3f).coerceIn(0f, 1f)
-        }) { MiniPlayer(env, state, sheet) }
+        }) { MiniPlayer(env, state, sheet, position) }
     }
 }

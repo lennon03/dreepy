@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.runtime.remember
 import app.dreepy.player.ui.common.Pick
 import app.dreepy.player.ui.common.Segments
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +46,8 @@ fun previewLevel(now: Now): Double {
 @Composable
 fun BoostNumbers(now: Now, level: Double, word: String = "Volume", override: Map<String, Double>? = null, secret: Boolean = false, original: Boolean = false) {
     val off = offText(now.s)
-    val groups = atLevel(now.s.copy(volumeEqEnabled = true), now.track, level, override).groups
+    val slim = now.s.slim()
+    val groups = remember(slim, now.track, level, override) { atLevel(slim.copy(volumeEqEnabled = true), now.track, level, override).groups }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("$word ${now.scale.text(level)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         if (off.isNotEmpty()) Text(off, style = Hint)

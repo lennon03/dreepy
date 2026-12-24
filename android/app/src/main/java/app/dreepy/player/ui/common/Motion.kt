@@ -40,6 +40,7 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     SETTINGS("settings", "Settings pages"),
     SWITCHES("switches", "Switches"),
     REST("rest", "Cover shrinks while paused"),
+    MARQUEE("marquee", "Long titles scroll"),
     COVERS("covers", "Covers fade in", "May cost smoothness", default = false),
 }
 

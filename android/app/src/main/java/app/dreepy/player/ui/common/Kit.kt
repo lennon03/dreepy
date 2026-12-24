@@ -80,9 +80,13 @@ import app.dreepy.player.ui.theme.Dreepy
 /** Corners of buttons, fields and pickers. */
 val KIT_CORNER = 10.dp
 
-/** A height that holds `text` lines of type however large the phone's text is, and is never under `least`. */
+/**
+ * A height that holds these lines of type however large the phone's text is, and is never under `least`. Line by line: large
+ * type grows less than small type does.
+ */
 @Composable
-fun roomFor(least: Dp, text: TextUnit, around: Dp = 12.dp): Dp = maxOf(least, with(LocalDensity.current) { text.toDp() } + around)
+fun roomFor(least: Dp, line: TextUnit, under: TextUnit = 0.sp, around: Dp = 12.dp): Dp =
+    with(LocalDensity.current) { maxOf(least, line.toDp() + under.toDp() + around) }
 
 /** The bar over every page: back, the title and what the page offers. */
 @Composable
@@ -184,7 +188,8 @@ fun Slider(
             // a move up or down is the page's
             val first = awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
             if (first == null) {
-                if (currentEvent.changes.any { it.pressed || it.isConsumed }) return@awaitEachGesture
+                val up = currentEvent.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                if (up.pressed || up.isConsumed || (up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
                 to(down.position.x)
             } else {
                 to(first.position.x)

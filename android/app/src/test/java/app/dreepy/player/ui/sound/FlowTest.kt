@@ -51,7 +51,7 @@ class FlowTest {
     }
 
     private fun show(start: SettingsPage = SettingsPage.SOUND) =
-        compose.setContent { DreepyTheme { SettingsScreen(graph, start) {} } }
+        compose.setContent { DreepyTheme { androidx.compose.runtime.CompositionLocalProvider(app.dreepy.player.ui.common.LocalCompute provides kotlin.coroutines.EmptyCoroutineContext) { SettingsScreen(graph, start) {} } } }
 
     private fun tap(text: String) {
         compose.onAllNodesWithText(text)[0].performScrollTo().performClick()

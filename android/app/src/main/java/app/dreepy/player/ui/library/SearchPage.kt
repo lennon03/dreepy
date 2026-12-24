@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -16,7 +19,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import app.dreepy.player.ui.common.peekBack
 import app.dreepy.player.ui.common.popFill
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -108,36 +109,33 @@ fun SearchPage(env: Env, currentId: Long?) {
             scaleY = scaleX
         }.ground().opaque().statusBarsPadding().imePadding(),
     ) {
-        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
-            Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = .08f)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                if (nav.query.isEmpty()) Text("Search your library…", color = Dreepy.textOff, fontSize = 16.sp)
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(Dreepy.bg2), contentAlignment = Alignment.CenterStart) {
+                if (nav.query.isEmpty()) Text("Search your library…", Modifier.padding(start = 18.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Dreepy.textOff, fontSize = 16.sp)
                 BasicTextField(
-                    nav.query, { nav.query = it }, Modifier.fillMaxWidth().focusRequester(field).semantics { contentDescription = "Search" },
+                    nav.query, { nav.query = it }, Modifier.fillMaxWidth().padding(start = 18.dp, end = 48.dp).focusRequester(field).semantics { contentDescription = "Search" },
                     singleLine = true, textStyle = TextStyle(color = Dreepy.text, fontSize = 16.sp), cursorBrush = SolidColor(Dreepy.lit),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                 )
+                if (nav.query.isNotEmpty()) IconBtn(Ic.X, "Clear search", { nav.query = ""; runCatching { field.requestFocus() } }, Modifier.align(Alignment.CenterEnd), iconSize = 18.dp, color = Dreepy.text2)
             }
-            if (nav.query.isNotEmpty()) IconBtn(Ic.X, "Clear search", { nav.query = ""; runCatching { field.requestFocus() } }, iconSize = 18.dp)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (k in Kind.entries) {
                 val on = nav.filter == k
                 Row(
-                    Modifier.minimumInteractiveComponentSize().height(34.dp).clip(RoundedCornerShape(17.dp)).popFill(on, Dreepy.bg3, 17.dp)
-                        .border(1.dp, if (on) Dreepy.lit else Color.White.copy(alpha = .12f), RoundedCornerShape(17.dp))
+                    Modifier.minimumInteractiveComponentSize().heightIn(min = 34.dp).clip(RoundedCornerShape(17.dp)).background(Dreepy.bg2).popFill(on, Dreepy.primary, 17.dp)
                         .clickable(role = Role.Tab) { nav.selected = null; nav.filter = if (on) null else k }
                         .semantics { selected = on }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (on) Icon(Ic.Check, size = 14.dp, color = Dreepy.lit)
-                    Text(k.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Dreepy.lit else Dreepy.text)
+                    Text(k.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Dreepy.primaryText else Dreepy.text)
                 }
             }
         }
-        HorizontalDivider(color = Dreepy.border)
         // the first results after an empty field come up as one block, another filter crossfades; typing changes them at once
         val eases = LocalMotion.current[Anim.SEARCH]
         val has = terms.isNotEmpty()
@@ -205,7 +203,7 @@ private fun Results(env: Env, terms: List<String>, filter: Kind?, currentId: Lon
 
 @Composable
 private fun Heading(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
+    Text(text, modifier.padding(horizontal = 16.dp).semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.text2)
 
 /** Unfiltered: each group sorts by itself. */
 @Composable
@@ -236,7 +234,7 @@ private fun Grouped(env: Env, results: app.dreepy.player.library.SearchResults?,
         groups.forEachIndexed { n, group ->
             item(key = "head:${group.view}") {
                 Column {
-                    if (n > 0) HorizontalDivider(color = Dreepy.border)
+                    if (n > 0) Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
                         Heading(group.title, Modifier.weight(1f))
                         IconBtn(Ic.Selector, "Sort ${group.title.lowercase()}", { focus.clearFocus(); nav.menu = sortMenu(env, group) })

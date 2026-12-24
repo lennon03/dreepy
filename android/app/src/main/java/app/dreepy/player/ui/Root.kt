@@ -1,5 +1,11 @@
 package app.dreepy.player.ui
 
+import app.dreepy.player.ui.common.LocalCompute
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.Animatable
 import app.dreepy.player.ui.common.EaseOut
 import androidx.compose.runtime.mutableFloatStateOf
 import app.dreepy.player.ui.common.Anim
@@ -218,8 +224,8 @@ fun Shell(
     val isOpen = nav.now // read here, so that this scope runs the effect when it changes
     SideEffect { if (isOpen) opened[0] = under }
     tiles.layer = if (nav.searchOpen) 2 else if (nav.settings != null) -1 else if (nav.page != null) 1 else 0
-    tiles.hidden = { spot -> sheet.flight.spot === spot && (sheet.held || sheet.p > 0f) }
-    var miniUp by remember { mutableStateOf(false) }
+    // also at the very ends of its way, where the travelling copies still lie over it
+    tiles.hidden = { spot -> sheet.flight.spot === spot && (sheet.held || sheet.running || sheet.p > 0f) }
     sheet.pace = pace
     sheet.plan = plan@{ closing ->
         if (!motion.flight) return@plan Flight(closing = closing)
@@ -231,18 +237,17 @@ fun Shell(
             closing && !motion.intoTile -> Flight(if (motion.miniSlide) Way.SLIDE else Way.MINI, closing)
             art != null && screen != null -> Flight(
                 Way.TILE, closing, spot, art, tiles.rect(spot.title), tiles.rect(spot.artist),
-                // closing, the library grows back into place; opening, it grows past the screen from the mini player's side,
-                // or draws back when there is no mini player
-                libraryScale = if (closing) .8f else if (miniUp) 2f else .85f,
+                // closing, the library grows back into place; opening, it comes forward around the tile, past the screen
+                libraryScale = if (closing) .88f else 1.5f,
                 pivotX = art.center.x / screen.width, pivotY = art.center.y / screen.height,
             )
-            motion.intoTile -> Flight(Way.FADE, closing)
             else -> Flight(Way.MINI, closing)
         }
     }
 
     CompositionLocalProvider(
         LocalLibrary provides library,
+        LocalCompute provides compute,
         LocalSolid provides prefs.solid,
         LocalPace provides pace,
         LocalMotion provides motion,
@@ -251,15 +256,15 @@ fun Shell(
         LocalHero provides hero,
     ) {
         CompositionLocalProvider(LocalGround provides rememberGround(state.current, prefs.tint)) {
-            val length = ms(320)
-            LaunchedEffect(nav.now && hasSong) { sheet.settle(nav.now && hasSong, length) }
+            LaunchedEffect(nav.now && hasSong) { sheet.settle(nav.now && hasSong) }
             val playerThere by remember { derivedStateOf { sheet.held || sheet.running || sheet.p > 0f } }
             // the mini player waits while the sheet that leaves over it is still there
             val leaving by remember {
-                derivedStateOf { sheet.flight.closing && (sheet.flight.way == Way.SLIDE || sheet.flight.way == Way.FADE) && sheet.p > .02f }
+                derivedStateOf { sheet.flight.closing && sheet.flight.way != Way.MINI && sheet.p > .02f }
             }
-            val wanted = !(motion.intoTile && tiles.playingShown)
-            miniUp = hasSong && wanted
+            // a turned phone is low: the mini player and the tabs share one line
+            val screen = LocalConfiguration.current
+            val low = screen.screenWidthDp > screen.screenHeightDp && screen.screenHeightDp < 500
             Surface(Modifier.fillMaxSize().ground(), color = Color.Transparent, contentColor = Dreepy.text) {
                 // what the floating parts and the sheets see, blurred, behind them
                 val frost = canFrost && !prefs.solid
@@ -270,8 +275,7 @@ fun Shell(
                     val sheeted = nav.menu != null || nav.addTo != null || nav.nameBox != null || nav.confirm != null
                     Box(Modifier.fillMaxSize().keptAs(underSheets, frost && sheeted)) {
                     var dockPx by remember { mutableStateOf(0) }
-                    // the dock's height less the mini player's place
-                    tiles.floor = with(LocalDensity.current) { (dockPx - 66.dp.toPx()).coerceAtLeast(0f) }
+                    tiles.floor = dockPx.toFloat()
                     val dock = with(LocalDensity.current) { dockPx.toDp() }
                     val typing = WindowInsets.isImeVisible
                     CompositionLocalProvider(LocalDock provides if (typing) 0.dp else dock) {
@@ -296,15 +300,30 @@ fun Shell(
                                 HeroCover(hero)
                             }
                         }
-                        if (!typing) CompositionLocalProvider(LocalBehind provides underDock) { Column(
-                            Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().sideInsets().padding(top = 6.dp, bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            // over Now Playing and theatre mode they are drawn there instead
-                            if (!nav.now && !nav.theatre) Notices(nav)
-                            if (hasSong) MiniSlot(env, state, sheet, wanted && !leaving, motion.miniSlide)
-                            BottomBar(env, hasSong)
-                        } }
+                        if (!typing) {
+                            // the list thins out towards the foot, so that nothing shows between and beside the floating parts
+                            val ground = LocalGround.current
+                            Box(
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dock + 20.dp).drawBehind {
+                                    val c = ground.value
+                                    drawRect(Brush.verticalGradient(0f to c.copy(alpha = 0f), .45f to c.copy(alpha = .78f), 1f to c.copy(alpha = .96f)))
+                                },
+                            )
+                            CompositionLocalProvider(LocalBehind provides underDock) { Column(
+                                Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().sideInsets().padding(top = 6.dp, bottom = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                // over Now Playing and theatre mode they are drawn there instead
+                                if (!nav.now && !nav.theatre) Notices(nav)
+                                if (low) Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (hasSong) MiniSlot(env, state, sheet, !leaving, motion.miniSlide, { position.value }, Modifier.weight(1f))
+                                    BottomBar(env, hasSong, Modifier.weight(1f))
+                                } else {
+                                    if (hasSong) MiniSlot(env, state, sheet, !leaving, motion.miniSlide, { position.value }, Modifier.fillMaxWidth())
+                                    BottomBar(env, hasSong, Modifier.fillMaxWidth())
+                                }
+                            } }
+                        }
                     }
                     if (hasSong && (nav.now || playerThere)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
                     val theatreFade = if (motion[Anim.THEATRE]) ms(220) else 0
@@ -330,7 +349,7 @@ private fun Notices(nav: Nav) {
                 Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(u.message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(u.message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 TextButton({ nav.undo = null; u.run() }) { Text("Undo") }
             }
         }
@@ -342,7 +361,7 @@ private fun Notices(nav: Nav) {
 @Composable
 private fun MessageBox(message: String?) {
     val box: @Composable (String) -> Unit = {
-        Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error, fontSize = 13.sp)
+        Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error, fontSize = 14.sp, lineHeight = 20.sp)
     }
     if (!LocalMotion.current[Anim.MESSAGES]) {
         message?.let { box(it) }
@@ -386,12 +405,17 @@ private fun Main(
     val pages = LocalMotion.current[Anim.PAGES]
     // how far a Back gesture has drawn the first page off the library
     val drawn = remember { mutableFloatStateOf(0f) }
+    // a page that slides over it draws the library a little way along
+    val slides = LocalMotion.current[Anim.SLIDES]
+    val covered = remember { Animatable(0f) }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.graphicsLayer {
                 val v = drawn.floatValue
                 val m = hero.move
-                alpha = if (m != null && m.depth == 1) 1f - .6f * hero.t.value else if (v > 0f && v < 1f) .6f + .4f * v else 1f
+                // gone before the page is there, back after it has left: the two are never read through each other
+                alpha = if (m != null && m.depth == 1) (1f - 2f * hero.t.value).coerceAtLeast(0f) else if (v > 0f && v < 1f) .6f + .4f * v else 1f - .5f * covered.value
+                if (m == null) translationX = -.22f * size.width * covered.value * (1f - v)
             },
         ) { LibraryScreen(env, scan, noFolders, currentId, hasSong) }
         val settings = nav.settings
@@ -411,15 +435,19 @@ private fun Main(
         val forth = ms(320)
         val back = ms(260)
         LaunchedEffect(move) { if (move != null) hero.run(move, if (move.forward) forth else back) }
+        LaunchedEffect(over != null, slides) {
+            val to = if (over != null && slides && move == null) 1f else 0f
+            if (slides && covered.value != to) covered.animateTo(to, tween(length, easing = EaseOut)) else covered.snapTo(to)
+        }
         // deeper comes in from the right, shallower goes out to it; around a flying cover, they fade
         AnimatedContent(
             over,
             Modifier.fillMaxSize(),
             transitionSpec = {
                 val deeper = (targetState?.level ?: 0) >= (initialState?.level ?: 0)
-                if (move != null) fadeIn(tween(if (move.forward) forth else back)) togetherWith fadeOut(tween(if (move.forward) forth else back))
-                else if (deeper) slideInHorizontally(tween(length)) { it } togetherWith fadeOut(tween(length))
-                else (fadeIn(tween(length)) togetherWith slideOutHorizontally(tween(length)) { it })
+                if (move != null) fadeIn(tween(forth / 2, forth / 4)) togetherWith fadeOut(tween(back / 3))
+                else if (deeper) slideInHorizontally(tween(length, easing = EaseOut)) { it } togetherWith fadeOut(tween(length))
+                else (fadeIn(tween(length)) togetherWith slideOutHorizontally(tween(length, easing = EaseOut)) { it })
             },
             label = "page",
         ) { o ->

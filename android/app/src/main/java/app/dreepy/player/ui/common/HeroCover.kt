@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.common
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -20,7 +20,6 @@ import app.dreepy.player.ui.theme.Dreepy
 fun HeroCover(hero: Hero) {
     val move = hero.move ?: return
     val launch = move.launch
-    val corner = if (launch.round) 1000.dp else 12.dp
     Box(
         Modifier.size(240.dp).graphicsLayer {
             val from = launch.from
@@ -31,12 +30,16 @@ fun HeroCover(hero: Hero) {
             translationY = from.top + (head.top - from.top) * q
             scaleX = (from.width + (head.width - from.width) * q) / size.width.coerceAtLeast(1f)
             scaleY = scaleX
+            // the corners are the tile's at the tile and the header's in the header, however large it is drawn
+            val small = if (from.width < 60.dp.toPx()) 6f else 10f
+            shape = if (launch.round) CircleShape else RoundedCornerShape((small + (12f - small) * q).dp / scaleX.coerceAtLeast(.05f))
+            clip = true
         }.clearAndSetSemantics {},
     ) {
         if (launch.icon != null) {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
-                Icon(launch.icon, size = 112.dp, color = Dreepy.text2)
+            Box(Modifier.fillMaxSize().background(Dreepy.bg2), contentAlignment = Alignment.Center) {
+                Icon(launch.icon, size = 88.dp, color = Dreepy.textOff)
             }
-        } else Cover(launch.art, 1024, Modifier.fillMaxSize(), corner, fallbackSize = 80.dp, standIn = true)
+        } else Cover(launch.art, 1024, Modifier.fillMaxSize(), 0.dp, fallbackSize = 80.dp, standIn = true)
     }
 }

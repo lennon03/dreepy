@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.theatre
 
+import androidx.compose.foundation.layout.heightIn
 import app.dreepy.player.ui.theme.Dreepy
 import android.app.Activity
 import android.graphics.Bitmap
@@ -202,7 +203,7 @@ private class Parts(
         val liked = t.id in env.data.liked
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(t.title, Modifier.semantics { heading() }, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.title, Modifier.semantics { heading() }, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-.3).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val measuring = state.measuring
                 Text(
                     state.error ?: if (measuring != null) "Measuring loudness…" else t.artist, fontSize = 17.sp,
@@ -215,7 +216,7 @@ private class Parts(
 
     @Composable
     fun CompactRow() {
-        Row(Modifier.fillMaxWidth().height(TheatreLayout.THUMB.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = TheatreLayout.THUMB.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Art(TheatreLayout.THUMB)
             Box(Modifier.weight(1f)) { Info() }
         }
@@ -225,8 +226,8 @@ private class Parts(
     fun Controls(withInfo: Boolean, withVolume: Boolean) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val turns = LocalTurns.current
         val player = env.act.player
-        if (withInfo) Box(Modifier.height(60.dp), contentAlignment = Alignment.CenterStart) { Info() }
-        SeekBar(env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, true, { player.seek(it) }) {}
+        if (withInfo) Box(Modifier.heightIn(min = 60.dp), contentAlignment = Alignment.CenterStart) { Info() }
+        SeekBar(env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, true, 0.dp, { player.seek(it) }) {}
         Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.ArrowsShuffle, "Shuffle", { player.setShuffle(!state.shuffle) }, iconSize = 18.dp, on = state.shuffle, color = if (state.shuffle) Dreepy.lit else Color.White)
             IconBtn(Ic.PlayerTrackPrev, "Previous track", { turns.ask(-1); player.prev() }, size = 48.dp, iconSize = 26.dp, nudge = -1)
@@ -239,7 +240,7 @@ private class Parts(
             )
         }
         // in Pure the volume does nothing, so it is not there
-        if (withVolume && !state.pure) VolumeRow(volume, Modifier)
+        if (withVolume && !state.pure) VolumeRow(volume, Modifier, 0.dp)
     }
 
     @Composable
@@ -261,7 +262,7 @@ private class Parts(
 
     @Composable
     fun Panel(which: TheatreLayout.Panel) {
-        if (which == TheatreLayout.Panel.QUEUE) Queue(env, state, history, Modifier.fillMaxSize())
-        else LyricsPanel(env.act.library, t, prefs.lyricsWeb, state.playing, { position().timeSec }) { env.act.player.seek(it) }
+        if (which == TheatreLayout.Panel.QUEUE) Queue(env, state, history, Modifier.fillMaxSize(), 0.dp)
+        else LyricsPanel(env.act.library, t, prefs.lyricsWeb, state.playing, { position().timeSec }, 0.dp) { env.act.player.seek(it) }
     }
 }

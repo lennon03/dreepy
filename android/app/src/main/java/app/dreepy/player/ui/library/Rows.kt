@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.library
 
+import app.dreepy.player.ui.common.roomFor
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.AnimationVector1D
@@ -234,16 +235,16 @@ fun CellView(
         0, 1 -> Box(base) {
             Column(Modifier.fillMaxWidth().padding(4.dp)) {
                 Art(cell, current, if (level == 0) 512 else 256, (morph?.cover ?: Modifier).fillMaxWidth().aspectRatio(1f).then(shrunk), small = false, spot, tap)
-                if (level == 1) Texts(cell, current, (morph?.words ?: Modifier).fillMaxWidth().height(40.dp).padding(top = 4.dp), 13, 12, spot = spot)
+                if (level == 1) Texts(cell, current, (morph?.words ?: Modifier).fillMaxWidth().height(roomFor(42.dp, 18.sp, 17.sp, around = 10.dp)).padding(top = 6.dp), 13, 12, spot = spot)
             }
             if (picked != null) Mark(picked, marks, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
-        2 -> Row(base.height(64.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        2 -> Row(base.height(roomFor(64.dp, 20.sp, 18.sp)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Art(cell, current, 96, (morph?.cover ?: Modifier).size(48.dp), small = true, spot, tap)
             Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(start = 14.dp, end = 4.dp), spot = spot)
             End(cell, picked, onMenu, 44.dp, end, marks)
         }
-        else -> Row(base.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        else -> Row(base.height(roomFor(48.dp, 20.sp, 18.sp, around = 8.dp)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(end = 4.dp), if (level == 4) 14 else 15)
             End(cell, picked, onMenu.takeIf { level == 3 }, 40.dp, end, marks)
         }

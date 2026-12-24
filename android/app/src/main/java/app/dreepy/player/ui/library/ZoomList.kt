@@ -215,12 +215,14 @@ fun ZoomList(
     }
 
     val flinging = remember(state) { { state.isScrollInProgress } }
+    // covers line up with the buttons over them; rows have a fill of their own that reaches further out
+    val side = if (level <= 1 && header == null) 12.dp else 8.dp
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds().then(pinch)) {
         CompositionLocalProvider(LocalFlinging provides flinging) { LazyVerticalGrid(
             GridCells.Fixed(cols),
             Modifier.fillMaxSize(),
             state = state,
-            contentPadding = PaddingValues(start = 8.dp, end = if (letters != null) 22.dp else 8.dp, bottom = bottom + 8.dp),
+            contentPadding = PaddingValues(start = side, end = if (letters != null) 22.dp else side, bottom = bottom + 8.dp),
         ) {
             if (header != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }, contentType = "head") { header() }
             // the items' own sliding to their new places would pull against the morph
@@ -402,7 +404,9 @@ private fun Letters(letters: List<Letter>, state: LazyGridState, head: Int, modi
         ) {
             for (i in letters.indices step every) {
                 Box(Modifier.height(14.dp), contentAlignment = Alignment.Center) {
-                    Text(letters[i].letter, color = Color4, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+                    // the strip has the room it has, whatever the size of the text
+                    val size = with(density) { 10.dp.toSp() }
+                    Text(letters[i].letter, color = Color4, fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -469,7 +473,7 @@ private fun FastScroll(state: LazyGridState, listing: Listing, head: Int, cols: 
                 },
             contentAlignment = Alignment.CenterEnd,
         ) {
-            Box(Modifier.padding(end = 4.dp).size(5.dp, 48.dp).clip(RoundedCornerShape(3.dp)).background(if (drag) Dreepy.primary else androidx.compose.ui.graphics.Color(0xFF686871)))
+            Box(Modifier.padding(end = 4.dp).size(5.dp, 48.dp).clip(RoundedCornerShape(3.dp)).background(if (drag) Dreepy.lit else androidx.compose.ui.graphics.Color(0xFF686871)))
         }
         PopBubble(label.takeIf { drag && it.isNotEmpty() }, { finger }, Modifier.align(Alignment.TopEnd).padding(end = 36.dp))
     }

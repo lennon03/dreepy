@@ -16,12 +16,14 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -106,9 +108,12 @@ fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Com
     }
     AnimatedVisibility(
         value != null,
-        enter = slideInVertically(tween(into, easing = EaseOut)) { it },
-        exit = slideOutVertically(tween(out, easing = FastOutLinearInEasing)) { it },
+        enter = EnterTransition.None, exit = ExitTransition.None,
     ) {
+        // it comes up by its own height, not the screen's: it shows from the first frame on
+        val up = transition.animateFloat({ if (targetState == EnterExitState.Visible) tween(into, easing = EaseOut) else tween(out, easing = FastOutLinearInEasing) }, label = "sheet") {
+            if (it == EnterExitState.Visible) 1f else 0f
+        }
         val peek = peekBack(value != null) { onClose() }
         val scope = rememberCoroutineScope()
         val pace = LocalPace.current
@@ -145,7 +150,7 @@ fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Com
         }
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(
-                Modifier.graphicsLayer { translationY = drag.value + peek.value * .15f * size.height }.onSizeChanged { tall = it.height.coerceAtLeast(1).toFloat() }
+                Modifier.graphicsLayer { translationY = drag.value + (1f - up.value + peek.value * .15f) * size.height }.onSizeChanged { tall = it.height.coerceAtLeast(1).toFloat() }
                     .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight * .85f)
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).then(
                         if (behind != null) Modifier.frosted(behind, Dreepy.elev.copy(alpha = .86f)) else Modifier.background(Dreepy.elev),

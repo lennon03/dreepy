@@ -1,5 +1,12 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.Dp
+import app.dreepy.player.ui.common.Veil
+import app.dreepy.player.ui.common.roomFor
+import app.dreepy.player.ui.common.fadedEdges
 import androidx.compose.ui.unit.IntOffset
 import app.dreepy.player.ui.common.snapSpring
 import app.dreepy.player.ui.common.LeavingRow
@@ -64,14 +71,15 @@ import app.dreepy.player.ui.common.Ic
 import app.dreepy.player.ui.common.Icon
 import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.common.fmtTime
-import app.dreepy.player.ui.common.glass
 import app.dreepy.player.ui.common.rememberReorder
 import app.dreepy.player.ui.common.reorderRow
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 
-private val ROW = 56.dp
+/** A row of the queue: as high as its two lines need. */
+@Composable
+private fun rowHeight(): Dp = roomFor(56.dp, 20.sp, 18.sp)
 
 /** A song still to come, with its place in the queue. */
 class Coming(val song: Song, val index: Int)
@@ -86,9 +94,9 @@ fun comingUp(state: PlayerState): List<Coming> = state.queue.mapIndexedNotNull {
 private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> Unit)?, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
     val source = pressSource()
     Row(
-        modifier.fillMaxWidth().height(ROW).press(source, .985f)
+        modifier.fillMaxWidth().height(rowHeight()).press(source, .985f)
             .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = onPick, onLongClick = onMenu, onLongClickLabel = onMenu?.let { "More" })
-            .padding(start = 24.dp, end = 4.dp),
+            .padding(start = LocalSide.current, end = (LocalSide.current - 16.dp).coerceAtLeast(0.dp)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -103,7 +111,7 @@ private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> 
 
 @Composable
 private fun Heading(title: String, label: String, enabled: Boolean, onClear: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(ROW).padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(rowHeight()).padding(start = LocalSide.current, end = (LocalSide.current - 12.dp).coerceAtLeast(0.dp)), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text(
             "Clear", Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClear)
@@ -116,7 +124,17 @@ private fun Heading(title: String, label: String, enabled: Boolean, onClear: () 
 /** The queue, in Now Playing's page under the song's header. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier = Modifier) {
+fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier = Modifier, side: Dp = 24.dp) {
+    CompositionLocalProvider(LocalSide provides side) { Rows(env, state, history, modifier) }
+}
+
+/** From the sides to the rows. */
+private val LocalSide = compositionLocalOf { 24.dp }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Rows(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier) {
+    val side = LocalSide.current
     val nav = env.nav
     val player = env.act.player
     val past = history
@@ -129,11 +147,12 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
     val first = above + 1
     val list = rememberLazyListState(above)
     val reorder = rememberReorder(list)
-    val rowPx = with(LocalDensity.current) { ROW.toPx() }
+    val row = rowHeight()
+    val rowPx = with(LocalDensity.current) { row.toPx() }
     // opened, or a new song: the "Queue" heading at the top, the history out of sight above it
     LaunchedEffect(state.index, state.current?.id) { list.scrollToItem(above) }
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = side, end = side, top = 10.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill(Ic.ArrowsShuffle, "Shuffle", state.shuffle, Modifier.weight(1f), { player.setShuffle(!state.shuffle) }, null)
             Pill(
                 if (state.repeat == Repeat.ONE) Ic.RepeatOnce else Ic.Repeat,
@@ -143,9 +162,9 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             // room to scroll the history away however short the queue is
-            val spare = (maxHeight - ROW * (coming.size + 2)).coerceAtLeast(0.dp)
+            val spare = (maxHeight - row * (coming.size + 2)).coerceAtLeast(0.dp)
             val drawn: List<Any> = remember(comingKeys) { comingKeys.map { "c$it" } }
-            LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp), state = list) {
+            LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp).fadedEdges(10.dp, 36.dp), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (past.isNotEmpty()) {
                     item(key = "history") {
                         Heading("History", "Clear history", true) {
@@ -184,11 +203,11 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
                 }
                 item(key = "add") {
                     Row(
-                        Modifier.fillMaxWidth().height(ROW).clickable(role = Role.Button) { nav.adding = true }.padding(horizontal = 24.dp),
+                        Modifier.fillMaxWidth().height(rowHeight()).clickable(role = Role.Button) { nav.adding = true }.padding(horizontal = side),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Box(Modifier.size(42.dp).glass(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Icon(Ic.Plus, size = 22.dp) }
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)).background(Veil), contentAlignment = Alignment.Center) { Icon(Ic.Plus, size = 22.dp) }
                         Text("Add songs to queue", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -209,7 +228,7 @@ private fun Pill(icon: Ic, label: String, on: Boolean, modifier: Modifier, onCli
     val source = pressSource()
     val hop = if (icon == Ic.ArrowsShuffle && LocalMotion.current[Anim.ICONS]) rememberNudge(1) else null
     Box(
-        modifier.height(48.dp).press(source, .97f).then(if (on) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier.glass(RoundedCornerShape(12.dp)))
+        modifier.height(48.dp).press(source, .97f).clip(RoundedCornerShape(12.dp)).background(if (on) Color.Transparent else Veil)
             .popFill(on, Color.White.copy(alpha = .85f), 12.dp)
             .combinedClickable(
                 interactionSource = source, indication = LocalIndication.current, role = Role.Button,

@@ -49,7 +49,7 @@ class PagesTest {
     }
 
     private fun show(start: SettingsPage = SettingsPage.SOUND, vararg taps: String) {
-        compose.setContent { DreepyTheme { SettingsScreen(graph, start) {} } }
+        compose.setContent { DreepyTheme { androidx.compose.runtime.CompositionLocalProvider(app.dreepy.player.ui.common.LocalCompute provides kotlin.coroutines.EmptyCoroutineContext) { SettingsScreen(graph, start) {} } } }
         for (t in taps) compose.onAllNodesWithText(t)[0].performScrollTo().performClick()
     }
 

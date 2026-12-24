@@ -61,7 +61,7 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
             for ((i, g) in on.take(SHOWN)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Dot(groupColor(i))
-                    Text(g.name, Modifier.width(roomFor(52.dp, 48.sp, 0.dp)), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                    Text(g.name, Modifier.width(roomFor(52.dp, 26.sp, 26.sp, around = 0.dp)), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                     GroupSlider(graph, s, g, Modifier.weight(1f), enabled = s.volumeEqEnabled)
                 }
             }

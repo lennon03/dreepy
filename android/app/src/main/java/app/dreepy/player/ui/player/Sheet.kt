@@ -1,9 +1,7 @@
 package app.dreepy.player.ui.player
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,8 +17,6 @@ enum class Way {
     MINI,
     /** Out of (into) the playing song's tile: the sheet stays put, cover and texts travel. */
     TILE,
-    /** No tile to go to: a plain fade and a short slide. */
-    FADE,
     /** The sheet leaves over the foot of the screen; the mini player comes up after it. */
     SLIDE,
 }
@@ -78,7 +74,6 @@ class NowSheet(private val scope: CoroutineScope) {
     private val reach: Float
         get() = when (flight.way) {
             Way.TILE -> height * .55f
-            Way.FADE -> height * .5f
             else -> travel
         }.coerceAtLeast(1f)
 
@@ -88,16 +83,19 @@ class NowSheet(private val scope: CoroutineScope) {
 
     private fun springBack() = spring(dampingRatio = .82f, stiffness = 380f / (pace * pace), visibilityThreshold = .001f)
 
-    fun settle(open: Boolean, length: Int) {
+    /** A tap: it starts gently and lands without going past. A spring, so that a finger or another tap takes over at its speed. */
+    private fun springOpen() = spring(dampingRatio = 1f, stiffness = 330f / (pace * pace), visibilityThreshold = .001f)
+
+    fun settle(open: Boolean) {
         val to = if (open) 1f else 0f
         // already on its way there: a finger's spring is not cut short
         if (held || goal == to) return
         goal = to
         start()
         scope.launch {
-            if (open) value.animateTo(1f, tween(length, easing = LinearOutSlowInEasing))
-            else if (flight.way == Way.MINI) value.animateTo(0f, tween(length))
-            else value.animateTo(0f, springBack())
+            if (open) value.animateTo(1f, springOpen())
+            // back into the mini player it must not go past: the two are one picture there
+            else value.animateTo(0f, if (flight.way == Way.MINI) springOpen() else springBack())
         }
     }
 

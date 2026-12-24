@@ -1,11 +1,9 @@
 package app.dreepy.player.ui.common
 
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -20,8 +18,6 @@ class Spot(val layer: Int) {
     var art: LayoutCoordinates? = null
     var title: LayoutCoordinates? = null
     var artist: LayoutCoordinates? = null
-    /** Enough of its cover is on screen. */
-    var shown by mutableStateOf(false)
 }
 
 /** The playing song's tiles that are composed now. */
@@ -36,9 +32,6 @@ class Tiles {
     /** Is this tile's cover away, flying? Read in layer blocks. */
     var hidden: (Spot) -> Boolean = { false }
 
-    /** A tile of the playing song is on screen. */
-    val playingShown by derivedStateOf { spots.any { it.layer == layer && it.shown } }
-
     fun add(spot: Spot) {
         spots.add(spot)
     }
@@ -51,7 +44,6 @@ class Tiles {
 
     fun placed(spot: Spot, art: LayoutCoordinates) {
         spot.art = art
-        spot.shown = visible(art)
     }
 
     /** Is half of its height in sight? */

@@ -117,6 +117,14 @@ fun atLevel(
     return computeLevel(LevelInput(slim, levelDb - base, t, SR, noCap = true, peakDb = peakDb, boostOverride = override))
 }
 
+/** [atLevel] at each of these levels: many at once cost half, as the base is the same for all. */
+fun atLevels(s: Settings, track: TrackLevel?, levels: List<Double>): List<MathResult> {
+    val slim = s.slim()
+    val t = track ?: TYPICAL
+    val base = computeLevel(LevelInput(slim, 0.0, t, SR, noCap = true)).levelDb
+    return levels.map { computeLevel(LevelInput(slim, it - base, t, SR, noCap = true)) }
+}
+
 private fun lowDb(s: Settings): Double =
     s.markers.minOfOrNull { it.db }?.let { it - s.lowMarginDb } ?: (flatAtDb(s) - 40)
 

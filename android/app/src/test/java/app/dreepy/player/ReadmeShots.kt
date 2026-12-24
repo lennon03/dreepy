@@ -182,7 +182,7 @@ class ReadmeShots {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         context.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 12, 0)
         val graph = AppGraph(context)
-        compose.setContent { DreepyTheme { SettingsScreen(graph, SettingsPage.SOUND) {} } }
+        compose.setContent { DreepyTheme { androidx.compose.runtime.CompositionLocalProvider(app.dreepy.player.ui.common.LocalCompute provides kotlin.coroutines.EmptyCoroutineContext) { SettingsScreen(graph, SettingsPage.SOUND) {} } } }
         shot("sound")
     }
 }

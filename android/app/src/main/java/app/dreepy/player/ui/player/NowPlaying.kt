@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.draw.drawWithContent
+import app.dreepy.player.ui.common.fadedEnd
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.animation.core.spring
+import app.dreepy.player.ui.common.LocalPace
+import app.dreepy.player.ui.common.Veil
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.activity.compose.PredictiveBackHandler
 import kotlin.math.abs
@@ -74,7 +80,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -242,6 +247,11 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             scaleY = scaleX
         }
     }
+    // paused, the cover draws back a little; it comes forward again with the music
+    val rests = motion[Anim.REST]
+    val rest = remember { Animatable(if (rests && !state.playing) 1f else 0f) }
+    val pace = LocalPace.current
+    LaunchedEffect(state.playing, rests) { rest.animateTo(if (rests && !state.playing) 1f else 0f, if (state.playing) spring(.7f, 260f / (pace * pace), .002f) else spring(1f, 200f / (pace * pace), .002f)) }
     val bigCover: @Composable (Dp) -> Unit = { side ->
         Box(
             Modifier.fillMaxSize().graphicsLayer {
@@ -271,9 +281,36 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             ) { s ->
                 Cover(
                     s, 1024,
-                    Modifier.fillMaxSize().graphicsLayer { if (!still && s.id == t.id && swipe.id == s.id) swiped(swipe.x) }
-                        .shadow(16.dp, RoundedCornerShape(14.dp)),
-                    14.dp, fallbackSize = side / 3, standIn = true,
+                    Modifier.fillMaxSize().graphicsLayer { if (!still && s.id == t.id && swipe.id == s.id) swiped(swipe.x) }.graphicsLayer {
+                        val f = sheet.flight
+                        val q = sheet.p.coerceIn(0f, 1f)
+                        val there = traded()
+                        // paused, it rests: only in its place, on its way to a tile or the header it is whole
+                        val small = 1f - .07f * rest.value * q * (1f - there)
+                        scaleX = small
+                        scaleY = small
+                        shadowElevation = 16.dp.toPx()
+                        clip = true
+                        // drawn smaller, its corners would shrink with it: they stay those of what it comes from or goes to
+                        shape = when {
+                            cover.width <= 0f -> Round
+                            q < 1f -> {
+                                val from = if (f.way == Way.TILE) f.art.width else if (f.way == Way.MINI) sheet.miniArt.width else cover.width
+                                cornerAt(if (f.way == Way.TILE) 10f else if (f.way == Way.MINI) 8f else 14f, from / cover.width, q)
+                            }
+                            there > 0f -> cornerAt(8f, headAt.width / cover.width, 1f - there)
+                            else -> Round
+                        }
+                    }.drawWithContent {
+                        drawContent()
+                        // and it dims into the playing tile's shade as it lands
+                        val f = sheet.flight
+                        if (f.way == Way.TILE && f.closing) {
+                            val dim = (1f - sheet.p * 5f).coerceIn(0f, 1f)
+                            if (dim > 0f) drawRect(Color.Black, alpha = .54f * dim)
+                        }
+                    },
+                    0.dp, fallbackSize = side / 3, standIn = true,
                 )
             }
         }
@@ -316,7 +353,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 }
             }
             if (artShows) {
-                if (mode == "art") BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                if (mode == "art") BoxWithConstraints(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = if (wide) 12.dp else 14.dp), contentAlignment = Alignment.Center) {
                     val side = min(maxWidth, maxHeight)
                     Box(
                         Modifier.size(side).onGloballyPositioned { cover = it.boundsInRoot().translate(-root) }.then(toHead)
@@ -359,10 +396,12 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             Box(Modifier.fillMaxWidth().then(moved).then(fading).padding(top = if (short) 2.dp else 8.dp).zIndex(1f)) {
                 SeekBar(
                     env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, short,
-                    { env.act.player.seek(it) },
+                    onSeek = { env.act.player.seek(it) },
                 ) {
+                    // what is being worked out takes the place of what the file is, so that nothing moves
+                    val measuring = state.measuring
                     Text(
-                        formatText(t, state.pure, state.binaural), Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = .12f)).padding(horizontal = 8.dp, vertical = 1.dp),
+                        if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else formatText(t, state.pure, state.binaural), Modifier.clip(RoundedCornerShape(6.dp)).background(Veil).padding(horizontal = 8.dp, vertical = 1.dp),
                         fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     )
                 }
@@ -392,7 +431,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 )
                 else VolumeRow(volume, fading)
             }
-            Row(Modifier.fillMaxWidth().then(fading).height(if (short) 62.dp else 70.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceAround) {
+            Row(Modifier.fillMaxWidth().then(fading).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceAround) {
                 Foot(Ic.Microphone2, "Lyrics", short, on = mode == "lyrics") {
                     nav.lyrics = nav.queue || !nav.lyrics
                     nav.queue = false
@@ -408,6 +447,11 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                     if (nav.queue) nav.closeQueue() else nav.queue = true
                 }
             }
+            // where the sound goes, under its button and as wide as it needs to be
+            Text(
+                state.output, Modifier.fillMaxWidth().then(fading).clearAndSetSemantics {}.padding(horizontal = 24.dp).padding(bottom = if (short) 8.dp else 14.dp), fontSize = 12.sp,
+                fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = .8f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
     }
     Box(
         Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat() }
@@ -420,11 +464,6 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                             clip = true
                         }
-                    }
-                    Way.FADE -> {
-                        translationY = (1 - q) * size.height * .12f
-                        alpha = q.coerceIn(0f, 1f)
-                        compositingStrategy = CompositingStrategy.ModulateAlpha
                     }
                     Way.TILE -> {}
                 }
@@ -539,15 +578,20 @@ private fun Foot(icon: Ic, label: String, small: Boolean, on: Boolean = false, t
     val source = pressSource()
     Column(
         Modifier.width(116.dp).press(source, .94f).clip(RoundedCornerShape(10.dp)).clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label; selected = on; if (text.isNotEmpty()) stateDescription = text }.heightIn(min = 48.dp).padding(top = if (small) 0.dp else 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .semantics { contentDescription = label; selected = on; if (text.isNotEmpty()) stateDescription = text }.height(48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Box(Modifier.size(46.dp, if (small) 34.dp else 38.dp).popFill(on, Color.White.copy(alpha = .85f), 10.dp), contentAlignment = Alignment.Center) {
             Icon(icon, size = 23.dp, color = if (on) Color(0xFF222222) else Color.White.copy(alpha = .78f))
         }
-        if (text.isNotEmpty()) Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+private val Round = RoundedCornerShape(14.dp)
+
+/** The big cover's corners on its way from something with `corner`, drawn at `scale` of its size; `q`: 1, in its place. */
+private fun cornerAt(corner: Float, scale: Float, q: Float) =
+    if (scale <= 0f) Round else RoundedCornerShape((corner + (14f - corner) * q).dp / (scale + (1 - scale) * q))
 
 /** What each part of `Who` does while Now Playing comes and goes. */
 private class Words(
@@ -558,10 +602,14 @@ private class Words(
     val cover: Modifier = Modifier,
 )
 
-/** Title, artist, notes; like and more. */
+/** Red that reads on the cover's colours too. */
+private val Error = Color(0xFFFFB4AB)
+
+/** Title, artist, a problem; like and more. */
 @Composable
 private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: Words = Words()) {
     val nav = env.nav
+    val motion = LocalMotion.current
     val liked = t.id in env.data.liked
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val library = LocalLibrary.current
@@ -571,34 +619,36 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
         ) { Cover(it, 96, Modifier.size(56.dp), 8.dp) }
         Column(Modifier.weight(1f)) {
             SongTurn(t, words.title, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
-                Text(it.title, Modifier.semantics { heading() }, fontSize = if (compact) 15.sp else 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // a title too long for its place runs past twice, then rests
+                val runs = motion[Anim.MARQUEE] && nav.now
+                Text(it.title, Modifier.semantics { heading() }.then(if (runs) Modifier.fillMaxWidth().fadedEnd(18.dp).basicMarquee(iterations = 2, initialDelayMillis = 2000, repeatDelayMillis = 3000, velocity = 36.dp) else Modifier), fontSize = if (compact) 16.sp else 22.sp, letterSpacing = if (compact) 0.sp else (-.3).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = if (runs) TextOverflow.Clip else TextOverflow.Ellipsis)
             }
             SongTurn(t, words.artist.clickable(onClickLabel = "Go to artist", role = Role.Button) { env.act.goArtist(t) }, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
                 Text(it.artist, fontSize = if (compact) 13.sp else 17.sp, color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val measuring = state.measuring
-            val note = state.error ?: measuring?.let { "Measuring loudness… ${(it * 100).toInt()}%" }
-            if (note != null) Text(note, words.rest.then(if (state.error != null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier), fontSize = 12.sp, color = if (state.error != null) Dreepy.error else Color.White.copy(alpha = .75f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            state.error?.let {
+                Text(it, words.rest.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 13.sp, color = Error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
         val like = rememberLike(t.id)
         LikeRing(like, Dreepy.lit, words.rest) {
-            CircBtn(Ic.Star, if (liked) "Unlike" else "Like", { like.tap(liked); env.act.toggleLike(listOf(t.id)) }) {
+            CircBtn(Ic.Star, if (liked) "Unlike" else "Like", { like.tap(liked); env.act.toggleLike(listOf(t.id)) }, veil = true) {
                 LikeStar(like, liked, 21.dp, Dreepy.lit, Color.White)
             }
         }
         CircBtn(Ic.DotsVertical, "More", {
             nav.menu = env.act.songMenu(t) + listOf(null, app.dreepy.player.ui.common.MenuItem("Theatre mode", Ic.Maximize) { nav.theatre = true })
-        }, words.rest)
+        }, words.rest, veil = true)
     }
 }
 
 @Composable
-internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier) {
+internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier, side: Dp = 12.dp) {
     val db = volume.db
     val muted = db <= PLAYER_MIN_DB
     var before by remember { mutableStateOf(-40.0) }
-    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(Ic.VolumeOff, if (muted) "Unmute" else "Mute", {
+    Row(modifier.fillMaxWidth().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(if (muted) Ic.VolumeOff else Ic.VolumeLow, if (muted) "Unmute" else "Mute", {
             if (muted) volume.set(before)
             else {
                 before = db

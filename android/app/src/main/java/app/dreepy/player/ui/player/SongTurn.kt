@@ -201,7 +201,8 @@ fun SongTurn(
                     val far = (abs(turn.start) / w).coerceAtMost(1f)
                     val gone = if (turn.start != 0f) w else shift()
                     translationX = turn.start + (-turn.way * gone - turn.start) * v
-                    alpha = (1f - .6f * far) * (1f - v)
+                    // words are not read through each other: one line goes, then the next comes. A cover stays till it is covered
+                    alpha = (1f - .6f * far) * (if (small == 0f) (1f - 2.2f * v).coerceAtLeast(0f) else 1f - v)
                     scaleX = (1f - .08f * far) * (1f - v) + (1f - small) * v
                     scaleY = scaleX
                 },
@@ -214,7 +215,7 @@ fun SongTurn(
                     val v = turn.t.value.coerceIn(0f, 1f)
                     val from = if (turn.start != 0f) size.width else shift()
                     translationX = turn.way * from * (1f - v)
-                    alpha = v
+                    alpha = if (small == 0f) ((v - .35f) / .65f).coerceAtLeast(0f) else v
                     scaleX = 1f - small * (1f - v)
                     scaleY = scaleX
                 },

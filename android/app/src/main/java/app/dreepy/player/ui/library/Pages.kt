@@ -1,5 +1,12 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
+import app.dreepy.player.ui.common.roomFor
+import app.dreepy.player.ui.common.TopBar
 import androidx.compose.ui.unit.IntOffset
 import app.dreepy.player.ui.common.snapSpring
 import app.dreepy.player.ui.common.ms
@@ -51,7 +58,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -111,11 +117,8 @@ fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
 @Composable
 private fun Gone(env: Env, title: String, message: String) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CircBtn(Ic.ArrowLeft, "Back", { env.nav.back() })
-            Text(title, Modifier.semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(message, color = Dreepy.text2, fontSize = 14.sp) }
+        TopBar(title, { env.nav.back() })
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(message, Modifier.padding(24.dp), color = Dreepy.text2, fontSize = 15.sp, textAlign = TextAlign.Center) }
     }
 }
 
@@ -144,11 +147,16 @@ private fun Detail(
     val nav = env.nav
     val state = rememberLazyGridState()
     val density = LocalDensity.current
+    // the cover leaves room for the first songs on any screen; a turned phone has it beside the words
+    val screen = LocalConfiguration.current
+    val wide = screen.screenWidthDp > screen.screenHeightDp
+    val side = if (wide) (screen.screenHeightDp * .4f).coerceIn(120f, 220f).dp else (screen.screenHeightDp * .3f).coerceIn(150f, 240f).dp
+    val gone = if (wide) 60.dp else side + 84.dp
     // the header's cover and title take about this much before the name is out of sight
-    val away by remember(state) {
-        derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > with(density) { 330.dp.toPx() } }
+    val away by remember(state, gone) {
+        derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > with(density) { gone.toPx() } }
     }
-    val alpha by animateFloatAsState(if (away) 1f else 0f, tween(160), label = "title")
+    val alpha = animateFloatAsState(if (away) 1f else 0f, tween(160), label = "title")
     val hero = LocalHero.current
     val tiles = LocalTiles.current
     val depth = LocalDepth.current
@@ -158,38 +166,48 @@ private fun Detail(
         translationY = if (m != null && m.depth == depth) (1f - hero.t.value) * 16.dp.toPx() else 0f
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
-            Text(name, Modifier.weight(1f).padding(horizontal = 12.dp).alpha(alpha), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { this.alpha = alpha.value }, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (actions != null) Row(Modifier.glass(RoundedCornerShape(23.dp)).padding(horizontal = 4.dp)) { actions() }
         }
         val tracks = listing.songs()
         val on = current && playing
         ZoomList(listing, nav, currentId, Modifier.weight(1f), state, header = {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.Start) {
+            val picture: @Composable (Modifier) -> Unit = { place ->
                 Box(
-                    Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 20.dp).size(240.dp)
+                    place.size(side)
                         .onGloballyPositioned { if (tiles != null) hero?.placed(depth, it, tiles) }
                         // the flying picture stands for it
                         .graphicsLayer { this.alpha = if (hero?.move?.depth == depth) 0f else 1f },
                 ) { cover() }
-                Column(rise) {
-                Text(type, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dreepy.lit)
-                Text(name, Modifier.semantics { heading() }, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
-                by?.invoke()
-                Text(meta, fontSize = 13.sp, color = Dreepy.text2)
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WideBtn(Modifier.weight(1f), { if (current) env.act.player.toggle() else env.act.play(tracks) }, if (on) Ic.PlayerPause else Ic.PlayerPlay, if (on) "Pause" else "Play", enabled = tracks.isNotEmpty(), height = 48.dp)
-                    WideBtn(Modifier.weight(1f), { env.act.shuffle(tracks) }, Ic.ArrowsShuffle, "Shuffle", primary = true, enabled = tracks.isNotEmpty(), height = 48.dp)
-                    WideBtn(Modifier.width(52.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), height = 48.dp, tint = if (nav.selected != null) Dreepy.lit else null)
+            }
+            val words: @Composable (Modifier) -> Unit = { place ->
+                Column(place.then(rise)) {
+                    Text(type, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.lit)
+                    Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, maxLines = if (wide) 2 else 4, overflow = TextOverflow.Ellipsis)
+                    by?.invoke()
+                    Text(meta, fontSize = 13.sp, color = Dreepy.text2)
+                    Row(Modifier.fillMaxWidth().widthIn(max = 480.dp).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WideBtn(Modifier.weight(1f), { if (current) env.act.player.toggle() else env.act.play(tracks) }, if (on) Ic.PlayerPause else Ic.PlayerPlay, if (on) "Pause" else "Play", primary = true, enabled = tracks.isNotEmpty())
+                        WideBtn(Modifier.weight(1f), { env.act.shuffle(tracks) }, Ic.ArrowsShuffle, "Shuffle", enabled = tracks.isNotEmpty())
+                        WideBtn(Modifier.width(48.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), tint = if (nav.selected != null) Dreepy.lit else null)
+                    }
                 }
-                HorizontalDivider(color = Dreepy.border)
+            }
+            Column(Modifier.fillMaxWidth()) {
+                if (wide) Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    picture(Modifier)
+                    words(Modifier.weight(1f))
+                } else {
+                    picture(Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 18.dp))
+                    words(Modifier.padding(horizontal = 8.dp))
                 }
-                if (listing.size > 0) Row(rise, verticalAlignment = Alignment.CenterVertically) {
-                    Text(section, Modifier.weight(1f).padding(start = 8.dp, top = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
+                if (listing.size > 0) Row(rise.padding(start = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(section, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.text2)
                     IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) })
                     IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) })
-                }
+                } else Spacer(Modifier.height(16.dp))
             }
         }, footer = footer)
     }
@@ -246,7 +264,7 @@ private fun ArtistPage(env: Env, name: String, currentId: Long?, playing: Boolea
         actions = { IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.artistMenu(a) }) },
         footer = if (liked.isEmpty()) null else ({
             item(key = "liked-head", span = { GridItemSpan(maxLineSpan) }) {
-                Text("Liked songs", Modifier.padding(start = 8.dp, top = 28.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
+                Text("Liked songs", Modifier.padding(start = 8.dp, top = 24.dp, bottom = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.text2)
             }
             items(liked.size, key = { "liked${liked[it].id}" }, span = { GridItemSpan(maxLineSpan) }) { i ->
                 val t = liked[i]
@@ -292,8 +310,10 @@ private fun PlaylistPage(env: Env, id: Long?, currentId: Long?, playing: Boolean
         env, "Playlist", name, "${plural(songs.size, "song")} • ${fmtTime(songs.sumOf { it.durationSec })}", listing, currentId,
         current = songs.any { it.id == currentId }, playing = playing, section = "Songs",
         cover = {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
-                Icon(if (id == null) Ic.Star else Ic.Playlist, size = 112.dp, color = Dreepy.text2)
+            val art = if (id == null) null else songs.firstOrNull { it.hasArt }
+            if (art != null) Cover(art, 1024, Modifier.fillMaxSize(), 12.dp)
+            else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
+                Icon(if (id == null) Ic.Star else Ic.Playlist, size = 88.dp, color = Dreepy.textOff)
             }
         },
         actions = if (p == null) null else ({
@@ -310,24 +330,22 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
     val nav = env.nav
     val list = rememberLazyListState()
     val reorder = rememberReorder(list)
-    val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
+    val row = roomFor(64.dp, 20.sp, 18.sp)
+    val rowPx = with(LocalDensity.current) { row.toPx() }
     val peek = peekBack(nav.menu == null && nav.confirm == null && nav.nameBox == null) { nav.back() }
     Column(Modifier.fillMaxSize().graphicsLayer {
         translationX = peek.value * .2f * size.width
         scaleX = 1f - .08f * peek.value
         scaleY = scaleX
     }.ground().opaque().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.X, "Done editing", { nav.back() })
-            Text("Editing $name", Modifier.weight(1f).semantics { heading() }.padding(horizontal = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!liked) {
+        TopBar("Editing $name", { nav.back() }, icon = Ic.X, back = "Done editing") {
+            if (!liked) Row(Modifier.glass(RoundedCornerShape(24.dp)).padding(horizontal = 4.dp)) {
                 IconBtn(Ic.Pencil, "Rename playlist", { nav.nameBox = NameBox(p.id, p.name) })
                 IconBtn(Ic.Trash, "Delete playlist", {
                     nav.confirm = ConfirmBox("Delete “${p.name}”?", "Its songs stay in the library.", "Delete") { env.act.deletePlaylist(p.id) }
                 })
             }
         }
-        HorizontalDivider(color = Dreepy.border)
         if (rows.isEmpty()) Text("No songs.", Modifier.fillMaxWidth().padding(24.dp), color = Dreepy.text2)
         val keys = remember(rows) { occurrenceKeys(rows.map { it.song.id }) }
         val rowsMove = LocalMotion.current[Anim.ROWS]

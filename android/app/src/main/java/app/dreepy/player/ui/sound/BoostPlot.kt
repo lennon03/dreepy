@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.sound
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.conflate
+import app.dreepy.core.MathResult
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import app.dreepy.player.ui.common.LocalCompute
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,6 +51,32 @@ data class EarView(
     val onDrag: ((Double, String, Double) -> Unit)? = null,
 )
 
+private class Known(val s: Settings, val track: TrackLevel?, val levels: List<Double>, val out: List<MathResult>) {
+    fun fits(s: Settings, track: TrackLevel?, levels: List<Double>) = this.s == s && this.track == track && this.levels == levels
+}
+
+/** The last curves worked out: the page that opens next has them at once. */
+private var known: Known? = null
+
+/**
+ * What the chain does at each level. That is some forty rounds of the core's math, longer than a frame has on a phone: it is
+ * done away from the main thread, one at a time and always for the newest settings, so that a slider that is dragged stays
+ * with the finger and the curves follow.
+ */
+@Composable
+private fun rememberCurves(s: Settings, track: TrackLevel?, levels: List<Double>): List<MathResult> {
+    val on = s.slim().copy(volumeEqEnabled = true)
+    val compute = LocalCompute.current
+    var out by remember { mutableStateOf(known?.takeIf { it.fits(on, track, levels) }?.out ?: emptyList()) }
+    val wanted by rememberUpdatedState(Triple(on, track, levels))
+    LaunchedEffect(compute) {
+        snapshotFlow { wanted }.conflate().collect { (a, b, c) ->
+            out = known?.takeIf { it.fits(a, b, c) }?.out ?: withContext(compute) { atLevels(a, b, c) }.also { known = Known(a, b, c, it) }
+        }
+    }
+    return out
+}
+
 /**
  * Boost by volume (web BoostChart), quiet on the left. `hollow`: a result's dots as rings; `fits`: dashed curves of the
  * fitted type by group id. `original`: the curves are flat while the original is held.
@@ -79,12 +111,10 @@ fun BoostPlot(
         a to b
     }
     val levels = remember(range) { (0 until n).map { range.first + (range.second - range.first) * it / (n - 1) } }
-    val all = remember(s.slim(), track, levels) {
-        val on = s.copy(volumeEqEnabled = true)
-        levels.map { atLevel(on, track, it) }
-    }
+    // Set by ear brings its own curves
+    val all = if (ear != null) emptyList() else rememberCurves(s, track, levels)
     val shownGroups = s.groups.mapIndexed { i, g -> i to g }.filter { ear == null || it.second.id in ear.groups }
-    val curves = shownGroups.map { (i, g) ->
+    val curves = (if (ear == null && all.isEmpty()) emptyList() else shownGroups).map { (i, g) ->
         Triple(i, g.id, if (ear != null) levels.map { ear.curve(g.id, it) } else all.map { r -> r.groups.getOrNull(i)?.boostDb ?: 0.0 })
     }
     val now = remember(s.slim(), track, level, ear?.blind, override, ear?.curve) {

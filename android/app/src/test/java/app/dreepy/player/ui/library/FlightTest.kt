@@ -100,16 +100,15 @@ class FlightTest {
     @Test
     fun outOfTheTileAndBack() {
         show()
-        // the tile is on screen: no mini player over it
-        mini().assertDoesNotExist()
         shot("grid")
-        frames("open", 48, 112, 208) { tapTile() }
+        frames("open", 32, 80, 144, 208, 272) { tapTile() }
         assertTrue(nav.now)
         assertTrue("the playing tile opens, it does not start again", player.calls.isEmpty())
         shot("open")
-        frames("close", 48, 112, 208) { compose.runOnUiThread { nav.back() } }
+        frames("close", 48, 112, 208, 320, 480) { compose.runOnUiThread { nav.back() } }
         now().assertDoesNotExist()
-        mini().assertDoesNotExist()
+        // into the tile, and then the mini player is back: there is always something to pause with
+        mini().assertExists()
         shot("closed")
     }
 
@@ -174,7 +173,6 @@ class FlightTest {
     @Test
     fun rowsFlyToo() {
         show(level = 2)
-        mini().assertDoesNotExist()
         frames("rows", 112) { tapTile() }
         assertTrue(nav.now)
     }
@@ -189,15 +187,15 @@ class FlightTest {
     }
 
     @Test
-    fun scrollingTheTileAwayBringsTheMiniPlayer() {
+    fun theMiniPlayerStaysWhateverIsOnScreen() {
         show()
-        mini().assertDoesNotExist()
+        mini().assertExists()
         repeat(3) { compose.onRoot().performTouchInput { swipeUp() } }
         settle()
         mini().assertExists()
         repeat(6) { compose.onRoot().performTouchInput { swipeDown(startY = height * .3f, endY = height * .8f) } }
         settle()
-        mini().assertDoesNotExist()
+        mini().assertExists()
     }
 
     @Test
