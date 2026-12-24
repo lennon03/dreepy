@@ -1,5 +1,7 @@
 # Architecture contract
 
+**A native rewrite is under way: see [docs/next/NATIVE.md](docs/next/NATIVE.md). It replaces the rule below wherever they differ.**
+
 **THE DESKTOP APP (THE WINDOW APP, `Dreepy.exe` / AppImage) HAS BEEN REMOVED. DO NOT BRING IT BACK AND DO NOT ADD DESKTOP-APP CODE. THE PRODUCT IS THE PWA + THE CHROME EXTENSION + THE HELPER, AND THE ANDROID APP (THE PWA'S PAGES IN CAPACITOR, SEE BELOW). BUILD NEW FEATURES FOR THOSE ONLY.** The helper is built from this repo: `helper/` on Windows (C#), `server/` on Linux and macOS (a slim Bun executable, `DreepyHelper-<os>-<arch>`).
 
 `roadmap.txt` is the spec. This file says who owns what and how the parts talk.
