@@ -49,3 +49,6 @@ Source: https://github.com/AnnChongS/BitPerfect-Android-DAC, `bitperfect-usb-bri
 - Reference: `web/eq/`, `web/settings/`, `web/player/BoostGraph.svelte`. Run the web version and use each control before porting it. Build custom components where the host toolkit's are not enough.
 - Do a checklist per graph and control (web behaviour, ported or not), and compare screenshots side by side.
 - Desktop only. The user does not want this rework on Android.
+
+## Later: one fast update pipeline for the upstreams (user, 2026-12-24)
+After the 14:08 UTC reset and once the major work is done, not before. Cover Hummingbird (`desktop/update.sh`), OpenJOC (pinned `rev` in `core/Cargo.toml`) and BitPerfect-Android-DAC (`android/tools/sync-usb-upstream.sh`): one command that reports which has a newer version, moves a chosen pin, applies, builds and tests, and names what broke. Short doc with the steps. Ideally a scheduled CI check that reports new versions.
