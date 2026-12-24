@@ -80,6 +80,7 @@ class UsbOutputImpl internal constructor(
             follow = prefs.getBoolean("follow", false),
             route = RouteChoice.entries.firstOrNull { it.id == prefs.getString("route", null) } ?: RouteChoice.AUTO,
             pure = prefs.getBoolean("pure", false),
+            full = prefs.getBoolean("full", false),
         ),
     )
     val ui: StateFlow<UsbUi> = state
@@ -395,7 +396,7 @@ class UsbOutputImpl internal constructor(
         state.value = next(state.value)
         val now = state.value
         prefs.edit().putBoolean("on", now.on).putString("device", now.device).putBoolean("follow", now.follow)
-            .putString("route", now.route.id).putBoolean("pure", now.pure).apply()
+            .putString("route", now.route.id).putBoolean("pure", now.pure).putBoolean("full", now.full).apply()
     }
 
     fun setOn(on: Boolean) {
@@ -437,6 +438,15 @@ class UsbOutputImpl internal constructor(
         if (state.value.on) player?.pause()
         change { it.copy(pure = pure) }
         if (state.value.on) player?.reopenOutput() // what waits was made the other way
+    }
+
+    /** "DAC at full, volume in Dreepy". The DAC is let go first, at the level that was heard, so nothing jumps. */
+    fun setFull(full: Boolean) {
+        if (state.value.on) player?.pause()
+        release()
+        synchronized(lock) { driver.holdFull(full) }
+        change { it.copy(full = full) }
+        if (state.value.on) player?.reopenOutput()
     }
 
     fun setFollow(follow: Boolean) = synchronized(lock) {
@@ -512,6 +522,7 @@ class UsbOutputImpl internal constructor(
             dropped = s.stream.framesDropped(),
             written = s.stream.framesWritten(),
             queued = s.stream.queued(),
+            turnedDown = s.mixer == null && driver.turnsDown(),
         )
     }
 }

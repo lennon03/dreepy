@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dreepy.player.AppGraph
 import app.dreepy.player.ui.theme.Dreepy
 import app.dreepy.player.usb.Formats
+import app.dreepy.player.ui.common.askUnrestricted
 import app.dreepy.player.usb.RouteChoice
 import app.dreepy.player.usb.UsbUi
 import kotlin.math.roundToInt
@@ -53,6 +55,7 @@ fun UsbSettings(graph: AppGraph) {
     val usb = graph.usb
     val ui by usb.ui.collectAsStateWithLifecycle()
     val player by graph.player.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     LaunchedEffect(Unit) {
         while (true) {
             usb.refresh()
@@ -62,21 +65,29 @@ fun UsbSettings(graph: AppGraph) {
     UsbCard(
         ui = ui,
         playerPure = player.pure,
-        onOn = usb::setOn,
+        // a DAC plays with the screen off for hours: Android is asked to leave the app running
+        onOn = { usb.setOn(it); if (it) askUnrestricted(context) },
         onDevice = usb::setDac,
         onRoute = { usb.setRoute(it) },
         onPure = usb::setPure,
         onAllow = usb::allow,
         onVolume = usb::setDacVolume,
         onFollow = usb::setFollow,
+        onFull = usb::setFull,
     )
 }
+
+private const val FULL =
+    "The DAC's own volume is set to full and Dreepy turns the sound down instead, at the level you hear now. The DAC is put " +
+        "back when Dreepy lets go of it. If Dreepy is force-closed or crashes, the DAC stays at full until you unplug it, and " +
+        "whatever plays through it then is at full level."
 
 /** What waits for a warning to be confirmed. */
 private sealed interface Asking {
     data object On : Asking
     data object Pure : Asking
     data class Route(val to: RouteChoice) : Asking
+    data object Full : Asking
 }
 
 private const val LOUD = "The phone's volume does nothing to this output, so songs can be far louder than you are used to. " +
@@ -98,6 +109,7 @@ fun UsbCard(
     onAllow: () -> Unit,
     onVolume: (Double) -> Unit,
     onFollow: (Boolean) -> Unit,
+    onFull: (Boolean) -> Unit = {},
 ) {
     var asking by remember { mutableStateOf<Asking?>(null) }
     var details by remember { mutableStateOf(false) }
@@ -110,6 +122,7 @@ fun UsbCard(
         when (what) {
             Asking.On -> onOn(true)
             Asking.Pure -> onPure(true)
+            Asking.Full -> onFull(true)
             is Asking.Route -> onRoute(what.to)
             null -> {}
         }
@@ -176,6 +189,16 @@ fun UsbCard(
             }
             if (ui.needsPermission) {
                 Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { Button(onAllow) { Text("Allow USB access") } }
+            }
+            if (ui.route != RouteChoice.MIXER) {
+                Divider()
+                Line("DAC at full, volume in Dreepy", "The DAC's own control stays at full; the volume keys turn the sound down in the app. Dreepy's USB driver only") {
+                    Toggle("DAC at full, volume in Dreepy", ui.full || asking == Asking.Full) { on ->
+                        asking = if (on) Asking.Full else null
+                        if (!on) onFull(false)
+                    }
+                }
+                if (asking == Asking.Full) Warning("If Dreepy is forced to close, the DAC stays at full.", FULL, "Turn on", confirm) { asking = null }
             }
             val driven = ui.active && ui.status?.driver != null
             val volume = ui.status?.volume
@@ -251,6 +274,7 @@ internal fun pureNow(ui: UsbUi, playerPure: Boolean): String {
     val skipped = "On: equalizer, boost, ReplayGain, preamp, loudness, volume limit, player volume and spatial sound are skipped."
     val s = ui.status
     return when {
+        s?.turnedDown == true -> "$skipped Dreepy's volume turns it down for the DAC at full, so the samples are not unchanged."
         s?.sourceBits == 32 -> "$skipped This 32-bit integer file is carried with 24-bit precision: not bit-perfect."
         s == null || s.sourceBits == 0 -> "$skipped This file has no integer samples of its own, so there is nothing to keep bit for bit."
         !s.exact -> "$skipped This file's samples are not kept exactly."

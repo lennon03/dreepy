@@ -1,5 +1,10 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.ui.platform.LocalContext
+import app.dreepy.player.ui.common.isUnrestricted
+import app.dreepy.player.ui.common.askUnrestricted
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +28,7 @@ import app.dreepy.player.ui.usb.UsbSettings
 @Composable
 fun AdvancedPage(graph: AppGraph, go: (Page) -> Unit) {
     UsbSettings(graph)
+    BackgroundCard()
     Card(Modifier.padding(top = 12.dp)) {
         NavRow("Volume boost") { go(Page.BOOST) }
         Divider()
@@ -67,5 +73,19 @@ private fun Line(label: String, value: String, bold: Boolean = false) {
 fun AboutPage() {
     Card {
         SetRow("Dreepy", sub = "Version ${BuildConfig.VERSION_NAME}")
+    }
+}
+
+/** Phones stop apps in the background to save power; this asks Android to leave Dreepy's playback alone. */
+@Composable
+private fun BackgroundCard() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(isUnrestricted(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = isUnrestricted(context) // back from Android's question
+        onPauseOrDispose {}
+    }
+    Card(Modifier.padding(top = 12.dp)) {
+        NavRow("Unrestricted background use", if (allowed) "Allowed" else "Allow") { if (!allowed) askUnrestricted(context) }
     }
 }
