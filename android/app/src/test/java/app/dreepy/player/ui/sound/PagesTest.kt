@@ -36,6 +36,7 @@ class PagesTest {
     @Before
     fun setUp() {
         Preview.view = "volume"
+        EarWay = "plot"
         Preview.follow = true
         Preview.earId = null
         EarSession.draft = null

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -218,7 +219,7 @@ fun EarCompare(graph: AppGraph) {
             OutlinedButton(onClick = { saved = null }) { Text("Compare again") }
         }
         step == null -> {
-            Text("Dreepy plays a song at a loud volume, then two versions at a quiet one. Press the one that sounds closer.", style = Hint)
+            Text("Dreepy plays a song at a loud volume, then two versions at a quiet one. Press the one that sounds closer.", Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = Hint)
             Card {
                 Block {
                     LevelPick(now, "Quiet volume", quiet, lo, chartRange(s).second, loud - GAP) { quietAt = it }

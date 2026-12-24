@@ -66,7 +66,7 @@ fun EarPage(graph: AppGraph, go: (Page) -> Unit) {
     if (way == "compare") EarCompare(graph) else EarPlot(graph, go)
 }
 
-private var EarWay = "plot"
+internal var EarWay = "plot"
 
 /** The groups that can be tuned: the ones with an enabled filter that does something. */
 fun tunable(now: Now): List<VolumeGroup> {
@@ -397,8 +397,9 @@ private fun EarFlow(graph: AppGraph, now: Now, player: PlayerState, draft: EarDr
                     BoostPlot(s, now.track, lvl, ear = view, override = override, height = 220.dp)
                 } else ResponsePlot(s, now.track, lvl, override = override)
                 if (draft.plotted.isNotEmpty()) DotTable(now, draft, groups, lvl, reach.second, ::goLevel)
-                Text("Filters", style = Hint)
-                GroupList(graph, now, byEar = true)
+                var filters by remember { mutableStateOf(false) }
+                TextButton(onClick = { filters = !filters }) { Text(if (filters) "Filters ▾" else "Filters ▸") }
+                if (filters) GroupList(graph, now, byEar = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Button(enabled = missing.isEmpty(), onClick = ::use) { Text("Use this sound") }
                     OutlinedButton(onClick = end) { Text("Stop for now") }

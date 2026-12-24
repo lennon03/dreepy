@@ -169,8 +169,8 @@ fun EqualizerPage(graph: AppGraph) {
                     confirm(Confirm("Remove band", "Remove band ${i + 1} from this profile?", "Remove") { bands { it.filterIndexed { j, _ -> j != i } } })
                 }
             }
-            TextButton(enabled = bands.size < MAX_FILTERS, onClick = { bands { it + Filter(1000.0, 1.0, 0.0) } }) { Text("Add band") }
         }
+        TextButton(enabled = bands.size < MAX_FILTERS, onClick = { bands { it + Filter(1000.0, 1.0, 0.0) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Add band") }
     }
     if (message.isNotEmpty()) Text(message, Modifier.padding(8.dp), style = Hint)
 }
