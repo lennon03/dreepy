@@ -389,6 +389,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                     nav.menu = listOf(
                         app.dreepy.player.ui.common.MenuItem("Sound settings", Ic.Adjustments) { nav.openSettings(SettingsPage.SOUND) },
                         app.dreepy.player.ui.common.MenuItem("Loudness and volume limit", Ic.Volume) { nav.openSettings(SettingsPage.LOUDNESS) },
+                        app.dreepy.player.ui.common.MenuItem("USB DAC output", Ic.Plug) { nav.openSettings(SettingsPage.ADVANCED) },
                     )
                 }
                 Foot(Ic.Playlist, "Queue", short, on = mode == "queue") {

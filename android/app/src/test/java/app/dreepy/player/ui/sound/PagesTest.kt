@@ -58,6 +58,14 @@ class PagesTest {
         compose.onRoot().captureRoboImage("build/screenshots/sound/$name.png")
     }
 
+    /** The player's "USB DAC output" enters the settings here. */
+    @Test
+    fun advancedOpensOnTheUsbOutput() {
+        show(SettingsPage.ADVANCED)
+        compose.onNodeWithText("Advanced").assertExists()
+        compose.onAllNodesWithText("USB DAC", substring = true)[0].assertExists()
+    }
+
     @Test
     fun sound() {
         show()

@@ -38,7 +38,7 @@ import app.dreepy.player.ui.sync.SyncScreen
 import app.dreepy.player.ui.theme.Dreepy
 
 /** Where the settings are entered. */
-enum class SettingsPage { SOUND, LOUDNESS, LIBRARY }
+enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, ADVANCED }
 
 /** The pages, each with the title over it. */
 enum class Page(val title: String) {
@@ -57,6 +57,7 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
         SettingsPage.SOUND -> Page.SOUND
         SettingsPage.LOUDNESS -> Page.LOUDNESS
         SettingsPage.LIBRARY -> Page.LIBRARY
+        SettingsPage.ADVANCED -> Page.ADVANCED
     }
     var stack by rememberSaveable(start) { mutableStateOf(first.name) }
     val pages = stack.split(',').map(Page::valueOf)
