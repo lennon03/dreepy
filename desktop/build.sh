@@ -28,7 +28,7 @@ if [ "$(cat "$src/.git/dreepy-stamp" 2>/dev/null || true)" != "$stamp" ]; then
         }
     done
     # the dependencies are added here, not by a patch: Cargo.toml changes too often upstream
-    (cd "$src" && cargo add --quiet dreepy-core --path "$desktop/../core")
+    (cd "$src" && cargo add --quiet dreepy-core --path "$desktop/../core" --features head-tracking-builtin)
     (cd "$src" && cargo add --quiet dreepy-sync --path "$desktop/sync")
     echo "$stamp" >"$src/.git/dreepy-stamp"
 fi

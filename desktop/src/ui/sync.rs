@@ -82,7 +82,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
 }
 
 /// A text box that keeps what is typed while the page is open.
-fn field(id: &'static str, first: &str, window: &mut Window, cx: &mut App) -> Entity<Textbox> {
+pub(super) fn field(id: &'static str, first: &str, window: &mut Window, cx: &mut App) -> Entity<Textbox> {
     let first: SharedString = first.to_string().into();
     window
         .use_keyed_state(id, cx, move |_, cx| {

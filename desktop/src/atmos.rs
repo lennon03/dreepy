@@ -30,7 +30,7 @@ use crate::{
     },
 };
 
-use super::state;
+use super::{head, state};
 
 /// OpenJOC decodes at 48 kHz.
 const RATE: u32 = 48_000;
@@ -113,6 +113,7 @@ impl MediaProvider for AtmosProvider {
             decoder: None,
             generation: 0,
             pending: Vec::new(),
+            finishing: false,
             position_frames: 0,
             skip_frames: 0,
             drained: false,
@@ -146,6 +147,8 @@ struct AtmosStream {
     /// Decoded interleaved stereo not handed out yet.
     pending: Vec<f32>,
     position_frames: u64,
+    /// A tracked decoder has been given the end of the file and is giving its tail.
+    finishing: bool,
     /// Frames to drop after a seek, which lands on an access unit at or before the wanted time.
     skip_frames: u64,
     drained: bool,
@@ -163,9 +166,15 @@ fn block(e: AudioBlockError) -> PlaybackReadError {
     PlaybackReadError::DecodeFatal(format!("{e:?}"))
 }
 
-/// A decoder for the render Dreepy's settings say now.
+/// A decoder for the render Dreepy's settings say now; with a listener that turns while the head is tracked.
 fn decoder() -> Result<Decoder, String> {
     let (mode, hrtf) = state::atmos_config();
+    if head::tracking() && mode != "stereo" {
+        match Decoder::new_tracked(&mode, hrtf.as_deref()) {
+            Ok(tracked) => return Ok(tracked),
+            Err(e) => tracing::warn!("Dreepy's head tracking: {e}"),
+        }
+    }
     Decoder::new(&mode, hrtf.as_deref()).map_err(|e| e.to_string())
 }
 
@@ -175,6 +184,7 @@ impl AtmosStream {
         let generation = state::spatial_generation();
         if generation != self.generation {
             self.generation = generation;
+            self.finishing = false;
             match decoder() {
                 Ok(new) => self.decoder = Some(new),
                 Err(e) => tracing::warn!("Dreepy's Atmos render: {e}"),
@@ -182,13 +192,46 @@ impl AtmosStream {
         }
     }
 
+    /// Drops what lies before the place a seek asked for.
+    fn skip(&mut self) {
+        let drop = (self.skip_frames as usize).min(self.pending.len() / 2);
+        if drop > 0 {
+            self.pending.drain(..drop * 2);
+            self.skip_frames -= drop as u64;
+        }
+    }
+
     /// Decodes until there is something to hand out, or the file ends.
     fn fill(&mut self) -> Result<(), PlaybackReadError> {
-        let decoder = self
-            .decoder
-            .as_mut()
-            .ok_or(PlaybackReadError::NeverStarted)?;
         while self.pending.is_empty() && !self.drained {
+            let decoder = self
+                .decoder
+                .as_mut()
+                .ok_or(PlaybackReadError::NeverStarted)?;
+            // a tracked render is taken a few ms at a time, at the head's orientation then
+            if decoder.tracked() {
+                decoder.set_orientation(head::pose());
+                self.pending = decoder.pull().map_err(fatal)?;
+                if self.pending.is_empty() {
+                    if self.finishing {
+                        self.drained = true;
+                    } else {
+                        match self.track.format.next_packet() {
+                            Ok(Some(packet)) if packet.track_id == self.track.id => {
+                                decoder.push(&packet.data).map_err(fatal)?;
+                            }
+                            Ok(Some(_)) => {}
+                            Ok(None) => {
+                                decoder.finish().map_err(fatal)?;
+                                self.finishing = true;
+                            }
+                            Err(e) => return Err(fatal(e)),
+                        }
+                    }
+                }
+                self.skip();
+                continue;
+            }
             match self.track.format.next_packet() {
                 Ok(Some(packet)) => {
                     if packet.track_id == self.track.id {
@@ -201,11 +244,7 @@ impl AtmosStream {
                 }
                 Err(e) => return Err(fatal(e)),
             }
-            let drop = (self.skip_frames as usize).min(self.pending.len() / 2);
-            if drop > 0 {
-                self.pending.drain(..drop * 2);
-                self.skip_frames -= drop as u64;
-            }
+            self.skip();
         }
         Ok(())
     }
@@ -245,6 +284,7 @@ impl AtmosStream {
         self.position_frames = (time * f64::from(RATE)) as u64;
         self.pending.clear();
         self.drained = false;
+        self.finishing = false;
         self.discontinuity = true;
         Ok(())
     }

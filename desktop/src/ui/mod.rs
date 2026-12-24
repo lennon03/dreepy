@@ -11,6 +11,7 @@ mod eq_graph;
 mod equalizer;
 mod gear;
 mod groups;
+mod head;
 mod level_scale;
 mod level_slider;
 mod logic;

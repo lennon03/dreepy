@@ -15,6 +15,7 @@ use std::{
 use dreepy_core::{
     ApplyOptions, HeadroomChain, LevelInput, MathResult, Settings, TrackLevel, compute_level,
     dsp::{MAX_CHANNELS, Shared},
+    head::{Facing, Mounting},
     headroom_peak_db, original_level, settings_from_json, settings_to_json, spatial,
 };
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,7 @@ use tracing::warn;
 
 use crate::media::metadata::Metadata;
 
-use super::{atmos, measure};
+use super::{atmos, head, measure};
 
 /// The computer's volume is not read on the desktop: the boost follows the player's volume, the computer is taken to be at
 /// 100 %. So the "volume limit" starts at 100, where it never cuts.
@@ -35,6 +36,10 @@ struct Saved {
     room_file: Option<PathBuf>,
     /// `dreepy_core::settings_to_json`, as the web version saves them.
     settings: serde_json::Value,
+    /// Head tracking: the phone's address as last typed, and how the phone sits on the head.
+    head_address: String,
+    head_screen: String,
+    head_top: String,
 }
 
 impl Default for Saved {
@@ -43,6 +48,9 @@ impl Default for Saved {
             enabled: true,
             room_file: None,
             settings: serde_json::Value::Null,
+            head_address: String::new(),
+            head_screen: String::new(),
+            head_top: String::new(),
         }
     }
 }
@@ -66,6 +74,8 @@ struct State {
     room_file: Option<PathBuf>,
     room: Option<Vec<u8>>,
     pub settings: Settings,
+    head_address: String,
+    mounting: Mounting,
     volume_db: f64,
     prefer_album: bool,
     song: Option<Song>,
@@ -107,6 +117,8 @@ pub struct View {
     pub volume_db: f64,
     pub data_dir: PathBuf,
     pub hold_original: bool,
+    pub head_address: String,
+    pub mounting: Mounting,
     /// The last thing that went wrong, for the page to show.
     pub problem: Option<String>,
 }
@@ -126,6 +138,8 @@ pub fn view() -> Option<View> {
             volume_db: st.volume_db,
             data_dir: st.data_dir.clone(),
             hold_original: st.hold_original,
+            head_address: st.head_address.clone(),
+            mounting: st.mounting,
             problem: st.problem.clone(),
         }
     })
@@ -150,6 +164,11 @@ pub fn load(data_dir: PathBuf) {
         .room_file
         .as_deref()
         .and_then(|p| std::fs::read(p).ok());
+    let mounting = Facing::from_name(&saved.head_screen)
+        .zip(Facing::from_name(&saved.head_top))
+        .and_then(|(screen, top)| Mounting::new(screen, top))
+        .unwrap_or_default();
+    head::set_mounting(mounting);
     ENABLED.store(saved.enabled, Ordering::Release);
     *lock(&STATE) = Some(State {
         data_dir,
@@ -157,6 +176,8 @@ pub fn load(data_dir: PathBuf) {
         room_file: saved.room_file,
         room,
         settings,
+        head_address: saved.head_address,
+        mounting,
         volume_db: 0.0,
         prefer_album: false,
         song: None,
@@ -174,6 +195,9 @@ fn save(st: &mut State) {
         enabled: st.saved_enabled,
         room_file: st.room_file.clone(),
         settings: serde_json::from_str(&settings_to_json(st.settings.clone())).unwrap_or_default(),
+        head_address: st.head_address.clone(),
+        head_screen: st.mounting.screen().name().into(),
+        head_top: st.mounting.top().name().into(),
     };
     let write = || -> anyhow::Result<()> {
         std::fs::create_dir_all(&st.data_dir)?;
@@ -305,6 +329,7 @@ pub fn boosts_at(level_db: f64) -> HashMap<String, f64> {
 
 /// Works the level out again and gives it to the processor.
 fn recompute(st: &mut State) {
+    head::set_headphone_song(for_headphones(st));
     let result = level(st);
     if let Some((_, _, p)) = processor() {
         p.set_convolution_enabled(!for_headphones(st) && !st.hold_original);
@@ -335,6 +360,7 @@ pub fn set_format(sample_rate: u32, channels: usize) {
     }
     let p = Shared::new(sample_rate, channels as u32);
     *lock(&PROCESSOR) = Some((sample_rate, channels, p.clone()));
+    head::set_rate(sample_rate);
     with(|st| {
         st.sample_rate = sample_rate;
         load_room(st, &p);
@@ -474,6 +500,21 @@ pub fn new_id(prefix: &str) -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     format!("{prefix}{now:x}")
+}
+
+pub fn set_head_address(address: String) {
+    with(|st| {
+        st.head_address = address;
+        save(st);
+    });
+}
+
+pub fn set_mounting(mounting: Mounting) {
+    head::set_mounting(mounting);
+    with(|st| {
+        st.mounting = mounting;
+        save(st);
+    });
 }
 
 /// The caller then gives upstream its volume and ReplayGain settings again, so they are applied by whoever should.

@@ -1,0 +1,22 @@
+diff --git a/src/playback/thread/audio_engine.rs b/src/playback/thread/audio_engine.rs
+index ba881c6..05e8129 100644
+--- a/src/playback/thread/audio_engine.rs
++++ b/src/playback/thread/audio_engine.rs
+@@ -1037,6 +1037,7 @@ impl AudioEngine {
+             .pipeline
+             .as_ref()
+             .is_some_and(|p| !p.can_accept_output(output_bound));
++        let throttle = throttle || self.pipeline.as_ref().is_some_and(|p| crate::dreepy::hold_decode(p.device_input.potentially_available()));
+         if throttle {
+             return self.consume_to_device();
+         }
+@@ -1146,6 +1147,9 @@ impl AudioEngine {
+         };
+ 
+         let had_input = pipeline.device_input.potentially_available() > 0;
++        if had_input && crate::dreepy::hold_device(self.device.queued_frames(), pipeline.device_input.potentially_available()) {
++            return EngineCycleResult::Backpressured;
++        }
+         let consume_result = self.device.consume_from(&mut pipeline.device_input);
+ 
+         match consume_result {

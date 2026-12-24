@@ -2,10 +2,11 @@
 //! files reach it only through the one line hooks in `desktop/patches/`.
 //!
 //! The audio math and processing are all in `dreepy-core`. Here: which values go into it (`state`), measuring songs without
-//! tags (`measure`), Atmos files (`atmos`), sync with the phone (`sync`, over the `dreepy-sync` crate) and the settings page
-//! (`ui`).
+//! tags (`measure`), Atmos files (`atmos`), sync with the phone (`sync`, over the `dreepy-sync` crate), head
+//! tracking with the phone (`head`) and the settings page (`ui`).
 
 mod atmos;
+mod head;
 mod measure;
 mod state;
 mod sync;
@@ -24,6 +25,16 @@ use crate::{
 pub fn init() {
     state::load(crate::paths::data_dir());
     add_provider(Box::new(atmos::AtmosProvider));
+}
+
+/// Upstream's engine asks before it decodes more: kept short while the head is tracked.
+pub fn hold_decode(queued: usize) -> bool {
+    head::hold_decode(queued)
+}
+
+/// Upstream's engine asks before it moves audio to the device.
+pub fn hold_device(in_device: usize, waiting: usize) -> bool {
+    head::hold_device(in_device, waiting)
 }
 
 /// The output stream was (re)made.

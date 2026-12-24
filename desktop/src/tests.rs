@@ -1,8 +1,21 @@
 //! Dreepy's hooks, through upstream's own engine and media layer, on its dummy device. No real audio device is opened.
 
-use std::{f64::consts::TAU, ffi::OsStr, fs::File, sync::MutexGuard};
+use std::{
+    f64::consts::TAU,
+    ffi::OsStr,
+    fs::File,
+    net::UdpSocket,
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
-use dreepy_core::combined_response_db;
+use dreepy_core::{
+    combined_response_db,
+    head::{Facing, Mounting, Quat},
+};
 
 use crate::{
     devices::builtin::dummy,
@@ -17,7 +30,11 @@ use crate::{
     test_support::TestDir,
 };
 
-use super::{atmos, measure, state, ui};
+use super::{
+    atmos,
+    head::{self, Status},
+    measure, state, ui,
+};
 
 const RATE: u32 = 48_000;
 const FRAMES: usize = 48_000;
@@ -339,4 +356,208 @@ fn a_head_model_of_the_users_own_is_checked_and_kept() {
     std::fs::write(&good, dreepy_core::bundled_hrtf("dreepy".into()).unwrap()).unwrap();
     let id = ui::room::add_sofa(&dir, &good).unwrap();
     assert_eq!(ui::room::own_heads(&dir), vec![(id, "My head".to_string())]);
+}
+
+// ---------- head tracking ----------
+
+/// A scripted phone: the protocol of `docs/next/SYNC_AND_HEAD.md`, its bytes written out here rather than taken from the
+/// core, so that both are checked.
+struct Phone {
+    address: String,
+    /// Degrees the head is turned left; `None` sends nothing.
+    yaw: Arc<Mutex<Option<f64>>>,
+    said_bye: Arc<AtomicBool>,
+    leave: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Phone {
+    fn start(code: &'static str, mounting: Mounting) -> Phone {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.set_read_timeout(Some(Duration::from_millis(5))).unwrap();
+        let address = socket.local_addr().unwrap().to_string();
+        let yaw = Arc::new(Mutex::new(Some(0.0)));
+        let (said_bye, leave, stop) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (y, b, l, s) = (yaw.clone(), said_bye.clone(), leave.clone(), stop.clone());
+        let thread = std::thread::spawn(move || {
+            let packet = |kind: u8, body: &[u8]| [&[0x44, 0x52, 0x48, 0x54, 1, kind, 0, 0][..], body].concat();
+            let session = 0xA1B2_C3D4u32.to_be_bytes();
+            let (mut peer, mut sequence, mut buffer) = (None, u32::MAX - 20, [0u8; 64]);
+            while !s.load(Ordering::Relaxed) {
+                if let Ok((n, from)) = socket.recv_from(&mut buffer) {
+                    let got = &buffer[..n];
+                    assert_eq!(&got[..5], &[0x44, 0x52, 0x48, 0x54, 1]);
+                    match (got[5], n) {
+                        (1, 14) if &got[8..] == code.as_bytes() => {
+                            peer = Some(from);
+                            let welcome = [&session[..], &100u16.to_be_bytes(), &[0, 0]].concat();
+                            socket.send_to(&packet(2, &welcome), from).unwrap();
+                        }
+                        (1, 14) => drop(socket.send_to(&packet(3, &[1]), from)),
+                        (4, 16) if got[8..12] == session => {
+                            socket.send_to(&packet(5, &got[8..16]), from).unwrap();
+                        }
+                        (7, 12) if got[8..12] == session => {
+                            b.store(true, Ordering::Relaxed);
+                            peer = None;
+                        }
+                        other => panic!("unexpected {other:?}"),
+                    }
+                }
+                let Some(to) = peer else { continue };
+                if l.swap(false, Ordering::Relaxed) {
+                    socket.send_to(&packet(7, &session), to).unwrap();
+                    peer = None;
+                    continue;
+                }
+                if let Some(yaw) = *y.lock().unwrap() {
+                    sequence = sequence.wrapping_add(1);
+                    // the phone's own north is elsewhere
+                    let head = Quat::about([0.0, 0.0, 1.0], (37.0 + yaw as f64).to_radians());
+                    let q = head.mul(mounting.device_to_head());
+                    let mut body = [&session[..], &sequence.to_be_bytes(), &1234u64.to_be_bytes()].concat();
+                    for v in [q.w, q.x, q.y, q.z] {
+                        body.extend_from_slice(&(v as f32).to_be_bytes());
+                    }
+                    socket.send_to(&packet(6, &body), to).unwrap();
+                }
+            }
+        });
+        Phone { address, yaw, said_bye, leave, stop, thread: Some(thread) }
+    }
+
+    fn turn(&self, yaw: Option<f64>) {
+        *self.yaw.lock().unwrap() = yaw;
+    }
+}
+
+impl Drop for Phone {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let failed = t.join().is_err();
+            if !std::thread::panicking() {
+                assert!(!failed, "the scripted phone failed");
+            }
+        }
+    }
+}
+
+fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(8), "waited for {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn yaw() -> f64 {
+    head::pose().yaw_pitch_roll_deg().0
+}
+
+#[test]
+fn the_head_follows_the_phone_and_eases_back() {
+    let _t = fresh("dreepy-head");
+    let mounting = Mounting::new(Facing::Backward, Facing::Left).unwrap();
+    state::set_mounting(mounting);
+    let phone = Phone::start("246810", mounting);
+
+    head::connect(&phone.address, "000000");
+    until("the refusal", || matches!(head::status(), Status::Off(Some(_))));
+    assert!(!head::tracking());
+
+    head::connect(&phone.address, "246810");
+    until("the connection", || head::status() == Status::Connected);
+    until("a round trip", || head::latency().is_some());
+    let delay = head::latency().unwrap();
+    assert!(delay.round_trip < 100.0 && delay.total() > delay.sensor + 40.0, "{delay:?}");
+    assert!(head::tracking());
+    assert!(head::recentre());
+
+    // the sequence numbers wrap on the way
+    phone.turn(Some(90.0));
+    until("the turn", || (yaw() - 90.0).abs() < 0.1);
+    phone.turn(Some(-45.0));
+    until("the other turn", || (yaw() + 45.0).abs() < 0.1);
+    head::recentre();
+    until("straight ahead", || yaw().abs() < 0.1);
+
+    phone.turn(Some(30.0));
+    until("75 degrees", || (yaw() - 75.0).abs() < 0.1);
+    phone.turn(None);
+    until("the ease back", || yaw().abs() < 1.0);
+    until("the silence", || head::status() == Status::Waiting);
+    phone.turn(Some(30.0));
+    until("the return", || head::status() == Status::Connected && (yaw() - 75.0).abs() < 0.1);
+
+    head::disconnect();
+    assert_eq!(head::status(), Status::Off(None));
+    until("the bye", || phone.said_bye.load(Ordering::Relaxed));
+    until("the plain render", || !head::tracking() && yaw().abs() < 0.1);
+
+    head::connect(&phone.address, "246810");
+    until("the connection", || head::status() == Status::Connected);
+    phone.leave.store(true, Ordering::Relaxed);
+    until("the phone leaving", || matches!(head::status(), Status::Off(Some(_))));
+    until("the plain render", || !head::tracking());
+}
+
+#[test]
+fn queues_are_short_only_while_a_headphone_song_is_tracked() {
+    let _t = fresh("dreepy-head-queues");
+    head::set_headphone_song(true);
+    assert!(!head::hold_decode(100_000) && !head::hold_device(100_000, 100), "not tracking");
+    head::set_headphone_song(false);
+}
+
+#[test]
+fn the_phone_address_takes_its_port() {
+    assert_eq!(head::phone_address("192.168.1.20").unwrap().port(), 47810);
+    assert_eq!(head::phone_address("192.168.1.20:5000").unwrap().port(), 5000);
+    assert!(head::phone_address("8.8.8.8").is_none());
+    let mounting = Mounting::new(Facing::Left, Facing::Down).unwrap();
+    let t = fresh("dreepy-head-saved");
+    state::set_mounting(mounting);
+    state::set_head_address("192.168.1.20".into());
+    state::load(t.dir.path().to_path_buf());
+    let v = state::view().unwrap();
+    assert_eq!((v.mounting, v.head_address.as_str()), (mounting, "192.168.1.20"));
+}
+
+/// The whole chain against a phone: a tracked Atmos render comes out of the player's stream, as long as the plain one.
+#[test]
+fn an_atmos_stream_is_tracked_while_a_phone_is_connected() {
+    let t = fresh("dreepy-head-atmos");
+    let path = t.dir.join("song.m4a");
+    std::fs::write(&path, M4A).unwrap();
+    state::update(|s| s.spatial_mode = "binaural-dreepy".into());
+    let all = |turn: &dyn Fn()| {
+        let mut stream = atmos::AtmosProvider
+            .open(File::open(&path).unwrap(), Some(OsStr::new("m4a")))
+            .unwrap();
+        stream.start_playback().unwrap();
+        let mut block = AudioBlock::new(stream.channels().unwrap(), 48_000).unwrap();
+        let (mut frames, mut calls) = (0, 0);
+        loop {
+            turn();
+            calls += 1;
+            match stream.decode_into(&mut block).unwrap() {
+                DecodeResult::Eof => break,
+                DecodeResult::Decoded => frames += block.frames(),
+            }
+        }
+        (frames, calls)
+    };
+    let (plain, plain_calls) = all(&|| {});
+
+    let phone = Phone::start("135790", Mounting::default());
+    state::set_mounting(Mounting::default());
+    head::connect(&phone.address, "135790");
+    until("the connection", || head::status() == Status::Connected);
+    let (tracked, tracked_calls) = all(&|| phone.turn(Some(20.0)));
+    assert_eq!(tracked, plain);
+    assert!(tracked_calls > plain_calls, "pieces of a few ms: {tracked_calls} {plain_calls}");
+    head::disconnect();
+    until("the plain render", || !head::tracking());
 }

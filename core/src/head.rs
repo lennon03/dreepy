@@ -260,8 +260,14 @@ impl HeadTracker {
         self.mounting = mounting;
     }
 
-    /// A new connection: the phone's world and its numbering start again. The head stays where it was and eases from there.
+    /// The phone forgot the session and opened another: its numbering starts again. Its world is the same, so "straight
+    /// ahead" stays.
     pub fn new_session(&mut self) {
+        self.last = None;
+    }
+
+    /// Another connection: "straight ahead" is taken again. The head stays where it was and eases from there.
+    pub fn new_connection(&mut self) {
         self.reference = None;
         self.last = None;
     }
@@ -581,6 +587,8 @@ mod tests {
         assert!(!t.reading(3, f64::NAN, 0.0, 0.0, 0.0, 0.02));
         t.new_session();
         assert!(t.reading(1, 1.0, 0.0, 0.0, 0.0, 0.03));
+        t.new_connection();
+        assert!(!t.recentre());
     }
 
     #[test]
