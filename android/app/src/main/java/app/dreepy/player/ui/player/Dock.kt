@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.player
 
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.offset
+import app.dreepy.player.ui.common.popSpring
+import app.dreepy.player.ui.common.EaseOut
 import app.dreepy.player.ui.common.readCover
 import app.dreepy.player.ui.common.LocalLibrary
 import kotlinx.coroutines.launch
@@ -144,6 +148,25 @@ fun BottomBar(env: Env, hasSong: Boolean) {
     }
     val slides = LocalMotion.current[Anim.TABS]
     val places = remember { mutableStateMapOf<String, Rect>() }
+    // something was put in the queue: its tab hops and shows a dot for a second
+    val motion = LocalMotion.current
+    val hop = remember { Animatable(0f) }
+    val dot = remember { Animatable(0f) }
+    val before = remember { intArrayOf(nav.queuedTimes) }
+    val pace = LocalPace.current
+    val up = ms(120)
+    val fade = ms(150)
+    LaunchedEffect(nav.queuedTimes) {
+        if (nav.queuedTimes == before[0] || Anim.ADDED !in motion.chosen) return@LaunchedEffect
+        before[0] = nav.queuedTimes
+        if (motion[Anim.ADDED]) launch {
+            hop.animateTo(5f, tween(up, easing = EaseOut))
+            hop.animateTo(0f, popSpring(pace, .05f))
+        }
+        dot.animateTo(1f, tween(if (motion.still) 0 else fade))
+        delay(1000)
+        dot.animateTo(0f, tween(if (motion.still) 0 else fade))
+    }
     Row(
         Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(RoundedCornerShape(28.dp)).height(56.dp).padding(horizontal = 6.dp)
             .then(if (slides) Modifier.slidingPill(places[here]) else Modifier),
@@ -182,8 +205,13 @@ fun BottomBar(env: Env, hasSong: Boolean) {
                     Modifier.graphicsLayer {
                         scaleX = bump.value
                         scaleY = scaleX
+                        if (id == "queue") translationY = -hop.value * density
                     },
                     25.dp, tint = { lerp(TabInk, TabLit, lit.value) },
+                )
+                if (id == "queue") Box(
+                    Modifier.align(Alignment.Center).offset(x = 18.dp, y = (-10).dp).size(7.dp).graphicsLayer { alpha = dot.value }
+                        .clip(CircleShape).background(TabLit),
                 )
             }
         }

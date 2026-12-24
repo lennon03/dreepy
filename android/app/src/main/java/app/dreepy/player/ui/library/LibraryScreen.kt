@@ -83,9 +83,7 @@ fun LibraryScreen(env: Env, scan: ScanState, noFolders: Boolean, currentId: Long
                 Screen(env, list, inside, scan, noFolders, currentId, hasSong)
             }
         }
-        if (nav.selected != null && !nav.searchOpen && nav.page == null) {
-            SelectionBar(env, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
-        }
+        SelectionBar(env, !nav.searchOpen && nav.page == null, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
     }
 }
 

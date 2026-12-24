@@ -1,5 +1,14 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import app.dreepy.player.ui.common.Icon
+import app.dreepy.player.ui.common.EaseOut
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.LocalMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +63,7 @@ fun AddSongs(env: Env) {
         }
         fun add(s: Song) {
             env.act.player.addToQueue(listOf(s))
+            env.nav.queued()
             added = added + s.id
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 8.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF16161A)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
@@ -76,9 +86,23 @@ fun AddSongs(env: Env) {
                         Text(s.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(s.artist, fontSize = 13.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    CircBtn(if (s.id in added) Ic.Check else Ic.Plus, "Add ${s.title}", { add(s) })
+                    val done = s.id in added
+                    if (LocalMotion.current[Anim.ADDED]) CircBtn(Ic.Plus, "Add ${s.title}", { add(s) }) { PlusCheck(done) }
+                    else CircBtn(if (done) Ic.Check else Ic.Plus, "Add ${s.title}", { add(s) })
                 }
             }
         }
+    }
+}
+
+/** The plus turns a quarter and is a check. */
+@Composable
+private fun PlusCheck(done: Boolean) {
+    val t = remember { Animatable(if (done) 1f else 0f) }
+    val length = ms(180)
+    LaunchedEffect(done) { t.animateTo(if (done) 1f else 0f, tween(length, easing = EaseOut)) }
+    Box(Modifier.size(21.dp)) {
+        Icon(Ic.Plus, Modifier.graphicsLayer { rotationZ = 90f * t.value; alpha = 1f - t.value }, 21.dp)
+        Icon(Ic.Check, Modifier.graphicsLayer { rotationZ = 90f * (t.value - 1f); alpha = t.value }, 21.dp)
     }
 }

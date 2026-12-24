@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import app.dreepy.player.ui.common.EaseOut
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.LocalMotion
 import androidx.compose.ui.graphics.graphicsLayer
 import app.dreepy.player.ui.common.peekBack
 import app.dreepy.player.ui.common.popFill
@@ -137,7 +143,27 @@ fun SearchPage(env: Env, currentId: Long?) {
                 null -> null
             }
         }
-        Box(Modifier.weight(1f)) {
+        // the first results after an empty field come up as one block, another filter fades in; typing changes them at once
+        val eases = LocalMotion.current[Anim.SEARCH]
+        val has = results != null
+        val was = remember { arrayOf<Any?>(has, nav.filter) }
+        val arrive = remember(has, nav.filter) {
+            val first = has && was[0] == false
+            val other = has && was[1] != nav.filter
+            was[0] = has
+            was[1] = nav.filter
+            if (eases && (first || other)) Animatable(0f) to first else null
+        }
+        val firstMs = ms(160)
+        val otherMs = ms(120)
+        LaunchedEffect(arrive) { arrive?.first?.animateTo(1f, tween(if (arrive.second) firstMs else otherMs, easing = EaseOut)) }
+        Box(
+            Modifier.weight(1f).graphicsLayer {
+                val a = arrive?.first?.value ?: 1f
+                alpha = a
+                translationY = if (arrive?.second == true) (1f - a) * 8.dp.toPx() else 0f
+            },
+        ) {
             if (alone != null && alone.size > 0) {
                 Column(Modifier.fillMaxSize()) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
@@ -149,7 +175,7 @@ fun SearchPage(env: Env, currentId: Long?) {
                     ZoomList(alone, nav, currentId, Modifier.weight(1f), rememberLazyGridState())
                 }
             } else Grouped(env, results, currentId)
-            if (nav.selected != null) SelectionBar(env, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
+            SelectionBar(env, true, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
         }
     }
 }

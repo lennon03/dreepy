@@ -168,4 +168,24 @@ class AnimationsTest {
         assertEquals(0, nav.pages.size)
         shot("page-left")
     }
+
+    @Test
+    fun selectingAndQueueing() {
+        show()
+        frames("select", 80) { compose.onNodeWithContentDescription("Select").performClick() }
+        compose.onAllNodesWithText("Willow Windows 8")[0].performClick()
+        settle()
+        shot("picked")
+        frames("queued", 112, 400) { compose.onNodeWithContentDescription("Add selected to queue").performClick() }
+        compose.onNodeWithContentDescription("Selection").assertDoesNotExist()
+        assertEquals(1, nav.queuedTimes)
+    }
+
+    @Test
+    fun searchSettles() {
+        show()
+        act { nav.openSearch() }
+        frames("search", 130) { compose.runOnUiThread { nav.query = "wil" } }
+        shot("found")
+    }
 }

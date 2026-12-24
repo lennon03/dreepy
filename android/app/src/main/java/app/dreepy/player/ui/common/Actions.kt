@@ -111,11 +111,11 @@ class Actions(
     // ---------- menus ----------
     private fun playItems(songs: List<Song>) = listOf(
         MenuItem("Play", Ic.PlayerPlay) { play(songs) },
-        MenuItem("Play next") { player.playNext(songs) },
+        MenuItem("Play next") { player.playNext(songs); nav.queued() },
     )
 
     private fun addItem(songs: List<Song>) = MenuItem("Add to playlist", Ic.PlaylistAdd) { nav.addTo = songs.map { it.id } }
-    private fun queueItem(songs: List<Song>) = MenuItem("Add to queue", Ic.Plus) { player.addToQueue(songs) }
+    private fun queueItem(songs: List<Song>) = MenuItem("Add to queue", Ic.Plus) { player.addToQueue(songs); nav.queued() }
     private fun shuffleItem(songs: List<Song>) = MenuItem("Shuffle", Ic.ArrowsShuffle) { shuffle(songs) }
 
     private fun likeItem(songs: List<Song>): MenuItem {

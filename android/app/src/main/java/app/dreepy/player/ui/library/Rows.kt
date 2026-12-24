@@ -1,5 +1,13 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Animatable
+import app.dreepy.player.ui.common.popSpring
+import app.dreepy.player.ui.common.EaseOut
+import app.dreepy.player.ui.common.LocalPace
+import app.dreepy.player.ui.common.ms
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onPlaced
 import app.dreepy.player.ui.common.Anim
@@ -93,14 +101,53 @@ private fun Art(cell: Cell, current: Boolean, px: Int, modifier: Modifier, small
     }
 }
 
+/** What moves about a picked item; each is made only when something changes while it is on screen. */
+private class Marks(val appear: Animatable<Float, AnimationVector1D>?, val pop: Animatable<Float, AnimationVector1D>?, val shrink: Animatable<Float, AnimationVector1D>?)
+
 @Composable
-private fun Mark(on: Boolean, modifier: Modifier = Modifier) {
+private fun marksFor(picked: Boolean?): Marks {
+    val on = LocalMotion.current[Anim.SELECT]
+    val had = remember { booleanArrayOf(picked != null, picked == true) }
+    val appear = remember(picked != null) {
+        val fresh = on && picked != null && !had[0]
+        had[0] = picked != null
+        if (fresh) Animatable(.5f) else null
+    }
+    val change = remember(picked == true) {
+        val changed = on && (picked == true) != had[1]
+        had[1] = picked == true
+        changed
+    }
+    val pop = remember(picked == true) { if (change && picked == true) Animatable(.4f) else null }
+    val shrink = remember(picked == true) { if (change) Animatable(if (picked == true) 1f else PICKED_SIZE) else null }
+    val length = ms(140)
+    val pace = LocalPace.current
+    if (appear != null) LaunchedEffect(appear) { appear.animateTo(1f, tween(length, easing = EaseOut)) }
+    if (pop != null) LaunchedEffect(pop) { pop.animateTo(1f, popSpring(pace, .005f)) }
+    if (shrink != null) LaunchedEffect(shrink) { shrink.animateTo(if (picked == true) PICKED_SIZE else 1f, tween(length, easing = EaseOut)) }
+    return Marks(appear, pop, shrink)
+}
+
+private const val PICKED_SIZE = .92f
+
+@Composable
+private fun Mark(on: Boolean, marks: Marks, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(22.dp).clip(CircleShape).background(if (on) Color(0xFF4DA3FF) else Color(0x88000000))
+        modifier.graphicsLayer {
+            scaleX = marks.appear?.value ?: 1f
+            scaleY = scaleX
+        }.size(22.dp).clip(CircleShape).background(if (on) Color(0xFF4DA3FF) else Color(0x88000000))
             .semantics { contentDescription = if (on) "Picked" else "Not picked" },
         contentAlignment = Alignment.Center,
     ) {
-        if (on) Icon(Ic.Check, size = 14.dp, color = Color.Black)
+        if (on) Icon(
+            Ic.Check,
+            Modifier.graphicsLayer {
+                scaleX = marks.pop?.value ?: 1f
+                scaleY = scaleX
+            },
+            14.dp, Color.Black,
+        )
         else Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0x99000000)))
     }
 }
@@ -170,31 +217,38 @@ fun CellView(
         tiles.add(spot)
         onDispose { tiles.remove(spot) }
     }
+    val marks = marksFor(picked)
+    val shrinks = LocalMotion.current[Anim.SELECT]
+    // a picked tile's cover draws back
+    val shrunk = if (!shrinks || (picked != true && marks.shrink == null)) Modifier else Modifier.graphicsLayer {
+        scaleX = marks.shrink?.value ?: if (picked == true) PICKED_SIZE else 1f
+        scaleY = scaleX
+    }
     when (level) {
         0, 1 -> Box(base) {
             Column(Modifier.fillMaxWidth().padding(4.dp)) {
-                Art(cell, current, if (level == 0) 512 else 256, Modifier.fillMaxWidth().aspectRatio(1f), small = false, spot, tap)
+                Art(cell, current, if (level == 0) 512 else 256, Modifier.fillMaxWidth().aspectRatio(1f).then(shrunk), small = false, spot, tap)
                 if (level == 1) Texts(cell, current, Modifier.fillMaxWidth().height(40.dp).padding(top = 4.dp), 13, 12, spot = spot)
             }
-            if (picked != null) Mark(picked, Modifier.align(Alignment.TopEnd).padding(10.dp))
+            if (picked != null) Mark(picked, marks, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
         2 -> Row(base.height(64.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Art(cell, current, 96, Modifier.size(48.dp), small = true, spot, tap)
             Texts(cell, current, Modifier.weight(1f).padding(start = 14.dp, end = 4.dp), spot = spot)
-            End(cell, picked, onMenu, 44.dp, end)
+            End(cell, picked, onMenu, 44.dp, end, marks)
         }
         else -> Row(base.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Texts(cell, current, Modifier.weight(1f).padding(end = 4.dp), if (level == 4) 14 else 15)
-            End(cell, picked, onMenu.takeIf { level == 3 }, 40.dp, end)
+            End(cell, picked, onMenu.takeIf { level == 3 }, 40.dp, end, marks)
         }
     }
 }
 
 @Composable
-private fun RowScope.End(cell: Cell, picked: Boolean?, onMenu: (() -> Unit)?, size: Dp, end: (@Composable RowScope.() -> Unit)?) {
+private fun RowScope.End(cell: Cell, picked: Boolean?, onMenu: (() -> Unit)?, size: Dp, end: (@Composable RowScope.() -> Unit)?, marks: Marks) {
     when {
         end != null -> end()
-        picked != null -> Mark(picked, Modifier.padding(horizontal = 10.dp))
+        picked != null -> Mark(picked, marks, Modifier.padding(horizontal = 10.dp))
         onMenu != null -> IconBtn(Ic.DotsVertical, "More for ${cell.title}", onMenu, size = size, color = Dreepy.text2)
     }
 }

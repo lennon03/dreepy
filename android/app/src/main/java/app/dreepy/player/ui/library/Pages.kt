@@ -93,9 +93,7 @@ fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
             is Page.Playlist -> PlaylistPage(env, page.id, currentId, playing)
             Page.Liked -> PlaylistPage(env, null, currentId, playing)
         }
-        if (env.nav.selected != null && !env.nav.searchOpen) {
-            SelectionBar(env, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
-        }
+        SelectionBar(env, !env.nav.searchOpen, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
     }
 }
 

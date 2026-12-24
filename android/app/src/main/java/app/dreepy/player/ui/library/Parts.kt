@@ -1,5 +1,17 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.remember
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedVisibility
+import app.dreepy.player.ui.common.EaseOut
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.LocalMotion
 import app.dreepy.player.ui.common.open
 import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
@@ -57,15 +69,31 @@ fun ListActions(env: Env, songs: () -> List<Song>, count: Int) {
 
 /** What to do with the picked songs. */
 @Composable
-fun SelectionBar(env: Env, modifier: Modifier = Modifier) {
-    val selected = env.nav.selected ?: return
-    val songs = selected.values.flatMap { it() }.distinctBy { it.id }
+fun SelectionBar(env: Env, visible: Boolean, modifier: Modifier = Modifier) {
+    val on = LocalMotion.current[Anim.SELECT]
+    val rise = ms(220)
+    val fall = ms(160)
+    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
+    AnimatedVisibility(
+        visible && env.nav.selected != null, modifier,
+        enter = if (on) slideInVertically(tween(rise, easing = EaseOut)) { it + gap } else EnterTransition.None,
+        exit = if (on) slideOutVertically(tween(fall)) { it + gap } else ExitTransition.None,
+    ) { Bar(env) }
+}
+
+@Composable
+private fun Bar(env: Env) {
+    // on its way out it keeps showing what was picked, and does nothing more
+    val last = remember { arrayOf(emptyMap<String, () -> List<Song>>()) }
+    env.nav.selected?.let { last[0] = it }
+    val songs = last[0].values.flatMap { it() }.distinctBy { it.id }
     fun act(run: () -> Unit) {
+        if (env.nav.selected == null) return
         run()
         env.nav.selected = null
     }
     Row(
-        modifier.padding(horizontal = 12.dp).fillMaxWidth().height(52.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(52.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
             .padding(horizontal = 6.dp).semantics { contentDescription = "Selection" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -75,7 +103,7 @@ fun SelectionBar(env: Env, modifier: Modifier = Modifier) {
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         IconBtn(Ic.PlayerPlay, "Play selected", { act { env.act.play(songs) } }, enabled = songs.isNotEmpty())
-        IconBtn(Ic.Menu2, "Add selected to queue", { act { env.act.player.addToQueue(songs) } }, enabled = songs.isNotEmpty())
+        IconBtn(Ic.Menu2, "Add selected to queue", { act { env.act.player.addToQueue(songs); env.nav.queued() } }, enabled = songs.isNotEmpty())
         IconBtn(Ic.PlaylistAdd, "Add selected to playlist", { act { env.nav.addTo = songs.map { it.id } } }, enabled = songs.isNotEmpty())
     }
 }

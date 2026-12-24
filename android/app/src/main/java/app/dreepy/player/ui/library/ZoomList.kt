@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.runtime.mutableFloatStateOf
+import app.dreepy.player.ui.common.Anim
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -42,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -207,9 +208,42 @@ private fun Bubble(text: String, modifier: Modifier) {
     ) { Text(text, color = Dreepy.primaryText, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
 
+/**
+ * The bubble that grows out of the right edge and leaves the way it came; `text` null: away. `y`: where it is, in px,
+ * read in a layer block. The text itself never moves or fades on its own.
+ */
+@Composable
+private fun PopBubble(text: String?, y: () -> Float, modifier: Modifier) {
+    val on = LocalMotion.current[Anim.BUBBLE]
+    val last = remember { arrayOf("") }
+    if (text != null) last[0] = text
+    val t = remember { Animatable(0f) }
+    val into = ms(140)
+    val out = ms(100)
+    LaunchedEffect(text != null, on) {
+        val to = if (text != null) 1f else 0f
+        if (on) t.animateTo(to, tween(if (to == 1f) into else out)) else t.snapTo(to)
+    }
+    val there by remember { androidx.compose.runtime.derivedStateOf { t.value > 0f } }
+    if (text != null || there) Box(
+        modifier.graphicsLayer {
+            translationY = y()
+            if (on) {
+                alpha = t.value
+                scaleX = .8f + .2f * t.value
+                scaleY = scaleX
+                transformOrigin = TransformOrigin(1f, .5f)
+            }
+        },
+    ) { Bubble(last[0], Modifier) }
+}
+
 @Composable
 private fun Letters(letters: List<Letter>, state: LazyGridState, head: Int, modifier: Modifier) {
     var at by remember(letters) { mutableStateOf<Letter?>(null) }
+    var fingerY by remember { mutableFloatStateOf(0f) }
+    val follows = Anim.BUBBLE in LocalMotion.current.chosen
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     BoxWithConstraints(modifier.fillMaxSize()) {
         // as many as fit, evenly thinned
@@ -221,6 +255,7 @@ private fun Letters(letters: List<Letter>, state: LazyGridState, head: Int, modi
                         val first = awaitFirstDown()
                         var change = first
                         while (change.pressed) {
+                            fingerY = change.position.y.coerceIn(0f, size.height.toFloat())
                             val i = (change.position.y / size.height * letters.size).toInt().coerceIn(0, letters.size - 1)
                             if (at != letters[i]) {
                                 at = letters[i]
@@ -241,7 +276,10 @@ private fun Letters(letters: List<Letter>, state: LazyGridState, head: Int, modi
                 }
             }
         }
-        at?.let { Bubble(it.letter, Modifier.align(Alignment.CenterEnd).padding(end = 44.dp)) }
+        if (follows) PopBubble(
+            at?.letter, { (fingerY - 32.dp.toPxOf(density)).coerceIn(0f, maxOf(0f, maxHeight.toPxOf(density) - 64.dp.toPxOf(density))) },
+            Modifier.align(Alignment.TopEnd).padding(end = 44.dp),
+        ) else at?.let { Bubble(it.letter, Modifier.align(Alignment.CenterEnd).padding(end = 44.dp)) }
     }
 }
 
@@ -263,6 +301,14 @@ private fun FastScroll(state: LazyGridState, listing: Listing, head: Int, cols: 
             if (busy) shown = true else { delay(1200); shown = false }
         }
     }
+    val handle = remember { Animatable(0f) }
+    val fades = LocalMotion.current[Anim.BUBBLE]
+    val fadeIn = ms(120)
+    val fadeOut = ms(240)
+    LaunchedEffect(shown, fades) {
+        val to = if (shown) 1f else 0f
+        if (fades) handle.animateTo(to, tween(if (shown) fadeIn else fadeOut)) else handle.snapTo(to)
+    }
     val density = LocalDensity.current
     val run = with(density) { (height - 56.dp).toPx() }.coerceAtLeast(1f)
     val scope = rememberCoroutineScope()
@@ -274,7 +320,7 @@ private fun FastScroll(state: LazyGridState, listing: Listing, head: Int, cols: 
         }
         Box(
             Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (fraction().coerceIn(0f, 1f) * run).roundToInt() + 4.dp.roundToPx()) }
-                .size(28.dp, 48.dp).alpha(if (shown) 1f else 0f).semantics { contentDescription = "Scroll handle" }
+                .size(28.dp, 48.dp).graphicsLayer { alpha = handle.value }.semantics { contentDescription = "Scroll handle" }
                 .pointerInput(listing, run) {
                     detectDragGestures(
                         onDragStart = {
@@ -295,6 +341,8 @@ private fun FastScroll(state: LazyGridState, listing: Listing, head: Int, cols: 
         ) {
             Box(Modifier.padding(end = 4.dp).size(5.dp, 48.dp).clip(RoundedCornerShape(3.dp)).background(if (drag) Dreepy.primary else androidx.compose.ui.graphics.Color(0xFF686871)))
         }
-        if (drag && label.isNotEmpty()) Bubble(label, Modifier.align(Alignment.TopEnd).padding(end = 36.dp).offset { IntOffset(0, finger.roundToInt()) })
+        PopBubble(label.takeIf { drag && it.isNotEmpty() }, { finger }, Modifier.align(Alignment.TopEnd).padding(end = 36.dp))
     }
 }
+
+private fun androidx.compose.ui.unit.Dp.toPxOf(density: androidx.compose.ui.unit.Density): Float = with(density) { toPx() }

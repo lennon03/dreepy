@@ -107,6 +107,14 @@ class Nav(private val store: NavStore = NavStore.None) {
     var addTo by mutableStateOf<List<Long>?>(null)
     var nameBox by mutableStateOf<NameBox?>(null)
     var confirm by mutableStateOf<ConfirmBox?>(null)
+    /** Counts the times something was put in the queue: the queue's tab answers each. */
+    var queuedTimes by mutableStateOf(0)
+        private set
+
+    fun queued() {
+        queuedTimes++
+    }
+
     /** A short line said at the foot (a failure). */
     var message by mutableStateOf<String?>(null)
 

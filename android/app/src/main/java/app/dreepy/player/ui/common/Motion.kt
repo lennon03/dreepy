@@ -30,6 +30,10 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     LYRICS("lyrics", "Lyrics", "The line at hand grows and lights up"),
     WAVE("wave", "Waveform", "Bars grow in, and rise a little under the finger"),
     ROWS("rows", "Queue and playlist rows", "Rows leave, close up and make room"),
+    SELECT("select", "Selection", "The bar rises, marks and ticks pop"),
+    ADDED("added", "Added to queue", "The queue's tab hops and shows a dot"),
+    BUBBLE("bubble", "Scroll bubble", "It grows out of the edge and follows the finger"),
+    SEARCH("search", "Search results", "The first results fade up"),
 }
 
 /** The web app's ease-out. */
