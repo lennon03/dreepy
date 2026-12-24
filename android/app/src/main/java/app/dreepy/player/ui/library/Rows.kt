@@ -1,5 +1,12 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onPlaced
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.LocalMotion
+import app.dreepy.player.ui.common.Launch
+import app.dreepy.player.ui.common.LocalHero
+import app.dreepy.player.ui.common.Hero
 import androidx.compose.foundation.LocalIndication
 import app.dreepy.player.ui.common.press
 import app.dreepy.player.ui.common.pressSource
@@ -52,15 +59,23 @@ import app.dreepy.player.ui.theme.Dreepy
 private val CurrentFill = Color.White.copy(alpha = .08f)
 private val PickedFill = Color(0x2E4DA3FF)
 
+/** A tile's picture, for the page it opens to grow out of. */
+private class Tap(val hero: Hero) {
+    var art: LayoutCoordinates? = null
+}
+
 /** A cover, a symbol or a track's number, with the mark of the song that plays. */
 @Composable
-private fun Art(cell: Cell, current: Boolean, px: Int, modifier: Modifier, small: Boolean, spot: Spot? = null) {
+private fun Art(cell: Cell, current: Boolean, px: Int, modifier: Modifier, small: Boolean, spot: Spot? = null, tap: Tap? = null) {
     val corner = if (cell.round) 1000.dp else if (small) 6.dp else 10.dp
     val tiles = LocalTiles.current
     val flying = if (spot == null || tiles == null) Modifier else Modifier
         .onGloballyPositioned { tiles.placed(spot, it) }
         .graphicsLayer { alpha = if (tiles.hidden(spot)) 0f else 1f }
-    Box(modifier.then(flying), contentAlignment = Alignment.Center) {
+    // where a page would open from; while it is away on the way there or back, it is not drawn here
+    val aimed = if (tap == null) Modifier else Modifier.onPlaced { tap.art = it }
+        .drawWithContent { if (tap.hero.move?.launch?.holder !== tap) drawContent() }
+    Box(modifier.then(flying).then(aimed), contentAlignment = Alignment.Center) {
         val symbol = cell.number != null || cell.icon != null
         if (symbol) {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
@@ -127,10 +142,22 @@ fun CellView(
     modifier: Modifier = Modifier,
     end: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val hero = LocalHero.current
+    val tap = if (hero != null && LocalMotion.current[Anim.PAGES] && level <= 2 && cell.number == null && (cell.art != null || cell.icon != null)) {
+        remember { Tap(hero) }
+    } else null
+    val where = LocalTiles.current
+    val pick = if (tap == null) onPick else {
+        {
+            val from = where?.rect(tap.art)
+            if (from != null) hero!!.aim(Launch(cell.art, cell.icon, cell.round, from, tap))
+            onPick()
+        }
+    }
     val source = pressSource()
     val base = modifier.fillMaxWidth().press(source, if (level <= 1) .97f else .985f).clip(RoundedCornerShape(10.dp))
         .background(if (picked == true) PickedFill else if (current && level >= 2) CurrentFill else Color.Transparent)
-        .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = onPick, onLongClick = onMenu)
+        .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = pick, onLongClick = onMenu)
         .semantics {
             if (picked != null) selected = picked
             if (level == 0) contentDescription = cell.title
@@ -146,13 +173,13 @@ fun CellView(
     when (level) {
         0, 1 -> Box(base) {
             Column(Modifier.fillMaxWidth().padding(4.dp)) {
-                Art(cell, current, if (level == 0) 512 else 256, Modifier.fillMaxWidth().aspectRatio(1f), small = false, spot)
+                Art(cell, current, if (level == 0) 512 else 256, Modifier.fillMaxWidth().aspectRatio(1f), small = false, spot, tap)
                 if (level == 1) Texts(cell, current, Modifier.fillMaxWidth().height(40.dp).padding(top = 4.dp), 13, 12, spot = spot)
             }
             if (picked != null) Mark(picked, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
         2 -> Row(base.height(64.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Art(cell, current, 96, Modifier.size(48.dp), small = true, spot)
+            Art(cell, current, 96, Modifier.size(48.dp), small = true, spot, tap)
             Texts(cell, current, Modifier.weight(1f).padding(start = 14.dp, end = 4.dp), spot = spot)
             End(cell, picked, onMenu, 44.dp, end)
         }

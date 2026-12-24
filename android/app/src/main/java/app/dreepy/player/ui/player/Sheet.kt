@@ -109,6 +109,23 @@ class NowSheet(private val scope: CoroutineScope) {
         moved = 0f
     }
 
+    /** A Back gesture has it, at `to`. */
+    fun peek(to: Float) {
+        scope.launch { value.snapTo(to) }
+    }
+
+    /** The gesture went through: the way down goes on from here. */
+    fun done() {
+        held = false
+    }
+
+    /** The gesture was given up. */
+    fun backUp() {
+        held = false
+        goal = 1f
+        scope.launch { value.animateTo(1f, spring(dampingRatio = 1f, stiffness = 500f / (pace * pace), visibilityThreshold = .001f)) }
+    }
+
     /** `dy`: pixels the finger moved since the last call, down is positive. */
     fun drag(dy: Float) {
         moved += dy

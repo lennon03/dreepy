@@ -155,4 +155,17 @@ class AnimationsTest {
         compose.onAllNodesWithContentDescription("Show cover").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Like").assertCountEquals(1)
     }
+
+    @Test
+    fun aCoverOpensItsPageAndGoesBack() {
+        show()
+        act { nav.openList(ListId.ALBUMS); nav.setZoom("albums", 1) }
+        val title = library.songs.value.first().album
+        frames("page-open", 48, 140) { compose.onAllNodesWithText(title)[0].performClick() }
+        shot("page")
+        assertEquals(1, nav.pages.size)
+        frames("page-back", 48, 140) { compose.runOnUiThread { nav.back() } }
+        assertEquals(0, nav.pages.size)
+        shot("page-left")
+    }
 }

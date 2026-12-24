@@ -1,5 +1,12 @@
 package app.dreepy.player.ui
 
+import androidx.compose.runtime.mutableFloatStateOf
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.peekBack
+import app.dreepy.player.ui.common.LocalDepth
+import app.dreepy.player.ui.common.LocalHero
+import app.dreepy.player.ui.common.HeroCover
+import app.dreepy.player.ui.common.Hero
 import app.dreepy.player.ui.player.LocalTurns
 import app.dreepy.player.ui.player.Turns
 import androidx.activity.compose.BackHandler
@@ -174,6 +181,7 @@ fun Shell(
     BackHandler { if (!nav.back()) onBackground() }
 
     val motion = rememberMotion(prefs)
+    val hero = remember { Hero() }
     val turns = remember { Turns() }
     turns.see(state)
     val tiles = remember { Tiles() }
@@ -214,6 +222,7 @@ fun Shell(
         LocalMotion provides motion,
         LocalTiles provides tiles,
         LocalTurns provides turns,
+        LocalHero provides hero,
     ) {
         CompositionLocalProvider(LocalGround provides rememberGround(state.current, prefs.tint)) {
             val length = ms(320)
@@ -249,6 +258,7 @@ fun Shell(
                         ) {
                             Box(Modifier.fillMaxSize().onPlaced { tiles.anchor = it }) {
                                 Main(env, nav, scan, folders.isEmpty(), currentId, state.playing, hasSong, settingsScreen)
+                                HeroCover(hero)
                             }
                         }
                         if (!typing) Column(
@@ -290,8 +300,18 @@ private fun Main(
 ) {
     val states = rememberSaveableStateHolder()
     val length = ms(260)
+    val hero = LocalHero.current!!
+    val tiles = LocalTiles.current!!
+    val pages = LocalMotion.current[Anim.PAGES]
+    // how far a Back gesture has drawn the first page off the library
+    val drawn = remember { mutableFloatStateOf(0f) }
     Box(Modifier.fillMaxSize()) {
-        LibraryScreen(env, scan, noFolders, currentId, hasSong)
+        Box(
+            Modifier.graphicsLayer {
+                val v = drawn.floatValue
+                alpha = if (v > 0f && v < 1f) .6f + .4f * v else 1f
+            },
+        ) { LibraryScreen(env, scan, noFolders, currentId, hasSong) }
         val settings = nav.settings
         val page = nav.page
         val over: Over? = when {
@@ -299,13 +319,24 @@ private fun Main(
             page != null -> Over.Detail(page, nav.pages.size)
             else -> null
         }
-        // deeper comes in from the right, shallower goes out to it
+        val depth = if (over is Over.Settings) -1 else if (over == null) 0 else nav.pages.size
+        val before = remember { intArrayOf(depth) }
+        val move = remember(depth) {
+            val from = before[0]
+            before[0] = depth
+            if (pages && from >= 0 && depth >= 0) hero.decide(from, depth, tiles) else null
+        }
+        val forth = ms(320)
+        val back = ms(260)
+        LaunchedEffect(move) { if (move != null) hero.run(move, if (move.forward) forth else back) }
+        // deeper comes in from the right, shallower goes out to it; around a flying cover, they fade
         AnimatedContent(
             over,
             Modifier.fillMaxSize(),
             transitionSpec = {
                 val deeper = (targetState?.level ?: 0) >= (initialState?.level ?: 0)
-                if (deeper) slideInHorizontally(tween(length)) { it } togetherWith fadeOut(tween(length))
+                if (move != null) fadeIn(tween(if (move.forward) forth else back)) togetherWith fadeOut(tween(if (move.forward) forth else back))
+                else if (deeper) slideInHorizontally(tween(length)) { it } togetherWith fadeOut(tween(length))
                 else (fadeIn(tween(length)) togetherWith slideOutHorizontally(tween(length)) { it })
             },
             label = "page",
@@ -316,8 +347,23 @@ private fun Main(
                     Modifier.fillMaxSize().background(Dreepy.frame).opaque().padding(bottom = LocalDock.current)
                         .consumeWindowInsets(WindowInsets.navigationBars),
                 ) { key(o.times) { settingsScreen(o.page) { nav.closeSettings() } } }
-                is Over.Detail -> states.SaveableStateProvider("${o.depth}:${o.page}") {
-                    CompositionLocalProvider(LocalSpotLayer provides 1) { DetailPage(env, o.page, currentId, playing) }
+                is Over.Detail -> {
+                    // only the first page shows what lies under it; a deeper one leaves the plain way
+                    val first = o.depth == 1 && nav.pages.size == 1 && !nav.searchOpen && !nav.now && nav.settings == null &&
+                        nav.menu == null && nav.addTo == null && nav.nameBox == null && nav.confirm == null && nav.selected == null && !nav.editing
+                    val peek = peekBack(first, { drawn.floatValue = it }) { nav.back() }
+                    Box(
+                        Modifier.graphicsLayer {
+                            val v = peek.value
+                            translationX = v * .2f * size.width
+                            scaleX = 1f - .08f * v
+                            scaleY = scaleX
+                        },
+                    ) {
+                        states.SaveableStateProvider("${o.depth}:${o.page}") {
+                            CompositionLocalProvider(LocalSpotLayer provides 1, LocalDepth provides o.depth) { DetailPage(env, o.page, currentId, playing) }
+                        }
+                    }
                 }
             }
         }

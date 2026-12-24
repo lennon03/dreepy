@@ -54,6 +54,13 @@ class Tiles {
         spot.shown = visible(art)
     }
 
+    /** Is half of its height in sight? */
+    fun showsHalf(part: LayoutCoordinates): Boolean {
+        val a = anchor
+        if (a == null || !a.isAttached || !part.isAttached) return false
+        return a.localBoundingBoxOf(part, clipBounds = true).height >= part.size.height * .5f
+    }
+
     /** Where a part is, in the shell, whether or not it is clipped. */
     fun rect(part: LayoutCoordinates?): Rect? {
         val a = anchor

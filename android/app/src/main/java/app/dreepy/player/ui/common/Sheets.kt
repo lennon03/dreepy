@@ -1,6 +1,6 @@
 package app.dreepy.player.ui.common
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -81,12 +81,12 @@ fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Com
         enter = slideInVertically(tween(length)) { it },
         exit = slideOutVertically(tween(length)) { it },
     ) {
-        BackHandler(enabled = value != null) { onClose() }
+        val peek = peekBack(value != null) { onClose() }
         val drag = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(
-                Modifier.offset { IntOffset(0, drag.value.roundToInt()) }.fillMaxWidth().heightIn(max = maxHeight * .8f)
+                Modifier.offset { IntOffset(0, drag.value.roundToInt()) }.graphicsLayer { translationY = peek.value * .15f * size.height }.fillMaxWidth().heightIn(max = maxHeight * .8f)
                     .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(Dreepy.elev)
                     .tapAway {}.pointerInput(Unit) {
                         detectVerticalDragGestures(

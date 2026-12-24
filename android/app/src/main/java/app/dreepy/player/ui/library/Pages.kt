@@ -1,5 +1,10 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
+import app.dreepy.player.ui.common.LocalDepth
+import app.dreepy.player.ui.common.LocalTiles
+import app.dreepy.player.ui.common.LocalHero
 import app.dreepy.player.ui.common.LikeStar
 import app.dreepy.player.ui.common.LikeRing
 import app.dreepy.player.ui.common.rememberLike
@@ -128,6 +133,14 @@ private fun Detail(
         derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > with(density) { 330.dp.toPx() } }
     }
     val alpha by animateFloatAsState(if (away) 1f else 0f, tween(160), label = "title")
+    val hero = LocalHero.current
+    val tiles = LocalTiles.current
+    val depth = LocalDepth.current
+    // while the cover flies in, what is under it comes up into place
+    val rise = Modifier.graphicsLayer {
+        val m = hero?.move
+        translationY = if (m != null && m.depth == depth) (1f - hero.t.value) * 16.dp.toPx() else 0f
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
@@ -138,7 +151,13 @@ private fun Detail(
         val on = current && playing
         ZoomList(listing, nav, currentId, Modifier.weight(1f), state, header = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.Start) {
-                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 20.dp).size(240.dp)) { cover() }
+                Box(
+                    Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 20.dp).size(240.dp)
+                        .onGloballyPositioned { if (tiles != null) hero?.placed(depth, it, tiles) }
+                        // the flying picture stands for it
+                        .graphicsLayer { this.alpha = if (hero?.move?.depth == depth) 0f else 1f },
+                ) { cover() }
+                Column(rise) {
                 Text(type, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Toggled)
                 Text(name, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
                 by?.invoke()
@@ -149,7 +168,8 @@ private fun Detail(
                     WideBtn(Modifier.width(52.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), height = 46.dp, tint = if (nav.selected != null) Color(0xFF4DA3FF) else null)
                 }
                 HorizontalDivider(color = Dreepy.border)
-                if (listing.size > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                }
+                if (listing.size > 0) Row(rise, verticalAlignment = Alignment.CenterVertically) {
                     Text(section, Modifier.weight(1f).padding(start = 8.dp, top = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
                     IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) }, size = 40.dp)
                     IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) }, size = 40.dp)

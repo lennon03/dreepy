@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.player
 
+import kotlin.coroutines.cancellation.CancellationException
+import androidx.activity.compose.PredictiveBackHandler
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.Dp
@@ -192,7 +194,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
         Modifier.onGloballyPositioned { artistAt = Rect(it.positionInRoot() - root, it.size.toSize()) }.then(traveller({ artistAt }) { it.artist }),
         Modifier.graphicsLayer { alpha = shown() },
     )
-    if (nav.now) BackHandler { nav.back() }
+    if (nav.now) NowBack(env, sheet)
 
     val queueOpen by rememberUpdatedState(nav.queue)
     val swipe = remember { Swipe() }
@@ -471,6 +473,34 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
 }
 
 
+
+/** Back closes what is on top; drawn by the finger, Now Playing starts down with it. */
+@Composable
+private fun NowBack(env: Env, sheet: NowSheet) {
+    val nav = env.nav
+    if (!LocalMotion.current[Anim.BACK]) {
+        BackHandler { nav.back() }
+        return
+    }
+    PredictiveBackHandler { events ->
+        val whole = { !nav.queue && !nav.adding && nav.menu == null && nav.addTo == null && nav.nameBox == null && nav.confirm == null }
+        var taken = false
+        try {
+            events.collect {
+                if (!taken && whole()) {
+                    sheet.begin()
+                    taken = true
+                }
+                if (taken) sheet.peek(1f - .2f * it.progress)
+            }
+            if (taken) sheet.done()
+            nav.back()
+        } catch (e: CancellationException) {
+            if (taken) sheet.backUp()
+            throw e
+        }
+    }
+}
 
 @Composable
 private fun Foot(icon: Ic, label: String, small: Boolean, on: Boolean = false, text: String = "", onClick: () -> Unit) {

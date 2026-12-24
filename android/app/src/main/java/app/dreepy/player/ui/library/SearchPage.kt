@@ -1,7 +1,8 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.graphics.graphicsLayer
+import app.dreepy.player.ui.common.peekBack
 import app.dreepy.player.ui.common.popFill
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,13 +77,21 @@ fun SearchPage(env: Env, currentId: Long?) {
     val field = remember { FocusRequester() }
     var terms by remember { mutableStateOf(searchTerms(nav.query)) }
     // the search can lie over the settings, whose own Back registered before this one
-    BackHandler { nav.back() }
+    val peek = peekBack(true) { nav.back() }
     LaunchedEffect(Unit) {
         // not after coming back from a result: the keyboard would cover what was found
         if (nav.query.isEmpty()) runCatching { field.requestFocus() }
         snapshotFlow { nav.query }.collectLatest { delay(80); terms = searchTerms(it) }
     }
-    Column(Modifier.fillMaxSize().ground().opaque().statusBarsPadding().imePadding()) {
+    Column(
+        Modifier.fillMaxSize().graphicsLayer {
+            // only when Back would close the search itself
+            val v = if (nav.selected == null && nav.menu == null) peek.value else 0f
+            translationX = v * .2f * size.width
+            scaleX = 1f - .08f * v
+            scaleY = scaleX
+        }.ground().opaque().statusBarsPadding().imePadding(),
+    ) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
             Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = .08f)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
