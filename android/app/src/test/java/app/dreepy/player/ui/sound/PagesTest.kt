@@ -167,4 +167,14 @@ class PagesTest {
         show(taps = arrayOf("Advanced", "▸ Live math"))
         shot("advanced")
     }
+
+    @Test
+    fun animations() {
+        val prefs = UiPrefs.of(ApplicationProvider.getApplicationContext())
+        prefs.animZoom = true
+        show(taps = arrayOf("Animations", "Zoom between list sizes"))
+        org.junit.Assert.assertFalse(prefs.animZoom)
+        shot("animations")
+        prefs.animZoom = true
+    }
 }

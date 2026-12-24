@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import app.dreepy.player.playback.PlayerState
 import app.dreepy.player.playback.Position
@@ -184,6 +186,18 @@ class FlightTest {
         shot("zoom-in-done")
         frames("zoom-out", 32, 128) { compose.runOnUiThread { nav.setZoom("tracks", 2) } }
         assertEquals(2, nav.zoom["tracks"])
+    }
+
+    @Test
+    fun scrollingTheTileAwayBringsTheMiniPlayer() {
+        show()
+        mini().assertDoesNotExist()
+        repeat(3) { compose.onRoot().performTouchInput { swipeUp() } }
+        settle()
+        mini().assertExists()
+        repeat(6) { compose.onRoot().performTouchInput { swipeDown(startY = height * .3f, endY = height * .8f) } }
+        settle()
+        mini().assertDoesNotExist()
     }
 
     @Test
