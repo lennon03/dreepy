@@ -119,7 +119,10 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, scan: ScanStat
                     if (listing.sorts.isNotEmpty()) IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) })
                     IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) })
                 }
-                IconBtn(Ic.Settings, "More", { nav.menu = listOf(MenuItem("Settings", Ic.Settings) { nav.openSettings(SettingsPage.SOUND) }) })
+                IconBtn(Ic.Settings, "More", { nav.menu = listOf(
+                    MenuItem("Settings", Ic.Settings) { nav.openSettings(SettingsPage.SOUND) },
+                    MenuItem("Guide", Ic.Book) { nav.openSettings(SettingsPage.GUIDE) },
+                ) })
             }
         }
         if (scan.running) Text("Scanning ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}", Modifier.padding(start = 20.dp, bottom = 6.dp), fontSize = 12.sp, color = Dreepy.text2)

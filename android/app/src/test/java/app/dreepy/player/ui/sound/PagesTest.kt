@@ -58,6 +58,16 @@ class PagesTest {
         compose.onRoot().captureRoboImage("build/screenshots/sound/$name.png")
     }
 
+    @Test
+    fun theGuideOpensAPageAndGoesBack() {
+        val pages = guidePages(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().assets)
+        assertEquals("Getting started", pages.first().first)
+        show(SettingsPage.GUIDE, "USB DAC")
+        compose.onNodeWithText("Volume safety").assertExists()
+        compose.onNodeWithText("All pages").performClick()
+        compose.onNodeWithText("Troubleshooting").assertExists()
+    }
+
     /** The player's "USB DAC output" enters the settings here. */
     @Test
     fun advancedOpensOnTheUsbOutput() {

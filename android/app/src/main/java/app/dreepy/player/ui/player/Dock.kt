@@ -143,7 +143,7 @@ fun BottomBar(env: Env, hasSong: Boolean) {
         nav.queue -> "queue"
         nav.now -> ""
         nav.searchOpen -> "search"
-        nav.settings != null -> if (nav.settings == SettingsPage.LIBRARY) "" else "sound"
+        nav.settings != null -> if (nav.settings == SettingsPage.LIBRARY || nav.settings == SettingsPage.GUIDE) "" else "sound"
         else -> "library"
     }
     val slides = LocalMotion.current[Anim.TABS]

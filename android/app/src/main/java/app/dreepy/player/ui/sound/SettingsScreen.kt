@@ -38,13 +38,13 @@ import app.dreepy.player.ui.sync.SyncScreen
 import app.dreepy.player.ui.theme.Dreepy
 
 /** Where the settings are entered. */
-enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, ADVANCED }
+enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, ADVANCED, GUIDE }
 
 /** The pages, each with the title over it. */
 enum class Page(val title: String) {
     SOUND("Sound"), LOUDNESS("Loudness"), EAR("Set by ear"), MAGIC("Magic finder"), EQUALIZER("Equalizer"),
     BOOST("Volume boost"), SPATIAL("Spatial audio"), LIBRARY("Library"), EXPORT("Export and reset"), LAB("Loudness lab"),
-    ADVANCED("Advanced"), ABOUT("About"), SYNC("Sync with computer"), ANIMATIONS("Animations"),
+    ADVANCED("Advanced"), ABOUT("About"), SYNC("Sync with computer"), ANIMATIONS("Animations"), GUIDE("Guide"),
 }
 
 /**
@@ -58,6 +58,7 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
         SettingsPage.LOUDNESS -> Page.LOUDNESS
         SettingsPage.LIBRARY -> Page.LIBRARY
         SettingsPage.ADVANCED -> Page.ADVANCED
+        SettingsPage.GUIDE -> Page.GUIDE
     }
     var stack by rememberSaveable(start) { mutableStateOf(first.name) }
     val pages = stack.split(',').map(Page::valueOf)
@@ -106,6 +107,7 @@ private fun PageBody(graph: AppGraph, page: Page, go: (Page) -> Unit) {
         Page.ABOUT -> AboutPage()
         Page.SYNC -> {}
         Page.ANIMATIONS -> AnimationsPage()
+        Page.GUIDE -> GuidePage()
     }
 }
 
