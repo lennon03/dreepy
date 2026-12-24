@@ -355,7 +355,8 @@ private fun Main(
         Box(
             Modifier.graphicsLayer {
                 val v = drawn.floatValue
-                alpha = if (v > 0f && v < 1f) .6f + .4f * v else 1f
+                val m = hero.move
+                alpha = if (m != null && m.depth == 1) 1f - .6f * hero.t.value else if (v > 0f && v < 1f) .6f + .4f * v else 1f
             },
         ) { LibraryScreen(env, scan, noFolders, currentId, hasSong) }
         val settings = nav.settings
@@ -394,10 +395,10 @@ private fun Main(
                         .consumeWindowInsets(WindowInsets.navigationBars),
                 ) { key(o.times) { settingsScreen(o.page) { nav.closeSettings() } } }
                 is Over.Detail -> {
-                    // only the first page shows what lies under it; a deeper one leaves the plain way
-                    val first = o.depth == 1 && nav.pages.size == 1 && !nav.searchOpen && !nav.now && nav.settings == null &&
+                    // the page on top follows the finger; only the first one has the library to show under it
+                    val top = o.depth == nav.pages.size && !nav.searchOpen && !nav.now && nav.settings == null &&
                         nav.menu == null && nav.addTo == null && nav.nameBox == null && nav.confirm == null && nav.selected == null && !nav.editing
-                    val peek = peekBack(first, { drawn.floatValue = it }) { nav.back() }
+                    val peek = peekBack(top, { if (o.depth == 1) drawn.floatValue = it }) { nav.back() }
                     Box(
                         Modifier.graphicsLayer {
                             val v = peek.value

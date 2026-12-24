@@ -7,6 +7,9 @@ import app.dreepy.player.ui.common.Anim
 import app.dreepy.player.ui.common.LocalMotion
 import app.dreepy.player.ui.common.LocalPace
 import app.dreepy.player.ui.common.occurrenceKeys
+import androidx.compose.ui.draw.clipToBounds
+import app.dreepy.player.ui.common.peekBack
+import app.dreepy.player.ui.common.LeavingRow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import app.dreepy.player.ui.common.LocalDepth
@@ -300,7 +303,12 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
     val list = rememberLazyListState()
     val reorder = rememberReorder(list)
     val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
-    Column(Modifier.fillMaxSize().ground().opaque().statusBarsPadding()) {
+    val peek = peekBack(nav.menu == null && nav.confirm == null && nav.nameBox == null) { nav.back() }
+    Column(Modifier.fillMaxSize().graphicsLayer {
+        translationX = peek.value * .2f * size.width
+        scaleX = 1f - .08f * peek.value
+        scaleY = scaleX
+    }.ground().opaque().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.X, "Done editing", { nav.back() })
             Text("Editing $name", Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -315,12 +323,12 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
         if (rows.isEmpty()) Text("No songs.", Modifier.fillMaxWidth().padding(24.dp), color = Dreepy.text2)
         val keys = remember(rows) { occurrenceKeys(rows.map { it.song.id }) }
         val rowsMove = LocalMotion.current[Anim.ROWS]
-        val leave = ms(160)
         val pace = LocalPace.current
+        Box(Modifier.fillMaxSize().clipToBounds()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalDock.current)) {
             itemsIndexed(rows, key = { i, _ -> keys[i] }) { i, r ->
                 val place = if (!rowsMove) Modifier else Modifier.animateItem(
-                    fadeInSpec = null, fadeOutSpec = tween(leave),
+                    fadeInSpec = null, fadeOutSpec = null,
                     placementSpec = if (reorder.quiet) null else snapSpring(pace, IntOffset(1, 1)),
                 )
                 Box(place.reorderRow(reorder, i).then(if (reorder.from == i) Modifier.background(Dreepy.bg3) else Modifier.ground())) {
@@ -332,6 +340,12 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
                     })
                 }
             }
+        }
+        if (rowsMove) LeavingRow(keys, rows, rows.size, list) { r ->
+            Box(Modifier.ground()) {
+                CellView(Cell(r.song.title, r.song.artist, art = r.song, pick = {}), 2, current = false, picked = null, onPick = {}, onMenu = null, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
         }
     }
 }

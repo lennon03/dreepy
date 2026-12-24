@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import app.dreepy.player.ui.common.EaseOut
@@ -128,56 +134,69 @@ fun SearchPage(env: Env, currentId: Long?) {
             }
         }
         HorizontalDivider(color = Dreepy.border)
-        val results = remember(terms, nav.filter, env) {
-            if (terms.isEmpty()) null else env.data.search(terms.joinToString(" "), if (nav.filter != null) Int.MAX_VALUE else 30)
-        }
-        val sorts = nav.sorts
-        val alone = remember(results, nav.filter, sorts) {
-            val r = results ?: return@remember null
-            val l = env.listings
-            when (nav.filter) {
-                Kind.TRACKS -> l.songListing("search:tracks", "Tracks", r.songs, app.dreepy.player.library.SongSort.TITLE, false, "No results")
-                Kind.ALBUMS -> l.albumListing("search:albums", "Albums", r.albums, 2, "No results")
-                Kind.ARTISTS -> l.artistListing("search:artists", "Artists", r.artists, "No results")
-                Kind.PLAYLISTS -> l.playlistListing("search:playlists", r.playlists)
-                null -> null
-            }
-        }
-        // the first results after an empty field come up as one block, another filter fades in; typing changes them at once
+        // the first results after an empty field come up as one block, another filter crossfades; typing changes them at once
         val eases = LocalMotion.current[Anim.SEARCH]
-        val has = results != null
-        val was = remember { arrayOf<Any?>(has, nav.filter) }
-        val arrive = remember(has, nav.filter) {
-            val first = has && was[0] == false
-            val other = has && was[1] != nav.filter
+        val has = terms.isNotEmpty()
+        val was = remember { booleanArrayOf(has) }
+        val arrive = remember(has) {
+            val first = has && !was[0]
             was[0] = has
-            was[1] = nav.filter
-            if (eases && (first || other)) Animatable(0f) to first else null
+            if (eases && first) Animatable(0f) else null
         }
         val firstMs = ms(160)
         val otherMs = ms(120)
-        LaunchedEffect(arrive) { arrive?.first?.animateTo(1f, tween(if (arrive.second) firstMs else otherMs, easing = EaseOut)) }
+        LaunchedEffect(arrive) { arrive?.animateTo(1f, tween(firstMs, easing = EaseOut)) }
         Box(
             Modifier.weight(1f).graphicsLayer {
-                val a = arrive?.first?.value ?: 1f
+                val a = arrive?.value ?: 1f
                 alpha = a
-                translationY = if (arrive?.second == true) (1f - a) * 8.dp.toPx() else 0f
+                translationY = (1f - a) * 8.dp.toPx()
             },
         ) {
-            if (alone != null && alone.size > 0) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
-                        Heading(alone.title, Modifier.weight(1f))
-                        IconBtn(Ic.Selector, "Sort", { focus.clearFocus(); nav.menu = sortMenu(env, alone) }, size = 40.dp)
-                        IconBtn(Ic.LayoutGrid, "View", { focus.clearFocus(); nav.menu = viewMenu(env, alone) }, size = 40.dp)
-                    }
-                    ListActions(env, alone.songs, alone.size)
-                    ZoomList(alone, nav, currentId, Modifier.weight(1f), rememberLazyGridState())
-                }
-            } else Grouped(env, results, currentId)
+            AnimatedContent(
+                nav.filter, Modifier.fillMaxSize(),
+                transitionSpec = {
+                    if (eases) fadeIn(tween(otherMs, easing = EaseOut)) togetherWith fadeOut(tween(otherMs))
+                    else EnterTransition.None togetherWith ExitTransition.None
+                },
+                label = "filter",
+            ) { filter -> Results(env, terms, filter, currentId) }
             SelectionBar(env, true, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
         }
     }
+}
+
+/** What was found, under one filter (the one that leaves keeps its own while it fades). */
+@Composable
+private fun Results(env: Env, terms: List<String>, filter: Kind?, currentId: Long?) {
+    val nav = env.nav
+    val focus = LocalFocusManager.current
+    val results = remember(terms, filter, env) {
+        if (terms.isEmpty()) null else env.data.search(terms.joinToString(" "), if (filter != null) Int.MAX_VALUE else 30)
+    }
+    val sorts = nav.sorts
+    val alone = remember(results, filter, sorts) {
+        val r = results ?: return@remember null
+        val l = env.listings
+        when (filter) {
+            Kind.TRACKS -> l.songListing("search:tracks", "Tracks", r.songs, app.dreepy.player.library.SongSort.TITLE, false, "No results")
+            Kind.ALBUMS -> l.albumListing("search:albums", "Albums", r.albums, 2, "No results")
+            Kind.ARTISTS -> l.artistListing("search:artists", "Artists", r.artists, "No results")
+            Kind.PLAYLISTS -> l.playlistListing("search:playlists", r.playlists)
+            null -> null
+        }
+    }
+    if (alone != null && alone.size > 0) {
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
+                Heading(alone.title, Modifier.weight(1f))
+                IconBtn(Ic.Selector, "Sort", { focus.clearFocus(); nav.menu = sortMenu(env, alone) }, size = 40.dp)
+                IconBtn(Ic.LayoutGrid, "View", { focus.clearFocus(); nav.menu = viewMenu(env, alone) }, size = 40.dp)
+            }
+            ListActions(env, alone.songs, alone.size)
+            ZoomList(alone, nav, currentId, Modifier.weight(1f), rememberLazyGridState())
+        }
+    } else Box(Modifier.fillMaxSize()) { Grouped(env, results, currentId) }
 }
 
 @Composable

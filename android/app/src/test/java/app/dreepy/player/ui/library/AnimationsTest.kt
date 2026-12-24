@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -187,6 +188,43 @@ class AnimationsTest {
         act { nav.openSearch() }
         frames("search", 130) { compose.runOnUiThread { nav.query = "wil" } }
         shot("found")
+    }
+
+    @Test
+    fun aSwipeUpDrawsTheQueueInWithTheFinger() {
+        show()
+        act { nav.openNow() }
+        fun up(by: Float, release: Boolean = true) = compose.onNodeWithContentDescription("Now Playing").performTouchInput {
+            down(Offset(centerX, height * .6f))
+            repeat(10) { moveBy(Offset(0f, -by / 10)) }
+            advanceEventTime(500) // held still: no fling
+            if (release) up()
+        }
+        up(30f) // too short: back to the cover
+        settle()
+        assertEquals(false, nav.queue)
+        up(400f, release = false)
+        compose.waitForIdle()
+        assertEquals(true, nav.queue) // the queue is there under the finger before it is let go
+        shot("queue-half-drawn")
+        compose.onNodeWithContentDescription("Now Playing").performTouchInput { up() }
+        settle()
+        assertEquals(true, nav.queue)
+    }
+
+    @Test
+    fun aRemovedQueueRowSlidesOut() {
+        show()
+        act { nav.openNow(); nav.queue = true }
+        val at = player.state.value.index
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { player.removeAt(at + 1) }
+        compose.mainClock.advanceTimeBy(48)
+        compose.onNodeWithTag("leaving").assertExists()
+        shot("row-leaving")
+        compose.mainClock.autoAdvance = true
+        settle()
+        compose.onNodeWithTag("leaving").assertDoesNotExist()
     }
 
     private fun allSwitches(on: Boolean) = app.dreepy.player.ui.common.Anim.entries.forEach { prefs.set(it, on) }

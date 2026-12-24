@@ -42,6 +42,12 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
+import app.dreepy.player.ui.common.Launch
+import app.dreepy.player.ui.common.LocalTiles
+import app.dreepy.player.ui.common.LocalHero
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -144,8 +150,15 @@ private fun Front(env: Env, hasSong: Boolean) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current)) {
         items(ListId.entries, key = { it.name }) { l ->
             val source = pressSource()
+            // Liked is a page: its star grows into the page's header
+            val opens = l == ListId.LIKED && LocalMotion.current[Anim.PAGES]
+            val hero = LocalHero.current
+            val tiles = LocalTiles.current
+            val star = remember { arrayOfNulls<LayoutCoordinates>(1) }
             Row(
                 Modifier.fillMaxWidth().height(54.dp).press(source, .985f).clickable(source, LocalIndication.current) {
+                    val from = if (opens) tiles?.rect(star[0]) else null
+                    if (from != null) hero?.aim(Launch(null, l.icon, false, from, star))
                     when (l) {
                         ListId.LIKED -> nav.go(Page.Liked)
                         ListId.QUEUE -> nav.openQueue(hasSong)
@@ -155,7 +168,13 @@ private fun Front(env: Env, hasSong: Boolean) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                Icon(l.icon, size = 24.dp)
+                Icon(
+                    l.icon,
+                    // away while it flies
+                    if (opens) Modifier.onPlaced { star[0] = it }.drawWithContent { if (hero?.move?.launch?.holder !== star) drawContent() }
+                    else Modifier,
+                    24.dp,
+                )
                 Box(Modifier.weight(1f).height(54.dp).padding(end = 20.dp)) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Text(l.label, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Medium)

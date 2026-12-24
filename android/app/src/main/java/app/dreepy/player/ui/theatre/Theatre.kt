@@ -2,7 +2,6 @@ package app.dreepy.player.ui.theatre
 
 import android.app.Activity
 import android.graphics.Bitmap
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -31,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -54,6 +54,7 @@ import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.common.LocalMotion
 import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.peekBack
 import app.dreepy.player.ui.common.rememberCover
 import app.dreepy.player.ui.player.LocalTurns
 import app.dreepy.player.ui.player.LyricsPanel
@@ -102,12 +103,15 @@ private fun Immersive() {
 fun Theatre(env: Env, state: PlayerState, history: List<Song>, position: () -> Position, volume: PlayerVolume, prefs: UiPrefs) {
     val t = state.current ?: return
     val nav = env.nav
-    BackHandler(nav.menu == null && nav.addTo == null && nav.nameBox == null && nav.confirm == null && !nav.adding) { nav.theatre = false }
+    val peek = peekBack(nav.menu == null && nav.addTo == null && nav.nameBox == null && nav.confirm == null && !nav.adding) { nav.theatre = false }
     Immersive()
     val moves = LocalMotion.current[Anim.THEATRE]
     val color by animateColorAsState(themeColor(t), tween(if (moves) ms(450) else 0), label = "theatre")
     Box(
-        Modifier.fillMaxSize().background(color)
+        Modifier.fillMaxSize().graphicsLayer {
+            scaleX = 1f - .08f * peek.value
+            scaleY = scaleX
+        }.background(color)
             // nothing under it is touched
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
             .displayCutoutPadding().padding(TheatreLayout.INSET.dp).semantics { contentDescription = "Theatre mode" },

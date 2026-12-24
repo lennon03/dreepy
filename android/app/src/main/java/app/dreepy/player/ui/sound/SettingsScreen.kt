@@ -1,6 +1,6 @@
 package app.dreepy.player.ui.sound
 
-import androidx.activity.compose.BackHandler
+import app.dreepy.player.ui.common.peekBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -28,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,11 +69,19 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
     fun back() { if (pages.size > 1) stack = pages.dropLast(1).joinToString(",") { it.name } else onBack() }
     EarSession.attach(androidx.compose.ui.platform.LocalContext.current)
     var confirm by remember { mutableStateOf<Confirm?>(null) }
-    BackHandler { back() }
+    // the page follows a Back gesture; the next one starts where it belongs
+    val peek = peekBack(true) { back() }
+    LaunchedEffect(stack) { peek.snapTo(0f) }
     CompositionLocalProvider(LocalConfirm provides { confirm = it }) {
         Surface(Modifier.fillMaxSize(), color = Dreepy.frame, contentColor = Dreepy.text) {
             if (page == Page.SYNC) SyncScreen(graph, ::back)
-            else Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            else Column(
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationX = peek.value * .2f * size.width
+                    scaleX = 1f - .08f * peek.value
+                    scaleY = scaleX
+                }.statusBarsPadding(),
+            ) {
                 Header(page.title, ::back)
                 // a scroll position of its own for every page
                 key(page) {

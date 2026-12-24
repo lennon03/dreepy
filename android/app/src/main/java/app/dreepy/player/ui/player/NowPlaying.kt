@@ -68,6 +68,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -207,7 +209,12 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     val k = remember { Animatable(want) }
     val opening = ms(300)
     val closing = ms(240)
-    LaunchedEffect(want, trade) {
+    // a swipe up from the cover draws the queue in with it, over 240 dp; let go too early, it goes back
+    var pulled by remember { mutableStateOf(false) }
+    val pulling = rememberUpdatedState(trade && mode == "art")
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(want, trade, pulled) {
+        if (pulled) return@LaunchedEffect
         if (!trade) k.snapTo(want) else k.animateTo(want, tween(if (want == 1f) opening else closing, easing = EaseOut))
     }
     val traded = { if (trade) k.value else want }
@@ -423,17 +430,27 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 val velocity = VelocityTracker()
                 var total = 0f
                 var moving = false
+                var pull = false
                 detectVerticalDragGestures(
-                    onDragStart = { velocity.resetTracking(); total = 0f; moving = false },
+                    onDragStart = { velocity.resetTracking(); total = 0f; moving = false; pull = false },
                     onDragEnd = {
                         val vy = velocity.calculateVelocity().y
-                        if (moving) {
+                        if (pull) {
+                            if (!(total < -60.dp.toPx() || vy < -500.dp.toPx())) nav.queue = false
+                            pulled = false
+                        } else if (moving) {
                             if (!sheet.release(vy)) nav.closeNow()
                         } else if (queueOpen) {
                             if (total > 60.dp.toPx() || vy > 500.dp.toPx()) nav.closeQueue()
                         } else if (total < -60.dp.toPx() || vy < -500.dp.toPx()) nav.queue = true
                     },
-                    onDragCancel = { if (moving) sheet.release(0f) },
+                    onDragCancel = {
+                        if (moving) sheet.release(0f)
+                        if (pull) {
+                            nav.queue = false
+                            pulled = false
+                        }
+                    },
                 ) { change, dy ->
                     velocity.addPosition(change.uptimeMillis, change.position)
                     change.consume()
@@ -441,8 +458,17 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                         moving = true
                         sheet.begin()
                     }
+                    if (!moving && !pull && total == 0f && dy < 0 && !queueOpen && pulling.value) {
+                        pull = true
+                        pulled = true
+                        nav.queue = true
+                    }
                     total += dy
                     if (moving) sheet.drag(dy)
+                    if (pull) {
+                        val to = (-total / 240.dp.toPx()).coerceIn(0f, 1f)
+                        scope.launch { k.snapTo(to) }
+                    }
                 }
             }
             .semantics { contentDescription = "Now Playing" },

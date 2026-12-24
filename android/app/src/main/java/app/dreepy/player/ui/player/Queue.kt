@@ -1,9 +1,8 @@
 package app.dreepy.player.ui.player
 
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.animation.core.tween
 import app.dreepy.player.ui.common.snapSpring
-import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.LeavingRow
 import app.dreepy.player.ui.common.LocalPace
 import app.dreepy.player.ui.common.occurrenceKeys
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -120,7 +120,6 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
     val coming = remember(state.queue, state.index, state.shuffle, state.heard) { comingUp(state) }
     val comingKeys = remember(coming) { occurrenceKeys(coming.map { it.song.id }) }
     val rowsMove = LocalMotion.current[Anim.ROWS]
-    val leave = ms(160)
     val pace = LocalPace.current
     // the list's rows above the "Queue" heading
     val above = if (past.isNotEmpty()) past.size + 1 else 0
@@ -142,6 +141,7 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
         BoxWithConstraints(Modifier.weight(1f)) {
             // room to scroll the history away however short the queue is
             val spare = (maxHeight - ROW * (coming.size + 2)).coerceAtLeast(0.dp)
+            val drawn: List<Any> = remember(comingKeys) { comingKeys.map { "c$it" } }
             LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp), state = list) {
                 if (past.isNotEmpty()) {
                     item(key = "history") { Heading("History", "Clear history", true) { player.clearHistory() } }
@@ -159,7 +159,7 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
                 }
                 itemsIndexed(coming, key = { n, _ -> "c${comingKeys[n]}" }) { n, c ->
                     val place = if (!rowsMove) Modifier else Modifier.animateItem(
-                        fadeInSpec = null, fadeOutSpec = tween(leave),
+                        fadeInSpec = null, fadeOutSpec = null,
                         placementSpec = if (reorder.quiet) null else snapSpring(pace, IntOffset(1, 1)),
                     )
                     SongRow(
@@ -186,6 +186,11 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
                     }
                 }
                 item(key = "spare") { Spacer(Modifier.height(spare)) }
+            }
+            if (rowsMove) Box(Modifier.fillMaxSize().padding(top = 4.dp).clipToBounds()) {
+                LeavingRow(drawn, coming, state.queue.size, list) { c ->
+                    SongRow(c.song, "${c.song.artist} • ${fmtTime(c.song.durationSec)}", {}, null)
+                }
             }
         }
     }
