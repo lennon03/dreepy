@@ -11,12 +11,29 @@
 </div>
 
 > [!IMPORTANT]
-> **A native rewrite is under way: see [docs/next/NATIVE.md](docs/next/NATIVE.md). It replaces the rule below wherever they differ.**
+> **Native apps are under way and replace the old "no desktop app" rule: see [docs/next/NATIVE.md](docs/next/NATIVE.md).** The web version below stays until both apps are finished.
 
-> [!IMPORTANT]
-> **THE DESKTOP APP (THE WINDOW APP, `Dreepy.exe` / AppImage) HAS BEEN REMOVED FROM THIS REPOSITORY. DO NOT BRING IT BACK AND DO NOT ADD DESKTOP-APP CODE.**
-> **THE PRODUCT IS: THE PWA (WEB VERSION) + THE CHROME EXTENSION + THE HELPER, AND THE ANDROID APP (THE PWA'S OWN PAGES IN CAPACITOR, NOT A DESKTOP APP).**
-> **AGENTS AND CONTRIBUTORS: TARGET THE PWA, THE EXTENSION, THE HELPER AND THE ANDROID APP ONLY.**
+## Native apps (in progress)
+
+### Desktop
+
+A patch on [Hummingbird](https://github.com/hummingbird-player/hummingbird), in [`desktop/`](desktop/). Pictures from Linux, with made-up music.
+
+![Desktop: albums](desktop/screenshots/player-album-grid.png)
+
+| Lyrics and queue | Equalizer |
+|---|---|
+| ![Desktop: lyrics and queue](desktop/screenshots/player-lyrics.png) | ![Desktop: Dreepy equalizer settings](desktop/screenshots/desktop-equalizer.png) |
+
+### Android
+
+A Kotlin app, in [`android/`](android/). Made-up music.
+
+| Albums | Now playing | Lyrics | Sound |
+|---|---|---|---|
+| <img src="android/screenshots/albums.png" width="200" alt="Android: albums"> | <img src="android/screenshots/now-playing.png" width="200" alt="Android: now playing"> | <img src="android/screenshots/lyrics.png" width="200" alt="Android: lyrics"> | <img src="android/screenshots/sound.png" width="200" alt="Android: sound settings"> |
+
+## Web version
 
 ![The album grid](docs/screenshots/albums.webp)
 
