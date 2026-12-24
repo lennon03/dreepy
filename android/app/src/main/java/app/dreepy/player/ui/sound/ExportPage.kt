@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.open
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -101,7 +102,7 @@ fun ExportPage(graph: AppGraph) {
         SetRow("All settings", sub = problem.ifEmpty { null }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { import.launch(arrayOf("application/json", "application/octet-stream", "text/*")) }) { Text("Import") }
-                OutlinedButton(onClick = { export.launch("Dreepy settings ${java.time.LocalDate.now()}.json") }) { Text("Export") }
+                OutlinedButton(onClick = { export.open(context, "Dreepy settings ${java.time.LocalDate.now()}.json") }) { Text("Export") }
             }
         }
         Divider()

@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.open
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,15 +48,15 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
     // asked before adding and scanning; both go on without it
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         missing = graph.library.mediaPermission()
-        if (then == "add") tree.launch(null) else if (missing == null || then == "scan") graph.library.rescan()
+        if (then == "add") tree.open(context, null) else if (missing == null || then == "scan") graph.library.rescan()
     }
     fun after(what: String) {
         then = what
         val permission = graph.library.mediaPermission()
-        if (permission != null) ask.launch(permission) else if (what == "add") tree.launch(null) else graph.library.rescan()
+        if (permission != null) ask.launch(permission) else if (what == "add") tree.open(context, null) else graph.library.rescan()
     }
     SectionTitle("Folders", "Your files stay on this device.") {
-        OutlinedButton(onClick = { files.launch(SONG_TYPES) }, Modifier.padding(end = 8.dp)) { Text("Add songs") }
+        OutlinedButton(onClick = { files.open(context, SONG_TYPES) }, Modifier.padding(end = 8.dp)) { Text("Add songs") }
         Button(onClick = { after("add") }) { Text("Add folders") }
     }
     Card {

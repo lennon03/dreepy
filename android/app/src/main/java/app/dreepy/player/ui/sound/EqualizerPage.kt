@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.open
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -156,7 +157,7 @@ fun EqualizerPage(graph: AppGraph) {
             OutlinedButton(enabled = d >= 0 && EqHistory.canRedo(), onClick = { graph.sound.update { EqHistory.redo(it) }; depth++ }) { Text("Redo") }
             OutlinedButton(onClick = { import.launch(arrayOf("text/*", "application/octet-stream")) }) { Text("Import") }
             OutlinedButton(onClick = {
-                export.launch("${s.profiles.firstOrNull { it.id == s.profileId }?.name ?: "Fixed"} EQ.txt")
+                export.open(context, "${s.profiles.firstOrNull { it.id == s.profileId }?.name ?: "Fixed"} EQ.txt")
             }) { Text("Export") }
             OutlinedButton(enabled = bands.isNotEmpty(), onClick = {
                 confirm(Confirm("Reset bands", "Remove all EQ bands from this profile?", "Reset") { bands { emptyList() } })

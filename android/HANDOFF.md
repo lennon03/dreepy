@@ -8,6 +8,7 @@ All parts are written and pushed: the Rust core through UniFFI, library, playbac
 a driver over upstream's unchanged code), settings screens, main screens, phone sync.
 At code `6f4a796`: debug and release (R8) builds pass, 206 JVM tests pass with none skipped, `lintDebug` has no errors.
 The release APK is not signed.
+Since then: single songs can be added; a system with no file picker gets a message instead of a crash (seen on the emulator).
 
 ## Not tested
 **Nothing has run on a phone, an emulator or a DAC.** All checks are JVM and Robolectric, with fakes where Android's own

@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.open
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -107,7 +108,7 @@ fun GearCard(graph: AppGraph, now: Now) {
         SetRow("Target") { Pick("Target", options("target", g.targetCurveId), g.targetCurveId, { id -> gear { it.copy(targetCurveId = id) } }) }
         Divider()
         SetRow("Import a file", sub = message.ifEmpty { "A frequency response, as CSV or text" }) {
-            OutlinedButton(onClick = { pick.launch(arrayOf("text/*", "application/octet-stream")) }) { Text("Choose file") }
+            OutlinedButton(onClick = { pick.open(context, arrayOf("text/*", "application/octet-stream")) }) { Text("Choose file") }
         }
         Segments(listOf("iem" to name, "target" to "Target"), importKind, { importKind = it }, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
         Divider()

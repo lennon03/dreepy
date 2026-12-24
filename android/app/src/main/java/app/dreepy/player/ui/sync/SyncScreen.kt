@@ -2,6 +2,7 @@
 // and the computer's page does the rest.
 package app.dreepy.player.ui.sync
 
+import app.dreepy.player.ui.common.open
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -152,7 +153,7 @@ fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
         },
         onAllow = {
             val tree = Uri.parse(folder!!.uri)
-            pick.launch(DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
+            pick.open(context, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
         },
         onBack = onBack,
     )

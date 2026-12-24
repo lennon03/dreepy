@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.open
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -122,7 +123,7 @@ fun SpatialPage(graph: AppGraph) {
         }
         Divider()
         SetRow("Your own head", sub = "A SOFA file (SimpleFreeFieldHRIR)") {
-            OutlinedButton(enabled = !checking, onClick = { sofa.launch(arrayOf("*/*")) }) { Text(if (checking) "Checking…" else "Load .sofa") }
+            OutlinedButton(enabled = !checking, onClick = { sofa.open(context, arrayOf("*/*")) }) { Text(if (checking) "Checking…" else "Load .sofa") }
         }
         if (mode != "stereo") {
             Divider()
@@ -170,7 +171,7 @@ fun RoomRows(graph: AppGraph) {
         Switch(room.enabled, { graph.room.setEnabled(it) }, enabled = room.name != null, modifier = Modifier.semantics { contentDescription = "Room file" })
     }
     androidx.compose.foundation.layout.Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { pick.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("Load file") }
+        OutlinedButton(onClick = { pick.open(context, arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("Load file") }
         if (room.name != null) TextButton(onClick = { graph.room.remove() }) { Text("Remove") }
     }
     if (problem.isNotEmpty()) Note(problem, Dreepy.error, Modifier.padding(horizontal = 16.dp))

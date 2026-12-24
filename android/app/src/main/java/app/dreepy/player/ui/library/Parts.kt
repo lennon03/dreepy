@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.library
 
+import app.dreepy.player.ui.common.open
+import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -91,10 +93,11 @@ fun viewMenu(env: Env, l: Listing): Menu =
 /** Asks for the media index's permission (both ways go on), then for a folder. */
 @Composable
 fun rememberFolderPicker(library: Library): () -> Unit {
+    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? -> uri?.let(library::addFolder) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { picker.launch(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { picker.open(context, null) }
     return {
         val missing = library.mediaPermission()
-        if (missing != null) permission.launch(missing) else picker.launch(null)
+        if (missing != null) permission.launch(missing) else picker.open(context, null)
     }
 }
