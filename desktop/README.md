@@ -36,6 +36,7 @@ hook lines, so a failing one is a matter of putting the line in its new place.
 | `04-volume-replaygain` | `device_controller.rs`, `thread.rs` | the volume, the song and its ReplayGain |
 | `05-settings-window` | `ui/settings.rs` | the Dreepy page |
 | `06-test-access` | `playback.rs`, `playback/tests.rs` | lets our tests use their engine harness |
+| `07-sidebar-graph` | `ui/library/sidebar.rs` | the boost picture at the bottom of the sidebar |
 
 The dependency on `core/` is added by `build.sh` with `cargo add`, so upstream's `Cargo.toml` needs no patch. Upstream's
 output and bit-perfect code are unchanged.

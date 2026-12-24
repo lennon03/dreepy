@@ -491,6 +491,7 @@ fn map_step(
                         .border_color(rgba(LINE))
                         .rounded(px(8.0))
                         .child(NumField {
+                            placeholder: "",
                             id: format!("dreepy-ear-exact-{id}").into(),
                             value,
                             min: range.0 - 6.0,

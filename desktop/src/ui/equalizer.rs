@@ -163,6 +163,7 @@ fn toolbar(v: &View, cx: &mut App) -> impl IntoElement {
     let (can_undo, can_redo) = (history.can_undo(), history.can_redo());
     let greyed = |on: bool, b: gpui::AnyElement| div().when(!on, |d| d.opacity(0.4)).child(b);
     let preamp = NumField {
+        placeholder: "",
         id: "dreepy-eq-preamp".into(),
         value: s.preamp_db,
         min: -20.0,
@@ -401,6 +402,7 @@ fn bands(v: &View) -> impl IntoElement {
                             .w_full()
                             .child(stepper("down", "−", -0.1))
                             .child(div().flex_1().min_w_0().child(NumField {
+                                placeholder: "",
                                 id: id("gain"),
                                 value: gain,
                                 min: -MAX_GAIN,
@@ -413,6 +415,7 @@ fn bands(v: &View) -> impl IntoElement {
                     ),
             )
             .child(boxed(NumField {
+                placeholder: "",
                 id: id("freq"),
                 value: f.freq,
                 min: 20.0,
@@ -422,6 +425,7 @@ fn bands(v: &View) -> impl IntoElement {
                 set: Rc::new(move |to, cx| band(cx, i, |f| f.freq = to)),
             }))
             .child(NumField {
+                placeholder: "",
                 id: id("q"),
                 value: f.q,
                 min: 0.1,

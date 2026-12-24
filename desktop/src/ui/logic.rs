@@ -658,6 +658,41 @@ pub fn ease_share(before: &[(String, f64)], after: &[(String, f64)]) -> f64 {
     })
 }
 
+/// The dB the sidebar picture's scale must reach above its line, and (in the smaller room under it) below: 12 at least,
+/// in steps of 6. `base` and `top`: the line and the top, % from the top.
+pub fn graph_span(total: &[f64], base: f64, top: f64) -> f64 {
+    let up = total.iter().copied().fold(0.0, f64::max);
+    let down = total.iter().map(|d| -d).fold(0.0, f64::max);
+    let need = f64::max(up, down * (base - top) / (100.0 - base - top));
+    f64::max(12.0, (need / 6.0 - 0.01).ceil() * 6.0)
+}
+
+/// The groups' colours at one frequency, each weighed by how much it does there. `at`: (0xRRGGBB, dB).
+pub fn group_mix(at: &[(u32, f64)]) -> u32 {
+    let weight = |db: f64| db.abs().powi(4);
+    let sum: f64 = at.iter().map(|a| weight(a.1)).sum();
+    if sum <= 1e-9 {
+        return at.first().map_or(0, |a| a.0);
+    }
+    [16u32, 8, 0].iter().fold(0, |mixed, &shift| {
+        let part: f64 = at
+            .iter()
+            .map(|a| weight(a.1) * f64::from((a.0 >> shift) & 0xff))
+            .sum();
+        mixed | (((part / sum).round() as u32) << shift)
+    })
+}
+
+/// "+4.2 dB", "0 dB", "-3 dB".
+pub fn signed_amount(db: f64) -> String {
+    let v = if db.abs() < 0.05 {
+        0.0
+    } else {
+        round_to(db, 1)
+    };
+    format!("{}{} dB", if v > 0.0 { "+" } else { "" }, v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -837,5 +872,17 @@ mod tests {
         assert_eq!(undo.apply(&after).groups, before.groups);
         after.groups[0].filters[0].gain_db = 4.0;
         assert!(!undo.possible(&after));
+    }
+
+    #[test]
+    fn the_sidebar_picture_scales_and_colours() {
+        assert_eq!(graph_span(&[0.0, 9.0], 68.0, 4.0), 12.0);
+        assert_eq!(graph_span(&[13.0], 68.0, 4.0), 18.0);
+        assert_eq!(graph_span(&[-9.0], 68.0, 4.0), 24.0);
+        assert_eq!(group_mix(&[(0xff0000, 6.0), (0x0000ff, 0.0)]), 0xff0000);
+        assert_eq!(group_mix(&[(0xff0000, 3.0), (0x0000ff, 3.0)]), 0x800080);
+        assert_eq!(signed_amount(4.24), "+4.2 dB");
+        assert_eq!(signed_amount(0.01), "0 dB");
+        assert_eq!(signed_amount(-3.0), "-3 dB");
     }
 }

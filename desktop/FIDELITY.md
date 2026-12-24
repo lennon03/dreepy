@@ -102,7 +102,11 @@ Screenshots `*-magic*.png`, `*-spatial.png`, `*-export.png`.
 - [~] No on / off switch for the room file (remove it instead)
 - [ ] Loudness lab page (the lab is not wired into desktop playback)
 
-## To do
+## Sidebar picture (`SidebarVisual`, `BoostGraph`)
 
-- [ ] `web/player/BoostGraph.svelte`: the sidebar picture of the player, not a settings graph; it needs a new hook in
-      upstream's sidebar (a patch), which this folder of work does not change
+Screenshots `*-sidebar.png`.
+
+- [x] The boost over the frequencies at the bottom of the sidebar, in the groups' colours, with each group's amount; the
+      scale grows at once and goes back after a while; flat with the reason when the boost is off, muted or silent; a click
+      opens the Dreepy page
+- [~] Hidden while Dreepy is off or the sidebar is collapsed; no other visualisers to choose

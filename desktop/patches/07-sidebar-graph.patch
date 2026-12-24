@@ -1,0 +1,25 @@
+diff --git a/src/ui/library/sidebar.rs b/src/ui/library/sidebar.rs
+index fc42a13..17796cc 100644
+--- a/src/ui/library/sidebar.rs
++++ b/src/ui/library/sidebar.rs
+@@ -107,6 +107,10 @@ impl Sidebar {
+ 
+ impl Render for Sidebar {
+     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++        let graph = crate::dreepy::ui::sidebar_graph(_window, cx, |cx| {
++            use crate::ui::settings::{SettingsSectionKind, open_settings_window_with_section};
++            open_settings_window_with_section(cx, SettingsSectionKind::Dreepy);
++        });
+         let theme = cx.global::<Theme>();
+         let current_view = self.nav_model.read(cx).current();
+         let two_column = cx
+@@ -287,7 +291,8 @@ impl Render for Sidebar {
+                             )
+                         })
+                     }),
+-            );
++            )
++            .children(graph);
+ 
+         if collapsed {
+             div()

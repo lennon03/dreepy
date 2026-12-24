@@ -429,6 +429,7 @@ fn param(g: &VolumeGroup, p: &ParamSpec, still: bool) -> impl IntoElement {
         set: Rc::new(move |to, _, cx| dragged(to, cx)),
     };
     let exact = NumField {
+        placeholder: "",
         id: format!("{name}-exact").into(),
         value,
         min: p.min,
@@ -612,6 +613,7 @@ fn filters(g: &VolumeGroup, gains: bool) -> impl IntoElement {
         let row = columns(
             kind.into_any_element(),
             boxed(NumField {
+                placeholder: "",
                 id: key("freq"),
                 value: f.freq,
                 min: 10.0,
@@ -621,6 +623,7 @@ fn filters(g: &VolumeGroup, gains: bool) -> impl IntoElement {
                 set: set(|f, v| f.freq = v),
             }),
             boxed(NumField {
+                placeholder: "",
                 id: key("q"),
                 value: f.q,
                 min: 0.1,
@@ -630,6 +633,7 @@ fn filters(g: &VolumeGroup, gains: bool) -> impl IntoElement {
                 set: set(|f, v| f.q = v),
             }),
             boxed(NumField {
+                placeholder: "",
                 id: key("gain"),
                 value: f.gain_db,
                 min: -MAX_GAIN,

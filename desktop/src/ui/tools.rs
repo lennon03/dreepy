@@ -122,6 +122,7 @@ fn field(
                         .border_color(rgba(LINE))
                         .rounded(px(8.0))
                         .child(NumField {
+                            placeholder: example(key),
                             id: format!("dreepy-magic-{key}-{}", v.settings.profile_id).into(),
                             value,
                             min: range.0,
@@ -136,6 +137,18 @@ fn field(
                 )
                 .child(hint(unit)),
         )
+}
+
+/// What each number usually is, as the web version writes it in the empty box.
+fn example(key: &str) -> &'static str {
+    match key {
+        "max" => "e.g. 118",
+        "sens" => "e.g. 121",
+        "mw" => "e.g. 106",
+        "ohm" => "e.g. 32",
+        "vrms" => "e.g. 1",
+        _ => "",
+    }
 }
 
 /// dB/mW into an impedance, as dB/Vrms.
@@ -376,6 +389,7 @@ fn magic(v: &View, cx: &mut App) -> impl IntoElement {
                                     .border_color(rgba(LINE))
                                     .rounded(px(8.0))
                                     .child(NumField {
+                                        placeholder: "",
                                         id: "dreepy-magic-ref".into(),
                                         value: reference,
                                         min: 30.0,

@@ -189,6 +189,8 @@ pub struct NumField {
     pub max: f64,
     pub step: f64,
     pub decimals: i32,
+    /// Shown dim while there is no number.
+    pub placeholder: &'static str,
     pub set: Rc<dyn Fn(f64, &mut App)>,
 }
 
@@ -270,6 +272,7 @@ impl RenderOnce for NumField {
             max,
             step,
             decimals,
+            placeholder,
             set,
         } = self;
         let first = set.clone();
@@ -290,7 +293,8 @@ impl RenderOnce for NumField {
                     });
                 },
             );
-            let input = TextInput::new(cx, focus.clone(), None, None, Some(handler));
+            let hint = (!placeholder.is_empty()).then(|| placeholder.into());
+            let input = TextInput::new(cx, focus.clone(), None, hint, Some(handler));
             let typing = cx.subscribe(&input, |f: &mut Field, _, _: &String, cx| f.typing(cx));
             let blur = cx.on_blur(&focus, window, |f: &mut Field, _, cx| f.done(cx));
             Field {
@@ -313,7 +317,10 @@ impl RenderOnce for NumField {
             }
             (f.input.clone(), f.focus.clone())
         });
-        let content = input.read(cx).content.clone();
+        let mut content = input.read(cx).content.clone();
+        if content.is_empty() {
+            content = placeholder.into(); // room for it
+        }
         let style = window.text_style();
         let run = TextRun {
             len: content.len(),

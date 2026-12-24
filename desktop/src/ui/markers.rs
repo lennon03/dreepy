@@ -236,6 +236,7 @@ fn list(v: &View, cx: &mut App) -> AnyElement {
                 .border_color(rgba(LINE))
                 .rounded(px(8.0))
                 .child(NumField {
+                    placeholder: "",
                     id: format!("dreepy-marker-{}-{}", m.id, in_db).into(),
                     value,
                     min,
@@ -401,6 +402,7 @@ fn list(v: &View, cx: &mut App) -> AnyElement {
                 .border_color(rgba(LINE))
                 .rounded(px(8.0))
                 .child(NumField {
+                    placeholder: "",
                     id: format!("dreepy-low-margin-{in_db}").into(),
                     value: margin.0,
                     min: 0.0,

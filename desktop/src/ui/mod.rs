@@ -19,9 +19,11 @@ mod page;
 mod preview;
 pub(super) mod room;
 mod session;
+mod sidebar_graph;
 mod sound;
 mod tools;
 mod track;
 mod widgets;
 
 pub use page::DreepySettings;
+pub use sidebar_graph::sidebar_graph;

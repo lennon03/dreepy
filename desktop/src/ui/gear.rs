@@ -102,6 +102,7 @@ fn number(
                 .border_color(rgba(LINE))
                 .rounded(px(8.0))
                 .child(NumField {
+                    placeholder: "",
                     id: id.into(),
                     value,
                     min,
