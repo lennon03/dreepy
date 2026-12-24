@@ -1,12 +1,18 @@
 name: Desktop (Windows)
 
-# Builds Dreepy for desktop on Windows and keeps the program as a download of the run. Run by hand, or by changing this
-# file (so it can be started from a branch before it is on main).
+# Builds Dreepy for desktop on Windows and keeps the program as a download of the run. Runs when what goes into the program
+# changes, or by hand.
 on:
   workflow_dispatch:
   push:
     branches: ['claude/zealous-goodall-yu2615']
-    paths: ['.github/workflows/desktop-windows.yml']
+    paths:
+      - '.github/workflows/desktop-windows.yml'
+      - 'core/**'
+      - 'desktop/build.sh'
+      - 'desktop/upstream.env'
+      - 'desktop/patches/**'
+      - 'desktop/src/**'
 
 permissions:
   contents: read
