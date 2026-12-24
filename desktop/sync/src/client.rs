@@ -16,7 +16,7 @@ use std::{
 use serde_json::Value;
 
 pub const PHONE_PORT: u16 = 47800;
-const MAX_ANSWER: u64 = 16 * 1024 * 1024;
+const MAX_ANSWER: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trouble {

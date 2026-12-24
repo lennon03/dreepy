@@ -527,18 +527,19 @@ fn an_orphaned_copy_on_the_phone_is_recognised_without_memory() {
     fs::create_dir_all(&phone_dir).unwrap();
     let mut computer = Computer::new(&root, Side::Computer);
     let c = computer.folder.clone();
-    put(&c, "tone.flac", &data("tone.flac"));
+    put(&c, "Album/tone.flac", &data("tone.flac"));
     let Some(phone) = start_phone(&phone_dir, false) else {
         return;
     };
     computer.sync(&phone, |c| c.default_choice());
-    assert_eq!(names(&phone_dir), ["tone.opus"]);
-    fs::remove_file(c.join("tone.flac")).unwrap();
+    assert_eq!(names(&phone_dir), ["Album/tone.opus"]);
+    fs::remove_dir_all(c.join("Album")).unwrap();
     fs::remove_file(root.join("data/sync-memory.json")).unwrap();
     // it is fetched, seen to be a copy and thrown away, once
     let out = computer.sync(&phone, |c| c.default_choice());
     assert_eq!(out.to_computer, 0);
-    assert_eq!(names(&c), Vec::<String>::new());
+    // not even the folder it was fetched into is left
+    assert_eq!(fs::read_dir(&c).unwrap().count(), 0);
     computer.nothing_to_do(&phone);
     fs::remove_dir_all(&root).unwrap();
 }

@@ -94,17 +94,6 @@ fn field(id: &'static str, first: &str, window: &mut Window, cx: &mut App) -> En
         .clone()
 }
 
-fn boxed(input: Entity<Textbox>) -> Div {
-    div()
-        .w_full()
-        .px(px(8.0))
-        .py(px(5.0))
-        .border_1()
-        .border_color(rgba(LINE))
-        .rounded(px(6.0))
-        .child(input)
-}
-
 fn connect(
     prefs: &Prefs,
     folders: &[PathBuf],
@@ -192,8 +181,8 @@ fn connect(
             "On the phone: Settings, Library, Sync with a computer. Type what it shows.",
         ))
         .children(choose)
-        .child(row("Phone's address", boxed(address)))
-        .child(row("Code", boxed(code)))
+        .child(row("Phone's address", address))
+        .child(row("Code", code))
         .children(error.map(|e| text(e.to_string()).text_color(gpui::rgb(0xd0605e))))
         .child(
             line().child(primary("dreepy-sync-connect", "Connect", move |_, cx| {

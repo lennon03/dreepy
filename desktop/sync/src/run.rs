@@ -385,7 +385,8 @@ impl Session {
         p: &mut Progress,
         on_progress: &mut dyn FnMut(&Progress),
     ) -> anyhow::Result<Option<(String, bool)>> {
-        let (dir, name) = files::folder_for(&self.setup.folder, &t.to)?;
+        // the temporary files go before the folders made for them
+        let (dir, name, _made) = files::folder_for(&self.setup.folder, &t.to)?;
         let mut answer = self.client.get(&t.path)?;
         if answer.length != t.size {
             bail!("the file changed meanwhile");
@@ -414,7 +415,7 @@ impl Session {
             let copy = files::Temp(files::temp_name(&dir));
             self.encode(&temp.0, &t.path, &copy.0)?;
             let size = fs::metadata(&copy.0)?.len();
-            let (_, opus_name) = files::folder_for(&self.setup.folder, opus)?;
+            let (_, opus_name, _) = files::folder_for(&self.setup.folder, opus)?;
             files::put_in_place(&copy, &dir, &opus_name, false)?;
             self.memory.made.insert(
                 Memory::made_key(Side::Computer, opus),

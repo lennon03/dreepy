@@ -174,8 +174,21 @@ impl Drop for Temp {
     }
 }
 
+/// Folders that were made for a file: removed again when dropped, if nothing was put in them.
+#[derive(Default)]
+pub struct Made(Vec<PathBuf>);
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        for dir in self.0.iter().rev() {
+            // only an empty folder can be removed
+            let _ = fs::remove_dir(dir);
+        }
+    }
+}
+
 /// The folder a file of `path` goes into, made if needed.
-pub fn folder_for(root: &Path, path: &str) -> anyhow::Result<(PathBuf, String)> {
+pub fn folder_for(root: &Path, path: &str) -> anyhow::Result<(PathBuf, String, Made)> {
     if !safe_path(path) || kind_of(path).is_none() {
         bail!("this file name is not allowed");
     }
@@ -185,6 +198,7 @@ pub fn folder_for(root: &Path, path: &str) -> anyhow::Result<(PathBuf, String)> 
     let mut parts: Vec<&str> = path.split('/').collect();
     let name = parts.pop().unwrap_or_default();
     let mut dir = root.to_path_buf();
+    let mut made = Made::default();
     for part in parts {
         dir = match entry(&dir, part)? {
             Some(there) if there.is_dir() => there,
@@ -192,6 +206,7 @@ pub fn folder_for(root: &Path, path: &str) -> anyhow::Result<(PathBuf, String)> 
             None => {
                 let new = dir.join(part);
                 fs::create_dir(&new)?;
+                made.0.push(new.clone());
                 new
             }
         };
@@ -208,7 +223,7 @@ pub fn folder_for(root: &Path, path: &str) -> anyhow::Result<(PathBuf, String)> 
             }
         }
     }
-    Ok((dir, name.to_string()))
+    Ok((dir, name.to_string(), made))
 }
 
 /// Gives `temp` the name `name` in `dir`. Nothing is replaced unless `replace`; a replaced file keeps the name it had.
@@ -299,7 +314,7 @@ mod tests {
         size: u64,
         replace: bool,
     ) -> anyhow::Result<PathBuf> {
-        let (dir, name) = folder_for(root, path)?;
+        let (dir, name, _made) = folder_for(root, path)?;
         let temp = receive(&dir, &mut &body[..], size, &mut |_| {})?;
         put_in_place(&temp, &dir, &name, replace)
     }
@@ -311,6 +326,7 @@ mod tests {
         fs::write(root.join("Album/Song.flac"), "old").unwrap();
         // cut off, or longer than announced
         assert!(write(&root, "album/new.flac", b"abc", 5, false).is_err());
+        assert!(write(&root, "new/deep/x.flac", b"abc", 5, false).is_err());
         assert!(write(&root, "album/new.flac", b"abcdef", 5, false).is_err());
         assert!(write(&root, "album/song.flac", b"ab", 5, true).is_err());
         assert_eq!(names(&root), ["Album"]);
