@@ -18,7 +18,7 @@ An upstream Hummingbird update must be quick to take.
 - Settings are pages in their settings window, built from their UI components.
 - No Chrome tab capture, no Equalizer APO, no EasyEffects, no helper: audio is processed inside the player only.
 - The boost follows the app's volume control. (Android follows the phone volume.)
-- Keep Atmos playback (OpenJOC, see `vendor/openjoc` and THIRD_PARTY.md).
+- Keep Atmos playback with the normal native OpenJOC library from upstream, unpatched. Never use `vendor/openjoc` (our patched WebAssembly build for the web version) in the new apps.
 
 ## Dropped
 - The 3D spatial visualiser.
