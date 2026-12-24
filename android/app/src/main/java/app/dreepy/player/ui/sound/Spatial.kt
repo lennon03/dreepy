@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import app.dreepy.player.ui.head.HeadTracker
 import app.dreepy.player.ui.common.open
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -141,6 +143,13 @@ fun SpatialPage(graph: AppGraph) {
         Note(failed, Dreepy.error)
         if (id !in heads.ready) TextButton(onClick = { choose(picked) }) { Text("Try again") }
     } else if (songs.isNotEmpty() && songs.none { it.spatial }) Text("There are no Atmos songs in your library yet.", Modifier.padding(4.dp), style = Hint)
+    var tracking by rememberSaveable { mutableStateOf(false) }
+    Card {
+        SetRow("Head tracking with the computer", sub = "This phone on your head tells the computer which way you face") {
+            OutlinedButton(onClick = { tracking = true }, modifier = Modifier.semantics { contentDescription = "Head tracking" }) { Text("Open") }
+        }
+    }
+    if (tracking) HeadTracker { tracking = false }
     SectionTitle("Stereo songs", "Also Atmos songs played as Stereo.")
     Card { RoomRows(graph) }
 }

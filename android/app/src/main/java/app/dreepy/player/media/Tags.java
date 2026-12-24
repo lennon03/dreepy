@@ -71,7 +71,8 @@ public final class Tags {
 
     private static boolean isGain(String name) {
         String n = name.toUpperCase(Locale.ROOT);
-        return n.startsWith("REPLAYGAIN_") || n.startsWith("R128_");
+        // DREEPY_*: what the computer writes into a compressed copy (docs/next/SYNC_AND_HEAD.md)
+        return n.startsWith("REPLAYGAIN_") || n.startsWith("R128_") || n.startsWith("DREEPY_");
     }
 
     private void gain(String name, String v) {

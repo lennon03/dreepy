@@ -57,6 +57,8 @@ data class SongTags(
     val trackNo: Int?, val discNo: Int?, val year: Int?, val genre: String?, val composer: String?,
     val durationSec: Double, val spatial: Boolean, val trackGainDb: Double?, val albumGainDb: Double?, val trackPeak: Double?,
     val hasPicture: Boolean, val channels: Int?, val sampleRate: Int?, val bits: Int?,
+    /** The loudness and true peak the computer measured, from a compressed copy it made: both or neither. */
+    val loudnessLufs: Double? = null, val truePeakDb: Double? = null,
 )
 
 private val LUFS = Regex("""^\s*(-\d+(?:\.\d*)?)\s*LUFS\s*$""", RegexOption.IGNORE_CASE)
@@ -72,6 +74,10 @@ fun tagsOf(raw: RawTags, fileTitle: String, ext: String): SongTags {
         .firstNotNullOfOrNull { LUFS.find(it.second)?.groupValues?.get(1)?.toDouble() }?.let { -18 - it } ?: 0.0
     fun moved(gain: Double?) = gain?.let { round2(it + toReference) }
     val artist = raw.artist?.ifEmpty { null } ?: raw.albumArtist?.ifEmpty { null } ?: "Unknown Artist"
+    // written together by the computer into the copies it makes, so the song is not measured again here
+    val lufs = number("DREEPY_LOUDNESS_LUFS")
+    val truePeak = number("DREEPY_PEAK_DB")
+    val measured = lufs != null && truePeak != null
     return SongTags(
         title = raw.title?.ifEmpty { null } ?: fileTitle,
         artist = artist,
@@ -87,6 +93,7 @@ fun tagsOf(raw: RawTags, fileTitle: String, ext: String): SongTags {
         hasPicture = raw.picture,
         channels = raw.channels.takeIf { it > 0 },
         sampleRate = raw.sampleRate, bits = raw.bits,
+        loudnessLufs = lufs.takeIf { measured }, truePeakDb = truePeak.takeIf { measured },
     )
 }
 

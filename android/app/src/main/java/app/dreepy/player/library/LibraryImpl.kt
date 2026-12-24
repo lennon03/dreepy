@@ -604,6 +604,12 @@ class LibraryImpl internal constructor(
             picture = tags.hasPicture
             format = ext
             spatial = tags.spatial
+            if (tags.loudnessLufs != null) {
+                loudness = tags.loudnessLufs
+                trackGain = Math.round((-18 - tags.loudnessLufs) * 100) / 100.0
+                peakDb = tags.truePeakDb
+                measured = true
+            }
             addedAt = was?.addedAt ?: now()
             plays = was?.plays ?: 0
             playedAt = was?.playedAt

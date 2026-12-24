@@ -18,6 +18,7 @@ is not the same as a phone. Unit tests load the host build of the core through J
 | `usb/` | USB DAC output: the bit-perfect mixer route and the driver | `playback/UsbOutput.kt` |
 | `sound/` | the core's settings, saved; the level (`SoundStore.live`); the phone's volume; head models; the room file | `SoundStore.kt`, `HeadModels.kt`, `RoomStore.kt` |
 | `sync/` | phone sync over Wi-Fi: SafTree (storage), PhoneApp (the answers to `SyncServer.java`), SyncSession (the server while `ui/sync` is in front) | |
+| `head/`, `ui/head/` | the phone as a head tracker for the computer: UDP (`docs/next/SYNC_AND_HEAD.md`) and the motion sensor | |
 | `ui/` | Compose screens | |
 | `AppGraph.kt` | one of each, made once | |
 

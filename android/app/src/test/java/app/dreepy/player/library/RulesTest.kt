@@ -63,6 +63,15 @@ class RulesTest {
     }
 
     @Test
+    fun aCompressedCopyBringsItsMeasuredLoudness() {
+        val both = tagsOf(RawTags(gains = listOf("DREEPY_LOUDNESS_LUFS" to "-9.5", "DREEPY_PEAK_DB" to "-0.2")), "f", "opus")
+        assertEquals(-9.5, both.loudnessLufs!!, 0.0)
+        assertEquals(-0.2, both.truePeakDb!!, 0.0)
+        val one = tagsOf(RawTags(gains = listOf("DREEPY_LOUDNESS_LUFS" to "-9.5")), "f", "opus")
+        assertEquals(null, one.loudnessLufs)
+    }
+
+    @Test
     fun tagGainsMoveToTheReferenceAndR128Converts() {
         val t = tagsOf(RawTags(gains = listOf("REPLAYGAIN_TRACK_GAIN" to "-9.12 dB", "REPLAYGAIN_REFERENCE_LOUDNESS" to "-23 LUFS")), "file", "flac")
         assertEquals(-4.12, t.trackGainDb!!, 1e-9)
