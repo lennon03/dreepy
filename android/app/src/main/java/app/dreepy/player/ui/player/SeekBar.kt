@@ -181,7 +181,8 @@ fun SeekBar(
     val lift = remember { Animatable(0f) }
     val pace = LocalPace.current
     val up = ms(140)
-    val taken = scrub != null
+    // only the taking and the letting go are watched here, not every move of the finger
+    val taken by remember(song.id) { derivedStateOf { scrub != null } }
     LaunchedEffect(taken, motion) {
         if (!motion[Anim.WAVE]) lift.snapTo(0f)
         else if (taken) lift.animateTo(1f, tween(up, easing = EaseOut))

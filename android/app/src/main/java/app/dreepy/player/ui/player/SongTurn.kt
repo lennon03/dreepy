@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -173,10 +174,13 @@ fun SongTurn(
     val pace = LocalPace.current
     val before = remember { arrayOf(song) }
     val turn = remember(song.id) {
-        val from = before[0]
-        val held = swipe != null && swipe.id == from.id && swipe.x != 0f
-        if (from.id == song.id || motion.still || (!motion[Anim.SONG] && !held)) null
-        else Turn(from, turns.way, if (held) swipe!!.x else 0f, if (held) swipe!!.speed else 0f)
+        // not watched: the finger's place changes every frame and only the layers care
+        Snapshot.withoutReadObservation {
+            val from = before[0]
+            val held = swipe != null && swipe.id == from.id && swipe.x != 0f
+            if (from.id == song.id || motion.still || (!motion[Anim.SONG] && !held)) null
+            else Turn(from, turns.way, if (held) swipe!!.x else 0f, if (held) swipe!!.speed else 0f)
+        }
     }
     before[0] = song
     LaunchedEffect(turn) {

@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.runtime.CompositionLocalProvider
+import app.dreepy.player.ui.common.LocalFlinging
 import androidx.compose.runtime.mutableFloatStateOf
 import app.dreepy.player.ui.common.Anim
 import androidx.compose.animation.core.Animatable
@@ -148,8 +150,9 @@ fun ZoomList(
         }
     }
 
+    val flinging = remember(state) { { state.isScrollInProgress } }
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds().then(pinch)) {
-        LazyVerticalGrid(
+        CompositionLocalProvider(LocalFlinging provides flinging) { LazyVerticalGrid(
             GridCells.Fixed(cols),
             Modifier.fillMaxSize().graphicsLayer {
                 val z = zoom.value
@@ -174,7 +177,7 @@ fun ZoomList(
                 )
             }
             footer?.invoke(this)
-        }
+        } }
         if (letters != null) Letters(letters, state, head, Modifier.align(Alignment.TopEnd).padding(bottom = bottom))
         else FastScroll(state, listing, head, cols, maxHeight - bottom)
     }

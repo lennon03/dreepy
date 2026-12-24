@@ -1,5 +1,10 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import app.dreepy.player.ui.common.EaseOut
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.LocalMotion
 import androidx.compose.foundation.LocalIndication
 import app.dreepy.player.ui.common.press
 import app.dreepy.player.ui.common.pressSource
@@ -171,7 +176,16 @@ private fun Empty(env: Env, scan: ScanState) {
         shown = true
     }
     if (!shown) return
-    Column(Modifier.fillMaxSize().padding(bottom = LocalDock.current), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    // once: it comes up into place
+    val up = remember { Animatable(0f) }
+    val eases = LocalMotion.current[Anim.MESSAGES]
+    val length = ms(200)
+    LaunchedEffect(Unit) { if (eases) up.animateTo(1f, tween(length, easing = EaseOut)) }
+    val arrive = if (!eases) Modifier else Modifier.graphicsLayer {
+        alpha = up.value
+        translationY = (1f - up.value) * 12.dp.toPx()
+    }
+    Column(Modifier.fillMaxSize().then(arrive).padding(bottom = LocalDock.current), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Text(if (scan.running) "Scanning your music..." else "No music yet.", fontSize = 14.sp, color = Dreepy.text2)
         if (!scan.running) WideBtn(onClick = add, icon = Ic.CirclePlus, text = "Add Folders", primary = true, height = 44.dp)
         Text(

@@ -1,5 +1,6 @@
 package app.dreepy.player.ui
 
+import app.dreepy.player.ui.common.EaseOut
 import androidx.compose.runtime.mutableFloatStateOf
 import app.dreepy.player.ui.common.Anim
 import app.dreepy.player.ui.common.peekBack
@@ -265,7 +266,7 @@ fun Shell(
                             Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().padding(top = 6.dp, bottom = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            nav.message?.let { Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp), color = Dreepy.error, fontSize = 13.sp) }
+                            MessageBox(nav.message)
                             if (hasSong) MiniSlot(env, state, sheet, wanted && !leaving, motion.miniSlide)
                             BottomBar(env, hasSong)
                         }
@@ -277,6 +278,28 @@ fun Shell(
             }
         }
     }
+}
+
+/** The short line at the foot. It rises in and fades out, keeping its words while it goes. */
+@Composable
+private fun MessageBox(message: String?) {
+    val box: @Composable (String) -> Unit = {
+        Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp), color = Dreepy.error, fontSize = 13.sp)
+    }
+    if (!LocalMotion.current[Anim.MESSAGES]) {
+        message?.let { box(it) }
+        return
+    }
+    val last = remember { arrayOf("") }
+    if (message != null) last[0] = message
+    val rise = ms(200)
+    val fall = ms(140)
+    val from = with(LocalDensity.current) { 12.dp.roundToPx() }
+    AnimatedVisibility(
+        message != null,
+        enter = fadeIn(tween(rise, easing = EaseOut)) + slideInVertically(tween(rise, easing = EaseOut)) { from },
+        exit = fadeOut(tween(fall)),
+    ) { box(last[0]) }
 }
 
 /** What lies over the library: the settings or a detail page, and the search over those. */

@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.common
 
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -210,6 +214,28 @@ fun rememberCover(song: Song?, px: Int): ImageBitmap? {
     return state.value
 }
 
+/** Whether a list is flying past: covers that arrive then do not fade. */
+val LocalFlinging = compositionLocalOf<() -> Boolean> { { false } }
+
+/** Fades in a cover that was not in memory when it was first asked for. Nothing at all for one that was. */
+@Composable
+private fun coverFade(song: Song?, px: Int, there: Boolean): Modifier {
+    val library = LocalLibrary.current
+    val late = remember(song?.id, px) { song != null && song.hasArt && library != null && library.coverNow(song, px) == null }
+    if (!late) return Modifier
+    val t = remember(song?.id, px) { Animatable(0f) }
+    val flying = LocalFlinging.current
+    val length = ms(140)
+    LaunchedEffect(t, there) {
+        if (!there) return@LaunchedEffect
+        if (flying()) t.snapTo(1f) else t.animateTo(1f, tween(length))
+    }
+    return Modifier.graphicsLayer {
+        alpha = t.value
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }
+}
+
 /** A song's cover, or a symbol while it has none. Sized by `modifier`; `px` is the size asked of the library. */
 @Composable
 fun Cover(
@@ -229,8 +255,9 @@ fun Cover(
             else listOf(512, 256, 96).firstNotNullOfOrNull { library.coverNow(song, it) }?.asImageBitmap()
         }
     val shape = RoundedCornerShape(corner)
+    val fade = if (LocalMotion.current[Anim.COVERS]) coverFade(song, px, image != null) else Modifier
     Box(modifier.clip(shape).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
-        if (image != null) Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        if (image != null) Image(image, null, Modifier.matchParentSize().then(fade), contentScale = ContentScale.Crop)
         else Icon(fallback, size = fallbackSize, color = Dreepy.textOff)
     }
 }

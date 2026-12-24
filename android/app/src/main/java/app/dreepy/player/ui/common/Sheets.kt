@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.common
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -107,9 +108,18 @@ fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Com
 }
 
 @Composable
-private fun PickRow(label: String, icon: Ic?, onClick: () -> Unit, color: Color = Dreepy.text, end: String = "") {
+private fun PickRow(label: String, icon: Ic?, onClick: () -> Unit, color: Color = Dreepy.text, end: String = "", shake: Boolean = false) {
+    // "press again": two shakes of the head
+    val at = remember { Animatable(0f) }
+    val shakes = LocalMotion.current[Anim.MESSAGES]
+    val quarter = ms(25)
+    LaunchedEffect(shake) {
+        if (shake && shakes) {
+            for (to in floatArrayOf(4f, -4f, 4f, -4f, 0f)) at.animateTo(to, tween(if (to == 0f) quarter else quarter * 2, easing = LinearEasing))
+        }
+    }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.graphicsLayer { translationX = at.value * density }.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -141,6 +151,7 @@ private fun MenuSheet(nav: Nav) {
                         }
                     },
                     color = if (armed === item) Dreepy.error else Dreepy.text,
+                    shake = armed === item,
                 )
             }
         }
