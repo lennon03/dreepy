@@ -104,6 +104,19 @@ class GesturesTest {
     }
 
     @Test
+    fun aShortPinchGoesBackAndTheStepsAreTheWebs() {
+        assertEquals(Pinch(1, .8f), pinchStep(1.4f, 2).let { it.copy(p = Math.round(it.p * 100) / 100f) })
+        assertEquals(Pinch(3, 1f), pinchStep(.5f, 2))
+        assertEquals(Pinch(0, 0f), pinchStep(1.4f, 0))
+        show()
+        act { nav.openList(ListId.TRACKS) }
+        compose.onRoot().performTouchInput(pinch(100f, 108f)) // hardly apart
+        settle()
+        assertEquals(2, nav.zoom["tracks"] ?: 2)
+        assertTrue(player.calls.isEmpty())
+    }
+
+    @Test
     fun theLettersJump() {
         show()
         act { nav.openList(ListId.TRACKS) }

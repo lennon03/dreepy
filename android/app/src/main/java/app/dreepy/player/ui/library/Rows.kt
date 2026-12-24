@@ -64,6 +64,9 @@ import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.theme.Dreepy
 
+/** The parts of a cell that travel on their own between two densities. */
+class CellMorph(val cover: Modifier, val words: Modifier)
+
 private val CurrentFill = Color.White.copy(alpha = .08f)
 private val PickedFill = Color(0x2E4DA3FF)
 
@@ -188,6 +191,8 @@ fun CellView(
     onMenu: (() -> Unit)?,
     modifier: Modifier = Modifier,
     end: (@Composable RowScope.() -> Unit)? = null,
+    /** On its way from another density. */
+    morph: CellMorph? = null,
 ) {
     val hero = LocalHero.current
     val tap = if (hero != null && LocalMotion.current[Anim.PAGES] && level <= 2 && cell.number == null && (cell.art != null || cell.icon != null)) {
@@ -202,7 +207,9 @@ fun CellView(
         }
     }
     val source = pressSource()
-    val base = modifier.fillMaxWidth().press(source, if (level <= 1) .97f else .985f).clip(RoundedCornerShape(10.dp))
+    val base = modifier.fillMaxWidth().press(source, if (level <= 1) .97f else .985f)
+        // while it morphs, its cover reaches outside the cell
+        .then(if (morph == null) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier)
         .background(if (picked == true) PickedFill else if (current && level >= 2) CurrentFill else Color.Transparent)
         .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = pick, onLongClick = onMenu)
         .semantics {
@@ -227,18 +234,18 @@ fun CellView(
     when (level) {
         0, 1 -> Box(base) {
             Column(Modifier.fillMaxWidth().padding(4.dp)) {
-                Art(cell, current, if (level == 0) 512 else 256, Modifier.fillMaxWidth().aspectRatio(1f).then(shrunk), small = false, spot, tap)
-                if (level == 1) Texts(cell, current, Modifier.fillMaxWidth().height(40.dp).padding(top = 4.dp), 13, 12, spot = spot)
+                Art(cell, current, if (level == 0) 512 else 256, (morph?.cover ?: Modifier).fillMaxWidth().aspectRatio(1f).then(shrunk), small = false, spot, tap)
+                if (level == 1) Texts(cell, current, (morph?.words ?: Modifier).fillMaxWidth().height(40.dp).padding(top = 4.dp), 13, 12, spot = spot)
             }
             if (picked != null) Mark(picked, marks, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
         2 -> Row(base.height(64.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Art(cell, current, 96, Modifier.size(48.dp), small = true, spot, tap)
-            Texts(cell, current, Modifier.weight(1f).padding(start = 14.dp, end = 4.dp), spot = spot)
+            Art(cell, current, 96, (morph?.cover ?: Modifier).size(48.dp), small = true, spot, tap)
+            Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(start = 14.dp, end = 4.dp), spot = spot)
             End(cell, picked, onMenu, 44.dp, end, marks)
         }
         else -> Row(base.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texts(cell, current, Modifier.weight(1f).padding(end = 4.dp), if (level == 4) 14 else 15)
+            Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(end = 4.dp), if (level == 4) 14 else 15)
             End(cell, picked, onMenu.takeIf { level == 3 }, 40.dp, end, marks)
         }
     }

@@ -5,6 +5,10 @@ import app.dreepy.player.ui.common.LocalFlinging
 import androidx.compose.runtime.mutableFloatStateOf
 import app.dreepy.player.ui.common.Anim
 import androidx.compose.animation.core.Animatable
+import kotlinx.coroutines.Job
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -100,52 +104,112 @@ fun ZoomList(
     val scope = rememberCoroutineScope()
     val openPlaying = LocalMotion.current.flight
 
-    // a change of density: the new layout starts at about the old one's size and grows (or shrinks) into place, about the
-    // fingers. One transform over the grid: nothing is laid out again on the way
+    // a change of density: every item on screen travels from where it was, its cover and title with it (the items are the
+    // new layout's own, moved by transforms only). A pinch drives the way; a choice in the menu runs it
     val motion = LocalMotion.current
-    val pivot = remember { floatArrayOf(.5f, .4f) }
+    val length = ms(260)
     val before = remember(listing.view) { intArrayOf(level) }
-    val zoom = remember(level, listing.view) {
+    var pinched by remember(listing.view) { mutableStateOf<Morph?>(null) }
+    val chosen = remember(level, listing.view) {
         val from = before[0]
         before[0] = level
-        Animatable(if (!motion.zoom || from == level) 1f else if (level < from) .84f else 1.18f)
+        if (!motion.zoom || from == level || pinched?.to == level) null
+        // what is laid out still is the old density
+        else Snapshot.withoutReadObservation { Morph.of(state, from, level) }
     }
-    var zooming by remember { mutableStateOf(false) }
-    val length = ms(260)
-    LaunchedEffect(zoom) {
-        if (zoom.value != 1f) {
-            zooming = true
-            try {
-                zoom.animateTo(1f, tween(length, easing = FastOutSlowInEasing))
-            } finally {
-                zooming = false
-            }
+    LaunchedEffect(chosen) {
+        if (chosen != null) {
+            animate(0f, 1f, animationSpec = tween(length, easing = FastOutSlowInEasing)) { v, _ -> chosen.p = v }
+            chosen.over = true
         }
     }
+    val morph = (pinched?.takeIf { it.to == level } ?: chosen)?.takeIf { !it.over }
 
     // keep the item under the fingers where it is when the density changes
     val now by rememberUpdatedState(Triple(level, listing.view, listing.size))
+    val moves by rememberUpdatedState(motion.zoom)
+    val settling = remember { arrayOfNulls<Job>(1) }
     val pinch = Modifier.pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var ratio = 1f
+            var from = -1
+            fun anchor(at: Offset) {
+                val item = state.layoutInfo.visibleItemsInfo.lastOrNull { it.offset.y <= at.y && it.offset.x <= at.x }
+                if (item != null && item.index >= head) state.requestScrollToItem(item.index, -item.offset.y)
+            }
+            // back to where it started, scroll and all
+            fun revert(m: Morph) {
+                before[0] = m.from
+                pinched = null
+                state.requestScrollToItem(m.index, m.offset)
+                nav.setZoom(now.second, m.from)
+            }
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val down = event.changes.count { it.pressed }
                 if (down == 0) break
                 if (down < 2) continue
                 // two fingers are a pinch: no scroll, tap or hold under it
+                val (level0, view, _) = now
+                if (from < 0) {
+                    from = level0
+                    // one still on its way is where it was going
+                    settling[0]?.cancel()
+                    pinched?.let { if (it.goal == 0f) revert(it) else it.over = true }
+                    if (pinched?.over == true) pinched = null
+                }
                 ratio *= event.calculateZoom()
                 val at = event.calculateCentroid()
                 event.changes.forEach { it.consume() }
-                val (from, view, _) = now
-                val to = pinchStep(ratio, from) ?: continue
-                ratio = 1f
-                pivot[0] = (at.x / size.width).coerceIn(0f, 1f)
-                pivot[1] = (at.y / size.height).coerceIn(0f, 1f)
-                val item = state.layoutInfo.visibleItemsInfo.lastOrNull { it.offset.y <= at.y && it.offset.x <= at.x }
-                nav.setZoom(view, to)
-                if (item != null && item.index >= head) state.requestScrollToItem(item.index, -item.offset.y)
+                val step = pinchStep(ratio, from)
+                val m = pinched
+                if (step.to == from) {
+                    m?.p = 0f
+                    continue
+                }
+                // nothing follows the fingers: the layout changes at once, half way there
+                if (!moves) {
+                    if (step.p >= .5f) {
+                        anchor(at)
+                        nav.setZoom(view, step.to)
+                        from = step.to
+                        ratio = 1f
+                    }
+                    continue
+                }
+                if (m == null || m.to != step.to) {
+                    if (m != null) {
+                        revert(m)
+                        continue // the next event starts the other way, from the laid-out start
+                    }
+                    val begun = Morph.of(state, from, step.to)
+                    anchor(at)
+                    pinched = begun
+                    begun.p = step.p
+                    nav.setZoom(view, step.to)
+                } else m.p = step.p
+                // all the way: it is the layout now, and the same pinch can go on to the next
+                if (step.p >= 1f) {
+                    pinched?.over = true
+                    pinched = null
+                    from = step.to
+                    ratio = 1f
+                }
+            }
+            val m = pinched ?: return@awaitEachGesture
+            m.goal = if (m.p > .35f) 1f else 0f
+            settling[0] = scope.launch {
+                animate(m.p, m.goal, animationSpec = tween(length, easing = FastOutSlowInEasing)) { v, _ -> m.p = v }
+                if (m.goal == 1f) {
+                    m.over = true
+                    pinched = null
+                } else {
+                    before[0] = m.from
+                    pinched = null
+                    state.requestScrollToItem(m.index, m.offset)
+                    nav.setZoom(now.second, m.from)
+                }
             }
         }
     }
@@ -154,22 +218,13 @@ fun ZoomList(
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds().then(pinch)) {
         CompositionLocalProvider(LocalFlinging provides flinging) { LazyVerticalGrid(
             GridCells.Fixed(cols),
-            Modifier.fillMaxSize().graphicsLayer {
-                val z = zoom.value
-                if (z != 1f) {
-                    transformOrigin = TransformOrigin(pivot[0], pivot[1])
-                    scaleX = z
-                    scaleY = z
-                    alpha = (1f - abs(1f - z) * 3.2f).coerceIn(0f, 1f)
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                }
-            },
+            Modifier.fillMaxSize(),
             state = state,
             contentPadding = PaddingValues(start = 8.dp, end = if (letters != null) 22.dp else 8.dp, bottom = bottom + 8.dp),
         ) {
             if (header != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }, contentType = "head") { header() }
-            // the items' own sliding to their new places would pull against the zoom
-            items(listing.size, listing, level, nav, currentId, openPlaying, !zooming && zoom.value == 1f)
+            // the items' own sliding to their new places would pull against the morph
+            items(listing.size, listing, level, nav, currentId, openPlaying, morph == null, morph, state)
             if (listing.size == 0) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     listing.empty, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
@@ -183,7 +238,10 @@ fun ZoomList(
     }
 }
 
-private fun LazyGridScope.items(count: Int, listing: Listing, level: Int, nav: Nav, currentId: Long?, openPlaying: Boolean, glide: Boolean) {
+private fun LazyGridScope.items(
+    count: Int, listing: Listing, level: Int, nav: Nav, currentId: Long?, openPlaying: Boolean, glide: Boolean, morph: Morph?,
+    state: LazyGridState,
+) {
     items(count, key = listing.key, contentType = { "cell" }) { i ->
         val cell = remember(listing, i) { listing.cell(i) }
         val key = listing.key(i).toString()
@@ -198,10 +256,79 @@ private fun LazyGridScope.items(count: Int, listing: Listing, level: Int, nav: N
                 else cell.pick()
             },
             onMenu = cell.menu?.let { menu -> { nav.menu = menu() } },
-            modifier = if (glide) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier,
+            modifier = if (glide) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+            else if (morph != null) Modifier.travels(morph, state, listing.key(i)) else Modifier,
+            morph = morph?.let { m -> remember(m, i, level) { cellMorph(m, state, listing.key(i), level) } },
         )
     }
 }
+
+/** A change of density on its way: where the items on screen were, and how far along it is. */
+private class Morph(
+    val from: Int,
+    val to: Int,
+    val was: Map<Any, IntRect>,
+    /** Where the list was scrolled, to go back there. */
+    val index: Int,
+    val offset: Int,
+) {
+    var p by mutableFloatStateOf(0f)
+    var over by mutableStateOf(false)
+    var goal = 1f
+
+    companion object {
+        fun of(state: LazyGridState, from: Int, to: Int) = Morph(
+            from, to, state.layoutInfo.visibleItemsInfo.associate { it.key to IntRect(it.offset, it.size) },
+            state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset,
+        )
+    }
+}
+
+private fun LazyGridState.placeOf(key: Any) = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+
+/** The cell goes from its old place to its new one; one that was not on screen fades in. */
+private fun Modifier.travels(m: Morph, state: LazyGridState, key: Any) = graphicsLayer {
+    val was = m.was[key]
+    if (was == null) {
+        alpha = m.p
+        return@graphicsLayer
+    }
+    val here = state.placeOf(key) ?: return@graphicsLayer
+    translationX = (1 - m.p) * (was.left - here.offset.x)
+    translationY = (1 - m.p) * (was.top - here.offset.y)
+}
+
+/** Inside the cell the cover grows or shrinks to its new place, and the title moves to where it now starts. */
+private fun cellMorph(m: Morph, state: LazyGridState, key: Any, level: Int) = CellMorph(
+    cover = Modifier.graphicsLayer {
+        val was = m.was[key] ?: return@graphicsLayer
+        val here = state.placeOf(key) ?: return@graphicsLayer
+        val new = coverIn(level, here.size.width.toDp().value) ?: return@graphicsLayer
+        val old = coverIn(m.from, was.width.toDp().value)
+        val q = 1 - m.p
+        if (old == null) {
+            alpha = m.p
+            return@graphicsLayer
+        }
+        transformOrigin = TransformOrigin(0f, 0f)
+        scaleX = 1f + (old.third / new.third - 1f) * q
+        scaleY = scaleX
+        translationX = q * (old.first - new.first).dp.toPx()
+        translationY = q * (old.second - new.second).dp.toPx()
+    },
+    words = Modifier.graphicsLayer {
+        val was = m.was[key] ?: return@graphicsLayer
+        val here = state.placeOf(key) ?: return@graphicsLayer
+        val new = textIn(level, here.size.width.toDp().value) ?: return@graphicsLayer
+        val old = textIn(m.from, was.width.toDp().value)
+        if (old == null) {
+            alpha = m.p
+            return@graphicsLayer
+        }
+        translationX = (1 - m.p) * (old.first - new.first).dp.toPx()
+        translationY = (1 - m.p) * (old.second - new.second).dp.toPx()
+    },
+)
 
 @Composable
 private fun Bubble(text: String, modifier: Modifier) {
