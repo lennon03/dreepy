@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.common
 
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
@@ -244,9 +247,12 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Uni
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(KIT_CORNER)).selectable(on, role = Role.RadioButton) { onPick(id) }.padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) Dreepy.primaryText else Dreepy.text2,
+                BasicText(
+                    label, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(9.sp, 14.sp, .5.sp),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) Dreepy.primaryText else Dreepy.text2,
+                        lineHeight = 1.4.em,
+                    ),
                 )
             }
         }
@@ -292,7 +298,7 @@ fun <T> Pick(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(now, Modifier.widthIn(max = 168.dp).weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            Text(now, Modifier.widthIn(max = if (LocalDensity.current.fontScale > 1.3f) 140.dp else 168.dp).weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             Icon(Ic.ChevronDown, size = 18.dp, color = Dreepy.text2)
         }
         DropList(open, { open = false }) {

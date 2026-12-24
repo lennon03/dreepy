@@ -88,7 +88,7 @@ import androidx.compose.ui.semantics.Role
 fun LibraryScreen(env: Env, scan: ScanState, noFolders: Boolean, currentId: Long?, hasSong: Boolean) {
     val nav = env.nav
     val states = rememberSaveableStateHolder()
-    val length = ms(260)
+    val length = ms(260, Anim.SLIDES)
     Box(Modifier.fillMaxSize().ground()) {
         AnimatedContent(
             nav.list to nav.inside,

@@ -1,4 +1,4 @@
-# Android: where it stands (2026-12-24, after the UI audit and text cut)
+# Android: where it stands (2026-12-24, after the UI review)
 
 Branch `claude/zealous-goodall-yu2615`. No thread or subthread of the Android work is running, and none has a wake-up set.
 How the app is put together and how to build it: [NOTES.md](NOTES.md).
@@ -14,10 +14,14 @@ Then: head tracking sent to a computer (Sound, spatial) and the phone's side of 
 and the animations of `docs/next/ANIMATIONS.md`: its four reference items and the 19 ideas in [ANIMATION_IDEAS.md](ANIMATION_IDEAS.md),
 each with a switch on the Animations page. All are on by default except "covers fade in" (its cost in frames is not measured).
 Then: the gaps below, and a UI audit with the explaining text cut down ([UI_AUDIT.md](UI_AUDIT.md), which lists what it
-did not fix). Last check: release build, 264 unit tests and lint with no errors.
+did not fix).
+Then: a design review on pictures of every screen, with the fixes, new controls for the settings and a pass over all animations
+([UI_REVIEW.md](UI_REVIEW.md): what changed, what was not done, what only a phone can tell). USB DAC and Appearance are pages of
+the settings now, and the mini player always comes back after Now Playing closes. Last check: release build, unit tests and lint with no errors.
 
 ## Not tested
 Only what the user reports has run on real hardware. Not on a phone yet: the fixes and additions above, and
+- the UI review's changes, all of them: smoothness above all (nothing was timed);
 - the UI audit's changes: TalkBack, keyboard use, landscape with a cutout, other locales; Undo for a removed song and
   the new confirmations have no tests;
 - theatre mode, the blur (its cost while scrolling), the pinch morph with real fingers, the measuring notification and

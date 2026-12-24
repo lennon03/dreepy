@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,7 +40,9 @@ fun ProfileRow(graph: AppGraph, now: Now) {
     val builtIn = s.profileId == builtinProfileId()
     val canAdd = canAddProfile(s)
     fun newId() = "p" + System.currentTimeMillis().toString(36)
-    SetRow("Listening on", lead = { Icon(Ic.Headphones, size = 22.dp, color = Dreepy.text2) }) {
+    // with large text the words need the icon's room
+    val icon = LocalDensity.current.fontScale <= 1.3f
+    SetRow("Listening on", lead = if (icon) ({ Icon(Ic.Headphones, size = 22.dp, color = Dreepy.text2) }) else null) {
         Pick(
             "Listening on",
             s.profiles.map { it.id to it.name },

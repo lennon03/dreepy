@@ -34,5 +34,5 @@ fun rememberGround(song: Song?, on: Boolean): State<Color> {
         image != null -> remember(image) { tintOf(image) }
         else -> last[0]
     }
-    return animateColorAsState(last[0], tween(ms(400)), label = "ground")
+    return animateColorAsState(last[0], tween(ms(400, Anim.SONG)), label = "ground")
 }

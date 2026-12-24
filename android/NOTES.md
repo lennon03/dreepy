@@ -19,7 +19,7 @@ is not the same as a phone. Unit tests load the host build of the core through J
 | `sound/` | the core's settings, saved; the level (`SoundStore.live`); the phone's volume; head models; the room file | `SoundStore.kt`, `HeadModels.kt`, `RoomStore.kt` |
 | `sync/` | phone sync over Wi-Fi: SafTree (storage), PhoneApp (the answers to `SyncServer.java`), SyncSession (the server while `ui/sync` is in front) | |
 | `head/`, `ui/head/` | the phone as a head tracker for the computer: UDP (`docs/next/SYNC_AND_HEAD.md`) and the motion sensor | |
-| `ui/` | Compose screens | |
+| `ui/` | Compose screens; the controls all of them use are in `ui/common/Kit.kt` and `Ui.kt`, the animations' switches in `Motion.kt` | |
 | `AppGraph.kt` | one of each, made once | |
 
 `media/*.java` and `sync/SyncServer.java` are the old app's plain Java (one change: `SyncServer` no longer needs Android 13): the tests in `web/android/`

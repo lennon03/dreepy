@@ -151,12 +151,12 @@ private fun Detail(
     val screen = LocalConfiguration.current
     val wide = screen.screenWidthDp > screen.screenHeightDp
     val side = if (wide) (screen.screenHeightDp * .4f).coerceIn(120f, 220f).dp else (screen.screenHeightDp * .3f).coerceIn(150f, 240f).dp
-    val gone = if (wide) 60.dp else side + 84.dp
+    val gone = if (wide) 60.dp else side + 66.dp
     // the header's cover and title take about this much before the name is out of sight
     val away by remember(state, gone) {
         derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > with(density) { gone.toPx() } }
     }
-    val alpha = animateFloatAsState(if (away) 1f else 0f, tween(160), label = "title")
+    val alpha = animateFloatAsState(if (away) 1f else 0f, tween(ms(160, Anim.SLIDES)), label = "title")
     val hero = LocalHero.current
     val tiles = LocalTiles.current
     val depth = LocalDepth.current

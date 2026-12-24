@@ -37,6 +37,7 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     MESSAGES("messages", "Messages", "Errors and prompts"),
     THEATRE("theatre", "Theatre mode"),
     SLIDES("slides", "Page slides"),
+    SHEETS("sheets", "Menus and sheets"),
     SETTINGS("settings", "Settings pages"),
     SWITCHES("switches", "Switches"),
     REST("rest", "Cover shrinks while paused"),
@@ -78,6 +79,10 @@ val LocalMotion = compositionLocalOf { Motion() }
 /** Android's "Remove animations". Compose's own animations already end at once then; ours also keep to the plain way. */
 fun animationsRemoved(context: Context): Boolean =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+/** As [ms], and no time at all while this animation is off. */
+@Composable
+fun ms(full: Int, a: Anim): Int = if (LocalMotion.current[a]) ms(full) else 0
 
 @Composable
 fun rememberMotion(prefs: UiPrefs): Motion {

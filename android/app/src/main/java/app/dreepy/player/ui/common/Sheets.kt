@@ -94,8 +94,8 @@ import androidx.compose.ui.semantics.Role
 fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Composable ColumnScope.(T) -> Unit) {
     var kept by remember { mutableStateOf(value) }
     if (value != null) kept = value
-    val into = ms(280)
-    val out = ms(200)
+    val into = ms(280, Anim.SHEETS)
+    val out = ms(200, Anim.SHEETS)
     val drag = remember { Animatable(0f) }
     var tall by remember { mutableFloatStateOf(1f) }
     // a new one starts at rest, however far the last one was dragged

@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.common.Anim
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -58,7 +59,7 @@ fun tintOf(image: ImageBitmap): Color {
 fun Backdrop(song: Song?, on: Boolean, modifier: Modifier = Modifier) {
     val image = rememberCover(song.takeIf { on }, 96)
     val colors = remember(image) { image?.let(::colorsOf) ?: PLAIN }
-    Crossfade(colors, modifier, animationSpec = tween(ms(160)), label = "backdrop") { (a, b, c) ->
+    Crossfade(colors, modifier, animationSpec = tween(ms(160, Anim.SONG)), label = "backdrop") { (a, b, c) ->
         Canvas(Modifier.fillMaxSize()) {
             drawRect(if (on) c else Color(0xFF121213))
             if (!on) return@Canvas

@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.theatre
 
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import app.dreepy.player.ui.theme.Dreepy
 import android.app.Activity
@@ -189,7 +190,8 @@ private class Parts(
     fun Art(size: Float) {
         Cover(
             t, 1024,
-            Modifier.size(size.dp).clickable(role = Role.Button) {
+            // square also where there is less room than was reckoned with
+            Modifier.heightIn(max = size.dp).aspectRatio(1f, matchHeightConstraintsFirst = true).clickable(role = Role.Button) {
                 env.nav.theatre = false
                 env.nav.closeNow()
                 env.act.goAlbum(t)

@@ -399,7 +399,7 @@ private fun Main(
     settingsScreen: @Composable (SettingsPage, () -> Unit) -> Unit,
 ) {
     val states = rememberSaveableStateHolder()
-    val length = ms(260)
+    val length = ms(260, Anim.SLIDES)
     val hero = LocalHero.current!!
     val tiles = LocalTiles.current!!
     val pages = LocalMotion.current[Anim.PAGES]

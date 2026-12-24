@@ -145,6 +145,32 @@ class MotionTest {
         frames("page-back", 48, 96, 160) { compose.runOnUiThread { nav.back() } }
     }
 
+    /** Every switch of the Animations page off: the same screens, there at once. */
+    @Test
+    fun withEverythingOffItAllIsThereAtOnce() {
+        val prefs = UiPrefs.of(ApplicationProvider.getApplicationContext())
+        val was = app.dreepy.player.ui.common.Anim.entries.associateWith { prefs.on(it) }
+        was.keys.forEach { prefs.set(it, false) }
+        try {
+            show()
+            compose.mainClock.autoAdvance = false
+            compose.runOnUiThread { nav.go(app.dreepy.player.ui.common.Page.Artist("Halden")) }
+            compose.mainClock.advanceTimeBy(64)
+            shot("off-page")
+            compose.runOnUiThread { nav.menu = listOf(app.dreepy.player.ui.common.MenuItem("Item") {}) }
+            compose.mainClock.advanceTimeBy(64)
+            compose.onNodeWithText("Item").assertExists()
+            shot("off-sheet")
+            compose.mainClock.autoAdvance = true
+            compose.runOnUiThread { nav.menu = null; nav.back(); nav.openNow() }
+            settle()
+            compose.runOnUiThread { nav.back() }
+            settle()
+        } finally {
+            was.forEach { (a, on) -> prefs.set(a, on) }
+        }
+    }
+
     @Test
     fun theCoverRestsWhilePaused() {
         show()
