@@ -6,7 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -104,13 +104,13 @@ fun ExportPage(graph: AppGraph) {
     Card(Modifier) {
         SetRow("All settings", Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, sub = problem.ifEmpty { null }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { import.launch(arrayOf("application/json", "application/octet-stream", "text/*")) }) { Text("Import") }
-                OutlinedButton(onClick = { export.open(context, "Dreepy settings ${java.time.LocalDate.now()}.json") }) { Text("Export") }
+                SoftButton(onClick = { import.launch(arrayOf("application/json", "application/octet-stream", "text/*")) }) { Text("Import") }
+                SoftButton(onClick = { export.open(context, "Dreepy settings ${java.time.LocalDate.now()}.json") }) { Text("Export") }
             }
         }
         Divider()
         SetRow("Reset") {
-            OutlinedButton(onClick = {
+            SoftButton(onClick = {
                 confirm(Confirm(
                     "Reset to defaults",
                     "Back to “${defaultSettings(WARN_LIMIT).profiles.first().name}” with default headphones, markers, gain and boost, loudness lab off. Other profiles and Set by ear results stay.",

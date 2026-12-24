@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -88,8 +88,6 @@ val LocalPace = compositionLocalOf { 1f }
 @Composable
 fun ms(full: Int): Int = (full * LocalPace.current).toInt()
 
-val Toggled = Color(0xFF6EA8FF)
-val Faint = Color(0xFFFFFFFF).copy(alpha = .75f)
 
 /** The smallest a thing to press is. */
 val TARGET = 48.dp
@@ -105,7 +103,7 @@ fun Modifier.focusRing(corner: Dp = 10.dp): Modifier {
     return onFocusChanged { focused = it.isFocused }
         .drawWithContent {
             drawContent()
-            if (focused) drawRoundRect(Dreepy.accent, style = Stroke(2.dp.toPx()), cornerRadius = CornerRadius(corner.toPx()))
+            if (focused) drawRoundRect(Dreepy.lit, style = Stroke(2.dp.toPx()), cornerRadius = CornerRadius(corner.toPx()))
         }
 }
 
@@ -196,7 +194,10 @@ fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier {
     return filled.border(1.dp, Color.White.copy(alpha = .09f), shape)
 }
 
-/** A round glass button (back, more, like). */
+/** On the player's coloured ground: a light veil in place of the glass, which has nothing to blur there. */
+val Veil = Color.White.copy(alpha = .13f)
+
+/** A round glass button (back, more, like). `veil`: it lies on the player's coloured ground. */
 @Composable
 fun CircBtn(
     icon: Ic,
@@ -205,11 +206,12 @@ fun CircBtn(
     modifier: Modifier = Modifier,
     color: Color = Dreepy.text,
     size: Dp = 48.dp,
+    veil: Boolean = false,
     content: (@Composable () -> Unit)? = null,
 ) {
     val source = pressSource()
     Box(
-        modifier.size(maxOf(size, TARGET)).press(source, .94f).glass(CircleShape)
+        modifier.size(maxOf(size, TARGET)).press(source, .94f).then(if (veil) Modifier.clip(CircleShape).background(Veil) else Modifier.glass(CircleShape))
             .clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { if (content != null) content() else Icon(icon, size = 21.dp, color = color) }
@@ -232,9 +234,9 @@ fun WideBtn(
     val ink = tint ?: if (primary) Dreepy.primaryText else Dreepy.text
     val source = pressSource()
     Row(
-        modifier.height(maxOf(height, TARGET)).press(source, .97f).clip(RoundedCornerShape(12.dp)).background(if (primary) Dreepy.primary else Dreepy.bg2)
+        modifier.heightIn(min = maxOf(height, TARGET)).alpha(if (enabled) 1f else .45f).press(source, .97f).clip(RoundedCornerShape(12.dp)).background(if (primary) Dreepy.primary else Dreepy.bg2)
             .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
-            .alpha(if (enabled) 1f else .4f).padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

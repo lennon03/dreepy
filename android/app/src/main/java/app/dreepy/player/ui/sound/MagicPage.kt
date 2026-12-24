@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.Segments
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,9 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
+import app.dreepy.player.ui.common.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -135,7 +136,7 @@ fun MagicPage(graph: AppGraph) {
         Block {
             Text("2. Phone volume", style = MaterialTheme.typography.titleSmall)
             if (ready) Text("${Math.round(volume.scalar * 100)}% · ${level?.let { "about ${it.roundToInt()} dB at your ear" } ?: "silent"}", style = Hint)
-            else if (!follow) OutlinedButton(onClick = { graph.sound.setFollowPhone(true) }) { Text("Follow phone volume") }
+            else if (!follow) SoftButton(onClick = { graph.sound.setFollowPhone(true) }) { Text("Follow phone volume") }
             else Text("Phone volume unreadable.", style = Hint)
         }
         Divider()
@@ -143,12 +144,12 @@ fun MagicPage(graph: AppGraph) {
         val ref = s.magicRefDb ?: MAGIC_DEFAULT_DB
         fun setRef(db: Double) = graph.sound.update { it.copy(magicRefDb = db.roundToInt().toDouble().coerceIn(MAGIC_MIN_DB, MAGIC_MAX_DB)) }
         Block {
-            Text("3. The volume that sounds right to you", style = MaterialTheme.typography.titleSmall)
+            Text("3. The volume that sounds right", style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("dB at your ear", Modifier.weight(1f), style = Hint)
-                NumberField(ref, MAGIC_MIN_DB..MAGIC_MAX_DB, 1.0, ::setRef, "Volume that sounds right, dB", 0)
+                Text("At your ear", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                NumberField(ref, MAGIC_MIN_DB..MAGIC_MAX_DB, 1.0, ::setRef, "Volume that sounds right, dB", 0, unit = "dB")
             }
-            OutlinedButton(enabled = ready && level != null, onClick = { setRef(level!!) }) { Text("Use the volume now") }
+            SoftButton(enabled = ready && level != null, onClick = { setRef(level!!) }) { Text("Use the volume now") }
             var error by remember { mutableStateOf("") }
             Button(enabled = ready && !g.estimated, modifier = Modifier.fillMaxWidth(), onClick = {
                 val (lo, hi) = chartRange(graph.sound.now)
@@ -217,9 +218,8 @@ private fun StepGear(graph: AppGraph, now: Now): Boolean {
         @Composable
         fun field(f: String, label: String, unit: String, range: ClosedFloatingPointRange<Double>, hint: String) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(label, Modifier.weight(1f), style = Hint)
-                OptionalNumber(value(f), range, label, hint) { draft.value = draft.value + (f to it); apply() }
-                Text(unit, style = Hint)
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                OptionalNumber(value(f), range, label, hint, unit) { draft.value = draft.value + (f to it); apply() }
             }
         }
         if (how == "max") field("max", "Loudest it plays", "dB", 60.0..180.0, "e.g. 118…")
@@ -247,9 +247,9 @@ private fun Result(graph: AppGraph, now: Now, run: MagicRun) {
     val profile = s.profiles.firstOrNull { it.id == run.change.after.profileId }?.name.orEmpty()
     Divider()
     Block {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (undoable) "Saved in $profile" else "Last result", Modifier.weight(1f), fontWeight = FontWeight.Medium)
-            OutlinedButton(enabled = undoable, onClick = { Magic.easeIn(graph) { if (graph.sound.undoChange(run.change)) Magic.last = null } }) { Text("Undo") }
+            SoftButton(enabled = undoable, onClick = { Magic.easeIn(graph) { if (graph.sound.undoChange(run.change)) Magic.last = null } }) { Text("Undo") }
         }
         val levels = (0..24).map { result.lowDb + (result.flatDb - result.lowDb) * it / 24 }
         for (m in result.groups) {

@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.foundation.layout.Column
+import app.dreepy.player.ui.common.MoreMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -7,11 +9,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import app.dreepy.player.ui.common.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -77,51 +79,53 @@ private fun MarkerList(graph: AppGraph, now: Now, start: (String) -> Unit) {
             val (lo, hi) = markerBounds(s.markers, m.id)
             // the quietest marker (0%) and the one that sets flat (the top) are fixed in %: they are measured
             val fixedWhy = when {
-                list.first().id == m.id -> "Always 0%. Change it with Measure."
-                s.gear.flatAtMarker == m.id -> "Top of the scale."
+                list.first().id == m.id -> "Set with Measure"
+                s.gear.flatAtMarker == m.id -> "Top of the scale"
                 else -> null
             }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Dot(markColor(m))
                 Text(m.name, Modifier.weight(1f), color = markColor(m), fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { renaming = m }) { Text("Rename") }
-                TextButton(onClick = {
-                    confirm(Confirm("Remove marker", "Remove “${m.name}”?", "Remove") {
-                        graph.sound.update { setMarkers(it, it.markers.filter { x -> x.id != m.id }) }
-                    })
-                }) { Text("Remove") }
+                MoreMenu("More for ${m.name}", listOf(
+                    "Rename" to { renaming = m },
+                    "Remove" to {
+                        confirm(Confirm("Remove marker", "Remove “${m.name}”?", "Remove") {
+                            graph.sound.update { setMarkers(it, it.markers.filter { x -> x.id != m.id }) }
+                        })
+                    },
+                ))
             }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (inDb) {
-                    NumberField(m.db, lo..hi, 1.0, { v -> edit(m.id) { it.copy(db = v.roundToInt().toDouble()) } }, "${m.name}, dB", 0)
-                    Text("dB", style = Hint)
+                    NumberField(m.db, lo..hi, 1.0, { v -> edit(m.id) { it.copy(db = v.roundToInt().toDouble()) } }, "${m.name}, dB", 0, unit = "dB")
                 } else if (fixedWhy != null) {
-                    Text(scale.text(m.db))
+                    Column {
+                        Text(scale.text(m.db), style = MaterialTheme.typography.bodyMedium)
+                        Text(fixedWhy, style = Hint)
+                    }
                 } else {
                     val from = kotlin.math.ceil(scale.pct(lo))
                     val to = maxOf(from, kotlin.math.floor(scale.pct(hi)))
                     NumberField(scale.pct(m.db).roundToInt().toDouble(), from..to, 1.0, { pct ->
                         edit(m.id) { it.copy(db = (Math.round(scale.db(pct) * 10) / 10.0).coerceIn(lo, hi)) }
-                    }, "${m.name}, %", 0)
-                    Text("%", style = Hint)
+                    }, "${m.name}, %", 0, unit = "%")
                 }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = { start(m.id) }) { Text("Measure") }
+                SoftButton(onClick = { start(m.id) }) { Text("Measure") }
             }
-            if (fixedWhy != null && !inDb) Text(fixedWhy, Modifier.padding(start = 16.dp, bottom = 6.dp), style = Hint)
             Divider()
         }
-        FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = s.markers.size < MAX_MARKERS, onClick = { graph.sound.update { addMarker(it.markers).let { m -> it.copy(markers = it.markers + m) } } }) { Text("Add marker") }
-            OutlinedButton(onClick = {
+            SoftButton(onClick = {
                 confirm(Confirm("Reset markers", "Replace your markers with the defaults?", "Replace") { graph.sound.update { setMarkers(it, DEFAULT_MARKERS) } })
             }) { Text("Reset markers") }
-            OutlinedButton(onClick = { inDb = !inDb }) { Text(if (inDb) "Edit in %" else "Edit in dB") }
+            SoftButton(onClick = { inDb = !inDb }) { Text(if (inDb) "Edit in %" else "Edit in dB") }
         }
         Divider()
-        if (inDb) NumberRow("Graphs start below the quietest marker by", s.lowMarginDb, 0.0..40.0, 1.0, { v -> graph.sound.update { it.copy(lowMarginDb = v) } }, decimals = 0, unit = "dB")
+        if (inDb) NumberRow("Graphs start under the quietest by", s.lowMarginDb, 0.0..40.0, 1.0, { v -> graph.sound.update { it.copy(lowMarginDb = v) } }, decimals = 0, unit = "dB")
         else NumberRow(
-            "Graphs start below the quietest marker by",
+            "Graphs start under the quietest by",
             (s.lowMarginDb / span * 100).roundToInt().toDouble(), 0.0..maxOf(0.0, kotlin.math.floor(40 / span * 100)), 1.0,
             { v -> graph.sound.update { it.copy(lowMarginDb = (Math.round(v / 100 * span * 10) / 10.0).coerceIn(0.0, 40.0)) } },
             decimals = 0, unit = "%",
@@ -162,7 +166,8 @@ private fun MeasureCard(graph: AppGraph, now: Now, mark: Mark, end: () -> Unit) 
     }
     Card {
         Block {
-            Text("${mark.name}. $help", style = MaterialTheme.typography.bodyMedium)
+            Text(mark.name, style = MaterialTheme.typography.titleMedium, color = markColor(mark))
+            Text(help, style = MaterialTheme.typography.bodyMedium)
             Text("Test volume", style = Hint)
             ValueSlider("Test volume", vol, PLAYER_MIN_DB..0.0, { v -> graph.sound.update { it.copy(playerVolumeDb = Math.round(v).toDouble()) } }, text = playerVolumeText(vol))
             val scale = now.scale
@@ -179,10 +184,10 @@ private fun MeasureCard(graph: AppGraph, now: Now, mark: Mark, end: () -> Unit) 
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("This is ${mark.name}") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { if (player.testing) graph.player.stopTestSong() else graph.player.playTestSong() }) {
+                SoftButton(onClick = { if (player.testing) graph.player.stopTestSong() else graph.player.playTestSong() }) {
                     Text(if (player.testing) "Stop test song" else "Play test song")
                 }
-                OutlinedButton(onClick = end) { Text("Cancel") }
+                SoftButton(onClick = end) { Text("Cancel") }
             }
         }
     }

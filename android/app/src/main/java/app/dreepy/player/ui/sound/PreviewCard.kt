@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.Pick
+import app.dreepy.player.ui.common.Segments
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,9 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import app.dreepy.player.ui.common.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -68,7 +70,7 @@ fun PreviewCard(graph: AppGraph, now: Now, onMarkers: () -> Unit, original: Bool
     LaunchedEffect(Math.round(now.live.levelDb * 10)) { Preview.slider = null }
     val ear = s.earResults.firstOrNull { it.id == Preview.earId }
     val tooLoud = !Preview.follow && now.live.levelDb > hi + 0.05
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Segments(listOf("volume" to "By volume", "response" to "Frequencies"), Preview.view, { Preview.view = it })
         BoostNumbers(now, level, original = original)
         if (Preview.view == "response") {
@@ -83,7 +85,6 @@ fun PreviewCard(graph: AppGraph, now: Now, onMarkers: () -> Unit, original: Bool
                 } else emptyMap()
             BoostPlot(s, now.track, level, hollow = hollow, fits = fits, original = original, height = height)
         }
-        Text("Volume", style = Hint)
         ValueSlider(
             "Preview level", level, min(lo, hi)..max(lo, hi),
             { v ->
@@ -93,15 +94,11 @@ fun PreviewCard(graph: AppGraph, now: Now, onMarkers: () -> Unit, original: Bool
         )
         val marks = marksOf(s.markers)
         if (marks.isEmpty()) TextButton(onClick = onMarkers) { Text("Set markers") }
-        else FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (m in marks.filter { it.db >= lo - 0.05 && it.db <= hi + 0.05 }) {
-                TextButton(onClick = {
-                    if (Preview.follow) graph.sound.update { atPlayerLevel(it, graph.sound.live.value, m.db) } else Preview.slider = m.db
-                }) { Text(m.name, color = markColor(m), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-            }
+        else MarkChips(marks.filter { it.db >= lo - 0.05 && it.db <= hi + 0.05 }) { m ->
+            if (Preview.follow) graph.sound.update { atPlayerLevel(it, graph.sound.live.value, m.db) } else Preview.slider = m.db
         }
         if (s.gear.estimated || s.gear.maxFrom == app.dreepy.core.MaxFrom.DB) {
-            Text("Level is estimated.", style = Hint)
+            Text("The level is estimated.", style = Hint)
         }
         if (Preview.view == "volume" && s.earResults.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -123,8 +120,8 @@ fun PreviewCard(graph: AppGraph, now: Now, onMarkers: () -> Unit, original: Bool
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Follow what plays", style = MaterialTheme.typography.bodySmall)
-                Text(if (tooLoud) "Playing volume is above the slider." else "Slider sets the player volume.", style = Hint)
+                Text("Follow what plays", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(if (tooLoud) "Playing volume is above the slider" else "The slider sets the player volume", style = Hint)
             }
             Switch(Preview.follow, null, enabled = !tooLoud)
         }

@@ -5,9 +5,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.dreepy.player.R
 
 /** Hummingbird's default colours, as the web version's theme.css has them. */
@@ -23,7 +26,10 @@ object Dreepy {
     val textOff = Color(0xFF8F8F9B)
     val primary = Color(0xFF3766AD)
     val primaryText = Color(0xFFE0E7F7)
-    val accent = Color(0xFF8FB4EA)
+    /** What is on, chosen or playing: icons, words and thin lines. */
+    val lit = Color(0xFF6EA8FF)
+    /** The filled part of a slider, a switch that is on. */
+    val toggled = Color(0xFF507FC4)
     val rowCurrent = Color(0xFF1F1F21)
     val rowSelected = Color(0xFF1B294A)
     val good = Color(0xFF63C58D)
@@ -39,25 +45,31 @@ private val Inter = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
-private val base = Typography()
 /** Digits of one width, so times and columns of numbers do not jump. */
 private const val TNUM = "tnum"
+
+/** Inter as the web version sets it: no letter spacing (Material adds some), a little less on large type. */
+private fun style(size: Int, line: Int, weight: FontWeight, spacing: Float = 0f) = TextStyle(
+    fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp, fontFeatureSettings = TNUM,
+)
+
 private val type = Typography(
-    displayLarge = base.displayLarge.copy(fontFamily = Inter),
-    displayMedium = base.displayMedium.copy(fontFamily = Inter),
-    displaySmall = base.displaySmall.copy(fontFamily = Inter),
-    headlineLarge = base.headlineLarge.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
-    headlineMedium = base.headlineMedium.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
-    headlineSmall = base.headlineSmall.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
-    titleLarge = base.titleLarge.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
-    titleMedium = base.titleMedium.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
-    titleSmall = base.titleSmall.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
-    bodyLarge = base.bodyLarge.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
-    bodyMedium = base.bodyMedium.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
-    bodySmall = base.bodySmall.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
-    labelLarge = base.labelLarge.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
-    labelMedium = base.labelMedium.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
-    labelSmall = base.labelSmall.copy(fontFamily = Inter, fontFeatureSettings = TNUM),
+    displayLarge = style(56, 64, FontWeight.Bold, -1f),
+    displayMedium = style(44, 52, FontWeight.Bold, -.8f),
+    displaySmall = style(36, 44, FontWeight.Bold, -.6f),
+    headlineLarge = style(32, 40, FontWeight.Bold, -.5f),
+    headlineMedium = style(28, 36, FontWeight.Bold, -.4f),
+    headlineSmall = style(24, 30, FontWeight.Bold, -.3f),
+    titleLarge = style(20, 26, FontWeight.Bold, -.2f),
+    titleMedium = style(16, 22, FontWeight.SemiBold),
+    titleSmall = style(14, 20, FontWeight.SemiBold),
+    // what a Text has that says nothing: the line follows the size, so small print is not spread out
+    bodyLarge = style(16, 24, FontWeight.Normal).copy(lineHeight = 1.4.em),
+    bodyMedium = style(15, 21, FontWeight.Normal),
+    bodySmall = style(13, 18, FontWeight.Normal),
+    labelLarge = style(14, 20, FontWeight.Medium),
+    labelMedium = style(13, 18, FontWeight.Medium),
+    labelSmall = style(11, 16, FontWeight.Medium),
 )
 
 /** Dark whatever the phone's theme is. */
@@ -65,7 +77,7 @@ private val type = Typography(
 fun DreepyTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Dreepy.accent,
+            primary = Dreepy.lit,
             onPrimary = Dreepy.frame,
             primaryContainer = Dreepy.primary,
             onPrimaryContainer = Dreepy.primaryText,

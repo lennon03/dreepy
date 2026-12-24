@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.theme.Dreepy
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.offset
 import app.dreepy.player.ui.common.popSpring
@@ -219,13 +220,13 @@ fun BottomBar(env: Env, hasSong: Boolean) {
         Tab("library", "Library", Ic.Books) { nav.openLibrary() }
         Tab("sound", "Sound settings", Ic.Adjustments) { nav.openSettings(SettingsPage.SOUND) }
         Tab("search", "Search", Ic.Search) { nav.openSearch() }
-        Tab("queue", "Queue", Ic.Playlist, hasSong) { nav.openQueue(hasSong) }
+        Tab("queue", "Queue", Ic.Queue, hasSong) { nav.openQueue(hasSong) }
     }
 }
 
 private val TabFill = Color.White.copy(alpha = .11f)
 private val TabInk = Color.White.copy(alpha = .75f)
-private val TabLit = Color(0xFF4DA3FF)
+private val TabLit = Dreepy.lit
 
 /** One pill behind the tabs that slides to the chosen one, `at`; with none chosen it fades where it is. */
 @Composable

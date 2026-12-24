@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.MaterialTheme
+import app.dreepy.player.ui.common.Segments
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.dreepy.player.ui.head.HeadTracker
 import app.dreepy.player.ui.common.open
@@ -8,11 +11,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+import app.dreepy.player.ui.common.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,13 +131,15 @@ fun SpatialPage(graph: AppGraph) {
         }
         Divider()
         SetRow("Your own head", sub = "A SOFA file (SimpleFreeFieldHRIR)") {
-            OutlinedButton(enabled = !checking, onClick = { sofa.open(context, arrayOf("*/*")) }) { Text(if (checking) "Checking…" else "Load .sofa") }
+            SoftButton(enabled = !checking, onClick = { sofa.open(context, arrayOf("*/*")) }) { Text(if (checking) "Checking…" else "Load .sofa") }
         }
         if (mode != "stereo") {
             Divider()
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Virtual speakers")
-                Text("9.1.6 is experimental", style = Hint)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column {
+                    Text("Virtual speakers", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("9.1.6 is experimental", style = Hint)
+                }
                 Segments(listOf(false to "7.1.4", true to "9.1.6"), wide, { choose(withWide(mode, it)) })
             }
         }
@@ -145,11 +150,11 @@ fun SpatialPage(graph: AppGraph) {
     if (failed != null) {
         Note(failed, Dreepy.error)
         if (id !in heads.ready) TextButton(onClick = { choose(picked) }) { Text("Try again") }
-    } else if (songs.isNotEmpty() && songs.none { it.spatial }) Text("No Atmos songs yet.", Modifier.padding(4.dp), style = Hint)
+    } else if (songs.isNotEmpty() && songs.none { it.spatial }) Text("No Atmos songs yet.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = Hint)
     var tracking by rememberSaveable { mutableStateOf(false) }
-    Card {
-        SetRow("Head tracking with the computer", sub = "Wear the phone as a head tracker") {
-            OutlinedButton(onClick = { tracking = true }, modifier = Modifier.semantics { contentDescription = "Head tracking" }) { Text("Start") }
+    Card(Modifier.padding(top = 12.dp)) {
+        SetRow("Head tracking for a computer", sub = "Wear the phone on your head") {
+            SoftButton(onClick = { tracking = true }, modifier = Modifier.semantics { contentDescription = "Head tracking" }) { Text("Start") }
         }
     }
     if (tracking) HeadTracker { tracking = false }
@@ -180,12 +185,12 @@ fun RoomRows(graph: AppGraph) {
     SetRow(
         "Room file",
         Modifier.toggleable(room.enabled, room.name != null, Role.Switch) { graph.room.setEnabled(it) },
-        sub = room.name ?: "A room for headphones: BRIR WAV, 4 or 2 channels",
+        sub = room.name ?: "BRIR WAV, 4 or 2 channels",
     ) {
         Switch(room.enabled, null, enabled = room.name != null)
     }
-    androidx.compose.foundation.layout.Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { pick.open(context, arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("Load file") }
+    androidx.compose.foundation.layout.Row(Modifier.padding(start = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SoftButton(onClick = { pick.open(context, arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("Load file") }
         if (room.name != null) TextButton(onClick = { confirm(Confirm("Remove room file", "Remove “${room.name}”?", "Remove") { graph.room.remove() }) }) { Text("Remove") }
     }
     if (problem.isNotEmpty()) Note(problem, Dreepy.error, Modifier.padding(horizontal = 16.dp))

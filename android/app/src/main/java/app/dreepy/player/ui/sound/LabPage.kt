@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.Segments
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +21,7 @@ fun LabPage(graph: AppGraph) {
     val defaults = remember { defaultLoudnessLab() }
     val lab = now.s.loudnessLab ?: defaults
     fun set(change: LoudnessLab.() -> LoudnessLab) = graph.sound.update { it.copy(loudnessLab = (it.loudnessLab ?: defaults).change()) }
-    Text("Experimental.", Modifier.padding(4.dp), style = Hint)
+    Text("Experimental", Modifier.padding(start = 16.dp, bottom = 8.dp), style = Hint)
     Card {
         val about = mapOf(
             LabMode.OFF to "Even loudness (LUFS)",
@@ -31,13 +32,13 @@ fun LabPage(graph: AppGraph) {
         SetRow("Mode", sub = about[lab.mode])
         Segments(
             listOf(LabMode.OFF to "Off", LabMode.ISO_STATIC to "ISO static", LabMode.DYNAMIC to "Dynamic", LabMode.HYBRID to "Hybrid"), lab.mode,
-            { m -> set { copy(mode = m) } }, Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            { m -> set { copy(mode = m) } }, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
         )
         val hybrid = lab.mode == LabMode.HYBRID
         if (lab.mode == LabMode.DYNAMIC || hybrid) {
             Divider()
-            NumberRow("Max swing (dB)", lab.maxSwingDb, 0.0..12.0, 0.5, { v -> set { copy(maxSwingDb = v) } })
-            NumberRow("Lookahead (s)", lab.lookaheadSec, 0.2..5.0, 0.1, { v -> set { copy(lookaheadSec = v) } })
+            NumberRow("Max swing", lab.maxSwingDb, 0.0..12.0, 0.5, { v -> set { copy(maxSwingDb = v) } }, unit = "dB")
+            NumberRow("Lookahead", lab.lookaheadSec, 0.2..5.0, 0.1, { v -> set { copy(lookaheadSec = v) } }, unit = "s")
         }
         if (hybrid) {
             Divider()
@@ -45,7 +46,7 @@ fun LabPage(graph: AppGraph) {
             SetRow("EQ shape")
             Segments(
                 listOf(LabTopology.MUSICAL3_BAND to "3 bands", LabTopology.ISO_FITTED6_BAND to "6 bands"), lab.eqTopology,
-                { t -> set { copy(eqTopology = t) } }, Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                { t -> set { copy(eqTopology = t) } }, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
             )
             SwitchRow("Less bass boost in bass-heavy parts", lab.spectralTilt, { v -> set { copy(spectralTilt = v) } })
             if (lab.spectralTilt) NumberRow("Bass boost left there", lab.minBassScale, 0.0..1.0, 0.05, { v -> set { copy(minBassScale = v) } }, "0 none, 1 all")

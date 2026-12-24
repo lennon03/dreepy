@@ -70,10 +70,10 @@ class PagesTest {
 
     /** The player's "USB DAC output" enters the settings here. */
     @Test
-    fun advancedOpensOnTheUsbOutput() {
-        show(SettingsPage.ADVANCED)
-        compose.onNodeWithText("Advanced").assertExists()
-        compose.onAllNodesWithText("USB DAC", substring = true)[0].assertExists()
+    fun theUsbOutputHasItsPage() {
+        show(SettingsPage.USB)
+        compose.onNodeWithText("USB DAC output").assertExists()
+        shot("usb")
     }
 
     @Test
@@ -84,8 +84,8 @@ class PagesTest {
     }
 
     @Test
-    fun soundOpenRowsAndFrequencies() {
-        show(taps = arrayOf("Frequencies", "Equalizer", "Spatial audio"))
+    fun soundFrequencies() {
+        show(taps = arrayOf("Frequencies"))
         shot("sound-open")
     }
 
@@ -151,7 +151,7 @@ class PagesTest {
     @Test
     fun equalizer() {
         graph.sound.update { it.copy(fixedEnabled = true) }
-        show(taps = arrayOf("Equalizer", "Full equalizer ›"))
+        show(taps = arrayOf("Equalizer"))
         shot("equalizer")
     }
 
@@ -164,7 +164,7 @@ class PagesTest {
 
     @Test
     fun spatial() {
-        show(taps = arrayOf("Spatial audio", "All options ›"))
+        show(taps = arrayOf("Spatial audio"))
         shot("spatial")
     }
 
@@ -187,10 +187,16 @@ class PagesTest {
     }
 
     @Test
+    fun look() {
+        show(taps = arrayOf("Appearance"))
+        shot("look")
+    }
+
+    @Test
     fun animations() {
         val prefs = UiPrefs.of(ApplicationProvider.getApplicationContext())
         prefs.animZoom = true
-        show(taps = arrayOf("Animations", "Zoom between list sizes"))
+        show(taps = arrayOf("Appearance", "Animations", "Zoom between list sizes"))
         org.junit.Assert.assertFalse(prefs.animZoom)
         shot("animations")
         prefs.animZoom = true

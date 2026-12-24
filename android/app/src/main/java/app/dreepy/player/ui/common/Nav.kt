@@ -17,10 +17,13 @@ sealed class Page {
     data object Liked : Page()
 }
 
-enum class Kind(val label: String) { TRACKS("Tracks"), ALBUMS("Albums"), ARTISTS("Artists"), PLAYLISTS("Playlists") }
+enum class Kind(val label: String) { TRACKS("Songs"), ALBUMS("Albums"), ARTISTS("Artists"), PLAYLISTS("Playlists") }
 
 @Immutable
 data class SortChoice(val by: String, val desc: Boolean)
+
+/** What a menu is about, over its items. */
+class MenuHead(val title: String, val sub: String = "", val art: Song? = null, val icon: Ic? = null, val round: Boolean = false)
 
 class MenuItem(
     val label: String,
@@ -28,8 +31,13 @@ class MenuItem(
     val checked: Boolean = false,
     /** A first tap turns the item into this question; the second runs it. */
     val confirm: String? = null,
+    /** Set on the first one alone: it is the menu's heading and does nothing. */
+    val head: MenuHead? = null,
     val run: () -> Unit,
 )
+
+/** The items of a menu about something. */
+fun menuOf(head: MenuHead, items: Menu): Menu = listOf(MenuItem(head.title, head = head) {}) + items
 
 /** Null entries are separators. */
 typealias Menu = List<MenuItem?>

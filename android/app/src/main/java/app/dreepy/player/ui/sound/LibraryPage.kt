@@ -9,10 +9,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.Button
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +61,7 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
         if (permission != null) ask.launch(permission) else if (what == "add") tree.open(context, null) else graph.library.rescan()
     }
     SectionTitle("Folders") {
-        OutlinedButton(onClick = { files.open(context, SONG_TYPES) }, Modifier.padding(end = 8.dp)) { Text("Add songs") }
+        SoftButton(onClick = { files.open(context, SONG_TYPES) }, Modifier.padding(end = 8.dp)) { Text("Add songs") }
         Button(onClick = { after("add") }) { Text("Add folders") }
     }
     Card {
@@ -81,21 +81,21 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
             sub = when {
                 scan.running -> "Scanning… ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}"
                 scan.error != null -> scan.error
-                else -> plural(songs.size, "track")
+                else -> plural(songs.size, "song")
             },
-        ) { OutlinedButton(enabled = !scan.running && folders.isNotEmpty(), onClick = { after("scan") }) { Text("Rescan") } }
+        ) { SoftButton(enabled = !scan.running && folders.isNotEmpty(), onClick = { after("scan") }) { Text("Rescan") } }
         Divider()
         MeasureRows(graph, songs.size, scan.running)
         val permission = missing
         if (permission != null) {
             Divider()
             SetRow("Music permission", sub = "Finds new songs faster") {
-                OutlinedButton(onClick = { then = "allow"; ask.launch(permission) }) { Text("Allow") }
+                SoftButton(onClick = { then = "allow"; ask.launch(permission) }) { Text("Allow") }
             }
         }
     }
     SectionTitle("Scan report") {
-        OutlinedButton(enabled = report.isNotEmpty(), onClick = {
+        SoftButton(enabled = report.isNotEmpty(), onClick = {
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Dreepy scan report", report.joinToString("\n")))
             copied = true
         }) { Text(if (copied) "Copied" else "Copy", Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
@@ -103,7 +103,7 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
     Card {
         if (report.isEmpty()) SetRow("No scan yet")
         else {
-            SetRow("${if (shown) "Hide" else "Show"} the last scan", onClick = { shown = !shown })
+            FoldRow("Last scan", shown) { shown = !shown }
             if (shown) SelectionContainer {
                 Text(report.joinToString("\n"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = Hint.copy(fontFamily = FontFamily.Monospace))
             }
@@ -111,7 +111,7 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
     }
     SectionTitle("Sync")
     Card {
-        SetRow("Sync with a computer", sub = "Over Wi-Fi") { OutlinedButton(onClick = onSync) { Text("Sync") } }
+        SetRow("Sync with a computer", sub = "Over Wi-Fi") { SoftButton(onClick = onSync) { Text("Sync") } }
     }
     SectionTitle("Lyrics")
     val ui = UiPrefs.of(context)
@@ -134,8 +134,8 @@ private fun MeasureRows(graph: AppGraph, songs: Int, scanning: Boolean) {
             else -> "No songs yet"
         },
     ) {
-        if (m.running) OutlinedButton(onClick = { graph.player.stopMeasuring() }) { Text("Stop") }
-        else OutlinedButton(enabled = m.missing > 0 && !scanning, onClick = {
+        if (m.running) SoftButton(onClick = { graph.player.stopMeasuring() }) { Text("Stop") }
+        else SoftButton(enabled = m.missing > 0 && !scanning, onClick = {
             graph.player.measureAll()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

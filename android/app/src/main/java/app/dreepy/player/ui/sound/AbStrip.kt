@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -8,9 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,11 +57,11 @@ fun AbStrip(graph: AppGraph, always: Boolean = false) {
         if (player.queue.map { it.id } == list.map(Song::id)) graph.player.jumpTo(i) else graph.player.play(list, i)
     }
     Card(Modifier.padding(bottom = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Compare songs", Modifier.weight(1f).semantics { heading() }, style = Hint)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Compare songs", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             if (list.isNotEmpty()) TextButton({ edit = !edit }) { Text(if (edit) "Done" else "Edit") }
         }
-        if (list.isEmpty()) Text("Add songs to compare while tuning", Modifier.padding(horizontal = 16.dp), style = Hint)
+        if (list.isEmpty()) Text("Add songs to switch between while tuning", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), style = Hint)
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             list.forEachIndexed { i, s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -83,12 +85,12 @@ fun AbStrip(graph: AppGraph, always: Boolean = false) {
             }
         }
         val current = player.current
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if ((current != null && current.id !in ids || player.queue.any { it.id !in ids }) && ids.size < AB_MAX) Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (current != null && current.id !in ids && ids.size < AB_MAX) {
-                OutlinedButton({ set { addToAb(it, listOf(current.id)) } }) { Text("Add this song") }
+                SoftButton({ set { addToAb(it, listOf(current.id)) } }) { Text("Add this song") }
             }
             if (player.queue.any { it.id !in ids } && ids.size < AB_MAX) {
-                OutlinedButton({ set { all -> addToAb(all, player.queue.map { it.id }) } }) { Text("Add the queue") }
+                SoftButton({ set { all -> addToAb(all, player.queue.map { it.id }) } }) { Text("Add the queue") }
             }
         }
     }

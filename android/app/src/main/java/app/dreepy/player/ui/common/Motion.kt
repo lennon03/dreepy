@@ -36,6 +36,10 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     SEARCH("search", "Search results"),
     MESSAGES("messages", "Messages", "Errors and prompts"),
     THEATRE("theatre", "Theatre mode"),
+    SLIDES("slides", "Page slides"),
+    SETTINGS("settings", "Settings pages"),
+    SWITCHES("switches", "Switches"),
+    REST("rest", "Cover shrinks while paused"),
     COVERS("covers", "Covers fade in", "May cost smoothness", default = false),
 }
 

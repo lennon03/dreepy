@@ -1,9 +1,20 @@
 package app.dreepy.player.ui.sound
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.dreepy.player.ui.theme.Dreepy
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Icon
+import app.dreepy.player.ui.common.Field
+import app.dreepy.player.ui.common.Button
+import app.dreepy.player.ui.common.SoftButton
+import app.dreepy.player.ui.common.Dialog
+import app.dreepy.player.ui.common.Pick
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +39,7 @@ fun ProfileRow(graph: AppGraph, now: Now) {
     val builtIn = s.profileId == builtinProfileId()
     val canAdd = canAddProfile(s)
     fun newId() = "p" + System.currentTimeMillis().toString(36)
-    SetRow("Listening on") {
+    SetRow("Listening on", lead = { Icon(Ic.Headphones, size = 22.dp, color = Dreepy.text2) }) {
         Pick(
             "Listening on",
             s.profiles.map { it.id to it.name },
@@ -57,11 +68,21 @@ fun ProfileRow(graph: AppGraph, now: Now) {
 @Composable
 fun NameDialog(title: String, initial: String, onDone: () -> Unit, onName: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text(title) },
-        text = { OutlinedTextField(text, { text = it.take(100) }, singleLine = true) },
-        confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onName(text.trim()); onDone() }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
-    )
+    fun save() {
+        if (text.isBlank()) return
+        onName(text.trim())
+        onDone()
+    }
+    Dialog(
+        title, onDone,
+        buttons = {
+            SoftButton(onClick = onDone) { Text("Cancel") }
+            Button(enabled = text.isNotBlank(), onClick = ::save) { Text("Save") }
+        },
+    ) {
+        Field(
+            text, { text = it.take(100) }, title, Modifier.fillMaxWidth(),
+            keyboard = KeyboardOptions(imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { save() }),
+        )
+    }
 }

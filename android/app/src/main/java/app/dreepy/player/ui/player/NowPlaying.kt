@@ -26,7 +26,6 @@ import app.dreepy.player.ui.common.LocalMotion
 import app.dreepy.player.ui.common.readCover
 import app.dreepy.player.ui.common.LocalLibrary
 import androidx.compose.foundation.LocalIndication
-import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.common.LikeStar
 import app.dreepy.player.ui.common.LikeRing
 import app.dreepy.player.ui.common.rememberLike
@@ -402,10 +401,10 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                     nav.menu = listOf(
                         app.dreepy.player.ui.common.MenuItem("Sound settings", Ic.Adjustments) { nav.openSettings(SettingsPage.SOUND) },
                         app.dreepy.player.ui.common.MenuItem("Loudness and volume limit", Ic.Volume) { nav.openSettings(SettingsPage.LOUDNESS) },
-                        app.dreepy.player.ui.common.MenuItem("USB DAC output", Ic.Plug) { nav.openSettings(SettingsPage.ADVANCED) },
+                        app.dreepy.player.ui.common.MenuItem("USB DAC output", Ic.Plug) { nav.openSettings(SettingsPage.USB) },
                     )
                 }
-                Foot(Ic.Playlist, "Queue", short, on = mode == "queue") {
+                Foot(Ic.Queue, "Queue", short, on = mode == "queue") {
                     if (nav.queue) nav.closeQueue() else nav.queue = true
                 }
             }
@@ -582,9 +581,9 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
             if (note != null) Text(note, words.rest.then(if (state.error != null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier), fontSize = 12.sp, color = if (state.error != null) Dreepy.error else Color.White.copy(alpha = .75f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         val like = rememberLike(t.id)
-        LikeRing(like, Toggled, words.rest) {
+        LikeRing(like, Dreepy.lit, words.rest) {
             CircBtn(Ic.Star, if (liked) "Unlike" else "Like", { like.tap(liked); env.act.toggleLike(listOf(t.id)) }) {
-                LikeStar(like, liked, 21.dp, Toggled, Color.White)
+                LikeStar(like, liked, 21.dp, Dreepy.lit, Color.White)
             }
         }
         CircBtn(Ic.DotsVertical, "More", {

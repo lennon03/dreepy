@@ -1,5 +1,13 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.EaseOut
+import app.dreepy.player.ui.common.LocalMotion
+import app.dreepy.player.ui.common.TopBar
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.usb.UsbSettings
 import app.dreepy.player.ui.common.peekBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,13 +51,13 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.Role
 
 /** Where the settings are entered. */
-enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, ADVANCED, GUIDE }
+enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, USB, ADVANCED, GUIDE }
 
 /** The pages, each with the title over it. */
 enum class Page(val title: String) {
-    SOUND("Sound"), LOUDNESS("Loudness"), EAR("Set by ear"), MAGIC("Magic finder"), EQUALIZER("Equalizer"),
+    SOUND("Settings"), LOUDNESS("Loudness"), EAR("Set by ear"), MAGIC("Magic finder"), EQUALIZER("Equalizer"),
     BOOST("Volume boost"), SPATIAL("Spatial audio"), LIBRARY("Library"), EXPORT("Export and reset"), LAB("Loudness lab"),
-    ADVANCED("Advanced"), ABOUT("About"), SYNC("Sync with computer"), ANIMATIONS("Animations"), GUIDE("Guide"),
+    USB("USB DAC"), LOOK("Appearance"), ADVANCED("Advanced"), ABOUT("About"), SYNC("Sync with computer"), ANIMATIONS("Animations"), GUIDE("Guide"),
 }
 
 /**
@@ -62,6 +70,7 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
         SettingsPage.SOUND -> Page.SOUND
         SettingsPage.LOUDNESS -> Page.LOUDNESS
         SettingsPage.LIBRARY -> Page.LIBRARY
+        SettingsPage.USB -> Page.USB
         SettingsPage.ADVANCED -> Page.ADVANCED
         SettingsPage.GUIDE -> Page.GUIDE
     }
@@ -75,6 +84,14 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
     // the page follows a Back gesture; the next one starts where it belongs
     val peek = peekBack(true) { back() }
     LaunchedEffect(stack) { peek.snapTo(0f) }
+    // a page comes in from its side: one layer moves, only the page that comes is there
+    val moves = LocalMotion.current[Anim.SETTINGS]
+    val was = remember { intArrayOf(pages.size) }
+    val way = remember(stack) { (if (pages.size >= was[0]) 1 else -1).also { was[0] = pages.size } }
+    val shown = remember { arrayOf(stack) }
+    val enter = remember(stack) { Animatable(if (moves && shown[0] != stack) 0f else 1f).also { shown[0] = stack } }
+    val length = ms(240)
+    LaunchedEffect(enter) { enter.animateTo(1f, tween(length, easing = EaseOut)) }
     CompositionLocalProvider(LocalConfirm provides { confirm = it }) {
         Surface(Modifier.fillMaxSize(), color = Dreepy.frame, contentColor = Dreepy.text) {
             if (page == Page.SYNC) SyncScreen(graph, ::back)
@@ -85,11 +102,15 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
                     scaleY = scaleX
                 }.statusBarsPadding(),
             ) {
-                Header(page.title, ::back)
+                TopBar(page.title, ::back)
                 // a scroll position of its own for every page
                 key(page) {
                     Column(
-                        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding()
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val v = enter.value
+                            alpha = v
+                            translationX = way * (1f - v) * .16f * size.width
+                        }.imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding()
                             .padding(horizontal = 12.dp).padding(bottom = 32.dp),
                     ) { PageBody(graph, page, ::go) }
                 }
@@ -107,6 +128,8 @@ private fun PageBody(graph: AppGraph, page: Page, go: (Page) -> Unit) {
     if (page in TUNING) AbStrip(graph, always = page == Page.EAR)
     when (page) {
         Page.SOUND -> SoundPage(graph, go)
+        Page.USB -> UsbSettings(graph)
+        Page.LOOK -> LookPage(go)
         Page.LOUDNESS -> LoudnessPage(graph)
         Page.EAR -> EarPage(graph, go)
         Page.MAGIC -> MagicPage(graph)
@@ -121,16 +144,5 @@ private fun PageBody(graph: AppGraph, page: Page, go: (Page) -> Unit) {
         Page.SYNC -> {}
         Page.ANIMATIONS -> AnimationsPage()
         Page.GUIDE -> GuidePage()
-    }
-}
-
-@Composable
-private fun Header(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" },
-            contentAlignment = Alignment.Center,
-        ) { Text("‹", fontSize = 30.sp, color = Dreepy.text2) }
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }

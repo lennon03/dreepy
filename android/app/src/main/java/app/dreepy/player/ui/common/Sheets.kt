@@ -1,5 +1,18 @@
 package app.dreepy.player.ui.common
 
+import kotlinx.coroutines.CoroutineStart
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
@@ -25,7 +38,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,12 +72,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dreepy.player.library.LibraryViews
 import app.dreepy.player.ui.theme.Dreepy
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
@@ -74,37 +84,82 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 
-/** A sheet from the bottom over a shade: menus, the name box, the confirm dialog. It can be dragged away. */
+/**
+ * A sheet from the bottom over a shade: menus, the name box, the confirm dialog. A drag down anywhere on it takes it away,
+ * once what it holds is scrolled to its top; the shade clears with it.
+ */
 @Composable
 fun <T : Any> Sheet(value: T?, onClose: () -> Unit, label: String, content: @Composable ColumnScope.(T) -> Unit) {
     var kept by remember { mutableStateOf(value) }
     if (value != null) kept = value
-    val length = ms(220)
-    AnimatedVisibility(value != null, enter = fadeIn(tween(length)), exit = fadeOut(tween(length))) {
-        Box(Modifier.fillMaxSize().background(Color(0xA0000000)).tapAway(onClose).semantics { contentDescription = "Close" })
+    val into = ms(280)
+    val out = ms(200)
+    val drag = remember { Animatable(0f) }
+    var tall by remember { mutableFloatStateOf(1f) }
+    // a new one starts at rest, however far the last one was dragged
+    LaunchedEffect(value != null) { if (value != null) drag.snapTo(0f) }
+    AnimatedVisibility(value != null, enter = fadeIn(tween(into, easing = EaseOut)), exit = fadeOut(tween(out))) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - drag.value / tall).coerceIn(0f, 1f) }.background(Color(0xA0000000))
+                .tapAway(onClose).semantics { contentDescription = "Close" },
+        )
     }
     AnimatedVisibility(
         value != null,
-        enter = slideInVertically(tween(length)) { it },
-        exit = slideOutVertically(tween(length)) { it },
+        enter = slideInVertically(tween(into, easing = EaseOut)) { it },
+        exit = slideOutVertically(tween(out, easing = FastOutLinearInEasing)) { it },
     ) {
         val peek = peekBack(value != null) { onClose() }
-        val drag = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
+        val pace = LocalPace.current
         val behind = LocalBehind.current.takeIf { canFrost && !LocalSolid.current }
+        val close by rememberUpdatedState(onClose)
+        val density = LocalDensity.current
+        val hold = remember(scope, density, pace) {
+            object : NestedScrollConnection {
+                fun by(dy: Float): Float {
+                    val to = (drag.value + dy).coerceAtLeast(0f)
+                    val used = to - drag.value
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { drag.snapTo(to) }
+                    return used
+                }
+
+                fun release(speed: Float) {
+                    val far = with(density) { drag.value > 80.dp.toPx() || (drag.value > 0f && speed > 700.dp.toPx()) }
+                    if (far) close() else scope.launch { drag.animateTo(0f, snapSpring(pace, .5f), speed) }
+                }
+
+                // on its way down, a move back up brings the sheet back before the list scrolls
+                override fun onPreScroll(available: Offset, source: NestedScrollSource) =
+                    if (available.y < 0 && drag.value > 0f) Offset(0f, by(available.y)) else Offset.Zero
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+                    if (available.y > 0 && source == NestedScrollSource.UserInput) Offset(0f, by(available.y)) else Offset.Zero
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (drag.value <= 0f) return Velocity.Zero
+                    release(available.y)
+                    return available
+                }
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(
-                Modifier.offset { IntOffset(0, drag.value.roundToInt()) }.graphicsLayer { translationY = peek.value * .15f * size.height }.fillMaxWidth().heightIn(max = maxHeight * .8f)
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).then(
-                        if (behind != null) Modifier.frosted(behind, Dreepy.elev.copy(alpha = .84f)) else Modifier.background(Dreepy.elev),
+                Modifier.graphicsLayer { translationY = drag.value + peek.value * .15f * size.height }.onSizeChanged { tall = it.height.coerceAtLeast(1).toFloat() }
+                    .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight * .85f)
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).then(
+                        if (behind != null) Modifier.frosted(behind, Dreepy.elev.copy(alpha = .86f)) else Modifier.background(Dreepy.elev),
                     )
-                    .tapAway {}.pointerInput(Unit) {
+                    .tapAway {}.nestedScroll(hold).pointerInput(hold) {
+                        val velocity = VelocityTracker()
                         detectVerticalDragGestures(
-                            onDragEnd = { scope.launch { if (drag.value > 80.dp.toPx()) onClose() else drag.animateTo(0f) } },
-                            onDragCancel = { scope.launch { drag.animateTo(0f) } },
+                            onDragStart = { velocity.resetTracking() },
+                            onDragEnd = { hold.release(velocity.calculateVelocity().y) },
+                            onDragCancel = { hold.release(0f) },
                         ) { change, amount ->
+                            velocity.addPosition(change.uptimeMillis, change.position)
                             change.consume()
-                            scope.launch { drag.snapTo((drag.value + amount).coerceAtLeast(0f)) }
+                            hold.by(amount)
                         }
                     }.navigationBarsPadding().imePadding().sideInsets().padding(horizontal = 8.dp).padding(bottom = 8.dp)
                     .semantics { paneTitle = label },
@@ -136,8 +191,8 @@ private fun PickRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(20.dp)) { if (icon != null) Icon(icon, color = if (color == Dreepy.text) Dreepy.text2 else color) }
-        Text(label, Modifier.weight(1f), color = color, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(20.dp)) { if (icon != null) Icon(icon, color = if (checked) Dreepy.lit else if (color == Dreepy.text) Dreepy.text2 else color) }
+        Text(label, Modifier.weight(1f), color = if (checked) Dreepy.lit else color, fontSize = 15.sp, fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (end.isNotEmpty()) Text(end, color = Dreepy.text2, fontSize = 13.sp)
     }
 }
@@ -146,13 +201,30 @@ private fun PickRow(
 private fun Title(text: String) =
     Text(text, Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 
+/** What the menu is about. */
+@Composable
+private fun Head(head: MenuHead) {
+    if (head.art == null && head.icon == null) return Title(head.title)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp).semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Cover(head.art, 96, Modifier.size(48.dp), if (head.round) 24.dp else 8.dp, head.icon ?: Ic.Music)
+        Column(Modifier.weight(1f)) {
+            Text(head.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (head.sub.isNotEmpty()) Text(head.sub, fontSize = 13.sp, lineHeight = 18.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 @Composable
 private fun MenuSheet(nav: Nav) {
     Sheet(nav.menu, { nav.menu = null }, "Menu") { menu ->
         var armed by remember(menu) { mutableStateOf<MenuItem?>(null) }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             for (item in menu) {
-                if (item == null) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Dreepy.border)
+                if (item == null) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = Color.White.copy(alpha = .08f))
+                else if (item.head != null) Head(item.head)
                 else PickRow(
                     if (armed === item) item.confirm!! else item.label,
                     if (item.checked) Ic.Check else item.icon,
@@ -190,7 +262,7 @@ private fun AddToSheet(nav: Nav, act: Actions, data: LibraryViews) {
                         nav.addTo = null
                         act.addToPlaylist(p.id, ids)
                     },
-                    end = plural(p.songIds.size, "track"),
+                    end = plural(p.songIds.size, "song"),
                 )
             }
         }
@@ -221,7 +293,7 @@ private fun NameSheet(nav: Nav, act: Actions) {
                 .padding(horizontal = 14.dp, vertical = 12.dp).focusRequester(focus).semantics { contentDescription = "Playlist name" },
             singleLine = true,
             textStyle = androidx.compose.ui.text.TextStyle(color = Dreepy.text, fontSize = 16.sp),
-            cursorBrush = SolidColor(Dreepy.accent),
+            cursorBrush = SolidColor(Dreepy.lit),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )

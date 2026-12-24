@@ -1,11 +1,16 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import app.dreepy.player.ui.common.Pick
+import app.dreepy.player.ui.common.Segments
 import app.dreepy.player.ui.common.open
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,7 +82,7 @@ fun GearCard(graph: AppGraph, now: Now) {
     fun setSpecs(db: Double, v: Double) = setMax { it.copy(sensitivityDb = db, ampVrms = v, startingGainDb = maxFromSpecs(db, v)) }
     fun pickMax(m: MaxFrom?) = graph.sound.update { from ->
         var s = foldCap(from, graph.sound.live.value)
-        // "Don't know" is the user's own choice: turning follow on does not undo it
+        // "Don’t know" is the user's own choice: turning follow on does not undo it
         if (m == null) return@update setEstimated(s.copy(gear = s.gear.copy(exactLater = false)), true)
         if (s.gear.estimated) s = setEstimated(s, false)
         val start = if (m == MaxFrom.SPECS) maxFromSpecs(s.gear.sensitivityDb ?: DEFAULT_SENS, s.gear.ampVrms ?: DEFAULT_VRMS) else s.gear.startingGainDb
@@ -99,8 +104,8 @@ fun GearCard(graph: AppGraph, now: Now) {
         }
     }
     Card {
-        Column(Modifier.padding(16.dp)) {
-            Text("Type", style = Hint)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Type", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Segments(listOf(GearKind.IEM to "IEM", GearKind.HEADPHONES to "Headphones", GearKind.SPEAKERS to "Speakers"), g.kind, { k -> gear { it.copy(kind = k) } })
         }
         Divider()
@@ -111,7 +116,7 @@ fun GearCard(graph: AppGraph, now: Now) {
         SetRow("Target") { Pick("Target", options("target", g.targetCurveId), g.targetCurveId, { id -> gear { it.copy(targetCurveId = id) } }) }
         Divider()
         SetRow("Import a file", Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, sub = message.ifEmpty { "Frequency response: CSV or text" }) {
-            OutlinedButton(onClick = { pick.open(context, arrayOf("text/*", "application/octet-stream")) }) { Text("Choose file") }
+            SoftButton(onClick = { pick.open(context, arrayOf("text/*", "application/octet-stream")) }) { Text("Choose file") }
         }
         Segments(listOf("iem" to name, "target" to "Target"), importKind, { importKind = it }, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
         Divider()
@@ -119,12 +124,12 @@ fun GearCard(graph: AppGraph, now: Now) {
             SetRow("Max volume", sub = "Estimated. For exact, turn on Follow the phone volume")
         } else {
             val from: MaxFrom? = if (g.estimated) null else g.maxFrom
-            Column(Modifier.padding(16.dp)) {
-                Text("Max volume of your gear", style = Hint)
-                Segments(listOf<Pair<MaxFrom?, String>>(MaxFrom.SPECS to "Specs", MaxFrom.DB to "dB", null to "Don't know"), from, ::pickMax)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Max volume of your gear", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Segments(listOf<Pair<MaxFrom?, String>>(MaxFrom.SPECS to "Specs", MaxFrom.DB to "dB", null to "Don’t know"), from, ::pickMax)
             }
             when (from) {
-                null -> SetRow("Not exact", sub = "Assumes 90\u00a0dB at your volume limit")
+                null -> Text("Assumes 90\u00a0dB at your volume limit.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), style = Hint)
                 MaxFrom.SPECS -> {
                     NumberRow("$name sensitivity", sens, 0.0..200.0, 0.5, { setSpecs(it, vrms) }, "dB/Vrms, from the spec sheet")
                     NumberRow("Amp output", vrms, 0.01..100.0, 0.1, { setSpecs(sens, it) }, "Vrms at full volume")

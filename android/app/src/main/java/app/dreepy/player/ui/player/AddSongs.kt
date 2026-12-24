@@ -73,7 +73,7 @@ fun AddSongs(env: Env) {
             if (query.isEmpty()) Text("Search your library…", color = Dreepy.textOff, fontSize = 16.sp)
             BasicTextField(
                 query, { query = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Search songs to add" }, singleLine = true,
-                textStyle = TextStyle(color = Dreepy.text, fontSize = 16.sp), cursorBrush = SolidColor(Dreepy.accent),
+                textStyle = TextStyle(color = Dreepy.text, fontSize = 16.sp), cursorBrush = SolidColor(Dreepy.lit),
             )
         }
         LazyColumn {

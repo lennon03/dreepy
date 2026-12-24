@@ -74,7 +74,6 @@ import app.dreepy.player.ui.common.Icon
 import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.common.Kind
 import app.dreepy.player.ui.common.LocalDock
-import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.common.ground
 import app.dreepy.player.ui.common.opaque
 import app.dreepy.player.ui.theme.Dreepy
@@ -115,7 +114,7 @@ fun SearchPage(env: Env, currentId: Long?) {
                 if (nav.query.isEmpty()) Text("Search your library…", color = Dreepy.textOff, fontSize = 16.sp)
                 BasicTextField(
                     nav.query, { nav.query = it }, Modifier.fillMaxWidth().focusRequester(field).semantics { contentDescription = "Search" },
-                    singleLine = true, textStyle = TextStyle(color = Dreepy.text, fontSize = 16.sp), cursorBrush = SolidColor(Dreepy.accent),
+                    singleLine = true, textStyle = TextStyle(color = Dreepy.text, fontSize = 16.sp), cursorBrush = SolidColor(Dreepy.lit),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                 )
@@ -127,14 +126,14 @@ fun SearchPage(env: Env, currentId: Long?) {
                 val on = nav.filter == k
                 Row(
                     Modifier.minimumInteractiveComponentSize().height(34.dp).clip(RoundedCornerShape(17.dp)).popFill(on, Dreepy.bg3, 17.dp)
-                        .border(1.dp, if (on) Toggled else Color.White.copy(alpha = .12f), RoundedCornerShape(17.dp))
+                        .border(1.dp, if (on) Dreepy.lit else Color.White.copy(alpha = .12f), RoundedCornerShape(17.dp))
                         .clickable(role = Role.Tab) { nav.selected = null; nav.filter = if (on) null else k }
                         .semantics { selected = on }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (on) Icon(Ic.Check, size = 14.dp, color = Toggled)
-                    Text(k.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Toggled else Dreepy.text)
+                    if (on) Icon(Ic.Check, size = 14.dp, color = Dreepy.lit)
+                    Text(k.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Dreepy.lit else Dreepy.text)
                 }
             }
         }
@@ -184,7 +183,7 @@ private fun Results(env: Env, terms: List<String>, filter: Kind?, currentId: Lon
         val r = results ?: return@remember null
         val l = env.listings
         when (filter) {
-            Kind.TRACKS -> l.songListing("search:tracks", "Tracks", r.songs, app.dreepy.player.library.SongSort.TITLE, false, "No results")
+            Kind.TRACKS -> l.songListing("search:tracks", "Songs", r.songs, app.dreepy.player.library.SongSort.TITLE, false, "No results")
             Kind.ALBUMS -> l.albumListing("search:albums", "Albums", r.albums, 2, "No results")
             Kind.ARTISTS -> l.artistListing("search:artists", "Artists", r.artists, "No results")
             Kind.PLAYLISTS -> l.playlistListing("search:playlists", r.playlists)
@@ -221,7 +220,7 @@ private fun Grouped(env: Env, results: app.dreepy.player.library.SearchResults?,
             l.foundArtists(r.artists).takeIf { r.artists.isNotEmpty() },
             l.foundAlbums(r.albums).takeIf { r.albums.isNotEmpty() },
             l.playlistListing("search:all:playlists", r.playlists, own = true).takeIf { r.playlists.isNotEmpty() },
-            l.ownListing("search:all:tracks", "Tracks", "Relevance", r.songs, { it }, { it.id }).takeIf { r.songs.isNotEmpty() },
+            l.ownListing("search:all:tracks", "Songs", "Relevance", r.songs, { it }, { it.id }).takeIf { r.songs.isNotEmpty() },
         )
     }
     val list = rememberLazyListState()

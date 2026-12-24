@@ -1,5 +1,12 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import app.dreepy.player.ui.common.KIT_CORNER
+import app.dreepy.player.ui.common.IconBtn
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Pick
+import app.dreepy.player.ui.common.Segments
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,11 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import app.dreepy.player.ui.common.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -125,8 +132,8 @@ private fun EarPlot(graph: AppGraph, go: (Page) -> Unit) {
         if (cur != null && s.volumeEqEnabled) { EarSession.draft = newDraft(graph, player, now); open() }
     }
     if (!active || draft == null) {
-        if (draft != null || activeResult == null) Text("Set bass and treble by ear at a few volumes.", Modifier.padding(4.dp), style = Hint)
-        if (cur == null && activeResult == null) Note("Play a song first.")
+        if (draft != null || activeResult == null) Text("Set bass and treble by ear at a few volumes.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = Hint)
+        if (cur == null && activeResult == null) Note("Play a song first.", modifier = Modifier.padding(horizontal = 16.dp))
         OffNote(graph, now)
         when {
             draft != null -> Card {
@@ -142,7 +149,7 @@ private fun EarPlot(graph: AppGraph, go: (Page) -> Unit) {
                             }
                         }) { Text("Continue editing") }
                         val confirm = LocalConfirm.current
-                        OutlinedButton(onClick = {
+                        SoftButton(onClick = {
                             val again = saved != null
                             confirm(Confirm(
                                 if (again) "Discard changes" else "Start over",
@@ -232,11 +239,7 @@ private fun ResultPicker(
 fun LevelPick(now: Now, label: String, value: Double, min: Double, max: Double, limit: Double, onChange: (Double) -> Unit) {
     Text("$label ${now.scale.text(value)}", style = MaterialTheme.typography.bodyMedium)
     ValueSlider(label, value, min..max(min, max), { onChange(min(it, limit).roundToInt().toDouble()) }, showText = false)
-    FlowRow {
-        for (m in marksOf(now.s.markers)) if (m.db in (min - 0.05)..(limit + 0.05)) {
-            TextButton(onClick = { onChange(m.db) }) { Text(m.name, color = markColor(m), style = MaterialTheme.typography.labelMedium) }
-        }
-    }
+    MarkChips(marksOf(now.s.markers).filter { m -> m.db in (min - 0.05)..(limit + 0.05) }) { onChange(it.db) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -331,7 +334,7 @@ private fun EarFlow(graph: AppGraph, now: Now, player: PlayerState, draft: EarDr
                         Text(m.name, Modifier.weight(1f), color = markColor(m), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(now.scale.text(m.db), style = MaterialTheme.typography.bodySmall)
                         if (why.isNotEmpty()) Text(why, Modifier.width(96.dp), style = Hint)
-                        else OutlinedButton(enabled = player.playing && m.db != at, onClick = {
+                        else SoftButton(enabled = player.playing && m.db != at, onClick = {
                             graph.sound.update { st -> st.copy(markers = st.markers.map { if (it.id == m.id) it.copy(db = at) else it }) }
                         }) { Text("Set to ${now.scale.text(at)}") }
                     }
@@ -340,7 +343,7 @@ private fun EarFlow(graph: AppGraph, now: Now, player: PlayerState, draft: EarDr
                 TextButton(onClick = { go(Page.LOUDNESS) }) { Text("All markers") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = groups.isNotEmpty(), onClick = { EarSession.draft = draft.copy(step = "map") }) { Text("Next: map the sound") }
-                    OutlinedButton(onClick = end) { Text("Stop for now") }
+                    SoftButton(onClick = end) { Text("Stop for now") }
                 }
             } else {
                 for (g in groups) BoostSlider(s.groups.indexOfFirst { it.id == g.id }, g, sound[g.id] ?: 0.0, ::setBoost)
@@ -351,11 +354,11 @@ private fun EarFlow(graph: AppGraph, now: Now, player: PlayerState, draft: EarDr
                 ) { Text(if (dot != null && !moved) "Plotted" else "Plot values") }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HoldChip("Hold: no boost", bare) { bare = it }
-                    if (back != null) OutlinedButton(onClick = {
+                    if (back != null) SoftButton(onClick = {
                         back?.let { v -> graph.sound.update { it.copy(playerVolumeDb = min(v, it.playerVolumeDb)) } }
                         back = null
                     }) { Text("Turn back down") }
-                    else if (loud - lvl >= 1) OutlinedButton(onClick = {
+                    else if (loud - lvl >= 1) SoftButton(onClick = {
                         val was = s.playerVolumeDb
                         goLevel(loud)
                         back = was
@@ -399,11 +402,18 @@ private fun EarFlow(graph: AppGraph, now: Now, player: PlayerState, draft: EarDr
                 } else ResponsePlot(s, now.track, lvl, override = override)
                 if (draft.plotted.isNotEmpty()) DotTable(now, draft, groups, lvl, reach.second, ::goLevel)
                 var filters by remember { mutableStateOf(false) }
-                TextButton(onClick = { filters = !filters }, modifier = Modifier.semantics { contentDescription = "Filters"; stateDescription = if (filters) "Shown" else "Hidden" }) { Text(if (filters) "Filters ▾" else "Filters ▸") }
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { filters = !filters }.heightIn(min = 48.dp)
+                        .semantics { stateDescription = if (filters) "Shown" else "Hidden" },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Filters", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Dreepy.text2)
+                    Chevron(filters)
+                }
                 if (filters) GroupList(graph, now, byEar = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Button(enabled = missing.isEmpty(), onClick = ::use) { Text("Use this sound") }
-                    OutlinedButton(onClick = end) { Text("Stop for now") }
+                    SoftButton(onClick = end) { Text("Stop for now") }
                     if (missing.isNotEmpty()) Text(missing, style = Hint)
                 }
             }
@@ -424,8 +434,7 @@ private fun BoostSlider(index: Int, g: VolumeGroup, v: Double, set: (String, Dou
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Dot(groupColor(index))
             Text(g.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            NumberField(v, (lo - 6)..(hi + 6), 0.1, { set(g.id, it) }, "${g.name} boost, dB", 1)
-            Text("dB", style = Hint)
+            NumberField(v, (lo - 6)..(hi + 6), 0.1, { set(g.id, it) }, "${g.name} boost, dB", 1, unit = "dB")
         }
         ValueSlider("${g.name} boost", v, lo..hi, { set(g.id, Math.round(it * 10) / 10.0) }, showText = false)
     }
@@ -437,7 +446,7 @@ fun HoldChip(label: String, held: Boolean, onHeld: (Boolean) -> Unit) {
     val change by rememberUpdatedState(onHeld)
     DisposableEffect(Unit) { onDispose { change(false) } }
     Box(
-        Modifier.clip(RoundedCornerShape(20.dp)).background(if (held) Dreepy.primary else Dreepy.bg3).heightIn(min = 48.dp)
+        Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(KIT_CORNER)).background(if (held) Dreepy.primary else Dreepy.bg3).heightIn(min = 40.dp)
             .semantics { contentDescription = label }
             .holdable(held) { change(it) }
             .padding(horizontal = 16.dp),
@@ -450,10 +459,10 @@ fun HoldChip(label: String, held: Boolean, onHeld: (Boolean) -> Unit) {
 private fun PlayButtons(graph: AppGraph, player: PlayerState) {
     val position by graph.player.position.collectAsStateWithLifecycle()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!player.playing) OutlinedButton(enabled = player.current != null, onClick = { graph.player.toggle() }) { Text("Play") }
+        if (!player.playing) SoftButton(enabled = player.current != null, onClick = { graph.player.toggle() }) { Text("Play") }
         val loop = player.loop
-        OutlinedButton(enabled = player.current != null, onClick = {
-            val cur = player.current ?: return@OutlinedButton
+        SoftButton(enabled = player.current != null, onClick = {
+            val cur = player.current ?: return@SoftButton
             if (loop != null) {
                 graph.player.setLoop(null)
                 EarSession.draft = EarSession.draft?.copy(loop = null)
@@ -478,7 +487,9 @@ private fun DotTable(now: Now, draft: EarDraft, groups: List<VolumeGroup>, lvl: 
                     val t = now.scale.text(p.levelDb)
                     Text(if (p.name == t || p.name.endsWith("%")) t else "${p.name} $t", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     TextButton(enabled = !here && p.levelDb <= limit + 0.5, onClick = { goLevel(p.levelDb) }) { Text(if (here) "Here" else if (p.levelDb > lvl) "Turn up" else "Turn down") }
-                    TextButton(onClick = { confirm(Confirm("Remove dot", "Remove the dot at $t?", "Remove") { EarSession.draft = draft.copy(plotted = draft.plotted.filter { it.levelDb != p.levelDb }) }) }, modifier = Modifier.semantics { contentDescription = "Remove the dot at $t" }) { Text("✕") }
+                    IconBtn(Ic.Trash, "Remove the dot at $t", {
+                        confirm(Confirm("Remove dot", "Remove the dot at $t?", "Remove") { EarSession.draft = draft.copy(plotted = draft.plotted.filter { it.levelDb != p.levelDb }) })
+                    }, iconSize = 18.dp, color = Dreepy.text2)
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (g in groups) p.boosts[g.id]?.let { Text("${g.name} ${sgn(it)}\u00a0dB", style = Hint) }

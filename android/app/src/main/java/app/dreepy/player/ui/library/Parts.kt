@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import app.dreepy.player.ui.common.menuOf
+import app.dreepy.player.ui.common.MenuHead
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import androidx.compose.animation.core.tween
@@ -58,14 +64,17 @@ fun ListActions(env: Env, songs: () -> List<Song>, count: Int) {
         WideBtn(Modifier.weight(1f), {
             env.act.player.setShuffle(false)
             env.act.play(songs())
-        }, Ic.PlayerPlay, "Play", enabled = count > 0)
+        }, Ic.PlayerPlay, "Play", primary = true, enabled = count > 0)
         WideBtn(Modifier.weight(1f), { env.act.shuffle(songs()) }, Ic.ArrowsShuffle, "Shuffle", label = "Shuffle all", enabled = count > 0)
         WideBtn(
             Modifier.width(48.dp), { env.nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = count > 0,
-            tint = if (env.nav.selected != null) Color(0xFF4DA3FF) else null,
+            tint = if (env.nav.selected != null) Dreepy.lit else null,
         )
     }
 }
+
+// it floats over the list itself, with nothing behind it to blur: solid
+private val SelectionFill = Color(0xFF2E3D5C)
 
 /** What to do with the picked songs. */
 @Composable
@@ -93,30 +102,34 @@ private fun Bar(env: Env) {
         env.nav.selected = null
     }
     Row(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(52.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp)).background(SelectionFill)
             .padding(horizontal = 6.dp).semantics { contentDescription = "Selection" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconBtn(Ic.X, "Cancel selection", { env.nav.selected = null })
         Text(
-            "${plural(songs.size, "track")} selected", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            "${plural(songs.size, "song")} selected", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         IconBtn(Ic.PlayerPlay, "Play selected", { act { env.act.play(songs) } }, enabled = songs.isNotEmpty())
-        IconBtn(Ic.Menu2, "Add selected to queue", { act { env.act.player.addToQueue(songs); env.nav.queued() } }, enabled = songs.isNotEmpty())
+        IconBtn(Ic.Queue, "Add selected to queue", { act { env.act.player.addToQueue(songs); env.nav.queued() } }, enabled = songs.isNotEmpty())
         IconBtn(Ic.PlaylistAdd, "Add selected to playlist", { act { env.nav.addTo = songs.map { it.id } } }, enabled = songs.isNotEmpty())
     }
 }
 
-fun sortMenu(env: Env, l: Listing): Menu =
+fun sortMenu(env: Env, l: Listing): Menu = menuOf(
+    MenuHead("Sort by"),
     l.sorts.map { s -> MenuItem(s.label, checked = l.by == s.id) { env.nav.setSort(l.view, s.id, false) } } + listOf(
         null,
         MenuItem("Ascending", checked = !l.desc) { env.nav.setSort(l.view, l.by, false) },
         MenuItem("Descending", checked = l.desc) { env.nav.setSort(l.view, l.by, true) },
-    )
+    ),
+)
 
-fun viewMenu(env: Env, l: Listing): Menu =
-    LEVELS.mapIndexed { i, label -> MenuItem(label, checked = (env.nav.zoom[l.view] ?: l.level) == i) { env.nav.setZoom(l.view, i) } }
+fun viewMenu(env: Env, l: Listing): Menu = menuOf(
+    MenuHead("View"),
+    LEVELS.mapIndexed { i, label -> MenuItem(label, checked = (env.nav.zoom[l.view] ?: l.level) == i) { env.nav.setZoom(l.view, i) } },
+)
 
 /** Asks for the media index's permission (both ways go on), then for a folder. */
 @Composable

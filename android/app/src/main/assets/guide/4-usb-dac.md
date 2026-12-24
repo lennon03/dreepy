@@ -1,6 +1,6 @@
 # USB DAC
 
-Settings, Advanced, “USB DAC output” sends the sound to a DAC without Android resampling or mixing.
+Settings, “USB DAC” sends the sound to a DAC without Android resampling or mixing.
 
 ## Volume safety
 

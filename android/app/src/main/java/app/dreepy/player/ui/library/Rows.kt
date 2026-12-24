@@ -61,14 +61,13 @@ import app.dreepy.player.ui.common.Cover
 import app.dreepy.player.ui.common.Ic
 import app.dreepy.player.ui.common.Icon
 import app.dreepy.player.ui.common.IconBtn
-import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.theme.Dreepy
 
 /** The parts of a cell that travel on their own between two densities. */
 class CellMorph(val cover: Modifier, val words: Modifier)
 
 private val CurrentFill = Color.White.copy(alpha = .08f)
-private val PickedFill = Color(0x2E4DA3FF)
+private val PickedFill = Color(0x336EA8FF)
 
 /** A tile's picture, for the page it opens to grow out of. */
 private class Tap(val hero: Hero) {
@@ -99,7 +98,7 @@ private fun Art(cell: Cell, current: Boolean, px: Int, modifier: Modifier, small
             Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(if (symbol) Color.Transparent else Color(0x8A000000)),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Ic.Volume, color = if (symbol) Toggled else Dreepy.text, label = "Playing") }
+            ) { Icon(Ic.Volume, color = if (symbol) Dreepy.lit else Dreepy.text, label = "Playing") }
         }
     }
 }
@@ -139,7 +138,7 @@ private fun Mark(on: Boolean, marks: Marks, modifier: Modifier = Modifier) {
         modifier.graphicsLayer {
             scaleX = marks.appear?.value ?: 1f
             scaleY = scaleX
-        }.size(22.dp).clip(CircleShape).background(if (on) Color(0xFF4DA3FF) else Color(0x88000000))
+        }.size(22.dp).clip(CircleShape).background(if (on) Dreepy.lit else Color(0x88000000))
             .semantics { contentDescription = if (on) "Picked" else "Not picked" },
         contentAlignment = Alignment.Center,
     ) {
@@ -164,7 +163,7 @@ private fun Texts(cell: Cell, current: Boolean, modifier: Modifier, titleSize: I
         .graphicsLayer { alpha = if (tiles.hidden(spot)) 0f else 1f }
     Column(modifier) {
         Text(
-            cell.title, part { spot?.title = it }, color = if (current) Toggled else Dreepy.text, fontSize = titleSize.sp, lineHeight = (titleSize + 5).sp,
+            cell.title, part { spot?.title = it }, color = if (current) Dreepy.lit else Dreepy.text, fontSize = titleSize.sp, lineHeight = (titleSize + 5).sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (sub && (cell.sub.isNotEmpty() || cell.spatial)) {

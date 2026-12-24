@@ -2,6 +2,8 @@
 // and the computer's page does the rest.
 package app.dreepy.player.ui.sync
 
+import app.dreepy.player.ui.common.Pick
+import app.dreepy.player.ui.common.TopBar
 import app.dreepy.player.ui.common.open
 import android.content.Context
 import android.content.Intent
@@ -26,12 +28,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import app.dreepy.player.ui.common.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -201,29 +200,24 @@ fun SyncPage(
     onBack: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().semantics { paneTitle = "Sync with computer" }) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-                Text("‹", fontSize = 30.sp, color = Dreepy.text2)
-            }
-            Text("Sync with computer", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
+        TopBar("Sync with computer", onBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()
-                .padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 32.dp),
+                .padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             when {
-                !loaded -> Hint("Reading the library…")
-                folder == null -> Body("Add a music folder first (it can be empty).")
+                !loaded -> Hint("Reading the library…", Side)
+                folder == null -> Body("Add a music folder first (it can be empty).", Side)
                 else -> {
                     if (folders.size > 1) FolderChoice(folders, folder, onFolder)
-                    Body("In Dreepy on your computer: Settings, Dreepy, Sync. Enter this address and code.")
+                    Body("In Dreepy on your computer: Settings, Dreepy, Sync. Enter this address and code.", Side)
                     state.error?.let {
-                        Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error, fontSize = 15.sp, lineHeight = 22.sp)
-                        if (state.address.isEmpty()) Button(onRetry) { Text("Try again") }
+                        Text(it, Side.semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error, style = MaterialTheme.typography.bodyMedium)
+                        if (state.address.isEmpty()) Button(onRetry, Side) { Text("Try again") }
                     }
                     if (state.address.isNotEmpty()) Connection(folder, state, onAllow)
-                    Hint("Keep this screen open. Use the same Wi-Fi, not a guest network.")
+                    Hint("Keep this screen open. Use the same Wi-Fi, not a guest network.", Side)
                 }
             }
         }
@@ -231,14 +225,17 @@ fun SyncPage(
 }
 
 @Composable
-private fun Body(text: String) = Text(text, fontSize = 15.sp, lineHeight = 22.sp, color = Dreepy.text)
+private fun Body(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
-private fun Hint(text: String) = Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = Dreepy.text2)
+private fun Hint(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = Dreepy.text2)
+
+/** In line with what the panels hold. */
+private val Side = Modifier.padding(horizontal = 16.dp)
 
 @Composable
-private fun Modifier.panel() = fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Dreepy.bg1)
-    .border(1.dp, Dreepy.border, RoundedCornerShape(12.dp))
+private fun Modifier.panel() = fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dreepy.bg1)
+    .border(1.dp, Dreepy.border, RoundedCornerShape(16.dp))
 
 @Composable
 private fun Connection(folder: Folder, state: SyncState, onAllow: () -> Unit) {
@@ -249,7 +246,7 @@ private fun Connection(folder: Folder, state: SyncState, onAllow: () -> Unit) {
             Box(Modifier.padding(top = 16.dp)) { Hint("Code") }
             Text(
                 "${state.code.take(3)} ${state.code.drop(3)}",
-                fontSize = 44.sp, lineHeight = 56.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.5.sp,
+                fontSize = 44.sp, lineHeight = 56.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp,
             )
         }
     }
@@ -261,7 +258,8 @@ private fun Connection(folder: Folder, state: SyncState, onAllow: () -> Unit) {
                 else -> "Waiting for the computer…"
             }
         },
-        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 15.sp, color = Dreepy.text,
+        Side.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+        color = if (state.done) Dreepy.good else Dreepy.text,
     )
     if (folder.single) {
         Column(Modifier.panel().padding(16.dp)) {
@@ -278,17 +276,8 @@ private fun Connection(folder: Folder, state: SyncState, onAllow: () -> Unit) {
 
 @Composable
 private fun FolderChoice(folders: List<Folder>, folder: Folder, onFolder: (Long) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Folder", fontSize = 15.sp, color = Dreepy.text2)
-        Box {
-            TextButton({ open = true }) { Text("${folder.name} ▾") }
-            DropdownMenu(open, { open = false }) {
-                for (f in folders) DropdownMenuItem({ Text(f.name) }, {
-                    open = false
-                    onFolder(f.id)
-                })
-            }
-        }
+    Row(Side.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Body("Folder", Modifier.weight(1f))
+        Pick("Folder", folders.map { it.id to it.name }, folder.id, onFolder)
     }
 }

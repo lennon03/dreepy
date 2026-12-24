@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.IconBtn
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Pick
 import app.dreepy.player.ui.common.open
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,11 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import app.dreepy.player.ui.common.SoftButton
+import app.dreepy.player.ui.common.Slider
+import app.dreepy.player.ui.common.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -153,27 +156,27 @@ fun EqualizerPage(graph: AppGraph) {
         Divider()
         NumberRow("Preamp", s.preampDb, -20.0..20.0, 0.5, { v -> graph.sound.update { it.copy(preampDb = v) } }, null, 1, "dB")
         if (now.live.clipCutDb < -0.05) Text("Clipping guard: ${fixed(now.live.clipCutDb, 1)}\u00a0dB", Modifier.padding(horizontal = 16.dp), style = Hint)
-        FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val d = depth
-            OutlinedButton(enabled = d >= 0 && EqHistory.canUndo(), onClick = { graph.sound.update { EqHistory.undo(it) }; depth++ }) { Text("Undo") }
-            OutlinedButton(enabled = d >= 0 && EqHistory.canRedo(), onClick = { graph.sound.update { EqHistory.redo(it) }; depth++ }) { Text("Redo") }
-            OutlinedButton(onClick = { import.launch(arrayOf("text/*", "application/octet-stream")) }) { Text("Import") }
-            OutlinedButton(onClick = {
+            IconBtn(Ic.ArrowBack, "Undo", { graph.sound.update { EqHistory.undo(it) }; depth++ }, enabled = d >= 0 && EqHistory.canUndo())
+            IconBtn(Ic.ArrowForward, "Redo", { graph.sound.update { EqHistory.redo(it) }; depth++ }, enabled = d >= 0 && EqHistory.canRedo())
+            SoftButton(onClick = { import.launch(arrayOf("text/*", "application/octet-stream")) }) { Text("Import") }
+            SoftButton(onClick = {
                 export.open(context, "${s.profiles.firstOrNull { it.id == s.profileId }?.name ?: "Fixed"} EQ.txt")
             }) { Text("Export") }
-            OutlinedButton(enabled = bands.isNotEmpty(), onClick = {
+            SoftButton(enabled = bands.isNotEmpty(), onClick = {
                 confirm(Confirm("Reset bands", "Remove all bands from this profile?", "Reset") { bands { emptyList() } })
             }) { Text("Reset") }
         }
         Divider()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             bands.forEachIndexed { i, f ->
                 Band(i, f, s.fixedEnabled, { change -> edit(i, change) }) {
                     confirm(Confirm("Remove band", "Remove band ${i + 1} from this profile?", "Remove") { bands { it.filterIndexed { j, _ -> j != i } } })
                 }
             }
         }
-        TextButton(enabled = bands.size < MAX_FILTERS, onClick = { bands { it + Filter(1000.0, 1.0, 0.0) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Add band") }
+        SoftButton(enabled = bands.size < MAX_FILTERS, onClick = { bands { it + Filter(1000.0, 1.0, 0.0) } }, modifier = Modifier.padding(start = 16.dp, bottom = 12.dp)) { Text("Add band") }
     }
     if (message.isNotEmpty()) Text(message, Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = Hint)
 }
@@ -221,7 +224,7 @@ private fun Modifier.vertical(): Modifier = graphicsLayer { rotationZ = -90f }.l
 private fun Band(i: Int, f: Filter, eqOn: Boolean, change: ((Filter) -> Filter) -> Unit, remove: () -> Unit) {
     val name = "Band ${i + 1}"
     fun gain(v: Double) = change { it.copy(gainDb = (Math.round(v * 10) / 10.0).coerceIn(-MAX_GAIN, MAX_GAIN)) }
-    Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Switch(f.enabled, { on -> change { it.copy(enabled = on) } }, modifier = Modifier.semantics { contentDescription = "$name on" })
         Pick("$name type", listOf<Pair<FilterType?, String>>(null to "Peak", FilterType.LSQ to "Low", FilterType.HSQ to "High"), f.kind, { k -> change { it.copy(kind = k) } },
             extra = listOf("Remove ${name.lowercase()}" to remove))
@@ -232,10 +235,10 @@ private fun Band(i: Int, f: Filter, eqOn: Boolean, change: ((Filter) -> Filter) 
                 modifier = Modifier.vertical().width(140.dp).semantics { contentDescription = "$name gain" },
             )
         }
-        NumberField(f.gainDb, -MAX_GAIN..MAX_GAIN, 0.1, ::gain, "$name gain in dB", 1, stepper = false, width = 80.dp)
+        NumberField(f.gainDb, -MAX_GAIN..MAX_GAIN, 0.1, ::gain, "$name gain in dB", 1, stepper = false, width = 88.dp)
         Text("Hz", style = Hint)
-        NumberField(f.freq, MIN_FREQ..MAX_FREQ, 10.0, { v -> change { it.copy(freq = v) } }, "$name frequency in Hz", 0, stepper = false, width = 86.dp)
+        NumberField(f.freq, MIN_FREQ..MAX_FREQ, 10.0, { v -> change { it.copy(freq = v) } }, "$name frequency in Hz", 0, stepper = false, width = 88.dp)
         Text("Q", style = Hint)
-        NumberField(f.q, MIN_Q..MAX_Q, 0.1, { v -> change { it.copy(q = Math.round(v * 100) / 100.0) } }, "$name Q", 2, stepper = false, width = 80.dp)
+        NumberField(f.q, MIN_Q..MAX_Q, 0.1, { v -> change { it.copy(q = Math.round(v * 100) / 100.0) } }, "$name Q", 2, stepper = false, width = 88.dp)
     }
 }

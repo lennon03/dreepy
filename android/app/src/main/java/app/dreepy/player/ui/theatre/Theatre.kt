@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.theatre
 
+import app.dreepy.player.ui.theme.Dreepy
 import android.app.Activity
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
@@ -52,7 +53,6 @@ import app.dreepy.player.ui.common.Env
 import app.dreepy.player.ui.common.Ic
 import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.common.LocalMotion
-import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.common.ms
 import app.dreepy.player.ui.common.peekBack
 import app.dreepy.player.ui.common.rememberCover
@@ -135,9 +135,9 @@ fun Theatre(env: Env, state: PlayerState, history: List<Song>, position: () -> P
                     Spacer(Modifier.weight(1f))
                     val lyricsOn = if (single) shown == TheatreLayout.Panel.LYRICS else nav.theatreLyrics
                     val queueOn = if (single) shown == TheatreLayout.Panel.QUEUE else nav.theatreQueue
-                    if (single) IconBtn(Ic.Disc, "Album art", { show(false, false) }, iconSize = 18.dp, on = shown == null, color = if (shown == null) Toggled else Color.White)
-                    IconBtn(Ic.Microphone2, "Theatre lyrics", { if (single) show(false, !lyricsOn) else show(nav.theatreQueue, !nav.theatreLyrics) }, iconSize = 18.dp, on = lyricsOn, color = if (lyricsOn) Toggled else Color.White)
-                    IconBtn(Ic.Playlist, "Theatre queue", { if (single) show(!queueOn, false) else show(!nav.theatreQueue, nav.theatreLyrics) }, iconSize = 18.dp, on = queueOn, color = if (queueOn) Toggled else Color.White)
+                    if (single) IconBtn(Ic.Disc, "Album art", { show(false, false) }, iconSize = 18.dp, on = shown == null, color = if (shown == null) Dreepy.lit else Color.White)
+                    IconBtn(Ic.Microphone2, "Theatre lyrics", { if (single) show(false, !lyricsOn) else show(nav.theatreQueue, !nav.theatreLyrics) }, iconSize = 18.dp, on = lyricsOn, color = if (lyricsOn) Dreepy.lit else Color.White)
+                    IconBtn(Ic.Queue, "Theatre queue", { if (single) show(!queueOn, false) else show(!nav.theatreQueue, nav.theatreLyrics) }, iconSize = 18.dp, on = queueOn, color = if (queueOn) Dreepy.lit else Color.White)
                 }
                 val pad = layout.padding.dp
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = pad, end = pad, bottom = pad, top = pad / 2)) {
@@ -209,7 +209,7 @@ private class Parts(
                     color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike" else "Like", { env.act.toggleLike(listOf(t.id)) }, color = if (liked) Toggled else Color.White.copy(alpha = .75f))
+            IconBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike" else "Like", { env.act.toggleLike(listOf(t.id)) }, color = if (liked) Dreepy.lit else Color.White.copy(alpha = .75f))
         }
     }
 
@@ -228,14 +228,14 @@ private class Parts(
         if (withInfo) Box(Modifier.height(60.dp), contentAlignment = Alignment.CenterStart) { Info() }
         SeekBar(env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, true, { player.seek(it) }) {}
         Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.ArrowsShuffle, "Shuffle", { player.setShuffle(!state.shuffle) }, iconSize = 18.dp, on = state.shuffle, color = if (state.shuffle) Toggled else Color.White)
+            IconBtn(Ic.ArrowsShuffle, "Shuffle", { player.setShuffle(!state.shuffle) }, iconSize = 18.dp, on = state.shuffle, color = if (state.shuffle) Dreepy.lit else Color.White)
             IconBtn(Ic.PlayerTrackPrev, "Previous track", { turns.ask(-1); player.prev() }, size = 48.dp, iconSize = 26.dp, nudge = -1)
             IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { player.toggle() }, size = 64.dp, iconSize = 36.dp)
             IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); player.next() }, size = 48.dp, iconSize = 26.dp, nudge = 1)
             IconBtn(
                 if (state.repeat == Repeat.ONE) Ic.RepeatOnce else Ic.Repeat,
                 when (state.repeat) { Repeat.OFF -> "Repeat: Off"; Repeat.ALL -> "Repeat"; Repeat.ONE -> "Repeat one" }, { env.act.cycleRepeat() }, iconSize = 18.dp,
-                color = if (state.repeat != Repeat.OFF) Toggled else Color.White,
+                color = if (state.repeat != Repeat.OFF) Dreepy.lit else Color.White,
             )
         }
         // in Pure the volume does nothing, so it is not there

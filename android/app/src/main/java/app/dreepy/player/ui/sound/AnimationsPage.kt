@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.dp
 import app.dreepy.player.ui.common.Anim
 import app.dreepy.player.ui.common.animationsRemoved
 
-/** Every animation of the main screens, each with its own switch, and the tint behind them. */
+/** Every animation of the main screens, each with its own switch. */
 @Composable
 fun AnimationsPage() {
     val context = LocalContext.current
@@ -19,8 +19,7 @@ fun AnimationsPage() {
         SwitchRow("Grid to Now Playing", ui.animFlight, { ui.animFlight = it })
         Divider()
         SwitchRow(
-            "Close into the song's tile", ui.animIntoTile, { ui.animIntoTile = it },
-            "Hides the mini player while the tile shows",
+            "Close into the song’s tile", ui.animIntoTile, { ui.animIntoTile = it },
         )
         Divider()
         SwitchRow("Mini player slides", ui.animMiniSlide, { ui.animMiniSlide = it })
@@ -32,8 +31,5 @@ fun AnimationsPage() {
             if (i > 0) Divider()
             SwitchRow(a.label, ui.on(a), { ui.set(a, it) }, a.note)
         }
-    }
-    Card(Modifier.padding(top = 12.dp)) {
-        SwitchRow("Background in the album’s colour", ui.tint, { ui.tint = it })
     }
 }

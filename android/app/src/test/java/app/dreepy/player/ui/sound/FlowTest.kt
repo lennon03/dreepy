@@ -66,7 +66,7 @@ class FlowTest {
         assertEquals(AB_MAX, addToAb(emptyList(), (1L..20L).toList()).size)
         show()
         tap("Set by ear")
-        compose.onNodeWithText("Add songs to compare", substring = true).assertExists()
+        compose.onNodeWithText("Add songs to switch", substring = true).assertExists()
         tap("Add this song")
         assertEquals(listOf(1L), graph.sound.settings.value.abIds)
     }
@@ -99,8 +99,8 @@ class FlowTest {
         compose.waitForIdle()
         shot("compare-asking")
         var asked = 0
-        while (compose.onAllNodesWithText("Can't tell").fetchSemanticsNodes().isNotEmpty() && asked < 40) {
-            tap("Can't tell")
+        while (compose.onAllNodesWithText("Can’t tell").fetchSemanticsNodes().isNotEmpty() && asked < 40) {
+            tap("Can’t tell")
             asked++
         }
         shot("compare-done")

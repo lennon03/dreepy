@@ -181,14 +181,14 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
 
     private fun groupListing(view: String, title: String, groups: List<SongGroup>, icon: Ic?, empty: String) = rows(
         view, title, groups,
-        listOf(Col("name", "Name", { it.name }, { it.name }), Col("tracks", "Tracks", { it.songs.size.toString() }, { it.songs.size })),
+        listOf(Col("name", "Name", { it.name }, { it.name }), Col("tracks", "Songs", { it.songs.size.toString() }, { it.songs.size })),
         "name", { it.key }, { it.songs }, setOf("name"),
         { g ->
             Cell(
-                title = g.name, sub = plural(g.songs.size, "track"), icon = icon,
+                title = g.name, sub = plural(g.songs.size, "song"), icon = icon,
                 art = if (icon != null) null else g.songs.firstOrNull { it.hasArt }, round = view == "artists",
                 songs = { g.songs }, pick = { nav.openInside(g.key) },
-                menu = { act.selectable(act.groupMenu(g.songs), g.key) { g.songs } },
+                menu = { act.selectable(act.groupMenu(g.name, g.songs), g.key) { g.songs } },
             )
         },
         empty = empty,
@@ -198,13 +198,13 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
         Col("title", "Title", { it.title }, { it.title }),
         Col("artist", "Artist", { it.artist }, { it.artist }),
         Col("date", "Date", { it.year?.toString() ?: "" }, { it.year ?: 0 }),
-        Col("count", "Tracks", { it.songs.size.toString() }, { it.songs.size }),
+        Col("count", "Songs", { it.songs.size.toString() }, { it.songs.size }),
         Col("length", "Length", { fmtTime(it.seconds) }, { it.seconds }),
     )
     private val artistCols = listOf<Col<Artist>>(
         Col("name", "Name", { it.name }, { it.name }),
         Col("albums", "Albums", { it.albums.size.toString() }, { it.albums.size }),
-        Col("tracks", "Tracks", { it.songCount.toString() }, { it.songCount }),
+        Col("tracks", "Songs", { it.songCount.toString() }, { it.songCount }),
     )
 
     private fun albumCell(a: Album) = Cell(
@@ -214,7 +214,7 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
 
     private fun artistSongs(a: Artist) = a.albums.flatMap { it.songs }
     private fun artistCell(a: Artist) = Cell(
-        title = a.name, sub = "${plural(a.albums.size, "album")} • ${plural(a.songCount, "track")}", art = a.artSong, round = true,
+        title = a.name, sub = "${plural(a.albums.size, "album")} • ${plural(a.songCount, "song")}", art = a.artSong, round = true,
         songs = { artistSongs(a) }, pick = { nav.go(Page.Artist(a.name)) },
         menu = { act.selectable(act.artistMenu(a), a.name) { artistSongs(a) } },
     )
@@ -240,6 +240,9 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
 
     fun songsOf(p: Playlist): List<Song> = p.songIds.mapNotNull { data.songById[it] }
 
+    /** A playlist wears the first cover in it. */
+    private fun cover(p: Playlist?): Song? = p?.songIds?.firstNotNullOfOrNull { id -> data.songById[id]?.takeIf { it.hasArt } }
+
     private class PlaylistRow(val p: Playlist?, val name: String, val n: Int)
 
     /** `only`: these, for the search (which cannot make one). */
@@ -251,7 +254,7 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
         val cols = listOf<Col<PlaylistRow>>(
             Col("made", "Date created", { "" }, { if (it.name == LIKED) -1L else it.p!!.id }),
             Col("name", "Name", { it.name }, { it.name }),
-            Col("tracks", "Tracks", { it.n.toString() }, { it.n }),
+            Col("tracks", "Songs", { it.n.toString() }, { it.n }),
         )
         val key = { x: PlaylistRow -> ("p${x.p?.id ?: "liked"}") as Any }
         val songs = { x: PlaylistRow -> x.p?.let(::songsOf) ?: emptyList() }
@@ -259,8 +262,8 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
             val isLiked = x.name == LIKED
             val p = x.p
             Cell(
-                title = x.name, icon = if (isLiked) Ic.Star else Ic.Playlist,
-                sub = if (isLiked || p == null) plural(x.n, "track") else "${plural(x.n, "track")} • ${fmtTime(songsOf(p).sumOf { it.durationSec })}",
+                title = x.name, icon = if (isLiked) Ic.Star else if (cover(p) == null) Ic.Playlist else null, art = if (isLiked) null else cover(p),
+                sub = if (isLiked || p == null) plural(x.n, "song") else "${plural(x.n, "song")} • ${fmtTime(songsOf(p).sumOf { it.durationSec })}",
                 songs = p?.let { { songsOf(it) } },
                 pick = { nav.go(if (isLiked) Page.Liked else Page.Playlist(p!!.id)) },
                 menu = p?.let { { act.selectable(act.playlistMenu(it, songsOf(it)), it.id.toString()) { songsOf(it) } } },
@@ -340,9 +343,9 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
                     val path = folders[i]
                     val node = tree.getValue(path)
                     Cell(
-                        title = node.name, sub = plural(node.count, "track"), icon = Ic.FolderSearch, songs = { under(path) },
+                        title = node.name, sub = plural(node.count, "song"), icon = Ic.Folder, songs = { under(path) },
                         pick = { nav.openInside(path) },
-                        menu = { act.selectable(act.groupMenu(under(path)), path) { under(path) } },
+                        menu = { act.selectable(act.groupMenu(node.name, under(path)), path) { under(path) } },
                     )
                 } else songCell(songs[i - folders.size], songs, i - folders.size)
             },
@@ -352,7 +355,7 @@ class Listings(private val nav: Nav, private val act: Actions, private val data:
     }
 
     private companion object {
-        val ICONS = mapOf(ListId.FOLDERS to Ic.FolderSearch, ListId.GENRES to Ic.Guitar, ListId.YEARS to Ic.Sparkle, ListId.COMPOSERS to Ic.Pencil)
+        val ICONS = mapOf(ListId.FOLDERS to Ic.Folder, ListId.GENRES to Ic.Guitar, ListId.YEARS to Ic.Calendar, ListId.COMPOSERS to Ic.Pencil)
         val EMPTY = mapOf(
             ListId.GENRES to "No genres in your songs’ tags.",
             ListId.YEARS to "No years in your songs’ tags.",

@@ -127,13 +127,15 @@ class Actions(
     fun goAlbum(song: Song) = nav.go(Page.Album(albumKeyOf(song)))
 
     // ---------- menus ----------
+    private fun headOf(song: Song) = MenuHead(song.title, song.artist, song)
+
     private fun playItems(songs: List<Song>) = listOf(
         MenuItem("Play", Ic.PlayerPlay) { play(songs) },
-        MenuItem("Play next") { player.playNext(songs); nav.queued() },
+        MenuItem("Play next", Ic.PlayNext) { player.playNext(songs); nav.queued() },
     )
 
     private fun addItem(songs: List<Song>) = MenuItem("Add to playlist", Ic.PlaylistAdd) { nav.addTo = songs.map { it.id } }
-    private fun queueItem(songs: List<Song>) = MenuItem("Add to queue", Ic.Plus) { player.addToQueue(songs); nav.queued() }
+    private fun queueItem(songs: List<Song>) = MenuItem("Add to queue", Ic.Queue) { player.addToQueue(songs); nav.queued() }
     private fun shuffleItem(songs: List<Song>) = MenuItem("Shuffle", Ic.ArrowsShuffle) { shuffle(songs) }
 
     private fun likeItem(songs: List<Song>): MenuItem {
@@ -146,11 +148,11 @@ class Actions(
         MenuItem("Go to album", Ic.Disc) { goAlbum(song) },
     )
 
-    fun songMenu(song: Song, list: List<Song>? = null, index: Int = -1, playlist: Playlist? = null, at: Int = -1): Menu = buildList {
+    fun songMenu(song: Song, list: List<Song>? = null, index: Int = -1, playlist: Playlist? = null, at: Int = -1): Menu = menuOf(headOf(song), buildList {
         addAll(playItems(listOf(song)))
-        if (list != null && index >= 0) add(MenuItem("Play from here") { play(list, index) })
+        if (list != null && index >= 0) add(MenuItem("Play from here", Ic.PlayFrom) { play(list, index) })
         add(queueItem(listOf(song)))
-        compare?.let { add(MenuItem("Compare while tuning", Ic.Plus) { it(listOf(song)) }) }
+        compare?.let { add(MenuItem("Compare while tuning", Ic.Adjustments) { it(listOf(song)) }) }
         add(null)
         addAll(goItems(song))
         add(null)
@@ -160,9 +162,9 @@ class Actions(
             add(null)
             add(MenuItem("Remove from playlist", Ic.PlaylistX) { removeFromPlaylist(playlist, at) })
         }
-    }
+    })
 
-    fun albumMenu(a: Album): Menu = buildList {
+    fun albumMenu(a: Album): Menu = menuOf(MenuHead(a.title, a.artist, a.artSong), buildList {
         addAll(playItems(a.songs))
         add(shuffleItem(a.songs))
         add(queueItem(a.songs))
@@ -170,34 +172,38 @@ class Actions(
         add(MenuItem("Go to artist", Ic.Users) { nav.go(Page.Artist(a.artist)) })
         add(null)
         add(addItem(a.songs))
-    }
+    })
 
     fun artistMenu(a: Artist): Menu {
         val songs = a.albums.flatMap { it.songs }
-        return playItems(songs) + listOf(shuffleItem(songs), queueItem(songs), null, addItem(songs))
+        return menuOf(MenuHead(a.name, plural(a.songCount, "song"), a.artSong, round = true), playItems(songs) + listOf(shuffleItem(songs), queueItem(songs), null, addItem(songs)))
     }
 
     /** A folder, genre or year: its songs, as a playlist would offer them. */
-    fun groupMenu(songs: List<Song>): Menu = playItems(songs) + listOf(shuffleItem(songs), queueItem(songs), null, addItem(songs))
+    fun groupMenu(name: String, songs: List<Song>): Menu =
+        menuOf(MenuHead(name, plural(songs.size, "song"), songs.firstOrNull { it.hasArt }), playItems(songs) + listOf(shuffleItem(songs), queueItem(songs), null, addItem(songs)))
 
     fun playlistMenu(p: Playlist, songs: List<Song>): Menu {
-        val base = playItems(songs) + listOf(shuffleItem(songs), queueItem(songs))
+        val base = menuOf(
+            MenuHead(p.name, plural(songs.size, "song"), songs.firstOrNull { it.hasArt }, Ic.Playlist),
+            playItems(songs) + listOf(shuffleItem(songs), queueItem(songs)),
+        )
         if (p.id == views().likedPlaylist?.id) return base
         return base + listOf(
             null,
             MenuItem("Rename", Ic.Pencil) { nav.nameBox = NameBox(p.id, p.name) },
-            MenuItem("Delete playlist", Ic.X, confirm = "Tap again to delete") { deletePlaylist(p.id) },
+            MenuItem("Delete playlist", Ic.Trash, confirm = "Tap again to delete") { deletePlaylist(p.id) },
         )
     }
 
-    fun queueMenu(song: Song, index: Int): Menu = goItems(song).reversed() + listOf(
-        null, addItem(listOf(song)), likeItem(listOf(song)), null,
-        MenuItem("Remove", Ic.X) { removeFromQueue(song, index) },
-    )
+    fun queueMenu(song: Song, index: Int): Menu = menuOf(headOf(song), goItems(song) + listOf(
+        null, likeItem(listOf(song)), addItem(listOf(song)), null,
+        MenuItem("Remove from queue", Ic.X) { removeFromQueue(song, index) },
+    ))
 
-    fun repeatMenu(): Menu = listOf(Repeat.OFF to "Off", Repeat.ALL to "Repeat", Repeat.ONE to "Repeat one").map { (id, label) ->
+    fun repeatMenu(): Menu = menuOf(MenuHead("Repeat"), listOf(Repeat.OFF to "Off", Repeat.ALL to "All songs", Repeat.ONE to "This song").map { (id, label) ->
         MenuItem(label, checked = player.state.value.repeat == id) { player.setRepeat(id) }
-    }
+    })
 
     /** A menu with "Select" added: the way into selecting more than one. */
     fun selectable(items: Menu, key: String, songs: () -> List<Song>): Menu =

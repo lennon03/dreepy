@@ -1,5 +1,10 @@
 package app.dreepy.player.ui.usb
 
+import app.dreepy.player.ui.common.Pick
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
+import app.dreepy.player.ui.common.SoftButton
+import app.dreepy.player.ui.sound.Chevron
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,15 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import app.dreepy.player.ui.common.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import app.dreepy.player.ui.common.Slider
+import app.dreepy.player.ui.common.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -136,7 +140,7 @@ fun UsbCard(
     fun loudWarning(go: String) = Warning("Turn your DAC or amplifier down first.", LOUD, go, confirm) { asking = null }
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Dreepy.bg1).border(1.dp, Dreepy.border, RoundedCornerShape(12.dp)),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dreepy.bg1).border(1.dp, Dreepy.border, RoundedCornerShape(16.dp)),
     ) {
         val usable = ui.on || problem == null
         val wanted = ui.on || asking == Asking.On
@@ -158,12 +162,13 @@ fun UsbCard(
                     "DAC",
                     ui.device?.let { if (it == gone) "$it (not connected)" else it } ?: "Whichever is connected",
                     listOf(null to "Whichever is connected") + names.map { it to it } + listOfNotNull(gone?.let { it to "$it (not connected)" }),
+                    ui.device,
                     onDevice,
                 )
             }
             Divider()
             Line("Route", "An unusable route plays the normal way") {
-                Choice("Route", ui.route.label, RouteChoice.entries.map { it to it.label }) {
+                Choice("Route", ui.route.label, RouteChoice.entries.map { it to it.label }, ui.route) {
                     asking = if (it == ui.route) null else Asking.Route(it)
                 }
             }
@@ -187,7 +192,7 @@ fun UsbCard(
                 ) { asking = null }
             } else if (ui.pure) {
                 Divider()
-                Line(if (playerPure) "Pure is on" else "Pure is waiting", "${pureNow(ui, playerPure)} $LIMITS", Dreepy.accent)
+                Line(if (playerPure) "Pure is on" else "Pure is waiting", "${pureNow(ui, playerPure)} $LIMITS", Dreepy.lit)
             }
             now(ui, playerPure)?.let { (short, long) ->
                 Divider()
@@ -231,13 +236,14 @@ fun UsbCard(
             }
         }
         Divider()
-        Text(
-            "Diagnostics",
+        Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { details = !details }
-                .semantics { stateDescription = if (details) "Shown" else "Hidden" }.padding(16.dp),
-            color = Dreepy.text2,
-            fontSize = 13.sp,
-        )
+                .semantics { stateDescription = if (details) "Shown" else "Hidden" }.heightIn(min = 52.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Diagnostics", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Dreepy.text2)
+            Chevron(details)
+        }
         if (details) {
             SelectionContainer {
                 Text(
@@ -327,17 +333,17 @@ internal fun figures(ui: UsbUi, playerPure: Boolean): String {
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(color = Dreepy.border)
+private fun Divider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = Dreepy.border)
 
 @Composable
 private fun Line(
     title: String, small: String, color: androidx.compose.ui.graphics.Color = Dreepy.text, modifier: Modifier = Modifier,
     control: @Composable () -> Unit = {},
 ) {
-    Row(modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
         // a change of the sound's way is said aloud
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-            Text(title, color = color, fontSize = 15.sp)
+            Text(title, color = color, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             if (small.isNotEmpty()) Text(small, color = Dreepy.text2, fontSize = 13.sp, lineHeight = 18.sp)
         }
         Spacer(Modifier.width(12.dp))
@@ -347,26 +353,12 @@ private fun Line(
 
 @Composable
 private fun Toggle(checked: Boolean, enabled: Boolean = true) {
-    Switch(checked, null, Modifier.alpha(if (enabled) 1f else 0.4f), enabled = enabled)
+    Switch(checked, null, enabled = enabled)
 }
 
 @Composable
-private fun <T> Choice(label: String, current: String, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton({ open = true }, Modifier.semantics { contentDescription = label; stateDescription = current }) {
-            Text(current, Modifier.width(140.dp), maxLines = 2)
-        }
-        DropdownMenu(open, { open = false }) {
-            for ((value, text) in options) {
-                DropdownMenuItem({ Text(text) }, {
-                    open = false
-                    onPick(value)
-                })
-            }
-        }
-    }
-}
+private fun <T> Choice(label: String, current: String, options: List<Pair<T, String>>, chosen: T, onPick: (T) -> Unit) =
+    Pick(label, options, chosen, onPick, shown = current)
 
 @Composable
 private fun Warning(bold: String, text: String, go: String, onGo: () -> Unit, onCancel: () -> Unit) {
@@ -375,7 +367,7 @@ private fun Warning(bold: String, text: String, go: String, onGo: () -> Unit, on
         Text(text, color = Dreepy.text2, fontSize = 13.sp, lineHeight = 18.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onGo) { Text(go) }
-            TextButton(onCancel, colors = ButtonDefaults.textButtonColors(contentColor = Dreepy.text2)) { Text("Cancel") }
+            SoftButton(onCancel) { Text("Cancel") }
         }
     }
 }

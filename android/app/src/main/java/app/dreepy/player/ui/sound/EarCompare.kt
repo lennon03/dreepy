@@ -1,7 +1,14 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clip
+import app.dreepy.player.ui.common.Segments
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,13 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
+import app.dreepy.player.ui.common.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -221,10 +226,10 @@ fun EarCompare(graph: AppGraph) {
     when {
         kept != null -> {
             EarCard(graph, now, kept, chart = true)
-            OutlinedButton(onClick = { saved = null }) { Text("Compare again") }
+            SoftButton(onClick = { saved = null }) { Text("Compare again") }
         }
         step == null -> {
-            Text("Plays loud, then two quiet versions. Pick the closer one.", Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = Hint)
+            Text("Plays loud, then two quiet versions. Pick the closer one.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = Hint)
             Card {
                 Block {
                     LevelPick(now, "Quiet volume", quiet, lo, chartRange(s).second, loud - GAP) { quietAt = it }
@@ -247,15 +252,20 @@ fun EarCompare(graph: AppGraph) {
                 else listOf(Triple("loud", "Loud", loud), Triple("A", "A", levelOf(q?.at ?: 1.0)), Triple("B", "B", levelOf(q?.at ?: 1.0)))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((id, name, level) in tiles) {
-                        Surface(
-                            onClick = { press(id) }, modifier = Modifier.weight(1f).height(92.dp), shape = RoundedCornerShape(8.dp),
-                            color = if (side == id && player.playing) Dreepy.bg3 else Dreepy.bg2, border = BorderStroke(1.dp, Dreepy.border),
+                        val lit = side == id && player.playing
+                        Column(
+                            Modifier.weight(1f).height(84.dp).clip(RoundedCornerShape(12.dp)).background(if (lit) Dreepy.primary else Dreepy.bg3)
+                                .clickable(role = Role.Button) { press(id) }
+                                // how far this part of the song is
+                                .drawWithContent {
+                                    drawContent()
+                                    val h = 4.dp.toPx()
+                                    if (side == id) drawRect(Color.White.copy(alpha = .8f), Offset(0f, size.height - h), Size(size.width * if (hold) 1f else part.toFloat(), h))
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                Text(name, style = MaterialTheme.typography.titleMedium)
-                                Text(now.scale.text(level), style = Hint)
-                                LinearProgressIndicator(progress = { if (side == id) (if (hold) 1f else part.toFloat()) else 0f }, modifier = Modifier.fillMaxWidth())
-                            }
+                            Text(name, style = MaterialTheme.typography.titleLarge)
+                            Text(now.scale.text(level), style = MaterialTheme.typography.bodySmall, color = if (lit) Dreepy.primaryText else Dreepy.text2)
                         }
                     }
                 }
@@ -286,10 +296,10 @@ fun EarCompare(graph: AppGraph) {
                             useResult(graph, r)
                             saved = r
                         }) { Text("Use this sound") }
-                        OutlinedButton(onClick = { confirm(Confirm("Start over?", "Your answers are not saved.", "Start over", ::start)) }) { Text("Start over") }
-                    } else OutlinedButton(onClick = { answer(Answer.SAME) }) { Text("Can't tell") }
+                        SoftButton(onClick = { confirm(Confirm("Start over?", "Your answers are not saved.", "Start over", ::start)) }) { Text("Start over") }
+                    } else SoftButton(onClick = { answer(Answer.SAME) }) { Text("Can’t tell") }
                     if (run.size > 1) TextButton(onClick = { run = run.dropLast(1); scales = emptyMap(); restart(listOf("loud")) }) { Text("Back") }
-                    if (!player.playing) OutlinedButton(onClick = { graph.player.toggle() }) { Text("Play") }
+                    if (!player.playing) SoftButton(onClick = { graph.player.toggle() }) { Text("Play") }
                     if (hold && !done) TextButton(onClick = { hold = false }) { Text("Cycle") }
                     TextButton(onClick = ::end) { Text("Stop") }
                 }

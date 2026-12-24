@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.theme.Dreepy
+import app.dreepy.player.ui.common.IconBtn
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Pick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,10 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import app.dreepy.player.ui.common.SoftButton
+import app.dreepy.player.ui.common.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +51,7 @@ fun GroupList(graph: AppGraph, now: Now, byEar: Boolean = false) {
             val all = byEar || g.id in open.value
             GroupCard(graph, now, index, g, byEar, all) { open.value = if (g.id in open.value) open.value - g.id else open.value + g.id }
         }
-        OutlinedButton(enabled = s.groups.size < MAX_GROUPS, onClick = {
+        SoftButton(enabled = s.groups.size < MAX_GROUPS, onClick = {
             val id = "g" + System.currentTimeMillis().toString(36)
             open.value = open.value + id
             graph.sound.update { it.copy(groups = it.groups + VolumeGroup(id, "Group ${it.groups.size + 1}", CurveKind.STEADY, 1.0, fullAtDb = 18.0, filters = listOf(newFilter()))) }
@@ -63,7 +67,7 @@ private fun GroupCard(graph: AppGraph, now: Now, index: Int, g: VolumeGroup, byE
     val still = !g.enabled || !s.volumeEqEnabled
     fun edit(change: (VolumeGroup) -> VolumeGroup) = graph.sound.editGroup(g.id, change)
     Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Dot(groupColor(if (g.enabled) index else -1))
                 Text(g.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -72,24 +76,24 @@ private fun GroupCard(graph: AppGraph, now: Now, index: Int, g: VolumeGroup, byE
             }
             if (!byEar) GroupSlider(graph, s, g, enabled = !still)
             if (all) {
-                Row {
-                    TextButton(onClick = { renaming = true }) { Text("Rename") }
-                    TextButton(enabled = s.groups.size > 1, onClick = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftButton(onClick = { renaming = true }) { Text("Rename") }
+                    SoftButton(enabled = s.groups.size > 1, onClick = {
                         confirm(Confirm("Remove group", "Remove “${g.name}” and its filters?", "Remove") {
                             graph.sound.update { it.copy(groups = it.groups.filter { x -> x.id != g.id }) }
                         })
-                    }) { Text("Remove group") }
+                    }) { Text("Remove") }
                 }
                 if (!byEar) CurveControls(graph, now, g, still)
                 g.filters.forEachIndexed { i, f ->
-                    Divider()
+                    Divider(0.dp)
                     FilterRow(f, "${g.name} filter ${i + 1}", byEar, { change -> edit { it.copy(filters = it.filters.mapIndexed { j, x -> if (j == i) change(x) else x }) } }) {
                         confirm(Confirm("Remove filter", "Remove filter ${i + 1} from “${g.name}”?", "Remove") {
                             edit { it.copy(filters = it.filters.filterIndexed { j, _ -> j != i }) }
                         })
                     }
                 }
-                TextButton(enabled = g.filters.size < MAX_FILTERS, onClick = { edit { it.copy(filters = it.filters + newFilter()) } }) { Text("Add filter") }
+                SoftButton(enabled = g.filters.size < MAX_FILTERS, onClick = { edit { it.copy(filters = it.filters + newFilter()) } }) { Text("Add filter") }
             }
         }
     }
@@ -108,14 +112,14 @@ private fun CurveControls(graph: AppGraph, now: Now, g: VolumeGroup, still: Bool
     val mark = fullMarkOf(g, s)
     val min = min(0.0, floor(value))
     val max = max(floor(scale.pct(flat - 1)), below.maxOfOrNull { kotlin.math.ceil(it.at) } ?: -1000.0)
-    Text("Full below ${value.roundToInt().let { if (it < 0) "−${-it}%" else scale.text(fullLevelOf(g, s)) }}${mark?.let { ", ${it.name}" } ?: ""}", style = Hint)
+    Text("Full below ${value.roundToInt().let { if (it < 0) "−${-it}%" else scale.text(fullLevelOf(g, s)) }}${mark?.let { ", ${it.name}" } ?: ""}", style = MaterialTheme.typography.bodyMedium)
     ValueSlider("${g.name} full at", value, min..max, { to ->
         val whole = to.roundToInt().toDouble()
         val id = snapMark(value, whole, below, byKey = false)
         edit { if (id != null) setFullMark(it, id, s) else if (kotlin.math.abs(whole - value) > 1e-6) setFullLevel(it, scale.db(whole)) else it }
     }, enabled = !still, showText = false)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Curve", Modifier.weight(1f), style = Hint)
+        Text("Curve", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Pick("${g.name} curve", curveLabels(), g.curve, { kind -> edit { it.copy(curve = kind) } })
     }
     val info = boostCurves().first { it.kind == g.curve }
@@ -125,7 +129,7 @@ private fun CurveControls(graph: AppGraph, now: Now, g: VolumeGroup, still: Bool
             val round = Math.round(x * 10000) / 10000.0
             edit { if (p.key == "exponent") it.copy(power = round) else it.copy(params = withParam(it.params, p.key, round)) }
         }
-        NumberRow(p.label, v, p.min..p.max, p.step, ::set, decimals = 4, enabled = !still)
+        LabeledNumber(p.label, v, p.min..p.max, p.step, 4, "${g.name} ${p.label}", enabled = !still, onChange = ::set)
         ValueSlider("${g.name} ${p.label}", v, p.min..p.max, ::set, enabled = !still, showText = false)
     }
     if (g.curve == CurveKind.LUT) Text(
@@ -142,18 +146,18 @@ fun FilterRow(f: Filter, name: String, byEar: Boolean, change: ((Filter) -> Filt
             Pick("$name type", listOf<Pair<FilterType?, String>>(null to "Peaking", FilterType.LSQ to "Low shelf", FilterType.HSQ to "High shelf"), f.kind, { k -> change { it.copy(kind = k) } })
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Switch(f.enabled, { on -> change { it.copy(enabled = on) } }, modifier = Modifier.semantics { contentDescription = "$name on" })
-            TextButton(onClick = remove, modifier = Modifier.semantics { contentDescription = "Remove ${name.lowercase()}" }) { Text("✕") }
+            IconBtn(Ic.Trash, "Remove ${name.lowercase()}", remove, iconSize = 18.dp, color = Dreepy.text2)
         }
-        LabeledNumber("Freq (Hz)", f.freq, 10.0..22000.0, 1.0, 0, "$name frequency in Hz") { v -> change { it.copy(freq = v) } }
+        LabeledNumber("Frequency", f.freq, 10.0..22000.0, 1.0, 0, "$name frequency in Hz", "Hz") { v -> change { it.copy(freq = v) } }
         LabeledNumber("Q", f.q, 0.1..20.0, 0.01, 2, "$name Q") { v -> change { it.copy(q = v) } }
-        if (!byEar) LabeledNumber("Max gain (dB)", f.gainDb, -MAX_GAIN..MAX_GAIN, 0.1, 1, "$name max gain in dB") { v -> change { it.copy(gainDb = v) } }
+        if (!byEar) LabeledNumber("Max gain", f.gainDb, -MAX_GAIN..MAX_GAIN, 0.1, 1, "$name max gain in dB", "dB") { v -> change { it.copy(gainDb = v) } }
     }
 }
 
 @Composable
-fun LabeledNumber(label: String, value: Double, range: ClosedFloatingPointRange<Double>, step: Double, decimals: Int, description: String, onChange: (Double) -> Unit) {
+fun LabeledNumber(label: String, value: Double, range: ClosedFloatingPointRange<Double>, step: Double, decimals: Int, description: String, unit: String = "", enabled: Boolean = true, onChange: (Double) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = Hint)
-        NumberField(value, range, step, onChange, description, decimals, width = 88.dp)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        NumberField(value, range, step, onChange, description, decimals, enabled, unit = unit)
     }
 }

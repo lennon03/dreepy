@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,19 +23,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import app.dreepy.player.ui.common.Slider
+import app.dreepy.player.ui.common.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -76,6 +77,23 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import app.dreepy.player.ui.common.focusRing
+import app.dreepy.player.ui.common.Dialog
+import app.dreepy.player.ui.common.SoftButton
+import app.dreepy.player.ui.common.Button
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Icon
+import app.dreepy.player.ui.common.IconBtn
+import app.dreepy.player.ui.common.Field
+import app.dreepy.player.ui.common.KIT_CORNER
+import app.dreepy.player.ui.common.LocalMotion
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.EaseOut
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 
 /** The volume groups' colours, in order (web util.SERIES); the fixed filters are blue. */
 val SERIES = listOf(0xFFD9A066, 0xFF7FB8C4, 0xFFB795C9, 0xFFCF8080, 0xFF93B58A, 0xFFC9BD78, 0xFF8F97CF, 0xFFA8A29A).map { Color(it) }
@@ -91,24 +109,22 @@ data class Confirm(val title: String, val message: String, val label: String, va
 val LocalConfirm = compositionLocalOf<(Confirm) -> Unit> { { } }
 
 @Composable
-fun ConfirmDialog(confirm: Confirm, onDone: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text(confirm.title) },
-        text = { Text(confirm.message) },
-        confirmButton = { TextButton(onClick = { onDone(); confirm.run() }) { Text(confirm.label) } },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
-    )
-}
+fun ConfirmDialog(confirm: Confirm, onDone: () -> Unit) = Dialog(
+    confirm.title, onDone,
+    buttons = {
+        SoftButton(onClick = onDone) { Text("Cancel") }
+        Button(onClick = { onDone(); confirm.run() }) { Text(confirm.label) }
+    },
+) { Text(confirm.message, style = MaterialTheme.typography.bodyMedium, color = Dreepy.text2) }
 
 val Hint: androidx.compose.ui.text.TextStyle
     @Composable get() = MaterialTheme.typography.bodySmall.copy(color = Dreepy.text2)
 
 @Composable
 fun SectionTitle(text: String, sub: String? = null, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
-    Column(modifier.padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 8.dp)) {
+    Column(modifier.padding(start = 16.dp, end = 4.dp, top = 24.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).semantics { heading() })
+            Text(text, style = MaterialTheme.typography.titleSmall, color = Dreepy.text2, modifier = Modifier.weight(1f).semantics { heading() })
             end()
         }
         if (sub != null) Text(sub, style = Hint)
@@ -119,14 +135,14 @@ fun SectionTitle(text: String, sub: String? = null, modifier: Modifier = Modifie
 @Composable
 fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Dreepy.bg1)
-            .border(1.dp, Dreepy.border, RoundedCornerShape(12.dp)),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dreepy.bg1)
+            .border(1.dp, Dreepy.border, RoundedCornerShape(16.dp)),
         content = content,
     )
 }
 
 @Composable
-fun Divider() = HorizontalDivider(color = Dreepy.border)
+fun Divider(start: Dp = 16.dp) = HorizontalDivider(Modifier.padding(start = start), color = Dreepy.border)
 
 /** A card's padded block. */
 @Composable
@@ -146,12 +162,12 @@ fun SetRow(
 ) {
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         lead?.invoke()
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             if (sub != null) Text(sub, style = Hint.copy(color = subColor))
         }
@@ -159,14 +175,27 @@ fun SetRow(
     }
 }
 
-/** A row that opens a page. */
+/** A row that opens a page. `on`: what it is about can also be switched from here. */
 @Composable
-fun NavRow(title: String, value: String = "", expanded: Boolean? = null, onClick: () -> Unit) {
-    val state = if (expanded == null) Modifier else Modifier.semantics { stateDescription = if (expanded) "Shown" else "Hidden" }
-    SetRow(title, state, onClick = onClick) {
-        if (value.isNotEmpty()) Text(value, Modifier.widthIn(max = 180.dp), style = Hint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("›", Modifier.clearAndSetSemantics {}, color = Dreepy.textOff, fontSize = 20.sp)
+fun NavRow(title: String, value: String = "", icon: Ic? = null, on: Boolean? = null, onSwitch: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+    SetRow(title, onClick = onClick, lead = icon?.let { { Icon(it, size = 22.dp, color = Dreepy.text2) } }) {
+        if (value.isNotEmpty()) Text(value, Modifier.widthIn(max = 170.dp), style = Hint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (on != null) Switch(on, onSwitch, Modifier.semantics { contentDescription = title })
+        Icon(Ic.ChevronRight, size = 18.dp, color = Dreepy.textOff)
     }
+}
+
+/** A row that shows or hides what is under it. */
+@Composable
+fun FoldRow(title: String, open: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    SetRow(title, modifier.semantics { stateDescription = if (open) "Shown" else "Hidden" }, onClick = onClick) { Chevron(open) }
+}
+
+/** Down while what it opens is shut, up while it shows. */
+@Composable
+fun Chevron(open: Boolean) {
+    val turn = androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, androidx.compose.animation.core.tween(if (LocalMotion.current[Anim.SWITCHES]) ms(180) else 0, easing = EaseOut), label = "chevron")
+    Icon(Ic.ChevronDown, Modifier.graphicsLayer { rotationZ = turn.value }, 18.dp, Dreepy.textOff)
 }
 
 @Composable
@@ -174,50 +203,6 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, sub:
     // the row and its switch are one thing to press
     SetRow(title, Modifier.toggleable(checked, enabled, Role.Switch, onValueChange = onChange), sub = sub) {
         Switch(checked, null, enabled = enabled)
-    }
-}
-
-@Composable
-fun <T> Segments(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
-    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, (id, label) ->
-            SegmentedButton(
-                selected = id == selected,
-                onClick = { onPick(id) },
-                shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                icon = {},
-            ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium) }
-        }
-    }
-}
-
-@Composable
-fun <T> Pick(
-    label: String,
-    options: List<Pair<T, String>>,
-    selected: T,
-    onPick: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    extra: List<Pair<String, (() -> Unit)?>> = emptyList(),
-) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Text(
-            (options.firstOrNull { it.first == selected }?.second ?: selected.toString()) + "  ▾",
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Dreepy.bg2).clickable(role = Role.DropdownList) { open = true }
-                .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 12.dp).semantics {
-                    contentDescription = label
-                    stateDescription = options.firstOrNull { it.first == selected }?.second ?: selected.toString()
-                }.widthIn(max = 200.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        DropdownMenu(open, { open = false }) {
-            options.forEach { (id, name) -> DropdownMenuItem({ Text(name) }, { open = false; onPick(id) }) }
-            if (extra.isNotEmpty()) HorizontalDivider()
-            extra.forEach { (name, run) -> DropdownMenuItem({ Text(name) }, { open = false; run?.invoke() }, enabled = run != null) }
-        }
     }
 }
 
@@ -232,7 +217,8 @@ fun NumberField(
     decimals: Int = 2,
     enabled: Boolean = true,
     stepper: Boolean = true,
-    width: Dp = 76.dp,
+    width: Dp = 64.dp,
+    unit: String = "",
 ) {
     val shown = trimNumber(value, decimals)
     var text by remember(shown) { mutableStateOf(shown) }
@@ -247,21 +233,23 @@ fun NumberField(
         val n = parseNumber(text)
         if (n == null || !n.isFinite()) text = shown else if (text != shown) commit(n)
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (stepper) StepButton("−", "Lower $label", enabled) { commit(round(value - step)) }
-        OutlinedTextField(
-            text,
-            { text = it },
-            enabled = enabled,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center),
+    // one box: less, the number, more
+    val box = if (stepper) Modifier.drawBehind {
+        val edge = 4.dp.toPx() // pressed, it is as tall as anything else; shown, as a button
+        drawRoundRect(Dreepy.bg3, Offset(0f, edge), Size(size.width, size.height - 2 * edge), CornerRadius(KIT_CORNER.toPx()))
+    } else Modifier
+    Row(box, verticalAlignment = Alignment.CenterVertically) {
+        if (stepper) StepButton(false, "Lower $label", enabled && value > range.start) { commit(round(value - step)) }
+        Field(
+            text, { text = it }, label, Modifier.width(width), enabled, unit = if (stepper) "" else unit,
+            align = TextAlign.Center,
             // the decimal pad has no minus on many keyboards
-            keyboardOptions = KeyboardOptions(keyboardType = if (range.start < 0) KeyboardType.Phone else KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { take(); focus.clearFocus() }),
-            modifier = Modifier.width(width).semantics { contentDescription = label }
-                .onFocusChanged { if (focused && !it.isFocused) take(); focused = it.isFocused },
+            keyboard = KeyboardOptions(keyboardType = if (range.start < 0) KeyboardType.Phone else KeyboardType.Decimal, imeAction = ImeAction.Done),
+            actions = KeyboardActions(onDone = { take(); focus.clearFocus() }),
+            field = Modifier.onFocusChanged { if (focused && !it.isFocused) take(); focused = it.isFocused }, plain = stepper,
         )
-        if (stepper) StepButton("+", "Raise $label", enabled) { commit(round(value + step)) }
+        if (stepper && unit.isNotEmpty()) Text(unit, Modifier.clearAndSetSemantics {}, style = Hint)
+        if (stepper) StepButton(true, "Raise $label", enabled && value < range.endInclusive) { commit(round(value + step)) }
     }
 }
 
@@ -292,14 +280,10 @@ fun Modifier.holdable(held: Boolean, set: (Boolean) -> Unit): Modifier {
 private fun round(x: Double) = Math.round(x * 10000) / 10000.0
 
 @Composable
-private fun StepButton(sign: String, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Text(sign, color = if (enabled) Dreepy.text2 else Dreepy.textOff, fontSize = 20.sp) }
-}
+private fun StepButton(more: Boolean, label: String, enabled: Boolean, onClick: () -> Unit) =
+    IconBtn(if (more) Ic.Plus else Ic.Minus, label, onClick, iconSize = 16.dp, color = Dreepy.text2, enabled = enabled, shape = RoundedCornerShape(KIT_CORNER))
 
-/** A number row with its title over it, for the narrow phone. */
+/** A number with its name. */
 @Composable
 fun NumberRow(
     title: String,
@@ -312,11 +296,10 @@ fun NumberRow(
     unit: String = "",
     enabled: Boolean = true,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            NumberField(value, range, step, onChange, title, decimals, enabled)
-            if (unit.isNotEmpty()) Text(unit, style = Hint)
+            NumberField(value, range, step, onChange, title, decimals, enabled, unit = unit)
         }
         if (sub != null) Text(sub, style = Hint)
     }
@@ -336,7 +319,7 @@ fun ValueSlider(
     onFinished: (() -> Unit)? = null,
     showText: Boolean = true,
 ) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (color != null) Dot(color)
         val end = if (range.endInclusive > range.start) range.endInclusive else range.start + 1
         Slider(
@@ -347,7 +330,7 @@ fun ValueSlider(
             onValueChangeFinished = onFinished,
             modifier = Modifier.weight(1f).semantics { contentDescription = "$label $text" },
         )
-        if (showText) Text(text, Modifier.widthIn(min = 56.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
+        if (showText) Text(text, Modifier.widthIn(min = 58.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -364,7 +347,7 @@ fun Gap(width: Dp = 8.dp) = Spacer(Modifier.width(width))
 
 /** A number field that may still be empty; only a finished number reaches the sound. */
 @Composable
-fun OptionalNumber(value: Double?, range: ClosedFloatingPointRange<Double>, label: String, hint: String, onChange: (Double) -> Unit) {
+fun OptionalNumber(value: Double?, range: ClosedFloatingPointRange<Double>, label: String, hint: String, unit: String = "", onChange: (Double) -> Unit) {
     val shown = value?.let { trimNumber(it) }.orEmpty()
     var text by remember(shown) { mutableStateOf(shown) }
     var focused by remember { mutableStateOf(false) }
@@ -379,15 +362,30 @@ fun OptionalNumber(value: Double?, range: ClosedFloatingPointRange<Double>, labe
             onChange(v)
         }
     }
-    OutlinedTextField(
-        text,
-        { text = it },
-        singleLine = true,
-        placeholder = { Text(hint, style = Hint) },
-        textStyle = MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.End),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { take(); focus.clearFocus() }),
-        modifier = Modifier.width(104.dp).semantics { contentDescription = label }
-            .onFocusChanged { if (focused && !it.isFocused) take(); focused = it.isFocused },
+    Field(
+        text, { text = it }, label, Modifier.width(150.dp), hint = hint, unit = unit, align = TextAlign.End,
+        keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        actions = KeyboardActions(onDone = { take(); focus.clearFocus() }),
+        field = Modifier.onFocusChanged { if (focused && !it.isFocused) take(); focused = it.isFocused },
     )
+}
+
+/** The volume markers to jump to, in one line. */
+@Composable
+fun MarkChips(marks: List<Mark>, onPick: (Mark) -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (m in marks) MarkChip(m) { onPick(m) }
+    }
+
+/** A volume marker to jump to. */
+@Composable
+private fun MarkChip(m: Mark, onClick: () -> Unit) {
+    Row(
+        Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(16.dp)).background(Dreepy.bg2).clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 32.dp).padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Dot(markColor(m), 8.dp)
+        Text(m.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
 }

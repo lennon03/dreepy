@@ -114,7 +114,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import app.dreepy.player.ui.common.sideInsets
 import androidx.compose.ui.semantics.semantics

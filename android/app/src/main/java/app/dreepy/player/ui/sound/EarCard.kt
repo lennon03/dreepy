@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Icon
+import app.dreepy.player.ui.common.Pick
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,11 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
+import app.dreepy.player.ui.common.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.dreepy.player.ui.common.SoftButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.dreepy.player.ui.common.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,13 +73,16 @@ fun EarCard(graph: AppGraph, now: Now, r: EarResult, chart: Boolean = false, onE
     fun color(id: String) = groupColor(s.groups.indexOfFirst { it.id == id })
     Card {
         Block {
-            Text(r.name?.takeIf { it.isNotEmpty() } ?: r.song.ifEmpty { "Result" }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.name?.takeIf { it.isNotEmpty() } ?: r.song.ifEmpty { "Result" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(earLabel(r.copy(name = null, song = "")), style = Hint)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                if (used) Text("✓ In use", color = Dreepy.good, fontWeight = FontWeight.Medium)
+                if (used) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Ic.Check, size = 18.dp, color = Dreepy.good)
+                    Text("In use", style = MaterialTheme.typography.labelLarge, color = Dreepy.good)
+                }
                 else Button(enabled = rows.any { it.sendable }, onClick = { useResult(graph, r) }) { Text("Use this sound") }
-                if (undo != null) OutlinedButton(onClick = { if (graph.sound.undoChange(undo.second)) EarSession.used = null }) { Text("Undo") }
-                if (onEdit != null) OutlinedButton(onClick = onEdit, enabled = playing.current != null) { Text("Edit") }
+                if (undo != null) SoftButton(onClick = { if (graph.sound.undoChange(undo.second)) EarSession.used = null }) { Text("Undo") }
+                if (onEdit != null) SoftButton(onClick = onEdit, enabled = playing.current != null) { Text("Edit") }
                 if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete") }
             }
             if (chart) {
@@ -103,12 +109,14 @@ fun EarCard(graph: AppGraph, now: Now, r: EarResult, chart: Boolean = false, onE
                     }
                 }
             }
-            Text(
-                if (curveOpen) "Curve ▾" else "Curve ▸",
-                Modifier.clickable(role = Role.Button) { curveOpen = !curveOpen }.heightIn(min = 48.dp).wrapContentHeight()
-                    .semantics { contentDescription = "Curve"; stateDescription = if (curveOpen) "Shown" else "Hidden" },
-                style = Hint,
-            )
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { curveOpen = !curveOpen }.heightIn(min = 48.dp)
+                    .semantics { stateDescription = if (curveOpen) "Shown" else "Hidden" },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Curve", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Dreepy.text2)
+                Chevron(curveOpen)
+            }
             if (curveOpen) {
                 Pick("Curve type to fit", curveLabels(), kind, { Preview.fitKind = it; Preview.earId = r.id; Preview.showFit = true })
                 for (row in rows) Text("${row.name}: ${fitWords(s, row, kind, scale)}", style = Hint)
@@ -125,7 +133,7 @@ fun EarHistory(graph: AppGraph, now: Now, onOpen: () -> Unit) {
     if (now.s.earResults.isEmpty()) Card {
         Block {
             Text("No results yet.", style = Hint)
-            OutlinedButton(onClick = onOpen) { Text("Open Set by ear") }
+            SoftButton(onClick = onOpen) { Text("Open Set by ear") }
         }
     } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (r in now.s.earResults) EarCard(graph, now, r, onEdit = { loadResult(graph, r); onOpen() }, onDelete = {

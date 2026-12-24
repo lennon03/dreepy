@@ -74,7 +74,6 @@ import app.dreepy.player.ui.common.LocalDock
 import app.dreepy.player.ui.common.NameBox
 import app.dreepy.player.ui.common.Page
 import app.dreepy.player.ui.common.ConfirmBox
-import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.common.WideBtn
 import app.dreepy.player.ui.common.fmtTime
 import app.dreepy.player.ui.common.glass
@@ -175,14 +174,14 @@ private fun Detail(
                         .graphicsLayer { this.alpha = if (hero?.move?.depth == depth) 0f else 1f },
                 ) { cover() }
                 Column(rise) {
-                Text(type, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Toggled)
+                Text(type, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dreepy.lit)
                 Text(name, Modifier.semantics { heading() }, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
                 by?.invoke()
                 Text(meta, fontSize = 13.sp, color = Dreepy.text2)
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WideBtn(Modifier.weight(1f), { if (current) env.act.player.toggle() else env.act.play(tracks) }, if (on) Ic.PlayerPause else Ic.PlayerPlay, if (on) "Pause" else "Play", enabled = tracks.isNotEmpty(), height = 48.dp)
                     WideBtn(Modifier.weight(1f), { env.act.shuffle(tracks) }, Ic.ArrowsShuffle, "Shuffle", primary = true, enabled = tracks.isNotEmpty(), height = 48.dp)
-                    WideBtn(Modifier.width(52.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), height = 48.dp, tint = if (nav.selected != null) Color(0xFF4DA3FF) else null)
+                    WideBtn(Modifier.width(52.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), height = 48.dp, tint = if (nav.selected != null) Dreepy.lit else null)
                 }
                 HorizontalDivider(color = Dreepy.border)
                 }
@@ -203,7 +202,7 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
     val sorts = nav.sorts
     val listing = remember(env, a, sorts) {
         val discs = a.songs.map { it.discNo ?: 1 }.toSet().size > 1
-        env.listings.ownListing("page:album", "Tracks", "Track number", a.songs, { it }, { it.id }, cell = { t, list, i ->
+        env.listings.ownListing("page:album", "Songs", "Track number", a.songs, { it }, { it.id }, cell = { t, list, i ->
             val base = env.listings.songCell(t, list, i)
             Cell(
                 base.title, "${if (discs) "Disc ${t.discNo ?: 1} • " else ""}${if (t.artist != a.artist) "${t.artist} • " else ""}${fmtTime(t.durationSec)}",
@@ -214,17 +213,17 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
     val ids = a.songs.map { it.id }
     val liked = env.act.allLiked(ids)
     Detail(
-        env, "Album", a.title, "${a.year?.let { "$it • " } ?: ""}${plural(a.songs.size, "track")} • ${fmtTime(a.seconds)}", listing, currentId,
-        current = a.songs.any { it.id == currentId }, playing = playing, section = "Tracks",
+        env, "Album", a.title, "${a.year?.let { "$it • " } ?: ""}${plural(a.songs.size, "song")} • ${fmtTime(a.seconds)}", listing, currentId,
+        current = a.songs.any { it.id == currentId }, playing = playing, section = "Songs",
         cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 12.dp, Ic.Disc, 80.dp) },
         by = {
             Text(a.artist, Modifier.clickable(role = Role.Button) { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 15.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         actions = {
             val like = rememberLike(a.key)
-            LikeRing(like, Dreepy.accent) {
+            LikeRing(like, Dreepy.lit) {
                 IconBtn(Ic.Star, if (liked) "Unlike all" else "Like all", { like.tap(liked); env.act.toggleLike(ids) }) {
-                    LikeStar(like, liked, 20.dp, Dreepy.accent, Dreepy.text)
+                    LikeStar(like, liked, 20.dp, Dreepy.lit, Dreepy.text)
                 }
             }
             IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.albumMenu(a) })
@@ -241,13 +240,13 @@ private fun ArtistPage(env: Env, name: String, currentId: Long?, playing: Boolea
     val tracks = remember(listing) { listing.songs() }
     val liked = tracks.filter { it.id in env.data.liked }
     Detail(
-        env, "Artist", a.name, "${plural(a.albums.size, "album")} • ${plural(a.songCount, "track")}", listing, currentId,
+        env, "Artist", a.name, "${plural(a.albums.size, "album")} • ${plural(a.songCount, "song")}", listing, currentId,
         current = tracks.any { it.id == currentId }, playing = playing, section = "Albums",
         cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 1000.dp, Ic.Microphone2, 80.dp) },
         actions = { IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.artistMenu(a) }) },
         footer = if (liked.isEmpty()) null else ({
             item(key = "liked-head", span = { GridItemSpan(maxLineSpan) }) {
-                Text("Liked tracks", Modifier.padding(start = 8.dp, top = 28.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
+                Text("Liked songs", Modifier.padding(start = 8.dp, top = 28.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Dreepy.text2)
             }
             items(liked.size, key = { "liked${liked[it].id}" }, span = { GridItemSpan(maxLineSpan) }) { i ->
                 val t = liked[i]
@@ -277,7 +276,7 @@ private fun PlaylistPage(env: Env, id: Long?, currentId: Long?, playing: Boolean
     // its own order until another is chosen; that one only for looking: editing and dragging are the playlist's
     val listing = remember(env, rows, sorts) {
         env.listings.ownListing(
-            if (id == null) "page:liked" else "page:playlist:$id", "Tracks", "Playlist order", rows, { it.song }, { it.at },
+            if (id == null) "page:liked" else "page:playlist:$id", "Songs", "Playlist order", rows, { it.song }, { it.at },
             empty = if (id == null) "Star a song to add it here." else "Hold a song or album, then Add to playlist.",
             cell = { r, list, i ->
                 val base = env.listings.songCell(r.song, list, i, "${r.song.artist} • ${fmtTime(r.song.durationSec)}")
@@ -290,8 +289,8 @@ private fun PlaylistPage(env: Env, id: Long?, currentId: Long?, playing: Boolean
     }
     val songs = rows.map { it.song }
     Detail(
-        env, "Playlist", name, "${plural(songs.size, "track")} • ${fmtTime(songs.sumOf { it.durationSec })}", listing, currentId,
-        current = songs.any { it.id == currentId }, playing = playing, section = "Tracks",
+        env, "Playlist", name, "${plural(songs.size, "song")} • ${fmtTime(songs.sumOf { it.durationSec })}", listing, currentId,
+        current = songs.any { it.id == currentId }, playing = playing, section = "Songs",
         cover = {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
                 Icon(if (id == null) Ic.Star else Ic.Playlist, size = 112.dp, color = Dreepy.text2)

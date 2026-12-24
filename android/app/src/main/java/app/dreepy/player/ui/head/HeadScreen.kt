@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.head
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import app.dreepy.player.ui.common.TopBar
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import app.dreepy.player.ui.common.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -99,36 +103,38 @@ fun HeadTracker(onBack: () -> Unit) {
 @Composable
 fun HeadPage(state: HeadState, dim: Boolean, onDim: (Boolean) -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Dreepy.frame).statusBarsPadding().navigationBarsPadding().sideInsets().semantics { paneTitle = "Head tracking" }) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-                Text("‹", fontSize = 30.sp, color = Dreepy.text2)
-            }
-            Text("Head tracking", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TopBar("Head tracking", onBack)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val error = state.error
-            if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error)
-            else if (state.address.isEmpty()) Text("Starting…", color = Dreepy.text2)
+            val side = Modifier.padding(horizontal = 16.dp)
+            if (error != null) Text(error, side.semantics { liveRegion = LiveRegionMode.Polite }, color = Dreepy.error)
+            else if (state.address.isEmpty()) Text("Starting…", side, color = Dreepy.text2)
             else {
-                Text("On the computer, connect to", color = Dreepy.text2)
-                Text(state.address, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text("with the code", color = Dreepy.text2)
-                Text(state.code, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 6.sp)
+                Text("In Dreepy on your computer, enter this address and code.", side, style = MaterialTheme.typography.bodyMedium)
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dreepy.bg1).border(1.dp, Dreepy.border, RoundedCornerShape(16.dp)).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Address", style = MaterialTheme.typography.bodySmall, color = Dreepy.text2)
+                    Text(state.address, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Code", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodySmall, color = Dreepy.text2)
+                    Text(state.code, fontSize = 44.sp, lineHeight = 56.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+                }
                 Text(
-                    if (state.computer.isEmpty()) "Waiting for the computer" else "Connected to ${state.computer}",
-                    color = if (state.computer.isEmpty()) Dreepy.text2 else Dreepy.good,
-                    fontWeight = FontWeight.Medium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    if (state.computer.isEmpty()) "Waiting for the computer…" else "Connected to ${state.computer}", side.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = if (state.computer.isEmpty()) Dreepy.text else Dreepy.good,
                 )
             }
             Text(
                 "Strap the phone to your head or headphones, then press “I’m facing straight ahead” on the computer. Keep this screen open.",
-                color = Dreepy.textOff, fontSize = 13.sp,
+                side, style = MaterialTheme.typography.bodySmall, color = Dreepy.text2,
             )
             Row(
-                Modifier.fillMaxWidth().toggleable(dim, role = Role.Switch, onValueChange = onDim).heightIn(min = 48.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dreepy.bg1).border(1.dp, Dreepy.border, RoundedCornerShape(16.dp))
+                    .toggleable(dim, role = Role.Switch, onValueChange = onDim).heightIn(min = 56.dp).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Dim the screen")
+                Text("Dim the screen", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Switch(dim, null)
             }
         }

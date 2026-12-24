@@ -216,7 +216,7 @@ private fun Empty(env: Env, scan: ScanState) {
         if (!scan.running) WideBtn(onClick = add, icon = Ic.CirclePlus, text = "Add folders", primary = true)
         Text(
             "Settings", Modifier.clickable(role = Role.Button) { env.nav.openSettings(SettingsPage.LIBRARY) }.padding(16.dp).semantics { contentDescription = "Library settings" },
-            fontSize = 13.sp, color = Dreepy.accent,
+            fontSize = 13.sp, color = Dreepy.lit,
         )
     }
 }
