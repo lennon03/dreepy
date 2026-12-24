@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# a newer push makes the run before it pointless
+concurrency:
+  group: desktop-windows-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
@@ -38,5 +43,6 @@ jobs:
           if-no-files-found: error
       # after the download is up, so a failing test does not hold it back
       - name: Tests
+        timeout-minutes: 30
         shell: bash
         run: desktop/build.sh --test
