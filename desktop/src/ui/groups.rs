@@ -19,7 +19,7 @@ use crate::{
 
 use super::{
     boost_chart::series,
-    eq_controls::{NumField, TypeMenu, switch},
+    eq_controls::{NameField, NumField, TypeMenu, switch},
     eq_graph::DIM,
     logic::{
         level_range, level_text, percent_of, round_to, set_group_boost, signed_db, snap_mark,
@@ -28,20 +28,20 @@ use super::{
     session::{Shares, session},
     sound::{MAX_FILTERS, new_filter},
     track::Track,
-    widgets::{LINE, btn, confirm, edit, hint, line, pick, text_field, trash},
+    widgets::{LINE, btn, confirm, edit, hint, line, pick, trash},
 };
 
 const MAX_GROUPS: usize = 20;
 const MAX_GAIN: f64 = 20.0;
 
-pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
+pub fn render(v: &View, cx: &mut App) -> AnyElement {
     let s = &v.settings;
     let curves = boost_curves();
     let cards: Vec<AnyElement> = s
         .groups
         .iter()
         .enumerate()
-        .map(|(i, g)| card(v, i, g, &curves, window, cx))
+        .map(|(i, g)| card(v, i, g, &curves, cx))
         .collect();
     let header = line()
         .child(div().flex_1().child(super::widgets::title("Volume boost")))
@@ -128,7 +128,6 @@ fn card(
     index: usize,
     g: &VolumeGroup,
     curves: &[BoostCurveInfo],
-    window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let s = &v.settings;
@@ -139,17 +138,14 @@ fn card(
 
     let name = {
         let id = id.clone();
-        text_field(
-            format!("dreepy-group-name-{}-{}", s.profile_id, g.id),
-            &g.name,
-            window,
-            cx,
-            move |new, cx| {
-                if !new.is_empty() {
-                    change(cx, &id, |g| g.name = new.into());
-                }
-            },
-        )
+        NameField {
+            id: format!("dreepy-group-name-{}-{}", s.profile_id, g.id).into(),
+            value: g.name.clone().into(),
+            set: Rc::new(move |new, cx| {
+                let new = new.to_string();
+                change(cx, &id, |g| g.name = new);
+            }),
+        }
     };
     let color = if g.enabled { series(index) } else { DIM };
     let toggle = id.clone();

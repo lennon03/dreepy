@@ -54,7 +54,7 @@ Screenshots `*-groups*.png`.
 - [x] Curve, its values as slider and typed number (ratio scale for wide ranges), filter rows (type menu, frequency, Q,
       gain, switch, remove with a question), Add filter, Add group
 - [x] "By volume" switch over the cards
-- [~] Names are taken on Enter or when the box is left, not at every letter
+- [x] A name reads as plain text, with its box under the pointer and while edited; taken at every letter
 - [~] Arrows and Page Up / Down on these sliders, and the Set by ear table note: not tried here
 
 ## To do

@@ -5,11 +5,11 @@ use std::rc::Rc;
 
 use dreepy_core::FilterType;
 use gpui::{
-    Anchor, App, Bounds, Context, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Subscription, TextRun, Window,
-    anchored, canvas, deferred, div, point, prelude::FluentBuilder, px, quad, rems, rgb, rgba,
-    size,
+    Anchor, App, Bounds, Context, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
+    PathBuilder, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, TextRun, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder,
+    px, quad, rems, rgb, rgba, size,
 };
 
 use crate::ui::components::{
@@ -494,5 +494,82 @@ impl RenderOnce for TypeMenu {
             anchored().anchor(Anchor::TopLeft).child(deferred(list))
         });
         div().relative().w_full().child(button).children(menu)
+    }
+}
+
+// ---------- name ----------
+
+/// A name that reads as plain text and shows its box under the pointer or while it is edited. Taken at every letter,
+/// except an empty one.
+#[derive(IntoElement)]
+pub struct NameField {
+    pub id: SharedString,
+    pub value: SharedString,
+    pub set: Rc<dyn Fn(&str, &mut App)>,
+}
+
+struct Name {
+    input: Entity<TextInput>,
+    focus: FocusHandle,
+    value: SharedString,
+    set: Rc<dyn Fn(&str, &mut App)>,
+    _subscriptions: [Subscription; 2],
+}
+
+impl RenderOnce for NameField {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let NameField { id, value, set } = self;
+        let first = set.clone();
+        let state = window.use_keyed_state(id.clone(), cx, move |window, cx| {
+            let focus = cx.focus_handle();
+            let input = TextInput::new(cx, focus.clone(), None, None, None);
+            let typing = cx.subscribe(&input, |n: &mut Name, input, _: &String, cx| {
+                let typed = input.read(cx).content.clone();
+                if !typed.trim().is_empty() && typed != n.value {
+                    n.value = typed.clone();
+                    let set = n.set.clone();
+                    cx.defer(move |cx| set(typed.trim(), cx));
+                }
+            });
+            // an emptied box shows the name again when it is left
+            let blur = cx.on_blur(&focus, window, |n: &mut Name, _, cx| {
+                let value = n.value.clone();
+                n.input.update(cx, |i, cx| i.set_value(cx, value));
+            });
+            Name {
+                input,
+                focus,
+                value: SharedString::default(),
+                set: first,
+                _subscriptions: [typing, blur],
+            }
+        });
+        let (input, focus) = state.update(cx, |n, cx| {
+            n.set = set;
+            // the box keeps what is being typed (a space at the end is not yet part of the name)
+            if n.value.trim() != value.trim() {
+                n.value = value.clone();
+                n.input.update(cx, |i, cx| i.set_value(cx, value));
+            }
+            (n.input.clone(), n.focus.clone())
+        });
+        let editing = focus.is_focused(window);
+        div()
+            .id(id)
+            .w_full()
+            .px(px(6.0))
+            .py(px(4.0))
+            .border_1()
+            .border_color(if editing {
+                rgba(LINE)
+            } else {
+                rgba(0x0000_0000)
+            })
+            .hover(|d| d.border_color(rgba(LINE)))
+            .rounded(px(6.0))
+            .cursor_text()
+            .font_weight(FontWeight::SEMIBOLD)
+            .track_focus(&focus)
+            .child(input)
     }
 }

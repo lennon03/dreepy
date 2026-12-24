@@ -26,7 +26,7 @@ pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
         .child(preview::render(v, window, cx))
         .child(now(v))
         .child(profiles(v, true, window, cx))
-        .child(groups::render(v, window, cx))
+        .child(groups::render(v, cx))
         .into_any_element()
 }
 
