@@ -39,9 +39,11 @@ pub fn list_files(root: &Path) -> anyhow::Result<(Vec<Listed>, Vec<String>)> {
     found.sort_by(|a, b| a.path.cmp(&b.path));
     // the phone holds one of two names that differ only in case: the other is left alone
     let mut seen = HashSet::new();
-    found.retain(|f| seen.insert(key(&f.path)) || {
-        bad.push(f.path.clone());
-        false
+    found.retain(|f| {
+        seen.insert(key(&f.path)) || {
+            bad.push(f.path.clone());
+            false
+        }
     });
     Ok((found, bad))
 }
@@ -290,7 +292,13 @@ mod tests {
         all
     }
 
-    fn write(root: &Path, path: &str, body: &[u8], size: u64, replace: bool) -> anyhow::Result<PathBuf> {
+    fn write(
+        root: &Path,
+        path: &str,
+        body: &[u8],
+        size: u64,
+        replace: bool,
+    ) -> anyhow::Result<PathBuf> {
         let (dir, name) = folder_for(root, path)?;
         let temp = receive(&dir, &mut &body[..], size, &mut |_| {})?;
         put_in_place(&temp, &dir, &name, replace)
@@ -325,7 +333,15 @@ mod tests {
     fn listing_leaves_out_what_is_not_music() {
         let root = folder("list");
         fs::create_dir(root.join("a")).unwrap();
-        for f in ["a/1.flac", "a/1.lrc", "a/2.txt", "a/cover.jpg", "a/x.jpg", ".hidden.mp3", "b.MP3"] {
+        for f in [
+            "a/1.flac",
+            "a/1.lrc",
+            "a/2.txt",
+            "a/cover.jpg",
+            "a/x.jpg",
+            ".hidden.mp3",
+            "b.MP3",
+        ] {
             fs::write(root.join(f), "x").unwrap();
         }
         let (files, bad) = list_files(&root).unwrap();
@@ -340,7 +356,10 @@ mod tests {
         let root = folder("print");
         fs::write(root.join("s"), "same").unwrap();
         // SHA-256("same"), the first 16 bytes
-        assert_eq!(fingerprint(&root.join("s")).unwrap(), "0967115f2813a3541eaef77de9d9d577");
+        assert_eq!(
+            fingerprint(&root.join("s")).unwrap(),
+            "0967115f2813a3541eaef77de9d9d577"
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 }

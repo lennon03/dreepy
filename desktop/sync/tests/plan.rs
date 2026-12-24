@@ -246,7 +246,11 @@ fn a_manifest_from_the_other_side_is_cleaned() {
 #[test]
 fn new_files_go_both_ways_then_nothing_is_left_to_do() {
     let computer = make(&[("a/1.flac", "one"), ("a/1.lrc", "words"), ("s.mp3", "same")]);
-    let phone = make(&[("b/2.flac", "two!"), ("b/cover.jpg", "pic"), ("s.mp3", "same")]);
+    let phone = make(&[
+        ("b/2.flac", "two!"),
+        ("b/cover.jpg", "pic"),
+        ("s.mp3", "same"),
+    ]);
     let mut memory = Memory::default();
     let p = plain_plan(&computer, &phone, &memory);
     assert!(p.conflicts.is_empty());
@@ -320,7 +324,11 @@ fn keep_both_interrupted_half_way_only_does_the_rest() {
     assert_eq!(rest.len(), 1);
     assert_eq!(
         (rest[0].from, &rest[0].path, &rest[0].to),
-        (a.transfers[1].from, &a.transfers[1].path, &a.transfers[1].to)
+        (
+            a.transfers[1].from,
+            &a.transfers[1].path,
+            &a.transfers[1].to
+        )
     );
     let second = answer(&plain_plan(&m.0, &m.1, &memory));
     let done = run(&m.0, &m.1, &second, &mut memory);
@@ -382,10 +390,7 @@ fn a_phone_that_may_not_be_written_only_gives() {
         "c.mp3",
         Choice::Computer,
     );
-    assert_eq!(
-        a.transfers.iter().map(|t| t.from).collect::<Vec<_>>(),
-        [P]
-    );
+    assert_eq!(a.transfers.iter().map(|t| t.from).collect::<Vec<_>>(), [P]);
 }
 
 #[test]
@@ -399,7 +404,11 @@ fn empty_files_do_not_count() {
     let a = answer(&p);
     assert_eq!(a.transfers.len(), 1);
     assert_eq!(
-        (a.transfers[0].from, a.transfers[0].size, a.transfers[0].replace),
+        (
+            a.transfers[0].from,
+            a.transfers[0].size,
+            a.transfers[0].replace
+        ),
         (P, 4, false)
     );
 }
@@ -450,8 +459,14 @@ fn combine_appends_removes_and_reorders_nothing_and_settles() {
     let p = plain_plan(&computer, &phone, &memory);
     assert!(matches!(&p.conflicts[..], [Conflict::List { .. }]));
     let m = run(&computer, &phone, &answer(&p), &mut memory);
-    assert_eq!(by_name(&m.0)["Drive"], strings(&["1.mp3", "2.mp3", "3.mp3"]));
-    assert_eq!(by_name(&m.1)["Drive"], strings(&["3.mp3", "1.mp3", "2.mp3"]));
+    assert_eq!(
+        by_name(&m.0)["Drive"],
+        strings(&["1.mp3", "2.mp3", "3.mp3"])
+    );
+    assert_eq!(
+        by_name(&m.1)["Drive"],
+        strings(&["3.mp3", "1.mp3", "2.mp3"])
+    );
     settled(&m, &mut memory);
 }
 
@@ -460,7 +475,12 @@ fn keep_both_lists_settles_without_memory() {
     let (computer, phone, mut memory) = list_clash();
     let p = plain_plan(&computer, &phone, &memory);
     let id = p.conflicts[0].id().to_string();
-    let m = run(&computer, &phone, &choose(&p, &id, Choice::Both), &mut memory);
+    let m = run(
+        &computer,
+        &phone,
+        &choose(&p, &id, Choice::Both),
+        &mut memory,
+    );
     assert_eq!(
         by_name(&m.0).keys().collect::<Vec<_>>(),
         ["Drive", "Drive (phone)"]
@@ -532,10 +552,7 @@ fn long(path: &str, content: &str, sec: f64) -> SyncFile {
 }
 
 fn of(files: Vec<SyncFile>) -> Manifest {
-    Manifest {
-        files,
-        ..make(&[])
-    }
+    Manifest { files, ..make(&[]) }
 }
 
 fn paired_plan(mut computer: Manifest, mut phone: Manifest, memory: &Memory, main: Side) -> Plan {
@@ -595,8 +612,15 @@ fn only_the_other_side_gets_opus_and_only_of_lossless_songs() {
     let computer = of(vec![file("a.flac", "flac")]);
     let phone = of(vec![file("p.flac", "phones")]);
     let a = answer(&paired_plan(computer, phone, &Memory::default(), P));
-    let got: Vec<_> = a.transfers.iter().map(|t| (t.from, t.opus.clone())).collect();
-    assert!(got.contains(&(C, None)) && got.contains(&(P, Some("p.opus".into()))), "{got:?}");
+    let got: Vec<_> = a
+        .transfers
+        .iter()
+        .map(|t| (t.from, t.opus.clone()))
+        .collect();
+    assert!(
+        got.contains(&(C, None)) && got.contains(&(P, Some("p.opus".into()))),
+        "{got:?}"
+    );
 }
 
 #[test]
@@ -698,7 +722,10 @@ fn set_ops_name_the_families_where_they_are() {
         long("2.flac", "0123456789x", 20.0),
     ]);
     computer.playlists = vec![list("D", &["1.flac"])];
-    let mut phone = of(vec![long("1.opus", "012", 10.0), long("2.opus", "0123", 20.0)]);
+    let mut phone = of(vec![
+        long("1.opus", "012", 10.0),
+        long("2.opus", "0123", 20.0),
+    ]);
     phone.playlists = vec![list("D", &["2.opus"])];
     let p = paired_plan(computer, phone, &Memory::default(), C);
     let id = p.conflicts[0].id().to_string();

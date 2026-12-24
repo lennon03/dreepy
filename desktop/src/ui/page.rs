@@ -21,7 +21,7 @@ use crate::{
 use super::{
     ear, equalizer, gear, markers, room,
     session::{Confirm, Tab, session},
-    sound, tools,
+    sound, sync, tools,
     widgets::{check, column, set_enabled},
 };
 
@@ -99,6 +99,7 @@ impl Render for DreepySettings {
             .option(Tab::Room, "Atmos and room")
             .option(Tab::Ear, "Set by ear")
             .option(Tab::Tools, "Tools")
+            .option(Tab::Sync, "Sync")
             .selected(tab)
             .on_change(|tab, _, cx| {
                 leave(cx);
@@ -113,6 +114,7 @@ impl Render for DreepySettings {
             Tab::Room => room::render(&view),
             Tab::Ear => ear::render(&view, window, cx),
             Tab::Tools => tools::render(&view, cx),
+            Tab::Sync => sync::render(window, cx),
         };
         let confirm = session(cx).confirm.clone();
 

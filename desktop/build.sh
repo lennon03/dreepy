@@ -15,7 +15,7 @@ src=${DREEPY_UPSTREAM_DIR:-$desktop/.upstream}
 
 [ -d "$src/.git" ] || git clone "$UPSTREAM_URL" "$src"
 
-stamp=$(cat "$desktop/upstream.env" "$desktop"/patches/*.patch | git hash-object --stdin)
+stamp=$(cat "$desktop/build.sh" "$desktop/upstream.env" "$desktop"/patches/*.patch | git hash-object --stdin)
 if [ "$(cat "$src/.git/dreepy-stamp" 2>/dev/null || true)" != "$stamp" ]; then
     git -C "$src" cat-file -e "$UPSTREAM_COMMIT^{commit}" 2>/dev/null || git -C "$src" fetch -q --tags origin
     rm -f "$src/.git/dreepy-stamp"
@@ -27,8 +27,9 @@ if [ "$(cat "$src/.git/dreepy-stamp" 2>/dev/null || true)" != "$stamp" ]; then
             exit 1
         }
     done
-    # the dependency is added here, not by a patch: Cargo.toml changes too often upstream
+    # the dependencies are added here, not by a patch: Cargo.toml changes too often upstream
     (cd "$src" && cargo add --quiet dreepy-core --path "$desktop/../core")
+    (cd "$src" && cargo add --quiet dreepy-sync --path "$desktop/sync")
     echo "$stamp" >"$src/.git/dreepy-stamp"
 fi
 

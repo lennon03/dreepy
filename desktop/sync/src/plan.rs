@@ -347,7 +347,8 @@ pub fn pair(computer: &mut Manifest, phone: &mut Manifest, memory: &Memory) {
                 let found = (0..theirs.files.len())
                     .filter(|&o| {
                         let o_file = &theirs.files[o];
-                        if claimed.contains(&o) || o_file.size == 0 || !lossless_name(&o_file.real) {
+                        if claimed.contains(&o) || o_file.size == 0 || !lossless_name(&o_file.real)
+                        {
                             return false;
                         }
                         // the place it would take must be free
@@ -887,7 +888,11 @@ pub fn resolve(p: &Plan, choices: &HashMap<String, Choice>) -> Actions {
         else {
             continue;
         };
-        match choices.get(id).copied().unwrap_or_else(|| c.default_choice()) {
+        match choices
+            .get(id)
+            .copied()
+            .unwrap_or_else(|| c.default_choice())
+        {
             Choice::Skip => {
                 out.left.insert(id.clone(), stamp(computer, phone));
             }
@@ -996,7 +1001,11 @@ pub fn resolve(p: &Plan, choices: &HashMap<String, Choice>) -> Actions {
             continue;
         };
         let list = [computer, phone];
-        match choices.get(id).copied().unwrap_or_else(|| c.default_choice()) {
+        match choices
+            .get(id)
+            .copied()
+            .unwrap_or_else(|| c.default_choice())
+        {
             Choice::Combine => {
                 let end_computer = [computer.clone(), missing(phone, computer)].concat();
                 let end_phone = [phone.clone(), missing(computer, phone)].concat();
@@ -1023,10 +1032,12 @@ pub fn resolve(p: &Plan, choices: &HashMap<String, Choice>) -> Actions {
                     if lists.has(side, name, theirs) {
                         continue;
                     }
-                    let new = copy_list_name(name, from.suffix(), |k| names[side as usize].contains(k));
+                    let new =
+                        copy_list_name(name, from.suffix(), |k| names[side as usize].contains(k));
                     names[side as usize].insert(key(&new));
                     let songs = paths_on(side, theirs, &source(from, name));
-                    out.lists_mut(side).push(ListOp::Create { name: new, songs });
+                    out.lists_mut(side)
+                        .push(ListOp::Create { name: new, songs });
                 }
             }
             Choice::Skip => {

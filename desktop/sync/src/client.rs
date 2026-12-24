@@ -252,7 +252,10 @@ impl Client {
                         .map_err(|e| SyncError::new(Trouble::Server, e.to_string()))?;
                     if n == 0 {
                         // shorter than announced: the phone sees a transfer that was cut off and keeps nothing
-                        return Err(SyncError::new(Trouble::Server, "the file changed meanwhile"));
+                        return Err(SyncError::new(
+                            Trouble::Server,
+                            "the file changed meanwhile",
+                        ));
                     }
                     if let Err(e) = conn.write_all(&buf[..n]) {
                         if answered(&conn.stream) {
@@ -333,7 +336,10 @@ impl Client {
         let mut bytes = Vec::new();
         let length = answer.length;
         if length > MAX_ANSWER {
-            return Err(SyncError::new(Trouble::Server, "the phone's answer is too large"));
+            return Err(SyncError::new(
+                Trouble::Server,
+                "the phone's answer is too large",
+            ));
         }
         { answer }
             .read_to_end(&mut bytes)

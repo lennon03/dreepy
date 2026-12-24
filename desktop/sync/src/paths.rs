@@ -147,7 +147,11 @@ pub fn copy_name(path: &str, from: &str, taken: impl Fn(&str) -> bool) -> String
     let s = split(path);
     let mut n = 1;
     loop {
-        let number = if n > 1 { format!(" {n}") } else { String::new() };
+        let number = if n > 1 {
+            format!(" {n}")
+        } else {
+            String::new()
+        };
         let out = format!("{}{} ({from}{number}){}", s.dir, bare(s.stem), s.ext);
         if !taken(&key(&out)) {
             return out;
@@ -160,7 +164,11 @@ pub fn copy_name(path: &str, from: &str, taken: impl Fn(&str) -> bool) -> String
 pub fn copy_list_name(name: &str, from: &str, taken: impl Fn(&str) -> bool) -> String {
     let mut n = 1;
     loop {
-        let number = if n > 1 { format!(" {n}") } else { String::new() };
+        let number = if n > 1 {
+            format!(" {n}")
+        } else {
+            String::new()
+        };
         let out = format!("{} ({from}{number})", bare(name.trim()));
         if !taken(&key(&out)) {
             return out;

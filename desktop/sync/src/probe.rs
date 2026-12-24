@@ -50,7 +50,7 @@ fn read(file: &Path, name: &str) -> Option<Facts> {
         "opus" => {
             let opus = OpusFile::read_from(&mut open()?, options()).ok()?;
             out.copy = opus.vorbis_comments().get(COPY_TAG).is_some();
-            opus.properties().clone().into()
+            (*opus.properties()).into()
         }
         "m4a" => {
             let mp4 = Mp4File::read_from(&mut open()?, options()).ok()?;

@@ -2,11 +2,13 @@
 //! files reach it only through the one line hooks in `desktop/patches/`.
 //!
 //! The audio math and processing are all in `dreepy-core`. Here: which values go into it (`state`), measuring songs without
-//! tags (`measure`), Atmos files (`atmos`) and the settings page (`ui`).
+//! tags (`measure`), Atmos files (`atmos`), sync with the phone (`sync`, over the `dreepy-sync` crate) and the settings page
+//! (`ui`).
 
 mod atmos;
 mod measure;
 mod state;
+mod sync;
 #[cfg(test)]
 mod tests;
 pub mod ui;

@@ -195,6 +195,11 @@ pub struct Outcome {
 }
 
 impl Session {
+    /// Set to stop what runs.
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.client.cancel.clone()
+    }
+
     pub fn folder(&self) -> &Path {
         &self.setup.folder
     }

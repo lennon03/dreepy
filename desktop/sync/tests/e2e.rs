@@ -52,7 +52,9 @@ fn harness() -> Option<&'static Path> {
             let status = Command::new("javac")
                 .args(["-encoding", "utf8", "-d"])
                 .arg(&out)
-                .arg(repo().join("android/app/src/main/java/app/dreepy/player/sync/SyncServer.java"))
+                .arg(
+                    repo().join("android/app/src/main/java/app/dreepy/player/sync/SyncServer.java"),
+                )
                 .arg(repo().join("android/sync-harness/Harness.java"))
                 .status();
             match status {
@@ -107,7 +109,6 @@ fn apply(folder: &Path, lists: &mut Lists, ops: &[ListOp]) {
 
 struct Phone {
     child: Child,
-    folder: PathBuf,
     address: String,
     code: Arc<Mutex<String>>,
     lists: Arc<Mutex<Lists>>,
@@ -171,7 +172,11 @@ fn phone_app(folder: &Path, lists: &Mutex<Lists>, name: &str, body: &Value) -> V
 fn start_phone(folder: &Path, readonly: bool) -> Option<Phone> {
     let classes = harness()?;
     let mut command = Command::new("java");
-    command.args(["-cp"]).arg(classes).arg("Harness").arg(folder);
+    command
+        .args(["-cp"])
+        .arg(classes)
+        .arg("Harness")
+        .arg(folder);
     if readonly {
         command.arg("--readonly");
     }
@@ -213,7 +218,6 @@ fn start_phone(folder: &Path, readonly: bool) -> Option<Phone> {
     });
     Some(Phone {
         child,
-        folder: folder.to_path_buf(),
         address: format!("127.0.0.1:{port}"),
         code,
         lists,
@@ -427,10 +431,14 @@ fn the_computer_is_main() {
     assert_eq!(tags["LYRICS"], "[00:01.00]La la");
     assert_eq!(tags["REPLAYGAIN_TRACK_GAIN"], "-3.20 dB");
     assert_eq!(tags["REPLAYGAIN_TRACK_PEAK"], "0.250000");
-    assert_eq!(tags["DREEPY_COPY"], fingerprint(&c.join("A/tone.flac")).unwrap());
+    assert_eq!(
+        tags["DREEPY_COPY"],
+        fingerprint(&c.join("A/tone.flac")).unwrap()
+    );
     assert!(tags["DREEPY_LOUDNESS_LUFS"].parse::<f64>().unwrap() < 0.0);
     assert!(tags["DREEPY_PEAK_DB"].parse::<f64>().unwrap() < 0.5);
-    let file = OpusFile::read_from(&mut fs::File::open(&opus).unwrap(), Default::default()).unwrap();
+    let file =
+        OpusFile::read_from(&mut fs::File::open(&opus).unwrap(), Default::default()).unwrap();
     assert_eq!(file.properties().channels(), 2);
     let sec = file.properties().duration().as_secs_f64();
     assert!((sec - 3.0).abs() < 0.01, "{sec}");
@@ -577,13 +585,19 @@ fn conflicts_are_answered_and_settle() {
     assert_eq!(read(&phone_dir, "both (web).mp3"), "computer's");
     assert_eq!(read(&c, "use-phone.mp3"), "phone's");
     assert_eq!(read(&phone_dir, "use-computer.mp3"), "computer");
-    assert_eq!((read(&c, "skip.mp3"), read(&phone_dir, "skip.mp3")), ("aa".into(), "bbb".into()));
+    assert_eq!(
+        (read(&c, "skip.mp3"), read(&phone_dir, "skip.mp3")),
+        ("aa".into(), "bbb".into())
+    );
     assert!(phone_dir.join("song (web).opus").exists());
     assert!(c.join("song (phone).flac").exists());
     computer.nothing_to_do(&phone);
     // no temporary or "(before sync)" files are left anywhere
     for name in names(&c).iter().chain(&names(&phone_dir)) {
-        assert!(!name.contains(".dreepy-") && !name.contains("before sync"), "{name}");
+        assert!(
+            !name.contains(".dreepy-") && !name.contains("before sync"),
+            "{name}"
+        );
     }
     assert!(names(&root.join("data/dreepy-sync-work")).is_empty());
     fs::remove_dir_all(&root).unwrap();
@@ -602,8 +616,14 @@ fn a_wrong_code_a_read_only_phone_and_a_cancelled_sync() {
         return;
     };
     let at = parse_address(&phone.address).unwrap();
-    let wrong = if *phone.code.lock().unwrap() == "000000" { "111111" } else { "000000" };
-    let e = Client::new(at, wrong, Default::default()).hello().unwrap_err();
+    let wrong = if *phone.code.lock().unwrap() == "000000" {
+        "111111"
+    } else {
+        "000000"
+    };
+    let e = Client::new(at, wrong, Default::default())
+        .hello()
+        .unwrap_err();
     assert_eq!(e.trouble, Trouble::Code);
 
     let cancel = Arc::new(AtomicBool::new(false));
@@ -613,8 +633,13 @@ fn a_wrong_code_a_read_only_phone_and_a_cancelled_sync() {
     let outcome = session.execute(&actions, &mut |_| {});
     assert_eq!(outcome.stopped.as_deref(), Some("Cancelled."));
     assert_eq!(names(&c), ["tone.flac"]);
-    let e = compare(computer.setup(&phone), cancel, &mut |_| {}).err().unwrap();
-    assert_eq!(e.downcast_ref::<SyncError>().unwrap().trouble, Trouble::Cancelled);
+    let e = compare(computer.setup(&phone), cancel, &mut |_| {})
+        .err()
+        .unwrap();
+    assert_eq!(
+        e.downcast_ref::<SyncError>().unwrap().trouble,
+        Trouble::Cancelled
+    );
 
     // the phone may only be read: it gives, and gets nothing
     let out = computer.sync(&phone, |c| c.default_choice());
