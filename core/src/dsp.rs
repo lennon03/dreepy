@@ -290,11 +290,10 @@ impl Chain {
     }
 
     pub fn set_convolution_enabled(&mut self, on: bool) {
-        if on && !self.convolution_on {
-            if let Some(c) = &mut self.convolver {
+        if on && !self.convolution_on
+            && let Some(c) = &mut self.convolver {
                 c.reset(); // what it holds is from before
             }
-        }
         self.convolution_on = on;
     }
 
@@ -370,14 +369,13 @@ impl Chain {
                 }
             }
 
-            if self.convolution_on && channels == 2 && planes.len() >= 2 {
-                if let Some(c) = &mut self.convolver {
+            if self.convolution_on && channels == 2 && planes.len() >= 2
+                && let Some(c) = &mut self.convolver {
                     let (l, r) = planes.split_at_mut(1);
                     for (l, r) in l[0][at..at + len].iter_mut().zip(&mut r[0][at..at + len]) {
                         (*l, *r) = c.process(*l, *r);
                     }
                 }
-            }
 
             let from = self.volume.value;
             self.volume.advance(len);

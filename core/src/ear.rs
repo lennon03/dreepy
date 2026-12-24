@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::defaults::BUILTIN_ID;
-use crate::math::{self, combined_response_db, curve_shape, ear_fit, flat_at, full_at_db_of};
+use crate::math::{combined_response_db, curve_shape, ear_fit, flat_at, full_at_db_of};
 use crate::profiles::{MAX_EAR_RESULTS, MAX_FILTER_DB, fork_builtin};
 use crate::types::*;
 use crate::util::{clamp, jround};
@@ -328,9 +328,9 @@ mod tests {
             dac_db: None,
             boost_override: None,
         };
-        let base = math::compute_level(&input).level_db;
+        let base = crate::math::compute_level(&input).level_db;
         input.system_volume_db = 62.0 - base;
-        let r = math::compute_level(&input);
+        let r = crate::math::compute_level(&input);
         assert!((r.groups[0].boost_db - 9.0).abs() < 0.3, "{}", r.groups[0].boost_db);
         keep_ear_result(&mut s, result());
         keep_ear_result(&mut s, result());

@@ -55,15 +55,37 @@ A new sample rate or channel count needs a new `Processor`.
 ## Measuring songs
 
 `LoudnessMeter(sampleRate, channels)`: `push(bytes)` while decoding, `finish()` gives LUFS, the track gain to -18 LUFS and
-the true peak. `LoudnessAnalyzer` + `LabPlayback` are the experimental loudness lab.
+the true peak. Store all three and pass them back as `TrackLevel` and `peakDb`.
+
+The loudness lab (experimental, off by default): `LoudnessAnalyzer` makes a song's profile once
+(`loudnessProfileToJson` to keep it). While `activeLoudnessLab(settings)` is not null and the profile is known:
+
+- mode `ISO_STATIC` and up: use `profile.isoLufs` for the song's level (`TrackLevel(trackGainDb = referenceLufs() - isoLufs,
+  loudnessLufs = isoLufs)`);
+- mode `HYBRID`: give `computeLevel` the settings with `volumeEqEnabled = false`;
+- modes `DYNAMIC` and `HYBRID`: about ten times a second `processor.setLab(lab.tick(LabTick(...)), 0.12)` (0 for the first
+  one of a song, 0.1 when it returns null);
+- pass `HeadroomChain(labGain = true)` in `DYNAMIC` and `HYBRID`.
 
 ## Atmos
 
-`hrtfAssets()` lists the head models (the app downloads and keeps them; `hrtfValid` checks them). `AtmosDecoder(mode, hrtf)`
-takes one MP4 sample of an `ec-3` track per `decode` call and gives stereo float32. A binaural result is already rendered
-for headphones: switch convolution off for it.
+`hrtfAssets()` lists the head models. One with an empty `url` is inside the library (`bundledHrtf`); the app downloads and
+keeps the others, and `hrtfValid` checks them. `AtmosDecoder(mode, hrtf)` takes one MP4 sample of an `ec-3` track per
+`decode` call and gives stereo float32; `hrtf` may be null for stereo and for the bundled head. A binaural result is already
+rendered for headphones: `setConvolutionEnabled(false)` for it. After `drain`, call `reset` before decoding again. The first
+access unit's sound comes out one call late.
+
+## Room file
+
+`processor.setImpulseResponse(wavBytes)` (a WAV with 4, 2 or 1 channels); `impulseResponseInfo(wav)` tells what a file is.
+It adds no latency. It takes a moment: call it off the main thread.
 
 ## What is not here
 
 Library, tags, lyrics, scrobbling, playlists and sync are each app's own. The web's tab capture loudness estimate and the
 Equalizer APO tables are dropped with those features. Head turning is not carried over (the plan drops the 3D visualiser).
+Merging settings between two windows is gone, and keys a newer version wrote into the settings JSON are not kept.
+
+## Tests
+
+`cargo test --release` (128 tests, with the web version's check values).
