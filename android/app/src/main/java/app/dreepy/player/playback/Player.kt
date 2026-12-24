@@ -58,6 +58,8 @@ interface Player {
     val position: StateFlow<Position>
     /** What was played this session, oldest first. */
     val history: StateFlow<List<Song>>
+    /** Empties the history. The song now playing comes back into it when another takes its place. */
+    fun clearHistory()
 
     fun play(songs: List<Song>, startIndex: Int = 0)
     fun playNext(songs: List<Song>)

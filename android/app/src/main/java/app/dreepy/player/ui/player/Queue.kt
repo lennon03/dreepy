@@ -38,9 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -86,13 +84,6 @@ fun comingUp(state: PlayerState, history: List<Song>): List<Coming> {
     }
 }
 
-/** The history without what was there when it was cleared (the player keeps the newest ones only). */
-fun historyAfter(history: List<Song>, cleared: List<Song>): List<Song> {
-    var k = minOf(history.size, cleared.size)
-    while (k > 0 && history.subList(0, k).map { it.id } != cleared.subList(cleared.size - k, cleared.size).map { it.id }) k--
-    return history.drop(k)
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> Unit)?, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
@@ -131,8 +122,7 @@ private fun Heading(title: String, label: String, enabled: Boolean, onClear: () 
 fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier = Modifier) {
     val nav = env.nav
     val player = env.act.player
-    var cleared by remember { mutableStateOf(emptyList<Song>()) }
-    val past = remember(history, cleared) { historyAfter(history, cleared) }
+    val past = history
     val coming = remember(state.queue, state.index, state.shuffle, history) { comingUp(state, history) }
     val comingKeys = remember(coming) { occurrenceKeys(coming.map { it.song.id }) }
     val rowsMove = LocalMotion.current[Anim.ROWS]
@@ -160,7 +150,7 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
             val spare = (maxHeight - ROW * (coming.size + 2)).coerceAtLeast(0.dp)
             LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp), state = list) {
                 if (past.isNotEmpty()) {
-                    item(key = "history") { Heading("History", "Clear history", true) { cleared = history } }
+                    item(key = "history") { Heading("History", "Clear history", true) { player.clearHistory() } }
                     itemsIndexed(past, key = { i, s -> "past$i:${s.id}" }) { _, s ->
                         SongRow(s, s.artist, { env.act.replay(s) }, null, Modifier.alpha(.55f))
                     }

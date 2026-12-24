@@ -112,6 +112,7 @@ class FakePlayer : Player {
     override val state = MutableStateFlow(PlayerState())
     override val position = MutableStateFlow(Position())
     override val history = MutableStateFlow(emptyList<Song>())
+    override fun clearHistory() { history.value = emptyList() }
     val calls = ArrayList<String>()
 
     override fun play(songs: List<Song>, startIndex: Int) {

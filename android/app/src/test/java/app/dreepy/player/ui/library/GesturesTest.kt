@@ -24,7 +24,6 @@ import app.dreepy.player.ui.common.Page
 import app.dreepy.player.ui.player.PlayerVolume
 import app.dreepy.player.ui.player.barsOf
 import app.dreepy.player.ui.player.comingUp
-import app.dreepy.player.ui.player.historyAfter
 import app.dreepy.player.ui.sound.SettingsPage
 import app.dreepy.player.ui.sound.UiPrefs
 import app.dreepy.player.ui.theme.DreepyTheme
@@ -247,9 +246,6 @@ class GesturesTest {
         val songs = library.songs.value.take(4)
         assertEquals(listOf(2, 3), comingUp(PlayerState(queue = songs, index = 1), emptyList()).map { it.index })
         assertEquals(listOf(2, 3), comingUp(PlayerState(queue = songs, index = 1, shuffle = true), listOf(songs[0])).map { it.index })
-        // cleared history stays cleared, also once the player has dropped its oldest
-        assertEquals(listOf(songs[2]), historyAfter(listOf(songs[0], songs[1], songs[2]), listOf(songs[0], songs[1])))
-        assertEquals(listOf(songs[2]), historyAfter(listOf(songs[1], songs[2]), listOf(songs[0], songs[1])))
     }
 
     @Test

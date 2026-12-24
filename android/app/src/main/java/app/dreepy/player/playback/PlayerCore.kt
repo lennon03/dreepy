@@ -64,6 +64,8 @@ class PlayerCore(
     private val tried = mutableSetOf<String>()
     private var measureJob: Job? = null
     private var lastHistoryId: Long? = null
+    /** The song that was playing when the history was cleared: it joins when another takes its place. */
+    private var clearedCurrent: Song? = null
 
     /** True when the song goes to an output of the `outputs` provider (a USB DAC), not the phone's own. */
     var external = false
@@ -175,6 +177,11 @@ class PlayerCore(
         stateFlow.update {
             PlayerState(shuffle = it.shuffle, repeat = it.repeat)
         }
+    }
+
+    override fun clearHistory() {
+        clearedCurrent = queue.current?.takeIf { it.id == lastHistoryId }
+        historyFlow.value = emptyList()
     }
 
     override fun jumpTo(index: Int) {
@@ -503,7 +510,9 @@ class PlayerCore(
         if (step.played) scope.launch { library.recordPlay(song.id) }
         if (playing && lastHistoryId != song.id) {
             lastHistoryId = song.id
-            historyFlow.update { it + song }
+            val held = listOfNotNull(clearedCurrent?.takeIf { it.id != song.id })
+            clearedCurrent = null
+            historyFlow.update { it + held + song }
         }
     }
 

@@ -34,6 +34,20 @@ class PlayerCoreTest {
     }
 
     @Test
+    fun clearingTheHistoryEmptiesItAndTheCurrentSongReturnsWhenItLeaves() {
+        play()
+        deck.at(1.0)
+        assertEquals(listOf(1L), core.history.value.map { it.id })
+        core.clearHistory()
+        deck.at(2.0)
+        assertTrue(core.history.value.isEmpty())
+        core.next()
+        deck.started()
+        deck.at(1.0)
+        assertEquals(listOf(1L, 2L), core.history.value.map { it.id })
+    }
+
+    @Test
     fun playLoadsWithTheSongsGainAndPeak() {
         play(at = 1)
         assertEquals(2L, deck.last.second.song!!.id)
