@@ -1,0 +1,527 @@
+package app.dreepy.player.playback
+
+import app.dreepy.core.LoudnessProfile
+import app.dreepy.core.TrackLevel
+import app.dreepy.player.library.Library
+import app.dreepy.player.library.Measurement
+import app.dreepy.player.library.Song
+import app.dreepy.player.sound.PlayContext
+import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+
+/**
+ * The player's rules (web/core/store.svelte.ts `Player`), apart from Android: the queue, loading with the gain a song keeps while it
+ * plays, the transport, restoring, measuring ahead and counting plays. Everything runs on the main thread. Nothing here ever starts
+ * playback by itself.
+ */
+class PlayerCore(
+    private val scope: CoroutineScope,
+    private val library: Library,
+    private val sound: SoundPort,
+    private val rules: Rules,
+    private val deck: Deck,
+    private val analysis: Analysis,
+    private val focus: Focus,
+    private val now: () -> Long = System::currentTimeMillis,
+    random: Random = Random.Default,
+) : Player, EngineListener {
+    private val queue = QueueModel<Song>(random)
+    private val stateFlow = MutableStateFlow(PlayerState())
+    private val positionFlow = MutableStateFlow(Position())
+    private val historyFlow = MutableStateFlow(emptyList<Song>())
+    override val state: StateFlow<PlayerState> = stateFlow
+    override val position: StateFlow<Position> = positionFlow
+    override val history: StateFlow<List<Song>> = historyFlow
+
+    private var token = 0
+    /** The song the deck has loaded (or is loading with a set gain). */
+    private var loadedId: Long? = null
+    private var loadJob: Job? = null
+    private var frozen: Frozen? = null
+    private var profile: LoudnessProfile? = null
+    private var wantsPlay = false
+    private var resumeAt = 0.0
+    private var resumeOnGain = false
+    private var fails = 0
+    private var saved: SavedPlayback? = null
+    private val counter = PlayCounter()
+    private val tried = mutableSetOf<String>()
+    private var measureJob: Job? = null
+    private var lastHistoryId: Long? = null
+
+    /** True when the song goes to an output of the `outputs` provider (a USB DAC), not the phone's own. */
+    var external = false
+        private set
+
+    init {
+        deck.listener = this
+        scope.launch {
+            library.songs.collect { songs ->
+                val byId = songs.associateBy { it.id }
+                queue.refresh { byId[it.id] ?: it }
+                restoreInto(byId)
+                publish()
+                measureAhead()
+            }
+        }
+        scope.launch { sound.spatialMode.drop(1).collect(::spatialModeChanged) }
+        scope.launch { combine(sound.lab, sound.convolution, ::Pair).drop(1).collect { publishContext() } }
+    }
+
+    // ---------- restore ----------
+
+    /** The stored queue comes back, paused, once the library has its songs. */
+    fun restore(from: SavedPlayback) {
+        if (queue.items.isNotEmpty()) return
+        saved = from
+        restoreInto(library.songs.value.associateBy { it.id })
+        publish()
+    }
+
+    private fun restoreInto(byId: Map<Long, Song>) {
+        val s = saved ?: return
+        if (byId.isEmpty()) return
+        saved = null
+        if (queue.items.isNotEmpty()) return
+        queue.shuffle = s.shuffle
+        queue.repeat = s.repeat
+        val songs = s.ids.mapNotNull(byId::get)
+        val at = songs.indexOfFirst { it.id == s.ids.getOrNull(s.index) }
+        if (songs.isEmpty() || at < 0) return
+        queue.set(songs, at)
+        resumeAt = s.timeSec
+        positionFlow.value = Position(s.timeSec, songs[at].durationSec)
+        stateFlow.update { it.copy(loop = s.loop) }
+    }
+
+    /** What to keep over a restart; null while the test song plays or nothing was restored yet. */
+    fun snapshot(): SavedPlayback? {
+        if (stateFlow.value.testing || saved != null) return null
+        return SavedPlayback(
+            queue.items.map { it.id }, queue.index, positionFlow.value.timeSec, queue.shuffle, queue.repeat, stateFlow.value.loop,
+        )
+    }
+
+    // ---------- the queue ----------
+
+    override fun play(songs: List<Song>, startIndex: Int) {
+        if (songs.isEmpty()) return
+        saved = null
+        queue.set(songs, startIndex)
+        fails = 0
+        load(queue.index, true)
+    }
+
+    override fun playNext(songs: List<Song>) = insert(songs, queue::playNext)
+    override fun addToQueue(songs: List<Song>) = insert(songs, queue::add)
+
+    private fun insert(songs: List<Song>, into: (List<Song>) -> Unit) {
+        if (songs.isEmpty()) return
+        saved = null
+        val wasEmpty = queue.index < 0
+        into(songs)
+        if (wasEmpty) positionFlow.value = Position(0.0, queue.current?.durationSec ?: 0.0)
+        publish()
+        measureAhead()
+    }
+
+    override fun removeAt(index: Int) {
+        val was = stateFlow.value.playing || wantsPlay
+        val changed = queue.remove(index)
+        if (queue.items.isEmpty()) return clear()
+        if (changed) load(queue.index, was) else publish()
+    }
+
+    override fun move(from: Int, to: Int) {
+        queue.move(from, to)
+        publish()
+        measureAhead()
+    }
+
+    override fun clear() {
+        saved = null
+        token++
+        loadJob?.cancel()
+        measureJob?.cancel()
+        deck.close()
+        focus.abandon()
+        queue.clear()
+        loadedId = null
+        frozen = null
+        profile = null
+        wantsPlay = false
+        resumeAt = 0.0
+        fails = 0
+        external = false
+        sound.setContext(PlayContext())
+        positionFlow.value = Position()
+        stateFlow.update {
+            PlayerState(shuffle = it.shuffle, repeat = it.repeat)
+        }
+    }
+
+    override fun jumpTo(index: Int) {
+        if (index !in queue.items.indices) return
+        fails = 0
+        load(index, true)
+    }
+
+    // ---------- transport ----------
+
+    override fun toggle() {
+        if (queue.current == null && !stateFlow.value.testing) return
+        if (stateFlow.value.playing || wantsPlay) pause() else resume()
+    }
+
+    override fun resume() {
+        if (stateFlow.value.testing) stopTestSong()
+        val song = queue.current ?: return
+        resumeOnGain = false
+        if (loadedId != song.id) {
+            if (loadJob?.isActive == true && loadedId == null) wantsPlay = focus.request() else load(queue.index, true)
+            return
+        }
+        if (!focus.request()) return
+        wantsPlay = true
+        deck.play()
+    }
+
+    override fun pause() {
+        resumeOnGain = false
+        wantsPlay = false
+        deck.pause()
+        stateFlow.update { it.copy(playing = false) }
+    }
+
+    override fun next() = advance(auto = false, skipping = false)
+
+    override fun prev() {
+        if (queue.current == null) return
+        if (positionFlow.value.timeSec > 3) return seek(0.0)
+        val target = queue.previous() ?: return seek(0.0)
+        load(target, true)
+    }
+
+    override fun seek(timeSec: Double) {
+        val song = queue.current ?: return
+        if (stateFlow.value.testing || !timeSec.isFinite()) return
+        val duration = positionFlow.value.durationSec.takeIf { it > 0 } ?: song.durationSec
+        val t = timeSec.coerceAtLeast(0.0).let { if (duration > 0) minOf(it, duration) else it }
+        positionFlow.value = Position(t, duration)
+        if (loadedId != song.id) resumeAt = t else deck.seek(t)
+    }
+
+    override fun setShuffle(on: Boolean) {
+        queue.shuffle = on
+        publish()
+    }
+
+    override fun setRepeat(repeat: Repeat) {
+        queue.repeat = repeat
+        publish()
+    }
+
+    override fun setLoop(loop: Loop?) {
+        val ok = loop?.takeIf { it.startSec.isFinite() && it.endSec.isFinite() && it.endSec > it.startSec }
+        stateFlow.update { it.copy(loop = ok) }
+        deck.setLoop(ok)
+    }
+
+    // ---------- the test song ----------
+
+    override fun playTestSong() {
+        pause()
+        if (loadedId != null) resumeAt = positionFlow.value.timeSec
+        loadJob?.cancel()
+        loadedId = null
+        val t = ++token
+        stateFlow.update { it.copy(testing = true, loading = true, measuring = null, pure = false, binaural = false, error = null) }
+        external = false
+        // the test song is made at the reference loudness, so it counts as a song with no gain to apply
+        sound.setContext(PlayContext(track = TrackLevel(trackGainDb = 0.0)))
+        if (!focus.request()) return stopTestSong()
+        deck.load(t, LoadSpec(song = null, autoplay = true))
+        deck.setLoop(null)
+    }
+
+    override fun stopTestSong() {
+        if (!stateFlow.value.testing) return
+        token++
+        deck.close()
+        focus.abandon()
+        external = false
+        stateFlow.update { it.copy(testing = false, playing = false, loading = false) }
+        publishContext()
+    }
+
+    override fun reopenOutput() {
+        if (stateFlow.value.testing) return stopTestSong()
+        val song = queue.current ?: return
+        if (loadedId != song.id && loadJob?.isActive != true) return
+        if (loadedId != null) resumeAt = positionFlow.value.timeSec
+        load(queue.index, false)
+    }
+
+    // ---------- audio focus ----------
+
+    /** `transient`: it comes back (a call, a notification sound). */
+    fun focusLost(transient: Boolean) {
+        val was = stateFlow.value.playing || wantsPlay
+        pause()
+        resumeOnGain = transient && was
+    }
+
+    /** Only what a transient loss stopped starts again. */
+    fun focusGained() {
+        if (!resumeOnGain) return
+        resumeOnGain = false
+        resume()
+    }
+
+    // ---------- loading ----------
+
+    private fun load(index: Int, autoplay: Boolean) {
+        val queued = queue.items.getOrNull(index) ?: return
+        val t = ++token
+        loadJob?.cancel()
+        val at = if (index == queue.index && resumeAt > 0) resumeAt else 0.0
+        resumeAt = 0.0
+        queue.select(index)
+        deck.close() // the old song is silent before anything changes
+        loadedId = null
+        frozen = null
+        profile = null
+        wantsPlay = autoplay && focus.request()
+        positionFlow.value = Position(at, queued.durationSec)
+        stateFlow.update { it.copy(loading = true, playing = false, testing = false, measuring = null, pure = false, binaural = false) }
+        publish()
+        loadJob = scope.launch {
+            var song = library.song(queued.id) ?: queued
+            val render = if (song.spatial) rules.playRender(sound.spatialMode.value) else null
+            var lab: LoudnessProfile? = null
+            try {
+                // no gain yet: nothing is loaded until the song is measured (a failure plays it at the fixed gain).
+                // An Atmos song never waits for its measure.
+                if (!song.spatial && song.trackGainDb == null) {
+                    stateFlow.update { it.copy(measuring = 0f) }
+                    val found = analysis.measure(song, null) { part -> stateFlow.update { s -> if (t == token) s.copy(measuring = part) else s } }
+                    if (found != null) {
+                        library.saveMeasurement(song.id, found)
+                        song = song.with(found)
+                    }
+                }
+                if (sound.lab.value != Lab.NONE && !song.spatial) {
+                    stateFlow.update { it.copy(measuring = 0f) }
+                    lab = analysis.labProfile(song, null)
+                }
+            } catch (e: SecurityException) {
+                if (t == token) fail(t, e)
+                return@launch
+            }
+            ensureActive()
+            if (t != token) return@launch
+            stateFlow.update { it.copy(measuring = null) }
+            val start = if (resumeAt > 0) resumeAt else at // moved while it was loading
+            resumeAt = 0.0
+            frozen = Gains.freeze(song, rules, render)
+            profile = lab
+            loadedId = song.id
+            publishContext()
+            stateFlow.update { it.copy(binaural = frozen?.binaural == true) }
+            deck.load(t, LoadSpec(song, render, frozen?.binaural == true, lab, start, wantsPlay))
+            deck.setLoop(stateFlow.value.loop)
+            measureAhead()
+            launch { analysis.waveform(song) }
+            queue.items.getOrNull(queue.index + 1)?.let { next -> launch { analysis.waveform(next) } }
+            // it takes a while for an Atmos song: the lab joins in when it is there
+            if (song.spatial && sound.lab.value != Lab.NONE) {
+                val found = try {
+                    analysis.labProfile(song, render)
+                } catch (_: SecurityException) {
+                    null
+                } ?: return@launch
+                if (t != token) return@launch
+                profile = found
+                publishContext()
+                deck.setProfile(t, found)
+            }
+        }
+    }
+
+    private fun publishContext() {
+        val f = frozen ?: return
+        if (stateFlow.value.testing) return
+        val lab = sound.lab.value
+        sound.setContext(
+            PlayContext(
+                track = Gains.labLevel(f, lab, profile),
+                peakDb = Gains.peak(f, rules, lab, sound.convolution.value),
+                labEq = lab == Lab.HYBRID && profile != null,
+            ),
+        )
+    }
+
+    private fun spatialModeChanged(mode: String) {
+        analysis.wantHead(mode)
+        measureAhead()
+        val song = queue.current ?: return
+        val f = frozen ?: return
+        if (!song.spatial || loadedId != song.id || rules.playRender(mode) == f.render) return
+        // the one case where a gain changes while its song plays: the user switched the render
+        resumeAt = positionFlow.value.timeSec
+        load(queue.index, wantsPlay)
+    }
+
+    private fun advance(auto: Boolean, skipping: Boolean) {
+        val i = queue.next(auto, skipping)
+        if (i == null) {
+            if (auto || skipping) {
+                pause()
+                seek(0.0)
+            }
+            return
+        }
+        load(i, true)
+    }
+
+    private fun fail(t: Int, error: Throwable) {
+        if (t != token) return
+        loadedId = null
+        val song = queue.current
+        stateFlow.update {
+            it.copy(playing = false, loading = false, measuring = null, error = "Play failed: ${error.message ?: song?.title ?: "unknown reason"}")
+        }
+        if (stateFlow.value.testing) return
+        // the next songs would fail the same way: stay here for another try
+        if (error is SecurityException) {
+            wantsPlay = false
+            return
+        }
+        fails++
+        if (fails >= queue.items.size) {
+            wantsPlay = false
+            seek(0.0)
+        } else advance(auto = true, skipping = true)
+    }
+
+    // ---------- the deck's events ----------
+
+    override fun opened(token: Int, durationSec: Double, output: String, pure: Boolean, held: Boolean) {
+        if (token != this.token) return
+        if (held) wantsPlay = false
+        positionFlow.update { it.copy(durationSec = if (durationSec > 0) durationSec else it.durationSec) }
+        stateFlow.update { it.copy(loading = false, output = output, pure = pure) }
+    }
+
+    override fun playing(token: Int) {
+        if (token != this.token) return
+        fails = 0
+        stateFlow.update { it.copy(playing = true, loading = false, error = null) }
+    }
+
+    override fun position(token: Int, timeSec: Double) {
+        if (token != this.token || stateFlow.value.testing) return
+        val duration = positionFlow.value.durationSec
+        positionFlow.value = Position(timeSec, duration)
+        val song = queue.current ?: return
+        val playing = stateFlow.value.playing
+        if (counter.look(song.id, timeSec, now(), playing, duration.takeIf { it > 0 } ?: song.durationSec)) {
+            scope.launch { library.recordPlay(song.id) }
+        }
+        if (playing && lastHistoryId != song.id) {
+            lastHistoryId = song.id
+            historyFlow.update { it + song }
+        }
+    }
+
+    override fun ended(token: Int) {
+        if (token != this.token) return
+        stateFlow.update { it.copy(playing = false) }
+        lastHistoryId = null
+        if (queue.repeat == Repeat.ONE) {
+            deck.seek(0.0)
+            deck.play()
+        } else advance(auto = true, skipping = false)
+    }
+
+    override fun failed(token: Int, error: Throwable) = fail(token, error)
+
+    override fun sinkGone(token: Int, timeSec: Double) {
+        if (token != this.token) return
+        if (stateFlow.value.testing) return stopTestSong()
+        resumeAt = timeSec
+        loadedId = null
+        load(queue.index, false)
+    }
+
+    /** Set by the deck when the song's sink came from the outputs provider. */
+    fun outputIsExternal(token: Int, value: Boolean) {
+        if (token == this.token) external = value
+    }
+
+    // ---------- measuring ahead ----------
+
+    /** The next song that needs a gain or a peak: the current one, then those after it, then the earlier ones. */
+    private fun nextToMeasure(): Pair<Song, String?>? {
+        val at = queue.index
+        val order = listOfNotNull(queue.current) + queue.items.drop(at + 1) + queue.items.take(maxOf(0, at))
+        val render = rules.playRender(sound.spatialMode.value)
+        for (song in order) {
+            val r = if (song.spatial) render else null
+            val wants = if (song.spatial) {
+                rules.needsSpatialGain(song.trackGainDb, song.spatialRender, render) || song.peakDb == null
+            } else {
+                // the current song without a gain is measured by its load
+                (song.trackGainDb == null && song.id != queue.current?.id) || (song.trackGainDb != null && song.peakDb == null)
+            }
+            if (wants && key(song, r) !in tried) return song to r
+        }
+        return null
+    }
+
+    private fun key(song: Song, render: String?) = "${song.id}:${render ?: ""}"
+
+    /** One song at a time in the background; it picks from the queue as it is then. */
+    private fun measureAhead() {
+        if (measureJob?.isActive == true) return
+        measureJob = scope.launch {
+            while (true) {
+                val (song, render) = nextToMeasure() ?: break
+                tried.add(key(song, render))
+                val found = try {
+                    analysis.measure(song, render) {}
+                } catch (_: SecurityException) {
+                    null
+                } ?: continue
+                // a gain that is there is never replaced (an Atmos song's gain of another render is)
+                val keep = !song.spatial && song.trackGainDb != null ||
+                    song.spatial && !rules.needsSpatialGain(song.trackGainDb, song.spatialRender, render!!)
+                library.saveMeasurement(song.id, if (keep) found.copy(trackGainDb = null, loudnessLufs = null) else found)
+            }
+        }
+    }
+
+    private fun publish() {
+        stateFlow.update { it.copy(queue = queue.items, index = queue.index, shuffle = queue.shuffle, repeat = queue.repeat) }
+    }
+
+    private fun Song.with(m: Measurement) = copy(
+        trackGainDb = m.trackGainDb ?: trackGainDb,
+        loudnessLufs = m.loudnessLufs ?: loudnessLufs,
+        peakDb = m.peakDb ?: peakDb,
+        channels = m.channels ?: channels,
+        sampleRate = m.sampleRate ?: sampleRate,
+        durationSec = m.durationSec ?: durationSec,
+        spatialRender = m.spatialRender ?: spatialRender,
+    )
+}

@@ -44,3 +44,12 @@ song. Grouping, sorting, search, lyrics parsing and the play counting rule are p
 - Nothing counts as working on real audio hardware until a person has run it. Say what was not tested.
 - Never play audio or open a real audio device while testing.
 - No data is carried over from the Capacitor app (the user, 2026-12-24): build no migration.
+
+## Playback (`playback/`)
+- `PlayerCore` holds the rules (queue, loading, gain kept while a song plays, restore, measuring ahead) behind small seams
+  (`Ports.kt`), so they are unit tested on the JVM. `PlayerImpl` wires it to Android.
+- `Engine` is the playback thread: `PcmSource` (MediaCodec, Atmos through the core, the test song) -> the core's
+  `Processor` -> `AudioSink` (`TrackSink`, or the output the `OutputProvider` gives; a `pure` one skips the processor).
+  Positions are what has left the sink, also across the A-B loop.
+- `PlaybackService` is the media session and notification.
+- Not tried on a phone: decoding, the AudioTrack output, focus, the service and notification, waveforms, Atmos seeking.
