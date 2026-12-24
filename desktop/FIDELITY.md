@@ -1,0 +1,40 @@
+# Settings fidelity: web against desktop
+
+Rule: [docs/next/NATIVE.md](../docs/next/NATIVE.md), "Settings fidelity". Where a setting lives may follow Hummingbird; graphs
+and interactions must match the web version. Screenshots in [screenshots/](screenshots/), `web-*` beside `desktop-*`.
+
+How they were made: the desktop app under Xvfb with software Vulkan and Hummingbird's dummy audio device; the web version's
+PWA build in headless Chromium, muted. Nothing was heard, and nothing ran on real audio hardware, a real GPU or a light theme.
+
+Marks: `[x]` ported and seen working, `[~]` ported with the difference named, `[ ]` not ported.
+
+## Equalizer (`web/eq/Peq.svelte`, `FreqGraph.svelte`, `Knob`/`NumInput`/`FilterType`)
+
+- [x] Frequency graph: log axis, dB axis with automatic steps, grid, Bass / Mids / Treble, curves (with boost / EQ, the gear,
+      "With the equalizer on" dashed, target dashed), the added area filled, legend
+- [x] Hover: dashed line, a dot on every curve, card with frequency and values, flips side past the middle
+- [x] Equalizer switch; the bands dim while it is off and stay editable
+- [x] Band switch, type menu with curve drawings, check mark and "Remove band N" (asks first)
+- [x] Gain fader: drag, click, arrows, Page Up / Down, 0.1 dB steps
+- [x] − / + around the gain; gain, frequency, Q and preamp typed (taken while typing when in range, clamped on Enter or
+      leaving, arrow keys step, comma as decimal point)
+- [x] Add band column; Reset (asks first)
+- [x] Undo / redo: 50 steps, one per drag (400 ms pause), per profile, kept across sub pages, goes on when the built-in
+      profile forks
+- [x] "x dB more to avoid clipping" beside the preamp
+- [~] Undo / redo are text buttons with arrows: upstream has no undo icons
+- [~] "Listening on": Add, Duplicate, Rename and Remove are buttons under the picker, not items in its menu
+- [~] Import and export need the system's file dialog (a portal on Linux): not tried here, there is none
+- [~] Colours are the web version's and the window's text colour: upstream's theme is private to its `ui` module
+- [~] No focus rings on the fader and switches; switches and menu are not reachable with Tab
+
+## To do
+
+- [ ] Boost graph "by volume" with level slider and number row (`BoostChart`, `LevelScale`, `NumberRow`, `Preview`) on Sound
+- [ ] Frequencies view of the preview (`ResponseGraph`), Follow what plays
+- [ ] Volume boost groups (`Groups`, `GroupSlider`, Full below slider with marker snapping)
+- [ ] Loudness: markers with colours and Measure flow (`Markers`, `LevelSlider`), why this loud (`LoudWhy`), gear (`Gear`)
+- [ ] Set by ear: the chart with draggable dots (`SetByEar`, `BoostChart`, `EarCard`), comparing (`EarCompare`), history
+- [ ] Magic finder (`MagicFinder`: steps and before / after curves)
+- [ ] Spatial audio cards (`Spatial`), room file (`Brir`), Export and reset
+- [ ] `web/player/BoostGraph.svelte`
