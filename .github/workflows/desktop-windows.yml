@@ -1,0 +1,36 @@
+name: Desktop (Windows)
+
+# Builds Dreepy for desktop on Windows and keeps the program as a download of the run. Run by hand, or by changing this
+# file (so it can be started from a branch before it is on main).
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/zealous-goodall-yu2615']
+    paths: ['.github/workflows/desktop-windows.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      # the patches must meet files with the line endings they were made from
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - run: rustup update stable
+      - name: Build
+        shell: bash
+        run: desktop/build.sh --release
+      - name: Take the program
+        shell: bash
+        run: mkdir out && cp desktop/.upstream/target/release/hummingbird.exe out/Dreepy.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dreepy-windows-x64
+          path: out/Dreepy.exe
+          if-no-files-found: error
+      # after the download is up, so a failing test does not hold it back
+      - name: Tests
+        shell: bash
+        run: desktop/build.sh --test
