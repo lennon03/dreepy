@@ -115,7 +115,6 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     val t = state.current ?: return
     val nav = env.nav
     val mode = if (nav.queue) "queue" else if (nav.lyrics) "lyrics" else "art"
-    var seeking by remember { mutableStateOf(false) }
     var root by remember { mutableStateOf(Offset.Zero) }
     var cover by remember { mutableStateOf(Rect.Zero) }
     val screen = LocalConfiguration.current
@@ -169,8 +168,8 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
 
             Box(Modifier.fillMaxWidth().alpha(shown).padding(top = if (short) 2.dp else 8.dp).zIndex(1f)) {
                 SeekBar(
-                    env.act.library, t, position(), state.playing, prefs.seekBars, state.measuring == null, short,
-                    { env.act.player.seek(it) }, { seeking = it },
+                    env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, short,
+                    { env.act.player.seek(it) },
                 ) {
                     Text(
                         formatText(t, state.pure, state.binaural), Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = .12f)).padding(horizontal = 8.dp, vertical = 1.dp),
@@ -184,8 +183,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                     IconBtn(Ic.X, "End the A-B loop", { env.act.player.setLoop(null) }, size = 30.dp, iconSize = 14.dp)
                 }
             }
-            // while seeking there is only the time and the bars
-            val rest = if (seeking) 0f else shown
+            val rest = shown
             Row(
                 Modifier.fillMaxWidth().height(if (short) 62.dp else 84.dp).alpha(rest),
                 horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),

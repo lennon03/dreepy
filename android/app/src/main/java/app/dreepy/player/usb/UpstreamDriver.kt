@@ -27,6 +27,9 @@ private const val PERMISSION = "app.dreepy.player.USB_PERMISSION"
 /** The engine's buffer, its default; [EngineOutput] keeps it between the marks that go with it. */
 private const val BUFFER_MS = 250
 
+/** A volume read that gets no answer: long enough for any DAC, short enough not to be felt. */
+private const val READ_MS = 100
+
 private val rateReadBack = Regex("""UAC2 ClockSource #\d+ locked: requested=(\d+) Hz, readback=(\d+) Hz""")
 
 /**
@@ -43,6 +46,8 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
     private var profile: DacProfile? = null
     private var report = ""
     private var volume: DacVolume? = null
+    /** The feature unit channel that answered the last read: 0 the master, 1 the left. */
+    private var answers = 0
     private var level = 0
     private var rateConfirmed = false
 
@@ -139,6 +144,7 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
         profile = found
         report = result.report
         volume = null
+        answers = 0
         if (found.hasHardwareVolume) {
             val min = found.volumeMinDb ?: -127.0
             val max = found.volumeMaxDb ?: 0.0
@@ -177,8 +183,11 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
         val request = if (p.uacVersion.contains('2')) 0x01 else 0x81
         val index = (p.featureUnitId shl 8) or (p.controlInterface and 0xff)
         val data = ByteArray(2)
-        for (channel in 0..1) { // the master control, else the left channel's
-            if (c.controlTransfer(0xa1, request, (0x02 shl 8) or channel, index, data, 2, 500) == 2) {
+        // The master control, else the left channel's. A DAC with only per-channel controls fails or times out on the
+        // master, so the one that answered is asked first from then on: every press of a volume key reads the level back.
+        for (channel in if (answers == 1) intArrayOf(1, 0) else intArrayOf(0, 1)) {
+            if (c.controlTransfer(0xa1, request, (0x02 shl 8) or channel, index, data, 2, READ_MS) == 2) {
+                answers = channel
                 return ((data[0].toInt() and 0xff) or (data[1].toInt() shl 8))
             }
         }

@@ -48,6 +48,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dreepy.player.AppGraph
 import app.dreepy.player.library.Library
 import app.dreepy.player.library.LibraryViews
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.combine
+import app.dreepy.player.library.warmNames
 import app.dreepy.player.playback.Player
 import app.dreepy.player.ui.common.Actions
 import app.dreepy.player.ui.common.Env
@@ -98,17 +101,21 @@ fun Root(graph: AppGraph, nav: Nav, onBackground: () -> Unit) {
 /** The library's albums and artists, built away from the main thread when the songs or playlists change. */
 @Composable
 private fun rememberViews(library: Library, compute: CoroutineContext): LibraryViews {
-    val songs by library.songs.collectAsStateWithLifecycle()
-    val playlists by library.playlists.collectAsStateWithLifecycle()
     var views by remember { mutableStateOf(LibraryViews(emptyList())) }
-    LaunchedEffect(songs, playlists) {
-        views = withContext(compute) {
-            LibraryViews(songs, playlists).also {
-                it.artists
-                it.albumByKey
-                it.songById
-                it.liked
+    LaunchedEffect(library) {
+        // one build at a time, always of the newest: changes that come meanwhile do not pile up or cancel it
+        combine(library.songs, library.playlists, ::Pair).conflate().collect { (songs, playlists) ->
+            views = withContext(compute) {
+                LibraryViews(songs, playlists).also {
+                    warmNames(it.songs)
+                    it.artists
+                    it.albumByKey
+                    it.songById
+                    it.liked
+                }
             }
+            // a scan changes the library all the time; the lists need not follow each step
+            if (library.scan.value.running) delay(1000)
         }
     }
     return views

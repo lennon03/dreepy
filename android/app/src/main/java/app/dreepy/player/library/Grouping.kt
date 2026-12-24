@@ -1,9 +1,11 @@
 package app.dreepy.player.library
 
+import android.icu.text.CollationKey
 import android.icu.text.Collator
 import android.icu.text.RuleBasedCollator
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 // How a library is grouped, sorted and searched (shared/library.ts, web/player/library.svelte.ts, search.ts). Pure.
 
@@ -14,8 +16,30 @@ private val collator: ThreadLocal<Collator> = ThreadLocal.withInitial {
     }
 }
 
+/**
+ * A name's collation key: comparing keys is far cheaper than comparing names through the collator, and a library's names
+ * are compared again on every sort.
+ */
+private val keys = ConcurrentHashMap<String, CollationKey>()
+private const val MOST_KEYS = 200_000
+
+private fun keyOf(name: String): CollationKey = keys[name] ?: collator.get()!!.getCollationKey(name).also {
+    if (keys.size >= MOST_KEYS) keys.clear()
+    keys[name] = it
+}
+
 /** Names as people order them. */
-fun byName(a: String, b: String): Int = collator.get()!!.compare(a, b)
+fun byName(a: String, b: String): Int = if (a == b) 0 else keyOf(a).compareTo(keyOf(b))
+
+/** Works out the keys ahead, away from the main thread. */
+fun warmNames(songs: List<Song>) {
+    for (s in songs) {
+        keyOf(s.title)
+        keyOf(s.artist)
+        keyOf(s.albumArtist)
+        keyOf(s.album)
+    }
+}
 
 const val LONG_SEC = 600
 const val RECENT = 200

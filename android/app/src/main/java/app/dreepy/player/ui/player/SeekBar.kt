@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +37,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dreepy.player.library.Library
@@ -93,22 +91,23 @@ private fun rememberWave(library: Library?, song: Song, on: Boolean, measured: B
 
 /**
  * Where the song is: its loudness as bars that scroll past the middle, or (a setting) a thin line across. A drag anywhere on
- * it moves through the song and seeks when the finger lets go; meanwhile the time shows big and the bars grow downwards over
- * the controls, which the player hides (`onSeeking`). Without levels yet (or ever) the bars are a plain track.
+ * it moves through the song and seeks when the finger lets go; nothing else on the screen changes meanwhile. Without levels
+ * yet (or ever) the bars are a plain track. The position moves every frame, so only the drawing reads it; the rest follows
+ * the whole second.
  */
 @Composable
 fun SeekBar(
     library: Library?,
     song: Song,
-    position: Position,
+    positionOf: () -> Position,
     playing: Boolean,
     bars: Boolean,
     measured: Boolean,
     small: Boolean,
     onSeek: (Double) -> Unit,
-    onSeeking: (Boolean) -> Unit,
     badge: @Composable () -> Unit,
 ) {
+    val position = positionOf()
     val duration = if (position.durationSec > 0) position.durationSec else song.durationSec
     val per = max(WAVE_SEC, duration / MOST_BARS)
     val wave = rememberWave(library, song, bars, measured)
@@ -128,11 +127,12 @@ fun SeekBar(
             if (ahead >= .25) break
         }
     }
-    val at = min(scrub ?: clock, if (duration > 0) duration else Double.MAX_VALUE)
+    val end = if (duration > 0) duration else Double.MAX_VALUE
+    fun at() = min(scrub ?: clock, end)
+    val second by remember(song.id, end) { derivedStateOf { min(scrub ?: clock, end).toInt() } }
 
-    val now by rememberUpdatedState(Triple(at, duration, per))
+    val now by rememberUpdatedState(duration to per)
     val seek by rememberUpdatedState(onSeek)
-    val seeking by rememberUpdatedState(onSeeking)
     val line = !bars
     val height = if (line) 30.dp else if (small) 52.dp else 72.dp
 
@@ -141,14 +141,15 @@ fun SeekBar(
             Modifier.fillMaxWidth().height(height)
                 .semantics {
                     contentDescription = "Position"
-                    stateDescription = fmtTime(at)
-                    progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..max(duration, .001).toFloat())
+                    stateDescription = fmtTime(second.toDouble())
+                    progressBarRangeInfo = ProgressBarRangeInfo(second.toFloat(), 0f..max(duration, .001).toFloat())
                     setProgress { seek(it.toDouble()); true }
                 }
                 .pointerInput(song.id, line) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        val (from, dur, step) = now
+                        val (dur, step) = now
+                        val from = at()
                         if (dur <= 0) return@awaitEachGesture
                         // a vertical swipe is the sheet's
                         var startX = down.position.x
@@ -163,18 +164,17 @@ fun SeekBar(
                             return sec.coerceIn(0.0, dur)
                         }
                         scrub = to(first.position.x)
-                        seeking(true)
                         val ok = horizontalDrag(down.id) { change ->
                             change.consume()
                             scrub = to(change.position.x)
                         }
                         if (ok) scrub?.let { seek(it); clock = it }
                         scrub = null
-                        seeking(false)
                     }
                 },
         ) {
             Canvas(Modifier.fillMaxSize()) {
+                val at = at()
                 val mid = size.width / 2
                 val rest = size.height
                 if (line) {
@@ -186,9 +186,8 @@ fun SeekBar(
                     if (played > 0) drawRoundRect(Color.White.copy(alpha = .78f), Offset(edge, (rest - h) / 2), Size(played, h), CornerRadius(h / 2))
                     return@Canvas
                 }
-                val big = scrub != null
-                val tall = if (big) 150.dp.toPx() else rest
-                val middle = if (big) rest + 8.dp.toPx() + tall / 2 else rest / 2
+                val tall = rest
+                val middle = rest / 2
                 val pitch = 8.dp.toPx()
                 val bar = 5.dp.toPx()
                 val pxPerSec = (pitch / per).toFloat()
@@ -209,19 +208,15 @@ fun SeekBar(
                     drawRect(AHEAD, Offset(mid, middle - h / 2), Size(max(0f, to - mid), h))
                 }
             }
-            if (scrub != null) Text(
-                fmtTime(scrub!!), Modifier.align(Alignment.Center).offset(y = if (line) 60.dp else 0.dp).fillMaxWidth(),
-                fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
-            )
         }
         Row(
-            Modifier.fillMaxWidth().offset(y = if (scrub != null && !line) 162.dp else 0.dp).height(22.dp).padding(horizontal = 24.dp),
+            Modifier.fillMaxWidth().height(22.dp).padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(fmtTime(at), fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
-            Box { if (scrub == null) badge() }
-            Text(if (scrub != null) fmtTime(duration) else "-" + fmtTime(max(0.0, duration - at)), fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
+            Text(fmtTime(second.toDouble()), fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
+            badge()
+            Text("-" + fmtTime(max(0.0, duration - second)), fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
         }
     }
 }

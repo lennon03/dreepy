@@ -71,6 +71,9 @@ class LibraryImpl internal constructor(
     private val rows = LinkedHashMap<Long, SongRow>()
     private val lists = LinkedHashMap<Long, Playlist>()
     private val byId = ConcurrentHashMap<Long, Song>()
+    /** What each song's cover is found by, readable from any thread. */
+    private val coverRefs = ConcurrentHashMap<Long, CoverRef>()
+    private var preparing: Job? = null
     private val reading = HashMap<Long, Deferred<Unit>>()
     /** The song's own lyrics (file or tags), looked up once while the app is open; a scan forgets them. */
     private val ownLyrics = HashMap<Long, Lyrics?>()
@@ -121,15 +124,29 @@ class LibraryImpl internal constructor(
         spatial = r.spatial, spatialRender = r.spatialRender, unread = r.unread,
     )
 
+    private fun coverRef(r: SongRow) = CoverRef(r.uri, r.format, r.coverUri, r.coverVersion, r.size, r.mtime, r.picture)
+
+    private fun publishCover(r: SongRow) {
+        val ref = coverRef(r)
+        if (coverRefs[r.id] != ref) coverRefs[r.id] = ref // the same one keeps its key, which is worked out once
+    }
+
     private fun publishSongs() {
-        val list = rows.values.map(::public)
+        val list = rows.values.map { r ->
+            publishCover(r)
+            // a song that did not change is the same object again, so lists and screens can tell at once
+            public(r).let { made -> byId[r.id]?.takeIf { it == made } ?: made }
+        }
         byId.keys.retainAll(rows.keys)
+        coverRefs.keys.retainAll(rows.keys)
         for (s in list) byId[s.id] = s
-        songsFlow.value = list
+        if (list != songsFlow.value) songsFlow.value = list
     }
 
     private fun publishSong(r: SongRow) {
         val s = public(r)
+        publishCover(r)
+        if (byId[s.id] == s) return
         byId[s.id] = s
         songsFlow.value = songsFlow.value.map { if (it.id == s.id) s else it }
     }
@@ -151,7 +168,8 @@ class LibraryImpl internal constructor(
         publishPlaylists()
         // what a scan did not get to before the app was closed; nothing is dropped here, only a scan the user asked for does that
         val unfinished = folderRows.values.filter { f -> f.scanning || rows.values.any { it.folderId == f.id && it.unread && !it.unreadable } }
-        if (unfinished.isNotEmpty()) {
+        if (unfinished.isEmpty()) prepareCovers()
+        else {
             runScan { report ->
                 for (f in unfinished) {
                     if (f.uri == SINGLES_URI) scanSingles(f, drop = false, report)
@@ -347,6 +365,7 @@ class LibraryImpl internal constructor(
                     keepReport(report)
                     publishSongs()
                     scanFlow.value = scanFlow.value.copy(running = false)
+                    prepareCovers()
                 }
             }
         }
@@ -733,8 +752,20 @@ class LibraryImpl internal constructor(
 
     // ---------- covers and lyrics ----------
     override suspend fun cover(song: Song, px: Int): Bitmap? {
-        val row = onDb { rows[song.id]?.copy() } ?: return null
-        return covers.cover(row, px)
+        // not through the database's thread: a scan keeps it busy, and covers must not wait for that
+        val ref = coverRefs[song.id] ?: onDb { rows[song.id]?.let(::coverRef) } ?: return null
+        return covers.cover(ref, px)
+    }
+
+    override fun coverNow(song: Song, px: Int): Bitmap? = coverRefs[song.id]?.let { covers.peek(it, px) }
+
+    /** Makes the thumbnails of every song in the background, one at a time, so lists show them at once. */
+    private fun prepareCovers() {
+        preparing?.cancel()
+        preparing = work.launch(Dispatchers.IO) {
+            java.io.File(context.cacheDir, "covers").deleteRecursively() // the old cache, one picture per song
+            for (ref in coverRefs.values.toList()) covers.prepare(ref)
+        }
     }
 
     /** Throws when only lrclib.net could have them and it cannot be reached. */

@@ -64,6 +64,8 @@ interface Library {
 
     /** The cover scaled to about `px`, cached on disk; null when the song has none. */
     suspend fun cover(song: Song, px: Int): Bitmap?
+    /** The cover if it is in memory this moment, for drawing without a blank frame; null says nothing about it. */
+    fun coverNow(song: Song, px: Int): Bitmap? = null
     /** A lyrics file next to the song or its tags, then (only with `web`) lrclib.net. */
     suspend fun lyrics(song: Song, web: Boolean): Lyrics?
 }

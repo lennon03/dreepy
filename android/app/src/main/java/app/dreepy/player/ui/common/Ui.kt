@@ -1,7 +1,5 @@
 package app.dreepy.player.ui.common
 
-import android.graphics.Bitmap
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -164,21 +162,17 @@ fun Badge(text: String, modifier: Modifier = Modifier, color: Color = Dreepy.tex
     )
 }
 
-/** Covers already on screen once, so that a row scrolled back to does not flash. */
-private val shown = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 24).coerceAtMost(32L shl 20).toInt()) {
-    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
-}
-
 @Composable
 fun rememberCover(song: Song?, px: Int): ImageBitmap? {
     val library = LocalLibrary.current
     val wanted = song?.takeIf { it.hasArt }
     val key = wanted?.let { "${it.uri}\n${it.modified}\n$px" }
-    val state = produceState(key?.let(shown::get), key, library) {
-        value = key?.let(shown::get)
-        if (value != null || wanted == null || library == null) return@produceState
-        val bitmap: Bitmap = library.cover(wanted, px) ?: return@produceState
-        value = bitmap.asImageBitmap().also { shown.put(key!!, it) }
+    // what the library has in memory is drawn in the first frame; the rest comes when it is read
+    val now = remember(key, library) { wanted?.let { library?.coverNow(it, px)?.asImageBitmap() } }
+    val state = produceState(now, key, library) {
+        value = now
+        if (now != null || wanted == null || library == null) return@produceState
+        value = library.cover(wanted, px)?.asImageBitmap()
     }
     return state.value
 }

@@ -70,6 +70,9 @@ android {
     }
     buildTypes {
         release {
+            // optimised builds are what is used day to day (Compose is slow in debug builds). Signed with the debug key until
+            // there is a release key: it installs over a debug build and keeps its data
+            signingConfig = signingConfigs.debug
             minifyEnabled = true
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
