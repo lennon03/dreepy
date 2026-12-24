@@ -41,6 +41,8 @@ The output names the upstream and the step, shows the telling lines and the path
 as it was before the command (also after Ctrl-C). To keep the new pin and work on it, add `--keep`; the command then prints how
 to put the old one back. After fixing, `desktop/upstreams.sh verify <name>`.
 
+- **A test that waits with a time limit fails**, for example Android's `StreamTest` on a busy machine: run the same command
+  again before looking further.
 - **A Hummingbird patch does not apply.** `update.sh` names the patch, its files and the line, and changes nothing (also with
   `--keep`). Remake the patch on the new commit, then run the update again:
 
