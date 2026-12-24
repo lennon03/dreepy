@@ -22,6 +22,11 @@ interface Library {
     fun addFolder(treeUri: Uri)
     fun removeFolder(id: Long)
     fun rescan()
+    /**
+     * The permission for Android's media index, which lists new songs with their names at once; null when granted. The UI
+     * asks for it before [addFolder] and [rescan] (and only then); both work without it.
+     */
+    fun mediaPermission(): String?
 
     suspend fun createPlaylist(name: String): Playlist
     suspend fun renamePlaylist(id: Long, name: String)
@@ -29,6 +34,12 @@ interface Library {
     suspend fun deletePlaylist(id: Long)
     /** Likes all of them, or unlikes them when every one is liked already. */
     suspend fun toggleLiked(songIds: List<Long>)
+
+    /**
+     * A song listed by name only (`unread`) has its file read now; a ReplayGain tag or Atmos is only in there. The player
+     * calls this before it plays or measures a song. Returns the song as it is now; null when it is gone.
+     */
+    suspend fun ensureRead(songId: Long): Song?
 
     /** The song counts as played (rules in PlayCounting). */
     suspend fun recordPlay(songId: Long)

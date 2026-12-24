@@ -32,6 +32,12 @@ BitPerfect-Android-DAC's code unchanged, which has not been copied yet. The play
 `open` returns null. Tests: `src/test/java/app/dreepy/player/usb/` (fake mixer and DAC) and `src/test/cpp` (needs g++).
 None of it has run on a DAC.
 
+## Library
+`LibraryImpl` keeps folders, songs, playlists and blobs in SQLite (`LibraryDb.kt`); all of it is touched on one thread.
+Tags: `media/Tags.java`, then Matroska and raw E-AC-3 readers here, then Android's own. The UI asks for
+`mediaPermission()` before adding or rescanning a folder; the player calls `ensureRead()` before it plays or measures a
+song. Grouping, sorting, search, lyrics parsing and the play counting rule are pure (`LibraryViews`, `PlayCounting`).
+
 ## Rules
 - Only `android/` changes. `core/` and `web/` are read only; ask for core additions through the head thread.
 - The contract files change only by adding; say so in the report.
