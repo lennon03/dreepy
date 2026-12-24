@@ -29,6 +29,7 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     PANELS("panels", "Player panels", "Cover, lyrics and queue trade places"),
     LYRICS("lyrics", "Lyrics", "The line at hand grows and lights up"),
     WAVE("wave", "Waveform", "Bars grow in, and rise a little under the finger"),
+    ROWS("rows", "Queue and playlist rows", "Rows leave, close up and make room"),
 }
 
 /** The web app's ease-out. */

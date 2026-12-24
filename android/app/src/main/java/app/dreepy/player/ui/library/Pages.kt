@@ -1,5 +1,12 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.unit.IntOffset
+import app.dreepy.player.ui.common.snapSpring
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.Anim
+import app.dreepy.player.ui.common.LocalMotion
+import app.dreepy.player.ui.common.LocalPace
+import app.dreepy.player.ui.common.occurrenceKeys
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import app.dreepy.player.ui.common.LocalDepth
@@ -308,9 +315,17 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
         }
         HorizontalDivider(color = Dreepy.border)
         if (rows.isEmpty()) Text("No songs.", Modifier.fillMaxWidth().padding(24.dp), color = Dreepy.text2)
+        val keys = remember(rows) { occurrenceKeys(rows.map { it.song.id }) }
+        val rowsMove = LocalMotion.current[Anim.ROWS]
+        val leave = ms(160)
+        val pace = LocalPace.current
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalDock.current)) {
-            itemsIndexed(rows, key = { _, r -> r.song.id * 100000 + r.at }) { i, r ->
-                Box(Modifier.reorderRow(reorder, i).then(if (reorder.from == i) Modifier.background(Dreepy.bg3) else Modifier.ground())) {
+            itemsIndexed(rows, key = { i, _ -> keys[i] }) { i, r ->
+                val place = if (!rowsMove) Modifier else Modifier.animateItem(
+                    fadeInSpec = null, fadeOutSpec = tween(leave),
+                    placementSpec = if (reorder.quiet) null else snapSpring(pace, IntOffset(1, 1)),
+                )
+                Box(place.reorderRow(reorder, i).then(if (reorder.from == i) Modifier.background(Dreepy.bg3) else Modifier.ground())) {
                     CellView(Cell(r.song.title, r.song.artist, art = r.song, pick = {}), 2, current = false, picked = null, onPick = {}, onMenu = null, modifier = Modifier.padding(start = 8.dp), end = {
                         IconBtn(Ic.X, "Remove ${r.song.title}", { env.act.removeFromPlaylist(p, r.at) }, color = Dreepy.text2)
                         DragHandle(reorder, i, rows.size, 0, rowPx, "Move ${r.song.title}") { from, to ->

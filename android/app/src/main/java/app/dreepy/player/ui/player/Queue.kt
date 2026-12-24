@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.tween
+import app.dreepy.player.ui.common.snapSpring
+import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.LocalPace
+import app.dreepy.player.ui.common.occurrenceKeys
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.LocalIndication
 import app.dreepy.player.ui.common.Anim
@@ -128,6 +134,10 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
     var cleared by remember { mutableStateOf(emptyList<Song>()) }
     val past = remember(history, cleared) { historyAfter(history, cleared) }
     val coming = remember(state.queue, state.index, state.shuffle, history) { comingUp(state, history) }
+    val comingKeys = remember(coming) { occurrenceKeys(coming.map { it.song.id }) }
+    val rowsMove = LocalMotion.current[Anim.ROWS]
+    val leave = ms(160)
+    val pace = LocalPace.current
     // the list's rows above the "Queue" heading
     val above = if (past.isNotEmpty()) past.size + 1 else 0
     val first = above + 1
@@ -163,11 +173,15 @@ fun Queue(env: Env, state: PlayerState, history: List<Song>, modifier: Modifier 
                         }
                     }
                 }
-                itemsIndexed(coming, key = { _, c -> "c${c.index}:${c.song.id}" }) { n, c ->
+                itemsIndexed(coming, key = { n, _ -> "c${comingKeys[n]}" }) { n, c ->
+                    val place = if (!rowsMove) Modifier else Modifier.animateItem(
+                        fadeInSpec = null, fadeOutSpec = tween(leave),
+                        placementSpec = if (reorder.quiet) null else snapSpring(pace, IntOffset(1, 1)),
+                    )
                     SongRow(
                         c.song, "${c.song.artist} • ${fmtTime(c.song.durationSec)}", { player.jumpTo(c.index) },
                         { nav.menu = env.act.queueMenu(c.song, c.index) },
-                        Modifier.reorderRow(reorder, n).background(if (reorder.from == n) Color(0xF23A3A44) else Color.Transparent),
+                        place.reorderRow(reorder, n).background(if (reorder.from == n) Color(0xF23A3A44) else Color.Transparent),
                     ) {
                         IconBtn(Ic.DotsVertical, "More for ${c.song.title}", { nav.menu = env.act.queueMenu(c.song, c.index) }, size = 40.dp, color = Color.White.copy(alpha = .5f))
                         DragHandle(reorder, n, coming.size, first, rowPx, "Move ${c.song.title}") { from, to ->

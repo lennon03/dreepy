@@ -248,3 +248,13 @@ suspend fun readCover(library: Library?, song: Song, px: Int) {
     if (library == null || !song.hasArt || library.coverNow(song, px) != null) return
     withTimeoutOrNull(100) { library.cover(song, px) }
 }
+
+/** A row's own name among rows that may hold the same song twice: the song and which of its times this is. */
+fun occurrenceKeys(ids: List<Long>): List<String> {
+    val seen = HashMap<Long, Int>()
+    return ids.map { id ->
+        val n = seen[id] ?: 0
+        seen[id] = n + 1
+        "$id#$n"
+    }
+}

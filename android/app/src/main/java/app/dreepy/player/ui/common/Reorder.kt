@@ -1,5 +1,12 @@
 package app.dreepy.player.ui.common
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
@@ -40,6 +47,15 @@ class Reorder(private val list: LazyListState) {
     private var scrolled by mutableFloatStateOf(0f)
     var speed by mutableFloatStateOf(0f)
         private set
+    /** The row that was just dropped, and how far it still is from its place; -1: none. */
+    var landedAt by mutableIntStateOf(-1)
+        private set
+    var left by mutableFloatStateOf(0f)
+    /** Counts drops. */
+    var drops by mutableIntStateOf(0)
+        private set
+    /** Just dropped: the rows are where they were drawn, so they must not slide there again. */
+    var quiet by mutableStateOf(false)
     private var rowPx = 1f
     private var count = 0
     private var first = 0
@@ -78,9 +94,20 @@ class Reorder(private val list: LazyListState) {
     /** Ends the drag; the move to make, or null. */
     fun end(): Pair<Int, Int>? {
         val move = if (from >= 0 && to != from) from to to else null
+        if (from >= 0) {
+            landedAt = to
+            left = moved + scrolled - (to - from) * rowPx
+            quiet = true
+            drops++
+        }
         from = -1
         speed = 0f
         return move
+    }
+
+    fun landed() {
+        landedAt = -1
+        left = 0f
     }
 
     /** How far row `at` is drawn from its place. */
@@ -102,12 +129,46 @@ fun rememberReorder(list: LazyListState): Reorder {
             r.scroll()
         }
     }
+    val length = ms(160)
+    LaunchedEffect(r, r.drops) {
+        if (r.drops == 0) return@LaunchedEffect
+        animate(r.left, 0f, animationSpec = tween(length, easing = EaseOut)) { v, _ -> r.left = v }
+        r.landed()
+        // the move itself may come a little after the drop
+        delay(200)
+        r.quiet = false
+    }
     return r
 }
 
-/** Draws row `at` where the drag has it. */
-fun Modifier.reorderRow(r: Reorder, at: Int): Modifier =
-    zIndex(if (r.from == at) 1f else 0f).graphicsLayer { translationY = r.offset(at) }
+/**
+ * Draws row `at` where the drag has it. With the rows' toggle on, the others spring aside, the dragged one is a little
+ * larger, and a dropped one glides the rest of the way into its place.
+ */
+@Composable
+fun Modifier.reorderRow(r: Reorder, at: Int): Modifier {
+    val lifted = zIndex(if (r.from == at) 1f else 0f)
+    if (!LocalMotion.current[Anim.ROWS]) return lifted.graphicsLayer { translationY = r.offset(at) }
+    val aside = remember(r) { Animatable(0f) }
+    val pace = LocalPace.current
+    LaunchedEffect(r, at) {
+        snapshotFlow { (r.from >= 0) to (if (r.from == at) 0f else r.offset(at)) }.collectLatest { (dragging, to) ->
+            if (dragging) aside.animateTo(to, spring(1f, 600f / (pace * pace), .5f)) else aside.snapTo(0f)
+        }
+    }
+    return lifted.graphicsLayer {
+        translationY = when {
+            r.from == at -> r.offset(at)
+            r.from >= 0 -> aside.value
+            r.landedAt == at -> r.left
+            else -> 0f
+        }
+        if (r.from == at) {
+            scaleX = 1.02f
+            scaleY = 1.02f
+        }
+    }
+}
 
 @Composable
 fun DragHandle(r: Reorder, at: Int, count: Int, first: Int, rowHeight: Float, label: String, onMove: (Int, Int) -> Unit) {
