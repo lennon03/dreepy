@@ -29,3 +29,4 @@ and `web/core/sync/` still compile them. Do not move or remove them until an equ
 - The contract files change only by adding; say so in the report.
 - Nothing counts as working on real audio hardware until a person has run it. Say what was not tested.
 - Never play audio or open a real audio device while testing.
+- No data is carried over from the Capacitor app (the user, 2026-12-24): build no migration.
