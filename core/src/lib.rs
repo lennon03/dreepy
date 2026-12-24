@@ -7,6 +7,10 @@ pub mod defaults;
 pub mod files;
 pub mod math;
 pub mod objects;
+pub mod profiles;
+pub mod settings;
+pub mod spatial;
+pub mod taper;
 pub mod types;
 mod util;
 

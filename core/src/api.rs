@@ -451,7 +451,13 @@ pub fn spatial_hrtf_id(mode: String) -> Option<String> {
     todo!()
 }
 
-/// The downloadable head models.
+/// A head model inside the library ("dreepy"); None for one the app has to download.
+#[uniffi::export]
+pub fn bundled_hrtf(id: String) -> Option<Vec<u8>> {
+    todo!()
+}
+
+/// The head models; one with an empty `url` comes from `bundled_hrtf`.
 #[uniffi::export]
 pub fn hrtf_assets() -> Vec<HrtfAsset> {
     todo!()

@@ -122,6 +122,20 @@ pub fn default_settings(warn_percent: f64) -> Settings {
     }
 }
 
+/// The loudness lab's values before the user changes them.
+pub fn default_lab() -> LoudnessLab {
+    LoudnessLab {
+        mode: LabMode::Off,
+        strength: 0.85,
+        max_swing_db: 3.5,
+        smoothing: LabSmoothing::ZeroPhase,
+        lookahead_sec: 1.5,
+        eq_topology: LabTopology::Musical3Band,
+        spectral_tilt: true,
+        min_bass_scale: 0.35,
+    }
+}
+
 /// For the tests: settings with exactly known gear, the check values of roadmap.txt (Kasier, 121 dB/Vrms, on a Dawn Pro 2
 /// with 4.1 Vrms).
 #[cfg(test)]
