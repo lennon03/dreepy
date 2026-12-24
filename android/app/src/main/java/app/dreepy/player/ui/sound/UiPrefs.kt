@@ -32,6 +32,30 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
     var fastAnimations: Boolean
         get() = fastState
         set(v) { fastState = v; prefs.edit().putBoolean("fast", v).apply() }
+    // the Animations page
+    private var flightState by mutableStateOf(prefs.getBoolean("anim.flight", true))
+    private var intoTileState by mutableStateOf(prefs.getBoolean("anim.intoTile", true))
+    private var miniSlideState by mutableStateOf(prefs.getBoolean("anim.miniSlide", true))
+    private var zoomState by mutableStateOf(prefs.getBoolean("anim.zoom", true))
+    private var tintState by mutableStateOf(prefs.getBoolean("tint", false))
+
+    var animFlight: Boolean
+        get() = flightState
+        set(v) { flightState = v; prefs.edit().putBoolean("anim.flight", v).apply() }
+    var animIntoTile: Boolean
+        get() = intoTileState
+        set(v) { intoTileState = v; prefs.edit().putBoolean("anim.intoTile", v).apply() }
+    var animMiniSlide: Boolean
+        get() = miniSlideState
+        set(v) { miniSlideState = v; prefs.edit().putBoolean("anim.miniSlide", v).apply() }
+    var animZoom: Boolean
+        get() = zoomState
+        set(v) { zoomState = v; prefs.edit().putBoolean("anim.zoom", v).apply() }
+    /** The black behind the library takes the playing album's colour. */
+    var tint: Boolean
+        get() = tintState
+        set(v) { tintState = v; prefs.edit().putBoolean("tint", v).apply() }
+
     /** Look up missing lyrics on lrclib.net; off until asked for. */
     var lyricsWeb: Boolean
         get() = lyricsState

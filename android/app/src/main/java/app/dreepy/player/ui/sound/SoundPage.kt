@@ -94,6 +94,7 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
         NavRow("Advanced") { go(Page.ADVANCED) }
     }
     LookCard()
+    Card(Modifier.padding(top = 12.dp)) { NavRow("Animations") { go(Page.ANIMATIONS) } }
 }
 
 /** The warning over the sound pages when the phone volume is over the limit and the sound is cut. */

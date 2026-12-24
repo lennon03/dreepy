@@ -1,61 +1,133 @@
 package app.dreepy.player.ui.player
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import app.dreepy.player.ui.common.Spot
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/** How Now Playing comes or goes. */
+enum class Way {
+    /** A sheet out of the mini player: its cover grows into the big one. */
+    MINI,
+    /** Out of (into) the playing song's tile: the sheet stays put, cover and texts travel. */
+    TILE,
+    /** No tile to go to: a plain fade and a short slide. */
+    FADE,
+    /** The sheet leaves over the foot of the screen; the mini player comes up after it. */
+    SLIDE,
+}
+
+/** One journey of Now Playing, decided as it starts from one of its ends. */
+class Flight(
+    val way: Way = Way.MINI,
+    val closing: Boolean = false,
+    /** The tile and where its parts are (TILE). */
+    val spot: Spot? = null,
+    val art: Rect = Rect.Zero,
+    val title: Rect? = null,
+    val artist: Rect? = null,
+    /** The library's size when Now Playing is wholly there (TILE), and the point it grows or shrinks about, as fractions. */
+    val libraryScale: Float = 1f,
+    val pivotX: Float = .5f,
+    val pivotY: Float = .5f,
+)
+
 /**
- * Now Playing's way up and down: `p` 0 = the mini player, 1 = the whole screen. The finger takes it (`drag`, `release`) or
- * it goes by itself (`settle`). The mini player's cover grows into the big one.
+ * Now Playing's way up and down: `p` 0 = the library, 1 = the whole screen. The finger takes it (`drag`, `release`) or
+ * it goes by itself (`settle`). Read `p` in layer and draw blocks only: it changes every frame.
  */
 class NowSheet(private val scope: CoroutineScope) {
     private val value = Animatable(0f)
     val p: Float get() = value.value
+    val running: Boolean get() = value.isRunning
     /** The finger has it. */
     var held by mutableStateOf(false)
         private set
-    /** Where the mini player and its cover are, in the shell's coordinates. */
+    var flight by mutableStateOf(Flight())
+        private set
+    /** Decides a journey; the argument: it closes. */
+    var plan: (Boolean) -> Flight = { Flight(closing = it) }
+    /** Where the mini player and its cover rest, in the shell's coordinates. */
     var mini by mutableStateOf(Rect.Zero)
     var miniArt by mutableStateOf(Rect.Zero)
-    /** The screen's height, px: how far the finger goes from one end to the other. */
+    /** The screen's height, px. */
     var height = 0f
+    /** "Fast animations" halves the times. */
+    var pace = 1f
     private var from = 0f
     private var moved = 0f
+    private var goal = 0f
 
-    val travel: Float get() = if (mini.height > 0) mini.top else height
+    /** How far the sheet itself moves. */
+    val travel: Float
+        get() = when (flight.way) {
+            Way.MINI -> if (mini.height > 0) mini.top else height
+            Way.SLIDE -> height
+            else -> 0f
+        }
+
+    /** How far the finger goes from one end to the other. */
+    private val reach: Float
+        get() = when (flight.way) {
+            Way.TILE -> height * .55f
+            Way.FADE -> height * .5f
+            else -> travel
+        }.coerceAtLeast(1f)
+
+    private fun start() {
+        if (p <= .01f) flight = plan(false) else if (p >= .99f) flight = plan(true)
+    }
+
+    private fun springBack() = spring(dampingRatio = .82f, stiffness = 380f / (pace * pace), visibilityThreshold = .001f)
 
     fun settle(open: Boolean, length: Int) {
-        if (held) return
-        scope.launch { value.animateTo(if (open) 1f else 0f, tween(length)) }
+        val to = if (open) 1f else 0f
+        // already on its way there: a finger's spring is not cut short
+        if (held || goal == to) return
+        goal = to
+        start()
+        scope.launch {
+            if (open) value.animateTo(1f, tween(length, easing = LinearOutSlowInEasing))
+            else if (flight.way == Way.MINI) value.animateTo(0f, tween(length))
+            else value.animateTo(0f, springBack())
+        }
     }
 
     fun begin() {
+        start()
         held = true
-        from = p
+        goal = -1f
+        from = p.coerceIn(0f, 1f)
         moved = 0f
     }
 
     /** `dy`: pixels the finger moved since the last call, down is positive. */
     fun drag(dy: Float) {
         moved += dy
-        val to = (from - moved / travel.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val to = (from - moved / reach).coerceIn(0f, 1f)
         scope.launch { value.snapTo(to) }
     }
 
     /** True: it goes (or stays) open. `vy`: px per second, down is positive. */
     fun release(vy: Float): Boolean {
-        val h = travel.coerceAtLeast(1f)
-        val open = p - vy / h * .2f > .5f
+        val h = reach
+        val now = (from - moved / h).coerceIn(0f, 1f)
+        val open = now - vy / h * .2f > .5f
         held = false
+        goal = if (open) 1f else 0f
         scope.launch {
-            value.animateTo(if (open) 1f else 0f, spring(dampingRatio = 1f, stiffness = 400f), initialVelocity = (-vy / h).takeIf { abs(it) > .1f } ?: 0f)
+            value.animateTo(
+                goal, if (open) spring(dampingRatio = 1f, stiffness = 400f, visibilityThreshold = .001f) else springBack(),
+                initialVelocity = (-vy / h).takeIf { abs(it) > .1f } ?: 0f,
+            )
         }
         return open
     }

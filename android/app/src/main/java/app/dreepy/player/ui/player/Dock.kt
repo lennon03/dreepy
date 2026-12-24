@@ -1,6 +1,12 @@
 package app.dreepy.player.ui.player
 
 import androidx.compose.foundation.background
+import app.dreepy.player.ui.common.ms
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
@@ -52,8 +59,8 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
     val nav = env.nav
     val open by rememberUpdatedState({ nav.openNow() })
     Row(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth().onGloballyPositioned { sheet.mini = it.boundsInRoot() }
-            .alpha((1f - sheet.p * 5f).coerceIn(0f, 1f))
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth()
+            .graphicsLayer { alpha = (1f - sheet.p * 5f).coerceIn(0f, 1f) }
             .glass(RoundedCornerShape(29.dp)).height(58.dp).padding(start = 9.dp, end = 10.dp)
             .pointerInput(sheet) {
                 val velocity = VelocityTracker()
@@ -76,7 +83,8 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.size(40.dp).onGloballyPositioned { sheet.miniArt = it.boundsInRoot() }) {
-                if (sheet.p == 0f) Cover(t, 96, Modifier.size(40.dp), 8.dp)
+                // away while it is the big cover
+                Cover(t, 96, Modifier.size(40.dp).graphicsLayer { alpha = if (sheet.flight.way == Way.MINI && sheet.p > 0f) 0f else 1f }, 8.dp)
             }
             Column {
                 Text(t.title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -122,5 +130,28 @@ fun BottomBar(env: Env, hasSong: Boolean) {
         Tab("sound", "Sound settings", Ic.Adjustments) { nav.openSettings(SettingsPage.SOUND) }
         Tab("search", "Search", Ic.Search) { nav.openSearch() }
         Tab("queue", "Queue", Ic.Playlist, hasSong) { nav.openQueue(hasSong) }
+    }
+}
+
+/**
+ * The mini player's place over the tab bar, kept while it is away so that nothing under it moves. `up`: it is wanted;
+ * `slide`: it comes out of the foot of the screen and goes back into it.
+ */
+@Composable
+fun MiniSlot(env: Env, state: PlayerState, sheet: NowSheet, up: Boolean, slide: Boolean) {
+    val rise = remember { Animatable(if (slide) 0f else 1f) }
+    val length = ms(240)
+    LaunchedEffect(up, slide) {
+        val to = if (up) 1f else 0f
+        if (slide) rise.animateTo(to, tween(length)) else rise.snapTo(to)
+    }
+    val here by remember(up) { derivedStateOf { up || rise.value > 0f } }
+    Box(Modifier.fillMaxWidth().height(58.dp).onGloballyPositioned { sheet.mini = it.boundsInRoot() }) {
+        if (here) Box(Modifier.graphicsLayer {
+            val r = rise.value
+            // down behind the tab bar, which is drawn over it, and off the screen
+            translationY = (1 - r) * size.height * 2.4f
+            alpha = (r * 3f).coerceIn(0f, 1f)
+        }) { MiniPlayer(env, state, sheet) }
     }
 }

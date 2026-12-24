@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import app.dreepy.player.library.Letter
 import app.dreepy.player.library.letterIndex
 import app.dreepy.player.ui.common.LocalDock
+import app.dreepy.player.ui.common.LocalMotion
 import app.dreepy.player.ui.common.Nav
 import app.dreepy.player.ui.theme.Dreepy
 import kotlin.math.roundToInt
@@ -85,6 +86,7 @@ fun ZoomList(
         if (name != null && listing.size > 12) letterIndex((0 until listing.size).map(name)) else null
     }
     val scope = rememberCoroutineScope()
+    val openPlaying = LocalMotion.current.flight
 
     // keep the item under the fingers where it is when the density changes
     val now by rememberUpdatedState(Triple(level, listing.view, listing.size))
@@ -119,7 +121,7 @@ fun ZoomList(
             contentPadding = PaddingValues(start = 8.dp, end = if (letters != null) 22.dp else 8.dp, bottom = bottom + 8.dp),
         ) {
             if (header != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }, contentType = "head") { header() }
-            items(listing.size, listing, level, nav, currentId)
+            items(listing.size, listing, level, nav, currentId, openPlaying)
             if (listing.size == 0) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     listing.empty, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
@@ -133,15 +135,20 @@ fun ZoomList(
     }
 }
 
-private fun LazyGridScope.items(count: Int, listing: Listing, level: Int, nav: Nav, currentId: Long?) {
+private fun LazyGridScope.items(count: Int, listing: Listing, level: Int, nav: Nav, currentId: Long?, openPlaying: Boolean) {
     items(count, key = listing.key, contentType = { "cell" }) { i ->
         val cell = remember(listing, i) { listing.cell(i) }
         val key = listing.key(i).toString()
         val selected = nav.selected
         val picked = if (selected != null && cell.songs != null) key in selected else null
+        val current = cell.songId != null && cell.songId == currentId
         CellView(
-            cell, level, current = cell.songId != null && cell.songId == currentId, picked = picked,
-            onPick = { if (picked != null) nav.toggleSelected(key, cell.songs!!) else cell.pick() },
+            cell, level, current = current, picked = picked,
+            onPick = {
+                if (picked != null) nav.toggleSelected(key, cell.songs!!)
+                else if (current && openPlaying) nav.openNow()
+                else cell.pick()
+            },
             onMenu = cell.menu?.let { menu -> { nav.menu = menu() } },
             modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
         )

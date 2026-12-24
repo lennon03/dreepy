@@ -44,7 +44,7 @@ enum class SettingsPage { SOUND, LOUDNESS, LIBRARY }
 enum class Page(val title: String) {
     SOUND("Sound"), LOUDNESS("Loudness"), EAR("Set by ear"), MAGIC("Magic finder"), EQUALIZER("Equalizer"),
     BOOST("Volume boost"), SPATIAL("Spatial audio"), LIBRARY("Library"), EXPORT("Export and reset"), LAB("Loudness lab"),
-    ADVANCED("Advanced"), ABOUT("About"), SYNC("Sync with computer"),
+    ADVANCED("Advanced"), ABOUT("About"), SYNC("Sync with computer"), ANIMATIONS("Animations"),
 }
 
 /**
@@ -100,6 +100,7 @@ private fun PageBody(graph: AppGraph, page: Page, go: (Page) -> Unit) {
         Page.ADVANCED -> AdvancedPage(graph, go)
         Page.ABOUT -> AboutPage()
         Page.SYNC -> {}
+        Page.ANIMATIONS -> AnimationsPage()
     }
 }
 

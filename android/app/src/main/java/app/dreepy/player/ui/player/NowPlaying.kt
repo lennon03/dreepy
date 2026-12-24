@@ -46,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import app.dreepy.core.dbToPos
 import app.dreepy.core.posToDb
@@ -117,13 +119,47 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     val mode = if (nav.queue) "queue" else if (nav.lyrics) "lyrics" else "art"
     var root by remember { mutableStateOf(Offset.Zero) }
     var cover by remember { mutableStateOf(Rect.Zero) }
+    var titleAt by remember { mutableStateOf(Rect.Zero) }
+    var artistAt by remember { mutableStateOf(Rect.Zero) }
     val screen = LocalConfiguration.current
     // a turned phone: the cover beside the controls
     val wide = screen.screenWidthDp > screen.screenHeightDp
     val short = screen.screenHeightDp < 700
-    val p = sheet.p
-    // how much of the controls shows: they come in after the cover has started to grow
-    val shown = ((p - .3f) / .6f).coerceIn(0f, 1f)
+    // how much of the controls shows: they come in after the cover has started to grow. Read in layer blocks only
+    val shown = { ((sheet.p - .3f) / .6f).coerceIn(0f, 1f) }
+    // controls fade, and out of a tile they also settle from slightly smaller
+    val fading = Modifier.graphicsLayer {
+        val s = shown()
+        alpha = s
+        if (sheet.flight.way == Way.TILE) {
+            scaleX = .92f + .08f * s
+            scaleY = scaleX
+        }
+    }
+    // a title or artist that travels from the tile's to its own place; without one in the tile, it fades with the rest
+    fun traveller(place: () -> Rect, origin: (Flight) -> Rect?) = Modifier.graphicsLayer {
+        val f = sheet.flight
+        val from = origin(f)
+        val to = place()
+        if (f.way == Way.TILE && from != null) {
+            val q = sheet.p
+            if (to.height <= 0f) {
+                alpha = 0f
+            } else {
+                transformOrigin = TransformOrigin(0f, 0f)
+                translationX = (1 - q) * (from.left - to.left)
+                translationY = (1 - q) * (from.top - to.top)
+                val k = from.height / to.height
+                scaleX = k + (1 - k) * q
+                scaleY = scaleX
+            }
+        } else alpha = shown()
+    }
+    val words = Words(
+        Modifier.onGloballyPositioned { titleAt = Rect(it.positionInRoot() - root, it.size.toSize()) }.then(traveller({ titleAt }) { it.title }),
+        Modifier.onGloballyPositioned { artistAt = Rect(it.positionInRoot() - root, it.size.toSize()) }.then(traveller({ artistAt }) { it.artist }),
+        Modifier.graphicsLayer { alpha = shown() },
+    )
     if (nav.now) BackHandler { nav.back() }
 
     val queueOpen by rememberUpdatedState(nav.queue)
@@ -136,24 +172,31 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                             Cover(
                                 t, 1024,
                                 Modifier.fillMaxSize().graphicsLayer {
-                                    val from = sheet.miniArt
+                                    val f = sheet.flight
+                                    // the mini player's cover, where the sheet's own movement leaves it; or the tile's
+                                    val from = when (f.way) {
+                                        Way.MINI -> sheet.miniArt.translate(0f, -sheet.mini.top)
+                                        Way.TILE -> f.art
+                                        else -> return@graphicsLayer
+                                    }
                                     val q = sheet.p
-                                    if (q < 1f && cover.width > 0 && from.width > 0) {
-                                        // the mini player's cover, where the sheet's own movement leaves it
+                                    if (cover.width <= 0) {
+                                        if (f.way == Way.TILE) alpha = 0f
+                                    } else if (q != 1f && from.width > 0) {
                                         transformOrigin = TransformOrigin(0f, 0f)
                                         translationX = (1 - q) * (from.left - cover.left)
-                                        translationY = (1 - q) * (from.top - sheet.mini.top - cover.top)
+                                        translationY = (1 - q) * (from.top - cover.top)
                                         val k = from.width / cover.width + (1 - from.width / cover.width) * q
                                         scaleX = k
                                         scaleY = k
                                     }
                                 }.shadow(16.dp, RoundedCornerShape(14.dp)),
-                                14.dp, fallbackSize = side / 3,
+                                14.dp, fallbackSize = side / 3, standIn = true,
                             )
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxSize().alpha(shown)) {
+                    Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }) {
                         Who(env, t, state, compact = true)
                         if (mode == "queue") Queue(env, state, history, Modifier.weight(1f))
                         else Box(Modifier.weight(1f).padding(top = 8.dp)) {
@@ -164,9 +207,9 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             }
     }
     val controls: @Composable ColumnScope.() -> Unit = {
-            if (mode == "art") Box(Modifier.alpha(shown).heightIn(min = if (short) 46.dp else 60.dp)) { Who(env, t, state, compact = false) }
+            if (mode == "art") Box(Modifier.heightIn(min = if (short) 46.dp else 60.dp)) { Who(env, t, state, compact = false, words) }
 
-            Box(Modifier.fillMaxWidth().alpha(shown).padding(top = if (short) 2.dp else 8.dp).zIndex(1f)) {
+            Box(Modifier.fillMaxWidth().then(fading).padding(top = if (short) 2.dp else 8.dp).zIndex(1f)) {
                 SeekBar(
                     env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, short,
                     { env.act.player.seek(it) },
@@ -178,14 +221,13 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 }
             }
             state.loop?.let { loop ->
-                Row(Modifier.align(Alignment.CenterHorizontally).alpha(shown), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.CenterHorizontally).then(fading), verticalAlignment = Alignment.CenterVertically) {
                     Text("A–B loop", fontSize = 12.sp, color = Color.White.copy(alpha = .66f))
                     IconBtn(Ic.X, "End the A-B loop", { env.act.player.setLoop(null) }, size = 30.dp, iconSize = 14.dp)
                 }
             }
-            val rest = shown
             Row(
-                Modifier.fillMaxWidth().height(if (short) 62.dp else 84.dp).alpha(rest),
+                Modifier.fillMaxWidth().height(if (short) 62.dp else 84.dp).then(fading),
                 horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -196,12 +238,12 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             }
             if (mode != "queue") {
                 if (state.pure) Text(
-                    "Pure is on: Dreepy's volume is off. Set it on the DAC", Modifier.fillMaxWidth().alpha(rest).padding(12.dp),
+                    "Pure is on: Dreepy's volume is off. Set it on the DAC", Modifier.fillMaxWidth().then(fading).padding(12.dp),
                     fontSize = 12.sp, color = Color.White.copy(alpha = .66f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                else VolumeRow(volume, Modifier.alpha(rest))
+                else VolumeRow(volume, fading)
             }
-            Row(Modifier.fillMaxWidth().alpha(rest).height(if (short) 62.dp else 70.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceAround) {
+            Row(Modifier.fillMaxWidth().then(fading).height(if (short) 62.dp else 70.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceAround) {
                 Foot(Ic.Microphone2, "Lyrics", short, on = mode == "lyrics") {
                     nav.lyrics = nav.queue || !nav.lyrics
                     nav.queue = false
@@ -220,10 +262,21 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     Box(
         Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat() }
             .graphicsLayer {
-                translationY = (1 - sheet.p) * sheet.travel
-                if (sheet.p < 1f) {
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                    clip = true
+                val q = sheet.p
+                when (sheet.flight.way) {
+                    Way.MINI, Way.SLIDE -> {
+                        translationY = (1 - q) * sheet.travel
+                        if (q < 1f) {
+                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                            clip = true
+                        }
+                    }
+                    Way.FADE -> {
+                        translationY = (1 - q) * size.height * .12f
+                        alpha = q.coerceIn(0f, 1f)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
+                    Way.TILE -> {}
                 }
             }
             .onGloballyPositioned { root = it.positionInRoot() }
@@ -256,11 +309,17 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             }
             .semantics { contentDescription = "Now Playing" },
     ) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF121213)))
-        Backdrop(t, prefs.backdrop, Modifier.fillMaxSize().alpha((p * 3f).coerceIn(0f, 1f)))
+        // out of a tile the background itself comes and goes; the sheet brings it along otherwise
+        val behind = Modifier.graphicsLayer {
+            alpha = if (sheet.flight.way == Way.TILE) (sheet.p * 1.5f).coerceIn(0f, 1f) else 1f
+        }
+        Box(Modifier.fillMaxSize().then(behind).background(Color(0xFF121213)))
+        Backdrop(t, prefs.backdrop, Modifier.fillMaxSize().graphicsLayer {
+            alpha = (sheet.p * if (sheet.flight.way == Way.TILE) 1.5f else 3f).coerceIn(0f, 1f)
+        })
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Box(
-                Modifier.align(Alignment.CenterHorizontally).width(96.dp).height(if (short) 18.dp else 28.dp).alpha(shown)
+                Modifier.align(Alignment.CenterHorizontally).width(96.dp).height(if (short) 18.dp else 28.dp).graphicsLayer { alpha = shown() }
                     .clickable(role = Role.Button) { nav.closeNow() }.semantics { contentDescription = "Collapse" },
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(40.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = .4f))) }
@@ -292,25 +351,28 @@ private fun Foot(icon: Ic, label: String, small: Boolean, on: Boolean = false, t
     }
 }
 
+/** What each part of `Who` does while Now Playing comes and goes. */
+private class Words(val title: Modifier = Modifier, val artist: Modifier = Modifier, val rest: Modifier = Modifier)
+
 /** Title, artist, notes; like and more. */
 @Composable
-private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean) {
+private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: Words = Words()) {
     val nav = env.nav
     val liked = t.id in env.data.liked
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (compact) Cover(t, 96, Modifier.size(56.dp).clickable { nav.queue = false; nav.lyrics = false }.semantics { contentDescription = "Show cover" }, 8.dp)
         Column(Modifier.weight(1f)) {
-            Text(t.title, fontSize = if (compact) 15.sp else 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.title, words.title, fontSize = if (compact) 15.sp else 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                t.artist, Modifier.clickable { env.act.goArtist(t) }, fontSize = if (compact) 13.sp else 17.sp,
+                t.artist, words.artist.clickable { env.act.goArtist(t) }, fontSize = if (compact) 13.sp else 17.sp,
                 color = Color.White.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val measuring = state.measuring
             val note = state.error ?: measuring?.let { "Measuring the loudness of this song ${(it * 100).toInt()}%" }
-            if (note != null) Text(note, fontSize = 12.sp, color = if (state.error != null) Dreepy.error else Color.White.copy(alpha = .66f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (note != null) Text(note, words.rest, fontSize = 12.sp, color = if (state.error != null) Dreepy.error else Color.White.copy(alpha = .66f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        CircBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike" else "Like", { env.act.toggleLike(listOf(t.id)) }, color = if (liked) Color(0xFF6EA8FF) else Color.White)
-        CircBtn(Ic.DotsVertical, "More", { nav.menu = env.act.songMenu(t) })
+        CircBtn(if (liked) Ic.StarFilled else Ic.Star, if (liked) "Unlike" else "Like", { env.act.toggleLike(listOf(t.id)) }, words.rest, color = if (liked) Color(0xFF6EA8FF) else Color.White)
+        CircBtn(Ic.DotsVertical, "More", { nav.menu = env.act.songMenu(t) }, words.rest)
     }
 }
 

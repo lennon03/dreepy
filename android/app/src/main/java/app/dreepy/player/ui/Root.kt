@@ -26,6 +26,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import app.dreepy.player.ui.common.rememberMotion
+import app.dreepy.player.ui.common.Tiles
+import app.dreepy.player.ui.common.LocalTiles
+import app.dreepy.player.ui.common.LocalSpotLayer
+import app.dreepy.player.ui.common.LocalMotion
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +80,9 @@ import app.dreepy.player.ui.library.LibraryScreen
 import app.dreepy.player.ui.library.SearchPage
 import app.dreepy.player.ui.player.AddSongs
 import app.dreepy.player.ui.player.BottomBar
-import app.dreepy.player.ui.player.MiniPlayer
+import app.dreepy.player.ui.player.Flight
+import app.dreepy.player.ui.player.MiniSlot
+import app.dreepy.player.ui.player.Way
 import app.dreepy.player.ui.player.NowPlaying
 import app.dreepy.player.ui.player.NowSheet
 import app.dreepy.player.ui.player.PlayerVolume
@@ -155,30 +168,90 @@ fun Shell(
     // nothing open: the app goes to the background, it does not finish. The screens over this one register later and go first
     BackHandler { if (!nav.back()) onBackground() }
 
+    val motion = rememberMotion(prefs)
+    val tiles = remember { Tiles() }
+    val pace = if (prefs.fastAnimations) .5f else 1f
+    // what lay under Now Playing while it was open: it can only go back into a tile of that
+    val under = Triple(nav.settings, nav.pages.size, nav.searchOpen)
+    val opened = remember { arrayOfNulls<Any>(1) }
+    val isOpen = nav.now // read here, so that this scope runs the effect when it changes
+    SideEffect { if (isOpen) opened[0] = under }
+    tiles.layer = if (nav.searchOpen) 2 else if (nav.settings != null) -1 else if (nav.page != null) 1 else 0
+    tiles.hidden = { spot -> sheet.flight.spot === spot && (sheet.held || sheet.p > 0f) }
+    var miniUp by remember { mutableStateOf(false) }
+    sheet.pace = pace
+    sheet.plan = plan@{ closing ->
+        if (!motion.flight) return@plan Flight(closing = closing)
+        // no big cover to fly while the queue or the words are in its place
+        val spot = if (nav.queue || nav.lyrics || (closing && opened[0] != Triple(nav.settings, nav.pages.size, nav.searchOpen))) null else tiles.find()
+        val art = spot?.let { tiles.rect(it.art) }
+        val screen = tiles.anchor?.size
+        when {
+            closing && !motion.intoTile -> Flight(if (motion.miniSlide) Way.SLIDE else Way.MINI, closing)
+            art != null && screen != null -> Flight(
+                Way.TILE, closing, spot, art, tiles.rect(spot.title), tiles.rect(spot.artist),
+                // closing, the library grows back into place; opening, it grows past the screen from the mini player's side,
+                // or draws back when there is no mini player
+                libraryScale = if (closing) .8f else if (miniUp) 2f else .85f,
+                pivotX = art.center.x / screen.width, pivotY = art.center.y / screen.height,
+            )
+            motion.intoTile -> Flight(Way.FADE, closing)
+            else -> Flight(Way.MINI, closing)
+        }
+    }
+
     CompositionLocalProvider(
         LocalLibrary provides library,
         LocalSolid provides prefs.solid,
-        LocalPace provides if (prefs.fastAnimations) .5f else 1f,
+        LocalPace provides pace,
+        LocalMotion provides motion,
+        LocalTiles provides tiles,
     ) {
-        val length = ms(350)
+        val length = ms(320)
         LaunchedEffect(nav.now && hasSong) { sheet.settle(nav.now && hasSong, length) }
+        val playerThere by remember { derivedStateOf { sheet.held || sheet.running || sheet.p > 0f } }
+        // the mini player waits while the sheet that leaves over it is still there
+        val leaving by remember {
+            derivedStateOf { sheet.flight.closing && (sheet.flight.way == Way.SLIDE || sheet.flight.way == Way.FADE) && sheet.p > .02f }
+        }
+        val wanted = !(motion.intoTile && tiles.playingShown)
+        miniUp = hasSong && wanted
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Dreepy.text) {
             Box(Modifier.fillMaxSize()) {
                 var dockPx by remember { mutableStateOf(0) }
+                // the dock's height less the mini player's place
+                tiles.floor = with(LocalDensity.current) { (dockPx - 66.dp.toPx()).coerceAtLeast(0f) }
                 val dock = with(LocalDensity.current) { dockPx.toDp() }
                 val typing = WindowInsets.isImeVisible
                 CompositionLocalProvider(LocalDock provides if (typing) 0.dp else dock) {
-                    Main(env, nav, scan, folders.isEmpty(), currentId, state.playing, hasSong, settingsScreen)
+                    // behind Now Playing the library grows or shrinks about the tile and fades
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val f = sheet.flight
+                            val q = sheet.p
+                            if (f.way == Way.TILE && q != 0f) {
+                                transformOrigin = TransformOrigin(f.pivotX, f.pivotY)
+                                scaleX = 1f + (f.libraryScale - 1f) * q
+                                scaleY = scaleX
+                                alpha = (1f - q * 1.6f).coerceIn(0f, 1f)
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            }
+                        },
+                    ) {
+                        Box(Modifier.fillMaxSize().onPlaced { tiles.anchor = it }) {
+                            Main(env, nav, scan, folders.isEmpty(), currentId, state.playing, hasSong, settingsScreen)
+                        }
+                    }
                     if (!typing) Column(
                         Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().padding(top = 6.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         nav.message?.let { Text(it, Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(14.dp), color = Dreepy.error, fontSize = 13.sp) }
-                        MiniPlayer(env, state, sheet)
+                        if (hasSong) MiniSlot(env, state, sheet, wanted && !leaving, motion.miniSlide)
                         BottomBar(env, hasSong)
                     }
                 }
-                if (hasSong && (nav.now || sheet.held || sheet.p > 0f)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
+                if (hasSong && (nav.now || playerThere)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
                 AddSongs(env)
                 Sheets(nav, act, data)
             }
@@ -233,13 +306,15 @@ private fun Main(
                     Modifier.fillMaxSize().background(Dreepy.frame).opaque().padding(bottom = LocalDock.current)
                         .consumeWindowInsets(WindowInsets.navigationBars),
                 ) { key(o.times) { settingsScreen(o.page) { nav.closeSettings() } } }
-                is Over.Detail -> states.SaveableStateProvider("${o.depth}:${o.page}") { DetailPage(env, o.page, currentId, playing) }
+                is Over.Detail -> states.SaveableStateProvider("${o.depth}:${o.page}") {
+                    CompositionLocalProvider(LocalSpotLayer provides 1) { DetailPage(env, o.page, currentId, playing) }
+                }
             }
         }
         AnimatedVisibility(
             nav.searchOpen,
             enter = fadeIn(tween(length)) + slideInVertically(tween(length)) { it / 10 },
             exit = fadeOut(tween(length)),
-        ) { SearchPage(env, currentId) }
+        ) { CompositionLocalProvider(LocalSpotLayer provides 2) { SearchPage(env, currentId) } }
     }
 }

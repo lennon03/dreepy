@@ -18,6 +18,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import app.dreepy.player.ui.common.Spot
+import app.dreepy.player.ui.common.LocalTiles
+import app.dreepy.player.ui.common.LocalSpotLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,9 +51,13 @@ private val PickedFill = Color(0x2E4DA3FF)
 
 /** A cover, a symbol or a track's number, with the mark of the song that plays. */
 @Composable
-private fun Art(cell: Cell, current: Boolean, px: Int, modifier: Modifier, small: Boolean) {
+private fun Art(cell: Cell, current: Boolean, px: Int, modifier: Modifier, small: Boolean, spot: Spot? = null) {
     val corner = if (cell.round) 1000.dp else if (small) 6.dp else 10.dp
-    Box(modifier, contentAlignment = Alignment.Center) {
+    val tiles = LocalTiles.current
+    val flying = if (spot == null || tiles == null) Modifier else Modifier
+        .onGloballyPositioned { tiles.placed(spot, it) }
+        .graphicsLayer { alpha = if (tiles.hidden(spot)) 0f else 1f }
+    Box(modifier.then(flying), contentAlignment = Alignment.Center) {
         val symbol = cell.number != null || cell.icon != null
         if (symbol) {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
@@ -76,16 +88,21 @@ private fun Mark(on: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Texts(cell: Cell, current: Boolean, modifier: Modifier, titleSize: Int = 15, subSize: Int = 13, sub: Boolean = true) {
+private fun Texts(cell: Cell, current: Boolean, modifier: Modifier, titleSize: Int = 15, subSize: Int = 13, sub: Boolean = true, spot: Spot? = null) {
+    val tiles = LocalTiles.current
+    // these travel with the cover
+    fun part(set: (LayoutCoordinates) -> Unit): Modifier = if (spot == null || tiles == null) Modifier else Modifier
+        .onGloballyPositioned(set)
+        .graphicsLayer { alpha = if (tiles.hidden(spot)) 0f else 1f }
     Column(modifier) {
         Text(
-            cell.title, color = if (current) Toggled else Dreepy.text, fontSize = titleSize.sp, lineHeight = (titleSize + 5).sp,
+            cell.title, part { spot?.title = it }, color = if (current) Toggled else Dreepy.text, fontSize = titleSize.sp, lineHeight = (titleSize + 5).sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (sub && (cell.sub.isNotEmpty() || cell.spatial)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (cell.spatial) Badge("Spatial")
-                Text(cell.sub, color = Dreepy.text2, fontSize = subSize.sp, lineHeight = (subSize + 5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(cell.sub, part { spot?.artist = it }, color = Dreepy.text2, fontSize = subSize.sp, lineHeight = (subSize + 5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -114,17 +131,25 @@ fun CellView(
             if (picked != null) selected = picked
             if (level == 0) contentDescription = cell.title
         }
+    // the playing song's cover, where there is one, is where Now Playing comes out of
+    val tiles = LocalTiles.current
+    val layer = LocalSpotLayer.current
+    val spot = if (tiles != null && current && level <= 2 && cell.number == null && cell.icon == null) remember(layer) { Spot(layer) } else null
+    if (tiles != null && spot != null) DisposableEffect(spot) {
+        tiles.add(spot)
+        onDispose { tiles.remove(spot) }
+    }
     when (level) {
         0, 1 -> Box(base) {
             Column(Modifier.fillMaxWidth().padding(4.dp)) {
-                Art(cell, current, if (level == 0) 512 else 256, Modifier.fillMaxWidth().aspectRatio(1f), small = false)
-                if (level == 1) Texts(cell, current, Modifier.fillMaxWidth().height(40.dp).padding(top = 4.dp), 13, 12)
+                Art(cell, current, if (level == 0) 512 else 256, Modifier.fillMaxWidth().aspectRatio(1f), small = false, spot)
+                if (level == 1) Texts(cell, current, Modifier.fillMaxWidth().height(40.dp).padding(top = 4.dp), 13, 12, spot = spot)
             }
             if (picked != null) Mark(picked, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
         2 -> Row(base.height(64.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Art(cell, current, 96, Modifier.size(48.dp), small = true)
-            Texts(cell, current, Modifier.weight(1f).padding(start = 14.dp, end = 4.dp))
+            Art(cell, current, 96, Modifier.size(48.dp), small = true, spot)
+            Texts(cell, current, Modifier.weight(1f).padding(start = 14.dp, end = 4.dp), spot = spot)
             End(cell, picked, onMenu, 44.dp, end)
         }
         else -> Row(base.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -179,8 +179,22 @@ fun rememberCover(song: Song?, px: Int): ImageBitmap? {
 
 /** A song's cover, or a symbol while it has none. Sized by `modifier`; `px` is the size asked of the library. */
 @Composable
-fun Cover(song: Song?, px: Int, modifier: Modifier, corner: Dp = 6.dp, fallback: Ic = Ic.Music, fallbackSize: Dp = 20.dp) {
+fun Cover(
+    song: Song?,
+    px: Int,
+    modifier: Modifier,
+    corner: Dp = 6.dp,
+    fallback: Ic = Ic.Music,
+    fallbackSize: Dp = 20.dp,
+    /** Until the wanted size is read, show a smaller one already in memory (a cover that flies out of a tile). */
+    standIn: Boolean = false,
+) {
+    val library = LocalLibrary.current
     val image = rememberCover(song, px)
+        ?: remember(song, standIn) {
+            if (!standIn || song == null || !song.hasArt || library == null) null
+            else listOf(512, 256, 96).firstNotNullOfOrNull { library.coverNow(song, it) }?.asImageBitmap()
+        }
     val shape = RoundedCornerShape(corner)
     Box(modifier.clip(shape).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
         if (image != null) Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
