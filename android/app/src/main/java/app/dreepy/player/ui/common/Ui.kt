@@ -219,10 +219,10 @@ val LocalFlinging = compositionLocalOf<() -> Boolean> { { false } }
 
 /** Fades in a cover that was not in memory when it was first asked for. Nothing at all for one that was. */
 @Composable
-private fun coverFade(song: Song?, px: Int, there: Boolean): Modifier {
+private fun Modifier.coverFade(song: Song?, px: Int, there: Boolean): Modifier {
     val library = LocalLibrary.current
     val late = remember(song?.id, px) { song != null && song.hasArt && library != null && library.coverNow(song, px) == null }
-    if (!late) return Modifier
+    if (!late) return this
     val t = remember(song?.id, px) { Animatable(0f) }
     val flying = LocalFlinging.current
     val length = ms(140)
@@ -230,7 +230,7 @@ private fun coverFade(song: Song?, px: Int, there: Boolean): Modifier {
         if (!there) return@LaunchedEffect
         if (flying()) t.snapTo(1f) else t.animateTo(1f, tween(length))
     }
-    return Modifier.graphicsLayer {
+    return graphicsLayer {
         alpha = t.value
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
@@ -255,7 +255,7 @@ fun Cover(
             else listOf(512, 256, 96).firstNotNullOfOrNull { library.coverNow(song, it) }?.asImageBitmap()
         }
     val shape = RoundedCornerShape(corner)
-    val fade = if (LocalMotion.current[Anim.COVERS]) coverFade(song, px, image != null) else Modifier
+    val fade = if (LocalMotion.current[Anim.COVERS]) Modifier.coverFade(song, px, image != null) else Modifier
     Box(modifier.clip(shape).background(Dreepy.bg2), contentAlignment = Alignment.Center) {
         if (image != null) Image(image, null, Modifier.matchParentSize().then(fade), contentScale = ContentScale.Crop)
         else Icon(fallback, size = fallbackSize, color = Dreepy.textOff)

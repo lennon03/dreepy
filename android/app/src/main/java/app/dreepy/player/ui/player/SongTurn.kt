@@ -179,7 +179,7 @@ fun SongTurn(
             val from = before[0]
             val held = swipe != null && swipe.id == from.id && swipe.x != 0f
             if (from.id == song.id || motion.still || (!motion[Anim.SONG] && !held)) null
-            else Turn(from, turns.way, if (held) swipe!!.x else 0f, if (held) swipe!!.speed else 0f)
+            else Turn(from, turns.way, if (held) swipe.x else 0f, if (held) swipe.speed else 0f)
         }
     }
     before[0] = song

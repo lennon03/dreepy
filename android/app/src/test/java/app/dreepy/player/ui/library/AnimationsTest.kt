@@ -188,4 +188,37 @@ class AnimationsTest {
         frames("search", 130) { compose.runOnUiThread { nav.query = "wil" } }
         shot("found")
     }
+
+    private fun allSwitches(on: Boolean) = app.dreepy.player.ui.common.Anim.entries.forEach { prefs.set(it, on) }
+
+    /** Everything off, then the phone's "Remove animations": the same things still get done. */
+    @Test
+    fun withoutTheAnimations() {
+        allSwitches(false)
+        try {
+            show()
+            swipe("Open Now Playing", -.6f, "off-swiped")
+            assertTrue("no swipe while its switch is off", player.calls.isEmpty())
+            act { nav.openNow() }
+            act { nav.lyrics = true }
+            act { nav.queue = true; nav.lyrics = false }
+            shot("off-queue")
+        } finally {
+            allSwitches(true)
+            prefs.set(app.dreepy.player.ui.common.Anim.COVERS, false)
+        }
+    }
+
+    @Test
+    fun withAnimationsRemovedASwipeStillChangesSong() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            show()
+            swipe("Open Now Playing", -.6f, "still-swiped")
+            assertEquals(listOf("skip"), player.calls)
+        } finally {
+            android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
 }
