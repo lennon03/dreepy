@@ -60,6 +60,7 @@ import app.dreepy.player.ui.common.Toggled
 import app.dreepy.player.ui.common.WideBtn
 import app.dreepy.player.ui.common.fmtTime
 import app.dreepy.player.ui.common.glass
+import app.dreepy.player.ui.common.opaque
 import app.dreepy.player.ui.common.plural
 import app.dreepy.player.ui.common.rememberReorder
 import app.dreepy.player.ui.common.reorderRow
@@ -68,8 +69,9 @@ import app.dreepy.player.ui.theme.Dreepy
 /** A detail page over the library. `playing`: the player is not paused. */
 @Composable
 fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        when (page) {
+    Box(Modifier.fillMaxSize().background(Color.Black).opaque()) {
+        // right after a turn of the phone the library is built again: nothing is "gone" yet
+        if (env.data.songs.isNotEmpty()) when (page) {
             is Page.Album -> AlbumPage(env, page.key, currentId, playing)
             is Page.Artist -> ArtistPage(env, page.name, currentId, playing)
             is Page.Playlist -> PlaylistPage(env, page.id, currentId, playing)
@@ -264,7 +266,7 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
     val list = rememberLazyListState()
     val reorder = rememberReorder(list)
     val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Color.Black).opaque().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.X, "Done editing", { nav.back() })
             Text("Editing $name", Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -232,6 +232,17 @@ class GesturesTest {
     }
 
     @Test
+    fun aTapOnAPageDoesNotReachTheLibraryUnderIt() {
+        show()
+        act { nav.go(Page.Playlist(99)) } // gone: a page that is mostly empty
+        compose.onNodeWithText("This playlist is gone.").assertExists()
+        compose.onRoot().performTouchInput { click(Offset(width / 2f, height * .2f)) } // over a row of the front page
+        settle()
+        assertEquals(null, nav.list)
+        assertEquals(Page.Playlist(99), nav.page)
+    }
+
+    @Test
     fun queueRules() {
         val songs = library.songs.value.take(4)
         assertEquals(listOf(2, 3), comingUp(PlayerState(queue = songs, index = 1), emptyList()).map { it.index })

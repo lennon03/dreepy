@@ -60,6 +60,7 @@ import app.dreepy.player.ui.common.Page
 import app.dreepy.player.ui.common.Sheets
 import app.dreepy.player.ui.common.glass
 import app.dreepy.player.ui.common.ms
+import app.dreepy.player.ui.common.opaque
 import app.dreepy.player.ui.library.DetailPage
 import app.dreepy.player.ui.library.LibraryScreen
 import app.dreepy.player.ui.library.SearchPage
@@ -140,6 +141,8 @@ fun Shell(
     val hasSong = state.current != null
     val currentId = state.current?.id
 
+    // a menu kept over a turn of the phone would act through the screen that is gone
+    LaunchedEffect(Unit) { nav.menu = null }
     LaunchedEffect(hasSong) { if (!hasSong) nav.noSong() }
     nav.message?.let { m -> LaunchedEffect(m) { delay(4000); nav.message = null } }
     // nothing open: the app goes to the background, it does not finish. The screens over this one register later and go first
@@ -220,7 +223,7 @@ private fun Main(
             when (o) {
                 null -> Box(Modifier)
                 is Over.Settings -> Box(
-                    Modifier.fillMaxSize().background(Dreepy.frame).padding(bottom = LocalDock.current)
+                    Modifier.fillMaxSize().background(Dreepy.frame).opaque().padding(bottom = LocalDock.current)
                         .consumeWindowInsets(WindowInsets.navigationBars),
                 ) { key(o.times) { settingsScreen(o.page) { nav.closeSettings() } } }
                 is Over.Detail -> states.SaveableStateProvider("${o.depth}:${o.page}") { DetailPage(env, o.page, currentId, playing) }

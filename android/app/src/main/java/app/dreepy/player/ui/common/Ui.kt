@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -192,6 +193,9 @@ fun Cover(song: Song?, px: Int, modifier: Modifier, corner: Dp = 6.dp, fallback:
         else Icon(fallback, size = fallbackSize, color = Dreepy.textOff)
     }
 }
+
+/** A layer over others: touches on its empty parts do not reach what lies under it. */
+fun Modifier.opaque(): Modifier = pointerInput(Unit) {}
 
 /** A tap target that does nothing to look at (a shade). */
 @Composable

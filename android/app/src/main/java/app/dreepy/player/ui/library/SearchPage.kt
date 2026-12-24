@@ -61,6 +61,7 @@ import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.common.Kind
 import app.dreepy.player.ui.common.LocalDock
 import app.dreepy.player.ui.common.Toggled
+import app.dreepy.player.ui.common.opaque
 import app.dreepy.player.ui.theme.Dreepy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -79,7 +80,7 @@ fun SearchPage(env: Env, currentId: Long?) {
         if (nav.query.isEmpty()) runCatching { field.requestFocus() }
         snapshotFlow { nav.query }.collectLatest { delay(80); terms = searchTerms(it) }
     }
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(Color.Black).opaque().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
             Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = .08f)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
