@@ -71,6 +71,8 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
                 else -> "${plural(songs.size, "track")} in the library."
             },
         ) { OutlinedButton(enabled = !scan.running && folders.isNotEmpty(), onClick = { after("scan") }) { Text("Rescan") } }
+        Divider()
+        MeasureRows(graph, songs.size, scan.running)
         val permission = missing
         if (permission != null) {
             Divider()
@@ -101,4 +103,28 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
     SectionTitle("Lyrics")
     val ui = UiPrefs.of(context)
     Card { SwitchRow("Look up missing lyrics online", ui.lyricsWeb, { ui.lyricsWeb = it }, "Sends the title, artist, album and length to lrclib.net") }
+}
+
+/** "Measure all songs": songs are otherwise measured when they are played or queued. */
+@Composable
+private fun MeasureRows(graph: AppGraph, songs: Int, scanning: Boolean) {
+    val m by graph.player.measureStatus.collectAsStateWithLifecycle()
+    SetRow(
+        "Loudness of every song",
+        sub = when {
+            m.running -> "Measuring ${minOf(m.done + 1, m.total)} / ${m.total}" + (m.part?.let { ", ${Math.round(it * 100)}%" } ?: "")
+            m.missing > 0 -> "${plural(m.missing, "song")} not measured yet. They are when they play."
+            songs > 0 -> "All measured"
+            else -> "No songs yet"
+        },
+    ) {
+        if (m.running) OutlinedButton(onClick = { graph.player.stopMeasuring() }) { Text("Stop") }
+        else OutlinedButton(enabled = m.missing > 0 && !scanning, onClick = { graph.player.measureAll() }) { Text("Measure") }
+    }
+    if (m.failed.isNotEmpty()) SelectionContainer {
+        Text(
+            "${plural(m.failed.size, "file")} could not be measured:\n" + m.failed.take(20).joinToString("\n") { "• $it" },
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = Hint,
+        )
+    }
 }
