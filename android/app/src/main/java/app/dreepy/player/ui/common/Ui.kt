@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.common
 
+import androidx.compose.runtime.ReadOnlyComposable
+import app.dreepy.player.ui.theme.LocalPalette
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
@@ -101,10 +103,11 @@ fun Modifier.sideInsets(): Modifier = windowInsetsPadding(WindowInsets.safeDrawi
 @Composable
 fun Modifier.focusRing(corner: Dp = 10.dp): Modifier {
     var focused by remember { mutableStateOf(false) }
+    val ring = Dreepy.lit
     return onFocusChanged { focused = it.isFocused }
         .drawWithContent {
             drawContent()
-            if (focused) drawRoundRect(Dreepy.lit, style = Stroke(2.dp.toPx()), cornerRadius = CornerRadius(corner.toPx()))
+            if (focused) drawRoundRect(ring, style = Stroke(2.dp.toPx()), cornerRadius = CornerRadius(corner.toPx()))
         }
 }
 
@@ -190,14 +193,15 @@ fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier {
     val clipped = clip(shape)
     // dark enough that white text reads over a white cover under it; the ground is read while drawing
     val ground = LocalGround.current
-    val filled = if (behind != null) clipped.frosted(behind, Color(0xA81C1C22)) { ground.value }
-    else clipped.background(if (solid) Color(0xFF222226) else Color(0xF5222228))
+    val palette = LocalPalette.current
+    val filled = if (behind != null) clipped.frosted(behind, palette.glass, 30.dp) { ground.value }
+    else clipped.background(if (solid) palette.glassSolid else palette.glass.copy(alpha = .96f))
     // a lit upper edge and a fainter lower one, as glass has
-    return filled.border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .20f), Color.White.copy(alpha = .05f))), shape)
+    return filled.border(1.dp, Brush.verticalGradient(listOf(palette.ink.copy(alpha = if (palette.light) .06f else .20f), palette.ink.copy(alpha = if (palette.light) .10f else .05f))), shape)
 }
 
 /** On the player's coloured ground: a light veil in place of the glass, which has nothing to blur there. */
-val Veil = Color.White.copy(alpha = .13f)
+val Veil: Color @Composable @ReadOnlyComposable get() = Dreepy.ink.copy(alpha = .13f)
 
 /** A round glass button (back, more, like). `veil`: it lies on the player's coloured ground. */
 @Composable

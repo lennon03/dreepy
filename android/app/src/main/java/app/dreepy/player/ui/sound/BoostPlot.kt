@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.theme.LocalPalette
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.conflate
 import app.dreepy.core.MathResult
@@ -143,6 +144,8 @@ fun BoostPlot(
     val state = rememberUpdatedState(Geometry(range, yr, dots, ear?.onDrag, wanted))
 
     val nameRows = if (names && marks.isNotEmpty()) 2 else 0
+    val pal = LocalPalette.current
+    val axis = AxisStyle
     Canvas(
         Modifier.fillMaxWidth().height(height + 22.dp + 26.dp + (16 * nameRows).dp)
             .semantics { contentDescription = "Boost by volume" }
@@ -187,14 +190,14 @@ fun BoostPlot(
         val xs = levels.map(::x)
         var v = yr.low
         while (v <= yr.top + 1e-6) {
-            drawLine(if (v == 0.0) Dreepy.textOff else GridColor, Offset(left, y(v)), Offset(left + pw, y(v)))
-            label(measure, dbTick(v), left - 6.dp.toPx(), y(v) + 4.dp.toPx(), Anchor.END)
+            drawLine(if (v == 0.0) pal.textOff else GridColor, Offset(left, y(v)), Offset(left + pw, y(v)))
+            label(measure, dbTick(v), left - 6.dp.toPx(), y(v) + 4.dp.toPx(), Anchor.END, style = axis)
             v += yr.step
         }
-        label(measure, "dB", left - 6.dp.toPx(), t - 8.dp.toPx(), Anchor.END)
+        label(measure, "dB", left - 6.dp.toPx(), t - 8.dp.toPx(), Anchor.END, style = axis)
         val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))
         val shownMarks = marks.filter { it.db >= range.first && it.db <= range.second }
-        for (m in shownMarks) drawLine(Dreepy.textOff, Offset(x(m.db), t), Offset(x(m.db), t + ph), pathEffect = dash)
+        for (m in shownMarks) drawLine(pal.textOff, Offset(x(m.db), t), Offset(x(m.db), t + ph), pathEffect = dash)
         // ticks at round percent values, skipping any whose label would run into the last
         val p0 = scale.pct(range.first)
         val p1 = scale.pct(range.second)
@@ -204,7 +207,7 @@ fun BoostPlot(
         while (p <= p1 + 1e-9) {
             val px = x(scale.db(p))
             if (p > -1e-9 && px - last >= 40.dp.toPx()) {
-                label(measure, "${p.roundToInt()}%", min(px, size.width - 14.dp.toPx()), t + ph + 17.dp.toPx())
+                label(measure, "${p.roundToInt()}%", min(px, size.width - 14.dp.toPx()), t + ph + 17.dp.toPx(), style = axis)
                 last = px
             }
             p += step
@@ -213,18 +216,18 @@ fun BoostPlot(
             val cur = passedMark(shownMarks.map { it.db }, level)
             val cw = 3.1.dp.toPx()
             for (name in fitNames(shownMarks.map { NameMark(it.name, x(it.db)) }, cur, left - 8.dp.toPx(), size.width, nameCut(size.width.toDp().value), cw)) {
-                label(measure, name.text, name.x, t + ph + 34.dp.toPx() + name.row * 16.dp.toPx(), style = AxisStyle.copy(color = if (name.i == cur) Dreepy.text else Dreepy.text2))
+                label(measure, name.text, name.x, t + ph + 34.dp.toPx() + name.row * 16.dp.toPx(), style = axis.copy(color = if (name.i == cur) pal.text else pal.text2))
             }
         }
         val nowX = x(level.coerceIn(range.first, range.second))
-        drawLine(Dreepy.text, Offset(nowX, t), Offset(nowX, t + ph), 1.5.dp.toPx())
+        drawLine(pal.text, Offset(nowX, t), Offset(nowX, t + ph), 1.5.dp.toPx())
         val faint = ear != null && ear.dots.isEmpty()
         val alpha = if (off) 0.45f else if (faint) 0.45f else 1f
         for ((i, _, ys) in curves) drawPath(polyline(xs, ys.map(::yc)), groupColor(i), alpha, Stroke(2.dp.toPx()))
         val long = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
         for ((i, _, ys) in fitLines) drawPath(polyline(xs, ys.map(::y)), groupColor(i), 0.85f, Stroke(2.dp.toPx(), pathEffect = long))
         fun ring(at: Offset, color: androidx.compose.ui.graphics.Color, r: Float = 6.dp.toPx()) {
-            drawCircle(Dreepy.bg1, r, at)
+            drawCircle(pal.bg1, r, at)
             drawCircle(color, r, at, style = Stroke(2.5.dp.toPx()))
         }
         for (d in hollow.filter(inside)) ring(Offset(x(d.levelDb), y(d.boost)), groupColor(index(d.id)))
@@ -237,14 +240,14 @@ fun BoostPlot(
         for (d in ear?.rings.orEmpty().filter(inside)) ring(Offset(x(d.levelDb), y(d.boost)), groupColor(index(d.id)))
         for (d in dots) drawCircle(groupColor(index(d.id)), (if (ear?.onDrag != null) 8 else 6).dp.toPx(), Offset(x(d.levelDb), y(d.boost)))
         hover?.takeIf { it < xs.size }?.let { h ->
-            drawLine(Dreepy.text2, Offset(xs[h], t), Offset(xs[h], t + ph))
+            drawLine(pal.text2, Offset(xs[h], t), Offset(xs[h], t + ph))
             val flip = xs[h] > left + pw - 90.dp.toPx()
             val tx = if (flip) xs[h] - 8.dp.toPx() else xs[h] + 8.dp.toPx()
             val anchor = if (flip) Anchor.END else Anchor.START
-            label(measure, scale.text(levels[h]), tx, t + 12.dp.toPx(), anchor, AxisStyle.copy(color = Dreepy.text))
+            label(measure, scale.text(levels[h]), tx, t + 12.dp.toPx(), anchor, style = axis.copy(color = pal.text))
             curves.forEachIndexed { k, (i, _, ys) ->
                 drawCircle(groupColor(i), 4.dp.toPx(), Offset(xs[h], y(ys[h])))
-                label(measure, "${sgn(ys[h])}\u00a0dB", tx, t + (30 + 16 * k).dp.toPx(), anchor, AxisStyle.copy(color = groupColor(i)))
+                label(measure, "${sgn(ys[h])}\u00a0dB", tx, t + (30 + 16 * k).dp.toPx(), anchor, style = axis.copy(color = groupColor(i)))
             }
         }
     }

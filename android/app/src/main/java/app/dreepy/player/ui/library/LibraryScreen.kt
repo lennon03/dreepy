@@ -187,9 +187,9 @@ private fun Front(env: Env, hasSong: Boolean) {
                 Box(Modifier.weight(1f).height(row).padding(end = 16.dp)) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Text(l.label, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                        Icon(Ic.ChevronRight, size = 18.dp, color = Color.White.copy(alpha = .35f))
+                        Icon(Ic.ChevronRight, size = 18.dp, color = Dreepy.ink.copy(alpha = .35f))
                     }
-                    HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Color.White.copy(alpha = .1f))
+                    HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Dreepy.ink.copy(alpha = .1f))
                 }
             }
         }

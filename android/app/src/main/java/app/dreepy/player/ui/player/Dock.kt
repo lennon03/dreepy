@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.layout
 import app.dreepy.player.ui.common.roomFor
 import kotlin.math.roundToInt
 import androidx.compose.ui.draw.drawWithContent
@@ -141,7 +143,7 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet, position: () -> Po
                     Text(s.title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (s.id != t.id) s.artist else if (state.measuring != null) "Measuring loudness…" else state.error ?: s.artist,
-                        fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = 13.sp, lineHeight = 18.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -162,13 +164,14 @@ private fun Modifier.progress(id: Long, position: () -> Position): Modifier {
         }
     }
     val inset = 32.dp // past the round ends
+    val ink = Dreepy.ink
     return onSizeChanged { width = it.width }.drawWithContent {
         drawContent()
         val from = inset.toPx()
         val run = size.width - 2 * from
         val h = 2.dp.toPx()
         val y = size.height - h - 1.dp.toPx()
-        if (width > 0 && run > 0) drawRoundRect(Color.White.copy(alpha = .55f), Offset(from, y), Size(run * done / width, h), CornerRadius(h))
+        if (width > 0 && run > 0) drawRoundRect(ink.copy(alpha = .55f), Offset(from, y), Size(run * done / width, h), CornerRadius(h))
     }
 }
 
@@ -226,10 +229,25 @@ fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier, shrink:
         delay(1000)
         dot.animateTo(0f, tween(if (motion.still) 0 else fade))
     }
+    // folding, the bar closes in on the tab one is on: that icon slides to the middle of the round button, the others go out
+    val there = TABS.firstOrNull { it.id == here }?.id ?: TABS[0].id
+    val open = remember { intArrayOf(0) }
     Box(modifier.glass(RoundedCornerShape(30.dp)).height(TAB_BAR)) {
-        if (!folded) Row(
-            Modifier.fillMaxWidth().height(TAB_BAR).graphicsLayer { alpha = (1f - shrink() * 2f).coerceIn(0f, 1f) }.padding(horizontal = 4.dp)
-                .then(if (slides) Modifier.slidingPill(places[here]) else Modifier),
+        Row(
+            Modifier
+                // the row keeps its open width, whatever is left of the bar
+                .layout { measurable, constraints ->
+                    if (shrink() == 0f || open[0] == 0) open[0] = constraints.maxWidth
+                    val row = measurable.measure(Constraints.fixed(open[0], constraints.maxHeight))
+                    layout(constraints.maxWidth, row.height) {
+                        val at = places[there]?.center?.x
+                        val to = if (at != null) (TAB_BAR.toPx() / 2 - at) * shrink().coerceIn(0f, 1f) else 0f
+                        row.place(to.roundToInt(), 0)
+                    }
+                }
+                .height(TAB_BAR).padding(horizontal = 4.dp)
+                .then(if (slides) Modifier.slidingPill(places[here]) { 1f - shrink() * 2f } else Modifier)
+                .then(if (folded) Modifier.clearAndSetSemantics {} else Modifier),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -241,8 +259,9 @@ fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier, shrink:
                     Modifier.weight(1f).height(52.dp).onPlaced { places[tab.id] = it.boundsInParent() }
                         .press(source, .94f).clip(RoundedCornerShape(26.dp))
                         .background(if (on && !slides) TabFill else Color.Transparent)
-                        .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Tab) { open(nav, tab.id, hasSong) }
-                        .semantics { contentDescription = tab.label; selected = on }.alpha(if (enabled) 1f else .4f),
+                        .clickable(source, LocalIndication.current, enabled = enabled && !folded, role = Role.Tab) { open(nav, tab.id, hasSong) }
+                        .semantics { contentDescription = tab.label; selected = on }
+                        .graphicsLayer { alpha = (if (enabled) 1f else .4f) * if (tab.id == there) 1f else (1f - shrink() * 2.5f).coerceIn(0f, 1f) },
                     contentAlignment = Alignment.Center,
                 ) {
                     val lit = remember { Animatable(if (on) 1f else 0f) }
@@ -260,32 +279,28 @@ fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier, shrink:
                             } else bump.snapTo(1f)
                         }
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Icon(
-                            tab.icon,
-                            Modifier.graphicsLayer {
-                                scaleX = bump.value
-                                scaleY = scaleX
-                                if (tab.id == "queue") translationY = -hop.value * density
-                            },
-                            23.dp, tint = { lerp(TabInk, TabLit, lit.value) },
-                        )
-                        Text(tab.label, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) TabLit else TabInk, maxLines = 1)
-                    }
+                    val ink = TabInk
+                    val glow = TabLit
+                    Icon(
+                        tab.icon,
+                        Modifier.graphicsLayer {
+                            scaleX = bump.value
+                            scaleY = scaleX
+                            if (tab.id == "queue") translationY = -hop.value * density
+                        },
+                        25.dp, tint = { lerp(ink, glow, lit.value) },
+                    )
                     if (tab.id == "queue") Box(
-                        Modifier.align(Alignment.Center).offset(x = 18.dp, y = (-16).dp).size(7.dp).graphicsLayer { alpha = dot.value }
+                        Modifier.align(Alignment.Center).offset(x = 17.dp, y = (-13).dp).size(7.dp).graphicsLayer { alpha = dot.value }
                             .clip(CircleShape).background(TabLit),
                     )
                 }
             }
-        } else {
-            val tab = TABS.firstOrNull { it.id == here } ?: TABS[0]
-            Box(
-                Modifier.size(TAB_BAR).clip(CircleShape).clickable(role = Role.Button, onClick = unfold)
-                    .semantics { contentDescription = "Show tabs" }.graphicsLayer { alpha = (shrink() * 2f - 1f).coerceIn(0f, 1f) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(tab.icon, size = 25.dp, color = TabLit) }
         }
+        if (folded) Box(
+            Modifier.size(TAB_BAR).clip(CircleShape).clickable(role = Role.Button, onClick = unfold)
+                .semantics { contentDescription = "Show tabs" },
+        )
     }
 }
 
@@ -297,7 +312,7 @@ fun SearchButton(env: Env, modifier: Modifier = Modifier) {
         modifier.size(TAB_BAR).glass(CircleShape).clickable(role = Role.Button) { env.nav.openSearch() }
             .semantics { contentDescription = "Search"; selected = on },
         contentAlignment = Alignment.Center,
-    ) { Icon(Ic.Search, size = 25.dp, color = if (on) TabLit else Color.White) }
+    ) { Icon(Ic.Search, size = 25.dp, color = if (on) TabLit else Dreepy.text) }
 }
 
 val TAB_BAR = 60.dp
@@ -319,10 +334,13 @@ fun DockLayout(shrink: () -> Float, mini: (@Composable () -> Unit)?, tabs: @Comp
         val width = constraints.maxWidth
         val inner = width - 2 * side
         val round = searches.first().measure(Constraints.fixed(bar, bar))
-        val tabsWide = lerp((inner - bar - gap).toFloat(), bar.toFloat(), s).roundToInt()
+        // the tabs close and the player makes room for them first, then it comes down: it never lies over them
+        val across = (s * 2f).coerceAtMost(1f)
+        val down = (s * 2f - 1f).coerceAtLeast(0f)
+        val tabsWide = lerp((inner - bar - gap).toFloat(), bar.toFloat(), across).roundToInt()
         val tabsPlaced = bars.first().measure(Constraints.fixed(tabsWide, bar))
         val miniFolded = inner - 2 * (bar + gap)
-        val miniWide = lerp(inner.toFloat(), miniFolded.toFloat(), s).roundToInt()
+        val miniWide = lerp(inner.toFloat(), miniFolded.toFloat(), across).roundToInt()
         val player = minis.firstOrNull()?.measure(Constraints(minWidth = miniWide, maxWidth = miniWide))
         val playerHigh = player?.height ?: 0
         val height = (if (player != null) playerHigh + gap else 0) + bar
@@ -331,21 +349,21 @@ fun DockLayout(shrink: () -> Float, mini: (@Composable () -> Unit)?, tabs: @Comp
             tabsPlaced.place(side, rowTop)
             round.place(width - side - bar, rowTop)
             if (player != null) {
-                val x = lerp(side.toFloat(), (side + bar + gap).toFloat(), s).roundToInt()
-                val y = lerp(0f, rowTop + (bar - playerHigh) / 2f, s).roundToInt()
+                val x = lerp(side.toFloat(), (side + bar + gap).toFloat(), across).roundToInt()
+                val y = lerp(0f, rowTop + (bar - playerHigh) / 2f, down).roundToInt()
                 player.place(x, y)
             }
         }
     }
 }
 
-private val TabFill = Color.White.copy(alpha = .11f)
-private val TabInk = Color.White.copy(alpha = .75f)
-private val TabLit = Dreepy.lit
+private val TabFill: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = Dreepy.ink.copy(alpha = .10f)
+private val TabInk: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = Dreepy.ink.copy(alpha = .72f)
+private val TabLit: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = Dreepy.lit
 
 /** One pill behind the tabs that slides to the chosen one, `at`; with none chosen it fades where it is. */
 @Composable
-private fun Modifier.slidingPill(at: Rect?): Modifier {
+private fun Modifier.slidingPill(at: Rect?, strength: () -> Float): Modifier {
     val x = remember { Animatable(0f) }
     val show = remember { Animatable(0f) }
     var size by remember { mutableStateOf(Rect.Zero) }
@@ -361,10 +379,11 @@ private fun Modifier.slidingPill(at: Rect?): Modifier {
             x.animateTo(at.left, spring(.85f, 500f / (pace * pace), .5f))
         }
     }
+    val fill = TabFill
     return drawBehind {
-        val a = show.value
+        val a = show.value * strength().coerceIn(0f, 1f)
         if (a > 0f) drawRoundRect(
-            TabFill.copy(alpha = TabFill.alpha * a), Offset(x.value, size.top), Size(size.width, size.height),
+            fill.copy(alpha = fill.alpha * a), Offset(x.value, size.top), Size(size.width, size.height),
             CornerRadius(size.height / 2),
         )
     }

@@ -1,5 +1,18 @@
 package app.dreepy.player.ui
 
+import app.dreepy.player.ui.theme.accented
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import android.app.Activity
+import app.dreepy.player.ui.library.pageArt
+import app.dreepy.player.ui.common.rememberCoverPalette
+import app.dreepy.player.ui.sound.ThemeMode
+import app.dreepy.player.ui.theme.DreepyTheme
+import app.dreepy.player.ui.theme.Recolour
+import app.dreepy.player.ui.theme.LocalPalette
+import app.dreepy.player.ui.theme.LightPalette
+import app.dreepy.player.ui.theme.DarkPalette
 import app.dreepy.player.ui.common.LocalCompute
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.platform.LocalConfiguration
@@ -185,6 +198,12 @@ fun Shell(
     art: app.dreepy.player.art.ArtistArt? = null,
     settingsScreen: @Composable (SettingsPage, () -> Unit) -> Unit,
 ) {
+    val dark = when (prefs.theme) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    DreepyTheme((if (dark) DarkPalette else LightPalette).accented(prefs.accent), prefs.fineType) {
     val scope = rememberCoroutineScope()
     val data = rememberViews(library, compute)
     val current = rememberUpdatedState(data)
@@ -322,7 +341,18 @@ fun Shell(
                                 HeroCover(hero)
                             }
                         }
-                        if (!typing) {
+                        val plain = LocalPalette.current
+                        val onPage = nav.page.takeIf { nav.settings == null && !nav.searchOpen }
+                        val covered = rememberCoverPalette(pageArt(env, onPage))
+                        val floating = if (onPage is Page.Artist) DarkPalette.accented(prefs.accent) else covered ?: plain
+                        // the status bar's icons read on what is under them
+                        val view = LocalView.current
+                        val barsLight = floating.light && !nav.now
+                        SideEffect {
+                            (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = barsLight }
+                        }
+                        val under = rememberUpdatedState(floating.frame)
+                        if (!typing) Recolour(floating) { CompositionLocalProvider(LocalGround provides if (floating === plain) LocalGround.current else under) {
                             // the list thins out towards the foot, so that nothing shows between and beside the floating parts
                             val ground = LocalGround.current
                             Box(
@@ -350,7 +380,7 @@ fun Shell(
                                     { SearchButton(env) },
                                 )
                             } }
-                        }
+                        } }
                     }
                     if (hasSong && (nav.now || playerThere)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
                     AddSongs(env)
@@ -360,6 +390,7 @@ fun Shell(
                 }
             }
         }
+    }
     }
 }
 

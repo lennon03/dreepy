@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,11 +56,14 @@ import app.dreepy.player.ui.common.press
 import app.dreepy.player.ui.common.pressSource
 import app.dreepy.player.ui.theme.Dreepy
 
+/** Where the circles sit on a card: size, left, top. */
+private val FACES = listOf(Triple(128, 22, 22), Triple(88, 128, 92), Triple(70, 40, 150))
+
 /** A month: what counts as an obsession is what was played again and again in the last one. */
 private const val OBSESSION_MS = 30L * 24 * 3600 * 1000
 
 /** A big card of "Top picks". */
-internal class Pick(val kind: String, val title: String, val sub: String, val art: Song?, val opens: () -> Unit)
+internal class Pick(val kind: String, val title: String, val sub: String, val mood: Mood, val faces: List<Song>, val opens: () -> Unit)
 
 /** What Home shows, worked out from the library. */
 internal class HomeContent(
@@ -96,13 +100,13 @@ fun HomePage(env: Env, currentId: Long?) {
     val act = env.act
     val picks = remember(home) {
         buildList {
-            if (home.obsessions.isNotEmpty()) add(Pick("Made for you", "Obsessions", "What you keep coming back to", home.obsessions.first()) { act.play(home.obsessions) })
-            if (home.liked.isNotEmpty()) add(Pick("Your songs", "Liked songs", "${home.liked.size} songs", home.liked.firstOrNull { it.hasArt }) { nav.go(Page.Liked) })
-            if (home.mostPlayed.isNotEmpty()) add(Pick("All time", "Most played", "Your top songs, in order", home.mostPlayed.first()) { act.play(home.mostPlayed) })
+            if (home.obsessions.isNotEmpty()) add(Pick("Made for you", "Obsessions", "What you keep coming back to", Mood.FOLDS, emptyList()) { act.play(home.obsessions) })
+            if (home.liked.isNotEmpty()) add(Pick("Your songs", "Liked songs", "${home.liked.size} songs", Mood.RAYS, emptyList()) { nav.go(Page.Liked) })
+            if (home.mostPlayed.isNotEmpty()) add(Pick("All time", "Most played", "Your top songs, in order", Mood.PEAKS, emptyList()) { act.play(home.mostPlayed) })
             home.artists.firstOrNull()?.let { a ->
-                add(Pick("Featuring", a.name, "Essentials", a.artSong) { nav.go(Page.Artist(a.name)) })
+                add(Pick("Featuring", a.name, "Essentials", Mood.ORBS, a.albums.mapNotNull { it.artSong }.take(3)) { nav.go(Page.Artist(a.name)) })
             }
-            add(Pick("Surprise me", "Shuffle all", "${data.songs.size} songs", data.songs.firstOrNull { it.hasArt }) { act.shuffle(data.songs) })
+            add(Pick("Surprise me", "Shuffle all", "${data.songs.size} songs", Mood.TILES, emptyList()) { act.shuffle(data.songs) })
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current + 16.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -178,7 +182,12 @@ private fun PickCard(pick: Pick) {
             .clickable(source, LocalIndication.current, role = Role.Button, onClick = pick.opens)
             .semantics { contentDescription = "${pick.title}, ${pick.sub}" },
     ) {
-        Cover(pick.art, 512, Modifier.fillMaxSize(), 16.dp, Ic.Music, 72.dp)
+        MoodArt(pick.mood, Modifier.fillMaxSize())
+        // an artist's own covers, as circles among the shapes
+        pick.faces.forEachIndexed { i, song ->
+            val (side, x, y) = FACES[i]
+            Cover(song, 256, Modifier.offset(x.dp, y.dp).size(side.dp), (side / 2).dp, Ic.Disc, 30.dp)
+        }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .12f), .45f to Color.Transparent, 1f to Color.Black.copy(alpha = .82f))))
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
             Text(pick.kind, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .72f))

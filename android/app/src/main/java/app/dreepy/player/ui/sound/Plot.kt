@@ -11,13 +11,13 @@ import app.dreepy.player.ui.theme.Dreepy
 
 // Drawing bits the two plots share. Positions are in px; `dp` turns the web's sizes into them.
 
-val AxisStyle = TextStyle(color = Dreepy.text2, fontSize = 11.sp, fontFeatureSettings = "tnum")
+val AxisStyle: TextStyle @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = TextStyle(color = Dreepy.text2, fontSize = 11.sp, fontFeatureSettings = "tnum")
 val GridColor = Color(0x33909099)
 
 enum class Anchor { START, MIDDLE, END }
 
 /** `y` is the baseline's middle of the text, as SVG's text has its baseline at y. */
-fun DrawScope.label(m: TextMeasurer, text: String, x: Float, y: Float, anchor: Anchor = Anchor.MIDDLE, style: TextStyle = AxisStyle) {
+fun DrawScope.label(m: TextMeasurer, text: String, x: Float, y: Float, anchor: Anchor = Anchor.MIDDLE, style: TextStyle) {
     val t = m.measure(text, style, maxLines = 1)
     val left = when (anchor) {
         Anchor.START -> x

@@ -74,7 +74,7 @@ fun ListActions(env: Env, songs: () -> List<Song>, count: Int) {
 }
 
 // it floats over the list itself, with nothing behind it to blur: solid
-private val SelectionFill = Color(0xFF2E3D5C)
+private val SelectionFill: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = app.dreepy.player.ui.theme.Dreepy.rowSelected
 
 /** What to do with the picked songs. */
 @Composable

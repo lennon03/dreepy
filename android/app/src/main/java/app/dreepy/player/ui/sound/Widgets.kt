@@ -97,7 +97,7 @@ import androidx.compose.ui.geometry.Size
 
 /** The volume groups' colours, in order (web util.SERIES); the fixed filters are blue. */
 val SERIES = listOf(0xFFD9A066, 0xFF7FB8C4, 0xFFB795C9, 0xFFCF8080, 0xFF93B58A, 0xFFC9BD78, 0xFF8F97CF, 0xFFA8A29A).map { Color(it) }
-fun groupColor(i: Int): Color = if (i < 0) Dreepy.textOff else SERIES[i % SERIES.size]
+fun groupColor(i: Int): Color = if (i < 0) Color(0xFF8A8A94) else SERIES[i % SERIES.size]
 
 private val CAP_COLOR = Color(0xFFB9777A)
 private val MARK_COLORS = listOf(0xFF6F93A8, 0xFF7FA58C, 0xFFBFA26F, 0xFF8A8FB5, 0xFFB08FA8).map { Color(it) }
@@ -234,9 +234,10 @@ fun NumberField(
         if (n == null || !n.isFinite()) text = shown else if (text != shown) commit(n)
     }
     // one box: less, the number, more
+    val well = Dreepy.bg3
     val box = if (stepper) Modifier.drawBehind {
         val edge = 4.dp.toPx() // pressed, it is as tall as anything else; shown, as a button
-        drawRoundRect(Dreepy.bg3, Offset(0f, edge), Size(size.width, size.height - 2 * edge), CornerRadius(KIT_CORNER.toPx()))
+        drawRoundRect(well, Offset(0f, edge), Size(size.width, size.height - 2 * edge), CornerRadius(KIT_CORNER.toPx()))
     } else Modifier
     Row(box, verticalAlignment = Alignment.CenterVertically) {
         if (stepper) StepButton(false, "Lower $label", enabled && value > range.start) { commit(round(value - step)) }

@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
+import app.dreepy.player.ui.theme.Recolour
+import app.dreepy.player.ui.theme.LocalPalette
+import app.dreepy.player.ui.common.LocalGround
+import app.dreepy.player.ui.common.rememberCoverPalette
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
@@ -180,9 +186,15 @@ private fun Detail(
     }
     val image = rememberCover(art, 96)
     val tint = remember(image) { image?.let(::tintOf) }
+    val mood = rememberCoverPalette(art)
+    val light = LocalPalette.current.light
+    val ground = rememberUpdatedState(mood?.frame ?: Color.Transparent)
+    Recolour(mood ?: LocalPalette.current) {
+    CompositionLocalProvider(LocalGround provides if (mood != null) ground else LocalGround.current) {
     Column(
         Modifier.fillMaxSize().drawBehind {
-            if (tint != null) drawRect(Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0f)), endY = size.height * .75f))
+            if (mood != null) drawRect(mood.frame)
+            else if (tint != null) drawRect(Brush.verticalGradient(listOf(tint.copy(alpha = if (light) .18f else 1f), tint.copy(alpha = 0f)), endY = size.height * .75f))
         }.statusBarsPadding(),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -205,23 +217,23 @@ private fun Detail(
                 val align = if (wide) Alignment.Start else Alignment.CenterHorizontally
                 Column(place.then(rise).fillMaxWidth(), horizontalAlignment = align) {
                     val text = if (wide) TextAlign.Start else TextAlign.Center
-                    Text(type, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .55f))
+                    Text(type, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.text2)
                     Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = text, maxLines = if (wide) 2 else 3, overflow = TextOverflow.Ellipsis)
                     by?.invoke()
-                    Text(meta, fontSize = 13.sp, color = Color.White.copy(alpha = .55f), textAlign = text)
+                    Text(meta, fontSize = 13.sp, color = Dreepy.text2, textAlign = text)
                     Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         RoundAction(Ic.ArrowsShuffle, "Shuffle", tracks.isNotEmpty()) { env.act.shuffle(tracks) }
                         val source = pressSource()
                         Row(
-                            Modifier.height(48.dp).widthIn(min = 164.dp).alpha(if (tracks.isNotEmpty()) 1f else .45f).press(source, .97f).clip(RoundedCornerShape(24.dp)).background(Color.White)
+                            Modifier.height(48.dp).widthIn(min = 164.dp).alpha(if (tracks.isNotEmpty()) 1f else .45f).press(source, .97f).clip(RoundedCornerShape(24.dp)).background(Dreepy.ink)
                                 .clickable(source, LocalIndication.current, enabled = tracks.isNotEmpty(), role = Role.Button) { if (current) env.act.player.toggle() else env.act.play(tracks) }
                                 .semantics(mergeDescendants = true) { contentDescription = if (on) "Pause" else "Play" },
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(if (on) Ic.PlayerPause else Ic.PlayerPlay, size = 18.dp, color = Color(0xFF111113))
-                            Text(if (on) "Pause" else "Play", color = Color(0xFF111113), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(if (on) Ic.PlayerPause else Ic.PlayerPlay, size = 18.dp, color = Dreepy.frame)
+                            Text(if (on) "Pause" else "Play", color = Dreepy.frame, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        RoundAction(Ic.Check, "Select", tracks.isNotEmpty(), if (nav.selected != null) Dreepy.lit else Color.White) { nav.toggleSelecting() }
+                        RoundAction(Ic.Check, "Select", tracks.isNotEmpty(), if (nav.selected != null) Dreepy.lit else Dreepy.ink) { nav.toggleSelecting() }
                     }
                 }
             }
@@ -240,6 +252,8 @@ private fun Detail(
                 } else Spacer(Modifier.height(16.dp))
             }
         }, footer = footer)
+    }
+    }
     }
 }
 
@@ -282,10 +296,10 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
 
 /** A round button beside a page's Play. */
 @Composable
-private fun RoundAction(icon: Ic, label: String, enabled: Boolean, ink: Color = Color.White, onClick: () -> Unit) {
+private fun RoundAction(icon: Ic, label: String, enabled: Boolean, ink: Color = Dreepy.ink, onClick: () -> Unit) {
     val source = pressSource()
     Box(
-        Modifier.size(48.dp).alpha(if (enabled) 1f else .45f).press(source, .9f).clip(CircleShape).background(Color.White.copy(alpha = .14f))
+        Modifier.size(48.dp).alpha(if (enabled) 1f else .45f).press(source, .9f).clip(CircleShape).background(Dreepy.ink.copy(alpha = .14f))
             .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, size = 20.dp, color = ink) }
@@ -386,4 +400,11 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
         }
         }
     }
+}
+
+/** The picture whose colour a page takes, for what floats over it. */
+fun pageArt(env: Env, page: Page?): Song? = when (page) {
+    is Page.Album -> env.data.albumByKey[page.key]?.artSong
+    is Page.Playlist -> env.data.playlists.firstOrNull { it.id == page.id }?.songIds?.firstNotNullOfOrNull { env.data.songById[it]?.takeIf { s -> s.hasArt } }
+    else -> null
 }

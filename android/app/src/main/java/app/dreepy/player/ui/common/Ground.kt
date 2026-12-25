@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.common
 
+import androidx.compose.ui.graphics.compositeOver
+import app.dreepy.player.ui.theme.LocalPalette
+import app.dreepy.player.ui.theme.Dreepy
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -26,12 +29,14 @@ fun Modifier.ground(): Modifier {
 /** The ground for a song; `on`: the tint is asked for. */
 @Composable
 fun rememberGround(song: Song?, on: Boolean): State<Color> {
+    val plain = Dreepy.frame
+    val light = LocalPalette.current.light
     val image = rememberCover(song.takeIf { on }, 96)
     // while the next song's cover is being read, the last colour stays
-    val last = remember { arrayOf(Color.Black) }
+    val last = remember(plain) { arrayOf(plain) }
     last[0] = when {
-        !on || song == null || !song.hasArt -> Color.Black
-        image != null -> remember(image) { tintOf(image) }
+        !on || song == null || !song.hasArt -> plain
+        image != null -> remember(image, plain) { tintOf(image).let { if (light) it.copy(alpha = .14f).compositeOver(plain) else it } }
         else -> last[0]
     }
     return animateColorAsState(last[0], tween(ms(400, Anim.SONG)), label = "ground")

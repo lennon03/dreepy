@@ -417,7 +417,7 @@ private fun Letters(letters: List<Letter>, state: LazyGridState, head: Int, modi
     }
 }
 
-private val Color4 = Dreepy.lit
+private val Color4: androidx.compose.ui.graphics.Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = Dreepy.lit
 
 /** A handle at the right edge of a long list: drag it to run through the list, a bubble says where. */
 @Composable

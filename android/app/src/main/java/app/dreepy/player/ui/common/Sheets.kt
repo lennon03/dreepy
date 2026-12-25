@@ -228,7 +228,7 @@ private fun MenuSheet(nav: Nav) {
         var armed by remember(menu) { mutableStateOf<MenuItem?>(null) }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             for (item in menu) {
-                if (item == null) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = Color.White.copy(alpha = .08f))
+                if (item == null) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = Dreepy.ink.copy(alpha = .08f))
                 else if (item.head != null) Head(item.head)
                 else PickRow(
                     if (armed === item) item.confirm!! else item.label,

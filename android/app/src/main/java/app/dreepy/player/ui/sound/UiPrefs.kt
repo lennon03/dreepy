@@ -8,12 +8,39 @@ import app.dreepy.player.ui.common.Anim
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+enum class ThemeMode(val label: String) { DARK("Dark"), LIGHT("Light"), SYSTEM("As the phone") }
+
+/** The three grounds of Now Playing: the cover's colours, the cover itself over them, or nearly black. */
+enum class BackStyle(val label: String) { COLOUR("Colour"), COVER("Full cover"), DARK("Dark") }
+
 /**
  * The look of the player, set on the Sound page and read by the main screens (web/android/shell/SoundRows.svelte), and
  * whether lyrics may be looked up online. Compose state: reading it recomposes on change.
  */
 class UiPrefs private constructor(private val prefs: SharedPreferences) {
-    private var backdropState by mutableStateOf(prefs.getBoolean("backdrop", true))
+    private var backState by mutableStateOf(
+        BackStyle.entries.firstOrNull { it.name == prefs.getString("backStyle", null) }
+            ?: if (prefs.getBoolean("backdrop", true)) BackStyle.COLOUR else BackStyle.DARK,
+    )
+    private var lightState by mutableStateOf(prefs.getFloat("backLight", .5f))
+    private var lookState by mutableStateOf(ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.DARK)
+    private var fineState by mutableStateOf(prefs.getBoolean("fineType", true))
+    private var takeState by mutableStateOf(prefs.getBoolean("coverTheme", true))
+    var theme: ThemeMode
+        get() = lookState
+        set(v) { lookState = v; prefs.edit().putString("theme", v.name).apply() }
+    /** Smaller, thinner type. */
+    var fineType: Boolean
+        get() = fineState
+        set(v) { fineState = v; prefs.edit().putBoolean("fineType", v).apply() }
+    /** An album's page takes its cover's colour all over. */
+    var coverTheme: Boolean
+        get() = takeState
+        set(v) { takeState = v; prefs.edit().putBoolean("coverTheme", v).apply() }
+    private var accentState by mutableStateOf(prefs.getInt("accent", app.dreepy.player.ui.theme.BLUE))
+    var accent: Int
+        get() = accentState
+        set(v) { accentState = v; prefs.edit().putInt("accent", v).apply() }
     private var barsState by mutableStateOf(prefs.getString("seek", "line") != "line")
     private var solidState by mutableStateOf(prefs.getBoolean("solid", false))
     private var fastState by mutableStateOf(prefs.getBoolean("fast", false))
@@ -21,8 +48,16 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
 
     /** Album art in the background. */
     var backdrop: Boolean
-        get() = backdropState
-        set(v) { backdropState = v; prefs.edit().putBoolean("backdrop", v).apply() }
+        get() = backStyle != BackStyle.DARK
+        set(v) { backStyle = if (!v) BackStyle.DARK else if (backStyle == BackStyle.DARK) BackStyle.COLOUR else backStyle }
+    /** What lies behind Now Playing. */
+    var backStyle: BackStyle
+        get() = backState
+        set(v) { backState = v; prefs.edit().putString("backStyle", v.name).apply() }
+    /** How light that background is, 0 to 1; .5 as it was made. */
+    var backLight: Float
+        get() = lightState
+        set(v) { lightState = v; prefs.edit().putFloat("backLight", v).apply() }
     /** The seek bar shows loudness bars; false = a thin line. */
     var seekBars: Boolean
         get() = barsState
@@ -69,6 +104,7 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
 
     private var looseState by mutableStateOf(prefs.getFloat("volumeLoose", .5f))
     private var fadeCloseState by mutableStateOf(prefs.getBoolean("closeFade", false))
+    private var badgeState by mutableStateOf(prefs.getBoolean("badgeOutput", false))
     private var homeState by mutableStateOf(prefs.getBoolean("homeFirst", true))
     private var artistState by mutableStateOf(prefs.getBoolean("artistWeb", true))
     /** How far a flick of the volume slider glides on: 0 it stops with the finger. */
@@ -79,6 +115,10 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
     var closeFade: Boolean
         get() = fadeCloseState
         set(v) { fadeCloseState = v; prefs.edit().putBoolean("closeFade", v).apply() }
+    /** The badge under the seek bar names where the sound goes; false: what the file is. */
+    var badgeOutput: Boolean
+        get() = badgeState
+        set(v) { badgeState = v; prefs.edit().putBoolean("badgeOutput", v).apply() }
     /** The app opens on Home; false: on the library. */
     var homeFirst: Boolean
         get() = homeState

@@ -1,5 +1,18 @@
 package app.dreepy.player.ui.sound
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
+import app.dreepy.player.ui.theme.ACCENTS
 import app.dreepy.player.ui.common.roomFor
 import androidx.compose.ui.unit.sp
 import app.dreepy.player.ui.common.Ic
@@ -48,7 +61,27 @@ import androidx.compose.ui.semantics.Role
 fun LookPage(go: (Page) -> Unit) {
     val ui = UiPrefs.of(LocalContext.current)
     Card {
-        SwitchRow("Album art behind the player", ui.backdrop, { ui.backdrop = it })
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Theme", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Segments(ThemeMode.entries.map { it to it.label }, ui.theme, { ui.theme = it })
+        }
+        Divider()
+        AccentPicker(ui)
+        Divider()
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Type", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Segments(listOf(true to "Fine", false to "Bold"), ui.fineType, { ui.fineType = it })
+        }
+        Divider()
+        SwitchRow("Album pages in the cover's colour", ui.coverTheme, { ui.coverTheme = it })
+    }
+    Card(Modifier.padding(top = 12.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Player background", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Segments(BackStyle.entries.map { it to it.label }, ui.backStyle, { ui.backStyle = it })
+            Text("Background light", style = MaterialTheme.typography.bodySmall)
+            ValueSlider("Background light", ui.backLight.toDouble(), 0.0..1.0, { ui.backLight = it.toFloat() }, text = "${(ui.backLight * 100).toInt()}%")
+        }
         Divider()
         SwitchRow("Album colour behind the library", ui.tint, { ui.tint = it })
         Divider()
@@ -78,5 +111,46 @@ fun LookPage(go: (Page) -> Unit) {
         SwitchRow("Fast animations", ui.fastAnimations, { ui.fastAnimations = it })
         Divider()
         NavRow("Animations") { go(Page.ANIMATIONS) }
+    }
+}
+
+private fun hexOf(colour: Int) = "%06X".format(colour and 0xFFFFFF)
+
+/** The accent: the ones offered, or any colour by its hex code. */
+@Composable
+private fun AccentPicker(ui: UiPrefs) {
+    var typed by remember(ui.accent) { mutableStateOf(hexOf(ui.accent)) }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Accent colour", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (colour in ACCENTS) {
+                val on = ui.accent == colour
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).selectable(on, role = Role.RadioButton) { ui.accent = colour }
+                        .semantics { contentDescription = "Accent #${hexOf(colour)}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(34.dp).border(2.dp, if (on) Dreepy.text else Color.Transparent, CircleShape).padding(5.dp).clip(CircleShape).background(Color(colour)))
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(Dreepy.bg2).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("#", color = Dreepy.textOff)
+            BasicTextField(
+                typed,
+                { text ->
+                    // a pasted code may bring its own # or spaces
+                    typed = text.filter { it.isDigit() || it.uppercaseChar() in 'A'..'F' }.take(6).uppercase()
+                    if (typed.length == 6) ui.accent = 0xFF000000.toInt() or typed.toInt(16)
+                },
+                Modifier.weight(1f).semantics { contentDescription = "Accent hex code" },
+                singleLine = true, textStyle = TextStyle(color = Dreepy.text, fontSize = 15.sp), cursorBrush = SolidColor(Dreepy.lit),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+            )
+            Box(Modifier.size(22.dp).clip(CircleShape).background(Color(ui.accent)))
+        }
     }
 }

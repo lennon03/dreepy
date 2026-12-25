@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.sound.BackStyle
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
 import app.dreepy.player.ui.common.Anim
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
@@ -52,17 +56,16 @@ fun tintOf(image: ImageBitmap): Color {
 
 /** The cover, blown up until only its colours are left, under a shade. A tiny picture drawn large: nothing to redraw. */
 @Composable
-fun Backdrop(song: Song?, on: Boolean, modifier: Modifier = Modifier) {
-    val image = rememberCover(song.takeIf { on }, 96)
+fun Backdrop(song: Song?, style: BackStyle, light: Float, modifier: Modifier = Modifier) {
+    val image = rememberCover(song, 96)
     val soft = remember(image) { image?.let(::softened) }
+    // how much of the shade there is: as made in the middle of the slider
+    val shade = 1.7f - 1.4f * light
+    fun dim(a: Float) = Color.Black.copy(alpha = (a * shade).coerceIn(0f, .96f))
     Crossfade(soft, modifier, animationSpec = tween(ms(160, Anim.SONG)), label = "backdrop") { picture ->
         Canvas(Modifier.fillMaxSize()) {
-            if (!on) {
-                drawRect(Color(0xFF121213))
-                return@Canvas
-            }
             if (picture == null) {
-                drawRect(Brush.verticalGradient(PLAIN))
+                drawRect(if (style == BackStyle.DARK) Brush.verticalGradient(listOf(Color(0xFF121213), Color(0xFF121213))) else Brush.verticalGradient(PLAIN))
                 return@Canvas
             }
             // larger than the screen, so that the edges' own colours do not sit at the edges
@@ -71,7 +74,31 @@ fun Backdrop(song: Song?, on: Boolean, modifier: Modifier = Modifier) {
                 picture, dstOffset = IntOffset(((size.width - side) / 2).toInt(), ((size.height - side) / 2).toInt()),
                 dstSize = IntSize(side.toInt(), side.toInt()), filterQuality = FilterQuality.High,
             )
-            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .22f), .55f to Color.Black.copy(alpha = .38f), 1f to Color.Black.copy(alpha = .55f)))
+            drawRect(
+                if (style == BackStyle.DARK) Brush.verticalGradient(0f to dim(.7f), 1f to dim(.9f))
+                else Brush.verticalGradient(0f to dim(.22f), .55f to dim(.38f), 1f to dim(.55f)),
+            )
+        }
+    }
+}
+
+/** The cover itself over the top of the screen, running out into the colours under the controls. */
+@Composable
+fun FullCover(song: Song?, modifier: Modifier = Modifier) {
+    val image = rememberCover(song, 1024)
+    Crossfade(image, modifier, animationSpec = tween(ms(160, Anim.SONG)), label = "cover ground") { picture ->
+        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            if (picture == null) return@Canvas
+            val high = min(size.height * .66f, size.width * 1.4f)
+            // cut to fill, about its middle
+            val k = max(size.width / picture.width, high / picture.height)
+            val w = (size.width / k).toInt().coerceIn(1, picture.width)
+            val h = (high / k).toInt().coerceIn(1, picture.height)
+            drawImage(
+                picture, srcOffset = IntOffset((picture.width - w) / 2, (picture.height - h) / 2), srcSize = IntSize(w, h),
+                dstSize = IntSize(size.width.toInt(), high.toInt()), filterQuality = FilterQuality.High,
+            )
+            drawRect(Brush.verticalGradient(.62f to Color.Black, 1f to Color.Transparent, startY = 0f, endY = high), blendMode = BlendMode.DstIn)
         }
     }
 }

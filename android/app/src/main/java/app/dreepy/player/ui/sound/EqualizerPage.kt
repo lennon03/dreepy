@@ -205,13 +205,16 @@ private fun EqGraph(now: Now) {
     val eqY = iemY.zip(eq, Double::plus)
     val offY = if (s.fixedEnabled || s.fixedFilters.isEmpty()) null else iemY.zip(response(s.fixedFilters, freqs), Double::plus)
     val added = listOfNotNull("EQ".takeIf { s.fixedEnabled }, "boost".takeIf { offText(s).isEmpty() }).joinToString(" and ")
+    val faint = Dreepy.textOff
+    val strong = Dreepy.text
+    val caution = Dreepy.warn
     val lines = buildList {
-        if (added.isNotEmpty()) add(PlotLine("With $added", eqY, Dreepy.text))
-        add(PlotLine(gearName(s.gear.kind), iemY, Dreepy.textOff, thin = true))
-        offY?.let { add(PlotLine("With the equalizer on", it, Dreepy.warn, dashed = true)) }
-        targetLine(curves, freqs, offset)?.let(::add)
+        if (added.isNotEmpty()) add(PlotLine("With $added", eqY, strong))
+        add(PlotLine(gearName(s.gear.kind), iemY, faint, thin = true))
+        offY?.let { add(PlotLine("With the equalizer on", it, caution, dashed = true)) }
+        targetLine(curves, freqs, offset, faint)?.let(::add)
     }
-    FreqPlot(freqs, lines, if (added.isNotEmpty()) listOf(PlotArea(Dreepy.textOff, iemY, eqY)) else emptyList(), 180.dp)
+    FreqPlot(freqs, lines, if (added.isNotEmpty()) listOf(PlotArea(faint, iemY, eqY)) else emptyList(), 180.dp)
 }
 
 /** A slider standing up: laid out turned a quarter. */

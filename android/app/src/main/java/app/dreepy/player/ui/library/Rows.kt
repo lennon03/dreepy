@@ -67,8 +67,8 @@ import app.dreepy.player.ui.theme.Dreepy
 /** The parts of a cell that travel on their own between two densities. */
 class CellMorph(val cover: Modifier, val words: Modifier)
 
-private val CurrentFill = Color.White.copy(alpha = .08f)
-private val PickedFill = Color(0x336EA8FF)
+private val CurrentFill: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = app.dreepy.player.ui.theme.Dreepy.ink.copy(alpha = .08f)
+private val PickedFill: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = app.dreepy.player.ui.theme.Dreepy.lit.copy(alpha = .2f)
 
 /** A tile's picture, for the page it opens to grow out of. */
 private class Tap(val hero: Hero) {

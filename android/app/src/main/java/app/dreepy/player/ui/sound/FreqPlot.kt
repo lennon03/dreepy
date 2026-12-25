@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.theme.LocalPalette
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +62,8 @@ fun FreqPlot(
     val lo = floor((lo0 - 1) / step) * step
     val hi = ceil((hi0 + 1) / step) * step
     Column {
+        val pal = LocalPalette.current
+        val axis = AxisStyle
         Canvas(
             Modifier.fillMaxWidth().height(height + 40.dp).semantics { contentDescription = "Frequency response" }
                 .pointerInput(freqs) {
@@ -80,17 +83,17 @@ fun FreqPlot(
             var v = ceil(lo / (step * 2)) * step * 2
             while (v <= hi + 1e-6) {
                 drawLine(GridColor, Offset(x0, y(v)), Offset(x0 + w, y(v)))
-                label(measure, if (v < 0) dbTick(v) else trimNumber(v, 1), x0 - 6.dp.toPx(), y(v) + 4.dp.toPx(), Anchor.END)
+                label(measure, if (v < 0) dbTick(v) else trimNumber(v, 1), x0 - 6.dp.toPx(), y(v) + 4.dp.toPx(), Anchor.END, style = axis)
                 v += step * 2
             }
-            label(measure, "dB", x0 - 6.dp.toPx(), top - 6.dp.toPx(), Anchor.END)
+            label(measure, "dB", x0 - 6.dp.toPx(), top - 6.dp.toPx(), Anchor.END, style = axis)
             for (f in listOf(100.0, 1000.0, 10000.0)) drawLine(GridColor, Offset(logX(f, x0, w), top), Offset(logX(f, x0, w), bottom))
             for ((f, t) in listOf(20.0 to "20", 100.0 to "100\u00a0Hz", 1000.0 to "1\u00a0kHz", 10000.0 to "10\u00a0kHz")) {
-                label(measure, t, logX(f, x0, w), bottom + 16.dp.toPx())
+                label(measure, t, logX(f, x0, w), bottom + 16.dp.toPx(), style = axis)
             }
             for (a in areas) drawPath(band(xs, a.from.map(::y), a.to.map(::y)), a.color, alpha = 0.32f)
             for ((name, a, b) in listOf(Triple("Bass", 20.0, 250.0), Triple("Mids", 250.0, 4000.0), Triple("Treble", 4000.0, 20000.0))) {
-                label(measure, name, (logX(a, x0, w) + logX(b, x0, w)) / 2, bottom - 6.dp.toPx(), style = AxisStyle.copy(color = Dreepy.textOff))
+                label(measure, name, (logX(a, x0, w) + logX(b, x0, w)) / 2, bottom - 6.dp.toPx(), style = axis.copy(color = pal.textOff))
             }
             // the first line is drawn last, on top
             for (l in lines.asReversed()) {
@@ -98,7 +101,7 @@ fun FreqPlot(
                 drawPath(polyline(xs, l.ys.map(::y)), l.color, style = Stroke((if (l.thin) 1.5.dp else 2.dp).toPx(), pathEffect = dash))
             }
             hover?.takeIf { it < xs.size }?.let { i ->
-                drawLine(Dreepy.text2, Offset(xs[i], top), Offset(xs[i], bottom))
+                drawLine(pal.text2, Offset(xs[i], top), Offset(xs[i], bottom))
                 for (l in lines) drawCircle(l.color, 4.dp.toPx(), Offset(xs[i], y(l.ys[i])))
             }
         }

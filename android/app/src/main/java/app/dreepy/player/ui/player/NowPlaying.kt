@@ -1,5 +1,10 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.theme.accented
+import app.dreepy.player.ui.theme.Recolour
+import app.dreepy.player.ui.theme.DarkPalette
+import app.dreepy.player.ui.sound.BackStyle
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.draw.drawWithContent
 import app.dreepy.player.ui.common.fadedEnd
 import androidx.compose.foundation.basicMarquee
@@ -142,7 +147,11 @@ fun formatText(song: Song, pure: Boolean, binaural: Boolean): String = listOfNot
  * queue, which take the cover's place in the same page. It follows the finger both ways.
  */
 @Composable
-fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Position, history: List<Song>, volume: PlayerVolume, prefs: UiPrefs) {
+fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Position, history: List<Song>, volume: PlayerVolume, prefs: UiPrefs) =
+    Recolour(DarkPalette.accented(prefs.accent)) { PlayerSheet(env, sheet, state, position, history, volume, prefs) }
+
+@Composable
+private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Position, history: List<Song>, volume: PlayerVolume, prefs: UiPrefs) {
     val t = state.current ?: return
     val nav = env.nav
     val mode = if (nav.queue) "queue" else if (nav.lyrics) "lyrics" else "art"
@@ -236,9 +245,14 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     val rest = remember { Animatable(if (rests && !state.playing) 1f else 0f) }
     val pace = LocalPace.current
     LaunchedEffect(state.playing, rests) { rest.animateTo(if (rests && !state.playing) 1f else 0f, if (state.playing) spring(.7f, 260f / (pace * pace), .002f) else spring(1f, 200f / (pace * pace), .002f)) }
+    // the cover as the whole ground: only upright, and only once the sheet is up and the cover has its own place; until then
+    // the square one travels, and the two trade places
+    val fullCover = prefs.backStyle == BackStyle.COVER && !wide
+    val whole = { if (!fullCover) 0f else ((sheet.p - .8f) / .2f).coerceIn(0f, 1f) * (1f - traded() * 3f).coerceIn(0f, 1f) }
     val bigCover: @Composable (Dp) -> Unit = { side ->
         Box(
             Modifier.fillMaxSize().graphicsLayer {
+                alpha = 1f - whole()
                 val f = sheet.flight
                 // the mini player's cover, where the sheet's own movement leaves it; or the tile's
                 val from = when (f.way) {
@@ -384,13 +398,17 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 ) {
                     // what is being worked out takes the place of what the file is, so that nothing moves
                     val measuring = state.measuring
+                    // a tap trades what the file is for where the sound goes, and back
+                    val toOutput = prefs.badgeOutput && state.output.isNotBlank()
                     Row(
-                        Modifier.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .10f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                        Modifier.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .10f))
+                            .clickable(onClickLabel = if (toOutput) "Show the file type" else "Show the sound output", role = Role.Button, enabled = measuring == null) { prefs.badgeOutput = !toOutput }
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (measuring == null) Icon(Ic.WaveLow, size = 11.dp, color = Color.White.copy(alpha = .62f))
+                        if (measuring == null) Icon(if (toOutput) Ic.Headphones else Ic.WaveLow, size = 11.dp, color = Color.White.copy(alpha = .62f))
                         Text(
-                            if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else formatText(t, state.pure, state.binaural),
+                            if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else if (toOutput) state.output else formatText(t, state.pure, state.binaural),
                             fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .62f), maxLines = 1,
                         )
                     }
@@ -437,11 +455,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                     if (nav.queue) nav.closeQueue() else nav.queue = true
                 }
             }
-            // where the sound goes, under its button and as wide as it needs to be
-            Text(
-                state.output, Modifier.fillMaxWidth().then(fading).clearAndSetSemantics {}.padding(horizontal = 24.dp).padding(bottom = if (short) 8.dp else 14.dp), fontSize = 12.sp,
-                fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = .55f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Spacer(Modifier.height(if (short) 8.dp else 14.dp))
     }
     Box(
         Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat() }
@@ -518,9 +532,10 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             alpha = if (sheet.flight.way == Way.TILE) (sheet.p * 1.5f).coerceIn(0f, 1f) else 1f
         }
         Box(Modifier.fillMaxSize().then(behind).background(Color(0xFF121213)))
-        Backdrop(t, prefs.backdrop, Modifier.fillMaxSize().graphicsLayer {
+        Backdrop(t, prefs.backStyle, prefs.backLight, Modifier.fillMaxSize().graphicsLayer {
             alpha = (sheet.p * if (sheet.flight.way == Way.TILE) 1.5f else 3f).coerceIn(0f, 1f)
         })
+        if (fullCover) FullCover(t, Modifier.fillMaxSize().graphicsLayer { alpha = whole() })
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().sideInsets()) {
             Box(
                 Modifier.align(Alignment.CenterHorizontally).width(96.dp).height(if (short) 18.dp else 28.dp).graphicsLayer { alpha = shown() }

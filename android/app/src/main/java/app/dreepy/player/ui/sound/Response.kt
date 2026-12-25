@@ -57,7 +57,9 @@ fun ResponsePlot(
 ) {
     val curves = rememberGearCurves(s)
     val freqs = remember { logFreqs(200u) }
-    val model = remember(s.slim(), track, level, override, original, curves) {
+    val strong = Dreepy.text
+    val faint = Dreepy.textOff
+    val model = remember(s.slim(), track, level, override, original, curves, strong, faint) {
         fun heard(r: MathResult) = if (original) originalLevel(r) else r
         val res = heard(atLevel(s, track, level, override))
         val fixedRes = heard(atLevel(s.copy(volumeEqEnabled = false), track, level, override))
@@ -68,13 +70,13 @@ fun ResponsePlot(
         val withY = iemY.zip(response(allFilters(res), freqs), Double::plus)
         val withoutY = iemY.zip(response(allFilters(fixedRes), freqs), Double::plus)
         val lines = buildList {
-            if (boosting) add(PlotLine("With boost", withY, Dreepy.text))
-            add(PlotLine("Without", withoutY, Dreepy.textOff, thin = true))
-            targetLine(curves, freqs, offset)?.let(::add)
+            if (boosting) add(PlotLine("With boost", withY, strong))
+            add(PlotLine("Without", withoutY, faint, thin = true))
+            targetLine(curves, freqs, offset, faint)?.let(::add)
         }
         // what each group adds, stacked in its colour; a cut would lay one part over another: then one plain area
         val areas = if (!boosting) emptyList()
-        else if (res.groups.any { it.boostDb < -0.05 }) listOf(PlotArea(Dreepy.textOff, withoutY, withY))
+        else if (res.groups.any { it.boostDb < -0.05 }) listOf(PlotArea(faint, withoutY, withY))
         else {
             var from = withoutY
             res.groups.mapIndexed { i, g ->
@@ -91,9 +93,9 @@ fun ResponsePlot(
     FreqPlot(freqs, model.first, model.second, height, model.third)
 }
 
-fun targetLine(c: GearCurves, freqs: List<Double>, offset: Double): PlotLine? {
+fun targetLine(c: GearCurves, freqs: List<Double>, offset: Double, color: androidx.compose.ui.graphics.Color): PlotLine? {
     val iem = c.iem ?: return null
     val target = c.target ?: return null
     val shift = targetShift(iem.points, target.points)
-    return PlotLine("Target", interpolateCurve(target.points, freqs).map { it + shift + offset }, Dreepy.textOff, dashed = true, thin = true)
+    return PlotLine("Target", interpolateCurve(target.points, freqs).map { it + shift + offset }, color, dashed = true, thin = true)
 }

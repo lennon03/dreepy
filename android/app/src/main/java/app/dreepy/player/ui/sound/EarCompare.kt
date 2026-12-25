@@ -338,6 +338,8 @@ private fun SimpleGraph(
         }
     }
     val yr = dbScale(lines.flatMap { l -> l.second.map { it.second } }) // the boosts set the scale, not how unsure they are
+    val axis = AxisStyle
+    val rule = Dreepy.text2
     Canvas(Modifier.fillMaxWidth().height(220.dp).semantics { contentDescription = "Boost by volume" }) {
         val left = 34.dp.toPx()
         val top = 18.dp.toPx()
@@ -348,12 +350,12 @@ private fun SimpleGraph(
         var v = yr.low
         while (v <= yr.top + 1e-6) {
             drawLine(GridColor, Offset(left, y(v)), Offset(left + w, y(v)))
-            label(measure, dbTick(v), left - 6.dp.toPx(), y(v) + 4.dp.toPx(), Anchor.END)
+            label(measure, dbTick(v), left - 6.dp.toPx(), y(v) + 4.dp.toPx(), Anchor.END, axis)
             v += yr.step
         }
-        for (p in listOf(0, 50, 100)) label(measure, "$p%", min(x(p.toDouble()), size.width - 14.dp.toPx()), top + h + 17.dp.toPx())
+        for (p in listOf(0, 50, 100)) label(measure, "$p%", min(x(p.toDouble()), size.width - 14.dp.toPx()), top + h + 17.dp.toPx(), style = axis)
         val px = x(now.scale.pct(shown).coerceIn(0.0, 100.0))
-        drawLine(Dreepy.text2, Offset(px, top), Offset(px, top + h))
+        drawLine(rule, Offset(px, top), Offset(px, top + h))
         val xs = (0..n).map { x(100.0 * it / n) }
         for ((id, ys) in lines) {
             val color = groupColor(s.groups.indexOfFirst { it.id == id })

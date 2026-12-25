@@ -277,6 +277,7 @@ private fun Result(graph: AppGraph, now: Now, run: MagicRun) {
 
 @Composable
 private fun Spark(was: List<Double>, isNow: List<Double>, color: androidx.compose.ui.graphics.Color) {
+    val before = Dreepy.textOff
     Canvas(Modifier.size(84.dp, 36.dp)) {
         val all = was + isNow
         val span = max(1.0, all.maxOfOrNull { abs(it) } ?: 1.0)
@@ -285,7 +286,7 @@ private fun Spark(was: List<Double>, isNow: List<Double>, color: androidx.compos
             ys.indices.map { it * size.width / (ys.size - 1) },
             ys.map { (if (below) size.height / 2 - (it / span) * (size.height / 2 - 1) else size.height - 1 - (it / span) * (size.height - 2)).toFloat() },
         )
-        if (was.size > 1) drawPath(path(was), Dreepy.textOff, style = Stroke(1.75.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
+        if (was.size > 1) drawPath(path(was), before, style = Stroke(1.75.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
         if (isNow.size > 1) drawPath(path(isNow), color, style = Stroke(1.75.dp.toPx()))
     }
 }

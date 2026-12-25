@@ -88,14 +88,15 @@ private fun Line(name: String, value: String, from: Double, to: Double, bar: Boo
     val weight = if (end) FontWeight.Medium else FontWeight.Normal
     Row(Modifier.fillMaxWidth().height(26.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall, color = color, fontWeight = weight)
+        val faint = Dreepy.textOff
         Canvas(Modifier.weight(1f).height(26.dp)) {
             val mid = size.height / 2
             val zero = part(0.0) * size.width
-            drawLine(Dreepy.textOff, Offset(zero, 0f), Offset(zero, size.height), 1.dp.toPx())
+            drawLine(faint, Offset(zero, 0f), Offset(zero, size.height), 1.dp.toPx())
             if (bar) {
                 val a = part(min(from, to)) * size.width
                 val w = max(0f, abs(part(to) - part(from)) * size.width)
-                drawRect(Dreepy.textOff, Offset(a, mid - 1.dp.toPx()), Size(w, 2.dp.toPx()))
+                drawRect(faint, Offset(a, mid - 1.dp.toPx()), Size(w, 2.dp.toPx()))
             }
             drawCircle(color, (if (end) 4.5 else 3.5).dp.toPx(), Offset(part(to) * size.width, mid))
         }

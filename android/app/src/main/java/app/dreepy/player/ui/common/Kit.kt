@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.common
 
+import app.dreepy.player.ui.theme.LocalPalette
 import androidx.compose.ui.unit.em
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
@@ -157,12 +158,15 @@ fun Switch(checked: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modifier 
     }
     val pressing = if (onChange == null) Modifier
     else Modifier.minimumInteractiveComponentSize().toggleable(checked, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, enabled, Role.Switch, onChange)
+    val onTrack = Dreepy.toggled
+    val offTrack = if (LocalPalette.current.light) Color(0xFFD1D1D8) else OffTrack
+    val offKnob = if (LocalPalette.current.light) Color.White else OffKnob
     Box(
         modifier.then(pressing).size(46.dp, 28.dp).alpha(if (enabled) 1f else .45f).drawBehind {
             val v = at.value
             val r = size.height / 2
-            drawRoundRect(lerp(OffTrack, Dreepy.toggled, v.coerceIn(0f, 1f)), cornerRadius = CornerRadius(r))
-            drawCircle(lerp(OffKnob, Color.White, v.coerceIn(0f, 1f)), r - 3.dp.toPx(), Offset(r + (size.width - 2 * r) * v, r))
+            drawRoundRect(lerp(offTrack, onTrack, v.coerceIn(0f, 1f)), cornerRadius = CornerRadius(r))
+            drawCircle(lerp(offKnob, Color.White, v.coerceIn(0f, 1f)), r - 3.dp.toPx(), Offset(r + (size.width - 2 * r) * v, r))
         },
     )
 }
@@ -201,6 +205,8 @@ fun Slider(
             finished?.invoke()
         }
     }
+    val rest = if (LocalPalette.current.light) Color(0xFFD1D1D8) else OffTrack
+    val knob = if (LocalPalette.current.light) Color(0xFF3A3B42) else Color.White
     Box(
         modifier.fillMaxWidth().heightIn(min = 44.dp).semantics {
             progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange)
@@ -211,9 +217,9 @@ fun Slider(
             val y = size.height / 2
             val x = r + ((value - valueRange.start) / span).coerceIn(0f, 1f) * (size.width - 2 * r)
             // the ends of the track reach as far as the knob does
-            drawRoundRect(OffTrack, Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2))
+            drawRoundRect(rest, Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2))
             drawRoundRect(color, Offset(0f, y - h / 2), Size(x, h), CornerRadius(h / 2))
-            drawCircle(Color.White, r, Offset(x, y))
+            drawCircle(knob, r, Offset(x, y))
         },
     )
 }
@@ -228,15 +234,17 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Uni
     val moves = LocalMotion.current[Anim.SWITCHES]
     val pace = LocalPace.current
     LaunchedEffect(index, moves) { if (moves && index >= 0 && at.value >= 0) at.animateTo(index.toFloat(), snapSpring(pace, .002f)) else at.snapTo(index.toFloat()) }
+    val well = Dreepy.bg2
+    val mark = Dreepy.primary
     Row(
         modifier.fillMaxWidth().selectableGroup().drawBehind {
             val edge = 3.dp.toPx()
             val top = 3.dp.toPx() // what is pressed is taller than what shows
             val h = size.height - 2 * top
-            drawRoundRect(Dreepy.bg2, Offset(0f, top), Size(size.width, h), CornerRadius(KIT_CORNER.toPx()))
+            drawRoundRect(well, Offset(0f, top), Size(size.width, h), CornerRadius(KIT_CORNER.toPx()))
             val one = (size.width - 2 * edge) / options.size
             if (at.value >= 0f) drawRoundRect(
-                Dreepy.primary, Offset(edge + one * at.value, top + edge), Size(one, h - 2 * edge), CornerRadius(KIT_CORNER.toPx() - edge),
+                mark, Offset(edge + one * at.value, top + edge), Size(one, h - 2 * edge), CornerRadius(KIT_CORNER.toPx() - edge),
             )
         }.padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -263,7 +271,7 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Uni
 @Composable
 fun DropList(open: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) = DropdownMenu(
     open, onClose, shape = RoundedCornerShape(14.dp), containerColor = Dreepy.bg2, tonalElevation = 0.dp,
-    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .08f)),
+    border = androidx.compose.foundation.BorderStroke(1.dp, Dreepy.ink.copy(alpha = .08f)),
 ) { content() }
 
 @Composable
@@ -303,7 +311,7 @@ fun <T> Pick(
         }
         DropList(open, { open = false }) {
             options.forEach { (id, name) -> DropItem(name, { open = false; onPick(id) }, checked = id == selected) }
-            if (extra.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = .08f))
+            if (extra.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Dreepy.ink.copy(alpha = .08f))
             extra.forEach { (name, run) -> DropItem(name, { open = false; run?.invoke() }, enabled = run != null) }
         }
     }
@@ -364,7 +372,7 @@ fun Dialog(title: String, onClose: () -> Unit, buttons: @Composable RowScope.() 
     androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         androidx.compose.foundation.layout.Column(
             Modifier.padding(horizontal = 28.dp).widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Dreepy.elev)
-                .border(1.dp, Color.White.copy(alpha = .08f), RoundedCornerShape(18.dp)).padding(20.dp),
+                .border(1.dp, Dreepy.ink.copy(alpha = .08f), RoundedCornerShape(18.dp)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             CompositionLocalProvider(LocalContentColor provides Dreepy.text) {

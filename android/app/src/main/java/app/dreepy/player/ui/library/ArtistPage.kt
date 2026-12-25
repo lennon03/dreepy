@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.library
 
+import app.dreepy.player.ui.theme.accented
+import app.dreepy.player.ui.theme.Recolour
+import app.dreepy.player.ui.theme.DarkPalette
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -78,7 +81,10 @@ import app.dreepy.player.ui.theme.Dreepy
  * takes the picture's colour.
  */
 @Composable
-fun ArtistPage(env: Env, a: Artist, currentId: Long?, playing: Boolean) {
+fun ArtistPage(env: Env, a: Artist, currentId: Long?, playing: Boolean) = Recolour(DarkPalette.accented(UiPrefs.of(LocalContext.current).accent)) { ArtistSheet(env, a, currentId, playing) }
+
+@Composable
+private fun ArtistSheet(env: Env, a: Artist, currentId: Long?, playing: Boolean) {
     val nav = env.nav
     val online = UiPrefs.of(LocalContext.current).artistWeb
     val banner = rememberBanner(a.name, online) ?: rememberCover(a.artSong, 1024)
