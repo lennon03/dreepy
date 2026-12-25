@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Shape
+import app.dreepy.player.ui.common.LocalGround
+import app.dreepy.player.ui.sound.UiPrefs
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.layout
 import app.dreepy.player.ui.common.roomFor
@@ -185,6 +189,14 @@ private fun hereOf(nav: Nav) = when {
     else -> "library"
 }
 
+/** What the bottom bar lies on: glass, or, if so chosen, the page's own colour, so that only the icons stand out. */
+@Composable
+private fun Modifier.barSurface(shape: Shape): Modifier {
+    if (!UiPrefs.of(LocalContext.current).solidBar) return glass(shape)
+    val ground = LocalGround.current
+    return clip(shape).drawBehind { drawRect(ground.value) }
+}
+
 private class TabOf(val id: String, val label: String, val icon: Ic)
 
 private val TABS = listOf(
@@ -232,7 +244,7 @@ fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier, shrink:
     // folding, the bar closes in on the tab one is on: that icon slides to the middle of the round button, the others go out
     val there = TABS.firstOrNull { it.id == here }?.id ?: TABS[0].id
     val open = remember { intArrayOf(0) }
-    Box(modifier.glass(RoundedCornerShape(30.dp)).height(TAB_BAR)) {
+    Box(modifier.barSurface(RoundedCornerShape(30.dp)).height(TAB_BAR)) {
         Row(
             Modifier
                 // the row keeps its open width, whatever is left of the bar
@@ -309,7 +321,7 @@ fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier, shrink:
 fun SearchButton(env: Env, modifier: Modifier = Modifier) {
     val on = hereOf(env.nav) == "search"
     Box(
-        modifier.size(TAB_BAR).glass(CircleShape).clickable(role = Role.Button) { env.nav.openSearch() }
+        modifier.size(TAB_BAR).barSurface(CircleShape).clickable(role = Role.Button) { env.nav.openSearch() }
             .semantics { contentDescription = "Search"; selected = on },
         contentAlignment = Alignment.Center,
     ) { Icon(Ic.Search, size = 25.dp, color = if (on) TabLit else Dreepy.text) }

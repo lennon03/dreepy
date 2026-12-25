@@ -26,6 +26,11 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
     private var lightState by mutableStateOf(prefs.getFloat("backLight", .5f))
     private var lookState by mutableStateOf(ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.DARK)
     private var fineState by mutableStateOf(prefs.getBoolean("fineType", true))
+    private var solidBarState by mutableStateOf(prefs.getBoolean("solidBar", false))
+    /** The bottom bar in the page's own colour instead of glass. */
+    var solidBar: Boolean
+        get() = solidBarState
+        set(v) { solidBarState = v; prefs.edit().putBoolean("solidBar", v).apply() }
     private var takeState by mutableStateOf(prefs.getBoolean("coverTheme", true))
     var theme: ThemeMode
         get() = lookState
