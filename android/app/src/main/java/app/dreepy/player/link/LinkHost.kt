@@ -2,12 +2,16 @@ package app.dreepy.player.link
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import app.dreepy.player.library.Library
 import app.dreepy.player.playback.LibraryMode
 import app.dreepy.player.playback.Player
 import app.dreepy.player.sound.SoundStore
+import app.dreepy.player.sync.SafTree
+import app.dreepy.player.wishlist.RemoteWishlist
+import java.io.File
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -35,6 +39,8 @@ data class LinkState(
     val address: String = "",
     /** What last happened that is worth saying. */
     val message: String? = null,
+    /** The library folder that new songs from a computer go into; 0: none are taken. */
+    val receiveFolder: Long = 0,
 )
 
 /**
@@ -45,14 +51,18 @@ data class LinkState(
 class LinkHost(
     private val context: Context,
     private val scope: CoroutineScope,
-    library: Library,
+    private val library: Library,
     player: Player,
     sound: SoundStore,
     libraryMode: LibraryMode,
+    wishlist: RemoteWishlist,
 ) {
     private val store by lazy { LinkStore(context) }
     private val app by lazy {
-        LinkApp(library, player, sound.remote(), libraryMode.state, store, Dispatchers.Main, answered = ::answered)
+        LinkApp(
+            library, player, sound.remote(), libraryMode.state, store, Dispatchers.Main, answered = ::answered,
+            wishlist = wishlist, inbox = Inbox(File(context.cacheDir, "inbox"), ::receiveTree, ::arrived),
+        )
     }
     private val flow = MutableStateFlow(LinkState())
     val state: StateFlow<LinkState> = flow
@@ -132,13 +142,35 @@ class LinkHost(
 
     fun clearMessage() = flow.update { it.copy(message = null) }
 
+    /** Where songs from the computer go; 0 switches it off. The screen asks for the permission to write first. */
+    fun setReceiveFolder(folder: Long) {
+        store.receiveFolder = folder
+        refresh()
+    }
+
+    private fun receiveTree(): SafTree? {
+        val folder = library.folders.value.firstOrNull { it.id == store.receiveFolder && !it.single } ?: return null
+        val tree = Uri.parse(folder.uri)
+        val mayWrite = context.contentResolver.persistedUriPermissions.any { it.isWritePermission && it.uri == tree }
+        return if (mayWrite) SafTree(context.contentResolver, tree, true) else null
+    }
+
+    private fun arrived() {
+        val folder = store.receiveFolder
+        scope.launch { library.rescanFolder(folder) }
+        flow.update { it.copy(message = "New songs came from the computer.") }
+    }
+
     private fun answered(ok: Boolean, message: String) {
         flow.update { it.copy(message = message.ifBlank { if (ok) "Playing on the computer" else "The computer could not play it" }) }
     }
 
     private fun refresh() {
         flow.update { s ->
-            s.copy(enabled = store.enabled, computers = store.all().map { PairedComputer(it.first, it.second, app.connected(it.first)) })
+            s.copy(
+                enabled = store.enabled, receiveFolder = store.receiveFolder,
+                computers = store.all().map { PairedComputer(it.first, it.second, app.connected(it.first)) },
+            )
         }
     }
 

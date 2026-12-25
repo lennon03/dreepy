@@ -15,11 +15,14 @@ import app.dreepy.player.playback.UsbLevel
 import app.dreepy.player.playback.song
 import app.dreepy.player.sound.PhoneVolume
 import app.dreepy.player.sound.SoundStore
+import app.dreepy.player.sync.DiskTree
+import app.dreepy.player.wishlist.RemoteWishlist
 import app.dreepy.player.ui.library.FakePlayer
 import java.io.File
 import java.net.InetAddress
 import java.net.Socket
 import java.nio.ByteBuffer
+import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,6 +137,75 @@ class LinkTest {
         val before = sounds.settings.value
         sounds.changeRemote { it.copy(volumeEqEnabled = !it.volumeEqEnabled, boostAmount = 2.0) }
         assertTrue(sounds.louderBy(before, sounds.settings.value) < 0.05)
+    }
+
+    // ---------- songs from the computer, and the wishlist ----------
+
+    private val music = File(dir, "music").apply { mkdirs() }
+    private var taking = true
+    private var rescans = 0
+    private val inbox = Inbox(File(dir, "cache"), { if (taking) DiskTree(music) else null }, { rescans++ })
+    private val wishes = object : RemoteWishlist {
+        override var isOn = true
+        var added = JSONArray()
+        var removed = emptyList<String>()
+        override fun wire() = JSONArray(listOf(JSONObject().put("key", "release:1")))
+        override fun merge(add: JSONArray, remove: List<String>) {
+            added = add
+            removed = remove
+        }
+    }
+    private val full = LinkApp(library, player, sound, mode, store, Dispatchers.Unconfined, pollMs = 10, wishlist = wishes, inbox = inbox)
+
+    private fun send(q: JSONObject) = JSONObject(full.handle(peer.id, q.toString().encodeToByteArray()).decodeToString())
+    private fun begin(path: String, size: Int) = send(op("file.begin").put("path", path).put("size", size))
+    private fun put(at: Int, text: String) =
+        send(op("file.put").put("at", at).put("data", Base64.getEncoder().encodeToString(text.toByteArray())))
+
+    @Test
+    fun aSongArrivesWholeAndReplacesNothing() {
+        store.add(peer)
+        assertTrue(send(op("data")).getBoolean("receive"))
+        assertTrue(begin("A/Al/s.flac", 8).getBoolean("ok"))
+        assertTrue(put(0, "abcd").getBoolean("ok"))
+        assertFalse(File(music, "A/Al/s.flac").exists())
+        assertTrue(put(4, "efgh").getBoolean("ok"))
+        assertTrue(send(op("file.end")).getBoolean("ok"))
+        assertEquals("abcdefgh", File(music, "A/Al/s.flac").readText())
+        assertTrue(send(op("file.done")).getBoolean("ok"))
+        assertEquals(1, rescans)
+        // there already, also in other letters
+        assertTrue(begin("a/al/S.flac", 3).getBoolean("skip"))
+        assertEquals("abcdefgh", File(music, "A/Al/s.flac").readText())
+    }
+
+    @Test
+    fun aBrokenOrStrangeTransferLeavesNothing() {
+        for (bad in listOf("../s.flac", "/etc/s.flac", "A/s.exe", "A/.hidden.flac")) assertFalse(bad, begin(bad, 3).getBoolean("ok"))
+        assertTrue(begin("s.flac", 8).getBoolean("ok"))
+        assertFalse(put(4, "efgh").getBoolean("ok"))
+        assertFalse(send(op("file.end")).getBoolean("ok"))
+        assertTrue(begin("s.flac", 8).getBoolean("ok"))
+        assertTrue(put(0, "abcd").getBoolean("ok"))
+        assertFalse(send(op("file.end")).getBoolean("ok"))
+        assertTrue(music.listFiles()!!.isEmpty())
+        // switched off
+        taking = false
+        assertFalse(begin("s.flac", 3).getBoolean("ok"))
+        assertFalse(send(op("data")).getBoolean("receive"))
+    }
+
+    @Test
+    fun theWishlistIsToldOnlyWhileItIsOn() {
+        store.add(peer)
+        val told = send(op("data")).getJSONObject("wishlist")
+        assertTrue(told.getBoolean("on"))
+        assertEquals(1, told.getJSONArray("items").length())
+        send(op("apply").put("wishAdd", rows(JSONObject().put("key", "track:2"))).put("wishRemove", JSONArray(listOf("release:1"))))
+        assertEquals(1, wishes.added.length())
+        assertEquals(listOf("release:1"), wishes.removed)
+        wishes.isOn = false
+        assertFalse(send(op("data")).getJSONObject("wishlist").has("items"))
     }
 
     // ---------- the server ----------

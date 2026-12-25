@@ -78,6 +78,15 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
              replaced unless you say so.",
         ))
         .child(body)
+        .child(title("Playlist files"))
+        .child(hint(
+            "M3U or M3U8 playlists made elsewhere, such as ones exported from Mornye. Each becomes a playlist of the songs \
+             your library has; one of the same name gets what it lacks. A sync then takes them to the phone.",
+        ))
+        .child(line().child(btn("dreepy-playlists-import", "Import playlists…", |_, cx| {
+            sync::import_playlists(cx)
+        })))
+        .children(sync::imported().map(text))
         .into_any_element()
 }
 

@@ -21,7 +21,7 @@ use crate::{
 use super::{
     ear, equalizer, gear, head, markers, room,
     session::{Confirm, Tab, session},
-    phone, sound, sync, tools, view as view3d,
+    phone, sound, sync, tools, view as view3d, wishlist,
     widgets::{check, column, set_enabled},
 };
 
@@ -92,23 +92,41 @@ impl Render for DreepySettings {
         };
         let tab = session(cx).tab;
 
-        let tabs = segmented_control::<Tab>("dreepy-tabs")
-            .option(Tab::Sound, "Sound")
-            .option(Tab::Gear, "Headphones")
-            .option(Tab::Equalizer, "Equalizer")
-            .option(Tab::Room, "Atmos and room")
-            .option(Tab::Ear, "Set by ear")
-            .option(Tab::Tools, "Tools")
-            .option(Tab::Sync, "Sync")
-            .option(Tab::Head, "Head tracking")
-            .option(Tab::Phone, "Phone")
-            .option(Tab::View, "3D view")
-            .selected(tab)
-            .on_change(|tab, _, cx| {
-                leave(cx);
-                session(cx).tab = *tab;
-                cx.refresh_windows();
-            });
+        // two rows: the labels do not fit side by side
+        let row = |id: &'static str, options: &[(Tab, &'static str)]| {
+            options
+                .iter()
+                .fold(segmented_control::<Tab>(id), |row, (tab, name)| row.option(*tab, *name))
+                .selected(tab)
+                .on_change(|tab, _, cx| {
+                    leave(cx);
+                    session(cx).tab = *tab;
+                    cx.refresh_windows();
+                })
+        };
+        let tabs = column()
+            .gap(px(4.0))
+            .child(row(
+                "dreepy-tabs",
+                &[
+                    (Tab::Sound, "Sound"),
+                    (Tab::Gear, "Headphones"),
+                    (Tab::Equalizer, "Equalizer"),
+                    (Tab::Room, "Atmos and room"),
+                    (Tab::Ear, "Set by ear"),
+                    (Tab::Tools, "Tools"),
+                ],
+            ))
+            .child(row(
+                "dreepy-tabs-more",
+                &[
+                    (Tab::Sync, "Sync"),
+                    (Tab::Head, "Head tracking"),
+                    (Tab::Phone, "Phone"),
+                    (Tab::View, "3D view"),
+                    (Tab::Wishlist, "Wishlist"),
+                ],
+            ));
 
         let body = match tab {
             Tab::Sound => sound::render(&view, window, cx),
@@ -121,6 +139,7 @@ impl Render for DreepySettings {
             Tab::Head => head::render(&view, window, cx),
             Tab::Phone => phone::render(&view, window, cx),
             Tab::View => view3d::render(window, cx),
+            Tab::Wishlist => wishlist::render(window, cx),
         };
         let confirm = session(cx).confirm.clone();
 

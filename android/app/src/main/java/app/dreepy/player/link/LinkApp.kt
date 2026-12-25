@@ -13,6 +13,7 @@ import app.dreepy.player.playback.LibraryModeState
 import app.dreepy.player.playback.Player
 import app.dreepy.player.playback.Gains
 import app.dreepy.player.sound.SoundStore
+import app.dreepy.player.wishlist.RemoteWishlist
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -48,6 +49,9 @@ class LinkApp(
     private val pollMs: Long = 20_000,
     /** The computer answered what the phone asked for. */
     private val answered: (ok: Boolean, message: String) -> Unit = { _, _ -> },
+    private val wishlist: RemoteWishlist? = null,
+    /** Songs the computer sends. */
+    private val inbox: Inbox? = null,
 ) : LinkServer.App {
     private val commands = ConcurrentHashMap<String, LinkedBlockingQueue<JSONObject>>()
     private val seen = ConcurrentHashMap<String, Long>()
@@ -80,6 +84,9 @@ class LinkApp(
         val answer = when (request.getString("op")) {
             // waits on this thread, not on main
             "poll" -> queue(peer).poll(pollMs, TimeUnit.MILLISECONDS) ?: JSONObject()
+            // writing files does not hold up main either
+            "file.begin", "file.put", "file.end" ->
+                inbox?.handle(peer, request) ?: failed("This phone's Dreepy does not know that yet.")
             else -> runBlocking(main) { run(peer, request) }
         }
         seen[peer] = System.nanoTime()
@@ -92,6 +99,7 @@ class LinkApp(
             "hello" -> ok().put("libraryMode", libraryMode.value.enabled)
             "data" -> data(peer)
             "apply" -> apply(peer, q)
+            "file.done" -> ok().also { inbox?.done() }
             "play" -> play(q)
             "pause" -> ok().also { player.pause() }
             "state" -> state()
@@ -131,7 +139,12 @@ class LinkApp(
                 .put("spatial", s.spatial).put("own", maxOf(0, s.plays - store.playsFromAll(s.id)))
                 .put("other", store.playsFrom(peer, s.id)).put("liked", s.id in liked)
         }
-        return ok().put("songs", JSONArray(songs))
+        val out = ok().put("songs", JSONArray(songs)).put("receive", inbox?.ready == true)
+        // off, nothing of the list is told
+        wishlist?.let { w ->
+            out.put("wishlist", JSONObject().put("on", w.isOn).apply { if (w.isOn) put("items", w.wire()) })
+        }
+        return out
     }
 
     private suspend fun apply(peer: String, q: JSONObject): JSONObject {
@@ -160,6 +173,8 @@ class LinkApp(
         if (add.isNotEmpty()) library.toggleLiked(add)
         val remove = q.ids("unlike").filter { it in liked }
         if (remove.isNotEmpty()) library.toggleLiked(remove)
+        val gone = q.optJSONArray("wishRemove")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
+        wishlist?.merge(q.optJSONArray("wishAdd") ?: JSONArray(), gone)
         return ok()
     }
 

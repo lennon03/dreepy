@@ -14,13 +14,16 @@ use std::{
 use dreepy_sync::{
     encode::DEFAULT_KBPS,
     paths::key,
+    playlist_file,
     plan::{Actions, Choice, LIKES, ListOp, Options, Side, SyncList, apply_op, resolve},
     run::{self, Outcome, Progress, Session, Setup},
 };
-use gpui::{App, AsyncApp};
+use gpui::{App, AsyncApp, PathPromptOptions};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tracing::warn;
+
+use super::wishlist;
 
 use crate::{
     library::{
@@ -395,6 +398,91 @@ async fn read_into_library(
     }
 }
 
+// ---------- playlist files ----------
+
+static IMPORTED: Mutex<Option<String>> = Mutex::new(None);
+
+/// What the last import of playlist files came to.
+pub fn imported() -> Option<String> {
+    IMPORTED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Asks for M3U files (Mornye exports them) and makes a playlist of each, of the songs the library has. A playlist of the
+/// same name gets what it lacks; nothing is taken out of one.
+pub fn import_playlists(cx: &mut App) {
+    let picked = cx.prompt_for_paths(PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: true,
+        prompt: Some("Choose playlist files".into()),
+    });
+    let pool = cx.global::<Pool>().0.clone();
+    cx.spawn(async move |cx| {
+        let Ok(Ok(Some(files))) = picked.await else {
+            return;
+        };
+        let task = crate::RUNTIME.spawn(async move { import_files(&pool, &files).await });
+        let (changed, said) = match task.await {
+            Ok(Ok(done)) => done,
+            Ok(Err(e)) => (Vec::new(), format!("The playlists could not be imported: {e:#}")),
+            Err(e) => (Vec::new(), e.to_string()),
+        };
+        *IMPORTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(said);
+        cx.update(|cx| {
+            let tracker = cx.global::<Models>().playlist_tracker.clone();
+            tracker.update(cx, |_, cx| {
+                for id in changed {
+                    cx.emit(PlaylistEvent::PlaylistUpdated(id));
+                }
+            });
+            cx.refresh_windows();
+        });
+    })
+    .detach();
+}
+
+/// A playlist file is a list of names: anything larger is something else.
+const PLAYLIST_BYTES: u64 = 16 << 20;
+
+async fn import_files(pool: &SqlitePool, files: &[PathBuf]) -> anyhow::Result<(Vec<i64>, String)> {
+    let songs: Vec<_> = wishlist::library_songs(pool).await?.into_iter().map(|s| (s.path, s.names)).collect();
+    let ids: Vec<(i64, String)> = sqlx::query_as("SELECT id, location FROM track").fetch_all(pool).await?;
+    let ids: HashMap<PathBuf, i64> = ids.into_iter().map(|(id, l)| (PathBuf::from(l), id)).collect();
+    let (mut changed, mut lines) = (Vec::new(), Vec::new());
+    for file in files {
+        let name = playlist_file::name_of(file);
+        if std::fs::metadata(file)?.len() > PLAYLIST_BYTES || name.is_empty() {
+            lines.push(format!("{}: not a playlist file.", file.display()));
+            continue;
+        }
+        let text = String::from_utf8_lossy(&std::fs::read(file)?).into_owned();
+        let entries = playlist_file::parse(&text);
+        let (found, missing) = playlist_file::resolve(&entries, &songs);
+        let tracks: Vec<i64> = found.iter().filter_map(|&i| ids.get(&songs[i].0).copied()).collect();
+        if tracks.is_empty() {
+            lines.push(format!("{name}: none of its songs are in the library."));
+            continue;
+        }
+        let existing = playlists(pool)
+            .await?
+            .into_iter()
+            .find(|p| p.0 != LIKED_SONGS_PLAYLIST_ID && key(p.1.trim()) == key(&name));
+        let id = match existing {
+            Some(p) => p.0,
+            None => db::create_playlist(pool, &name).await?,
+        };
+        for &track in &tracks {
+            db::add_tracks_to_playlist_if_missing(pool, id, &[track]).await?;
+        }
+        changed.push(id);
+        lines.push(match missing {
+            0 => format!("{name}: {} songs.", tracks.len()),
+            n => format!("{name}: {} songs, {n} not in the library.", tracks.len()),
+        });
+    }
+    Ok((changed, lines.join("\n")))
+}
+
 // ---------- the database ----------
 
 /// The path of a library file inside `folder`, with forward slashes; None when it is not in it.
@@ -589,6 +677,41 @@ mod tests {
         assert_eq!(of("Liked Songs"), [1, 2]);
         assert_eq!(of("Mix"), [1, 3]);
         assert_eq!(of("New"), [2]);
+        db.close().await;
+    }
+
+    #[tokio::test]
+    async fn an_imported_playlist_holds_what_the_library_has_and_is_not_doubled() {
+        let db = TestDatabase::new("dreepy-import").await;
+        let pool = db.pool();
+        for (id, title) in [(1, "One"), (2, "Two")] {
+            sqlx::query(
+                "INSERT INTO track (id, title, title_sortable, duration, location, artists) \
+                 VALUES ($1, $2, $2, 100, $3, '[\"A\"]')",
+            )
+            .bind(id)
+            .bind(title)
+            .bind(format!("/music/A/{title}.flac"))
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        let file = std::env::temp_dir().join(format!("dreepy-import-{}.m3u8", std::process::id()));
+        std::fs::write(&file, "#EXTM3U\n#EXTINF:100,A - Two\n/sdcard/Music/x.flac\nMusic/A/One.flac\ngone.flac\n").unwrap();
+        let name = playlist_file::name_of(&file);
+
+        for _ in 0..2 {
+            let (changed, said) = import_files(pool, std::slice::from_ref(&file)).await.unwrap();
+            assert_eq!(said, format!("{name}: 2 songs, 1 not in the library."));
+            let tracks: Vec<i64> = sqlx::query_scalar("SELECT track_id FROM playlist_item WHERE playlist_id = $1 ORDER BY position")
+                .bind(changed[0])
+                .fetch_all(pool)
+                .await
+                .unwrap();
+            assert_eq!(tracks, [2, 1]);
+        }
+        assert_eq!(playlists(pool).await.unwrap().iter().filter(|p| p.1 == name).count(), 1);
+        std::fs::remove_file(file).unwrap();
         db.close().await;
     }
 }

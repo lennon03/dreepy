@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -83,5 +85,31 @@ class WishlistTest {
     fun noNetworkIsSaidSo() = runBlocking {
         offline = true
         assertEquals(Discography.Offline, wishlist().apply { setEnabled(true) }.discography("Björk"))
+    }
+
+    @Test
+    fun aPairedComputerAddsAndRemovesAndOnlyWhatIsAWish() {
+        val w = wishlist()
+        val coming = JSONArray(
+            listOf(
+                JSONObject().put("key", "release:5").put("artist", "Björk").put("title", "Vespertine").put("added", 9)
+                    .put("cover", "http://elsewhere.example/c.jpg").put("page", "https://www.deezer.com/album/5"),
+                JSONObject().put("key", "release:x").put("artist", "a").put("title", "b"),
+                JSONObject().put("key", "track:6").put("artist", "").put("title", "b"),
+            ),
+        )
+        w.merge(coming, emptyList())
+        assertTrue(w.items.value.isEmpty()) // off: nothing is taken
+        w.setEnabled(true)
+        w.merge(coming, emptyList())
+        val wish = w.items.value.single()
+        assertEquals("release:5", wish.key)
+        assertNull(wish.coverUrl)
+        assertEquals("https://www.deezer.com/album/5", wish.pageUrl)
+        assertNull(wish.album)
+        assertEquals("release:5", w.wire().getJSONObject(0).getString("key"))
+        assertEquals("release:5", wishlist().items.value.single().key) // saved
+        w.merge(JSONArray(), listOf("release:5"))
+        assertTrue(w.items.value.isEmpty())
     }
 }

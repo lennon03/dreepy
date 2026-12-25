@@ -28,6 +28,7 @@ mod view;
 mod tools;
 mod track;
 mod widgets;
+mod wishlist;
 
 pub use page::DreepySettings;
 pub use sidebar_graph::sidebar_graph;

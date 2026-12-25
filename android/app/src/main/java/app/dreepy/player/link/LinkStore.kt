@@ -30,6 +30,14 @@ class LinkStore(dir: File) : LinkServer.Store {
             save()
         }
 
+    /** The library folder that songs from a paired computer go into; 0: none are taken. */
+    var receiveFolder: Long
+        @Synchronized get() = root.optLong("receive")
+        @Synchronized set(folder) {
+            root.put("receive", folder)
+            save()
+        }
+
     /** How computers tell this phone from another. */
     @get:Synchronized
     val phoneId: String

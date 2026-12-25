@@ -10,7 +10,10 @@ use gpui::{
 };
 
 use crate::{
-    dreepy::state::{self, View},
+    dreepy::{
+        state::{self, View},
+        wishlist,
+    },
     ui::models::{Models, PlaybackInfo},
 };
 
@@ -75,9 +78,35 @@ fn off_text(v: &View) -> Option<&'static str> {
     }
 }
 
-/// None while Dreepy is off or the sidebar is collapsed: the app then looks as it does without Dreepy.
-/// `open`: shows the settings window at the Dreepy page.
+/// The wishlist's way in and the boost picture. None when there is neither, or the sidebar is collapsed: the app then
+/// looks as it does without Dreepy. `open`: shows the settings window at the Dreepy page.
 pub fn sidebar_graph(window: &mut Window, cx: &mut App, open: fn(&mut App)) -> Option<AnyElement> {
+    let wishes = (wishlist::enabled() && !*cx.global::<Models>().sidebar_collapsed.read(cx)).then(|| {
+        div()
+            .id("dreepy-sidebar-wishlist")
+            .w_full()
+            .flex_shrink_0()
+            .px(px(6.0))
+            .py(px(5.0))
+            .rounded(px(6.0))
+            .text_sm()
+            .cursor_pointer()
+            .hover(|d| d.bg(rgba(0x8080_8018)))
+            .on_click(move |_, _, cx| {
+                session(cx).tab = Tab::Wishlist;
+                open(cx);
+            })
+            .child("Wishlist")
+    });
+    let graph = boost(window, cx, open);
+    if wishes.is_none() {
+        return graph;
+    }
+    Some(div().w_full().flex().flex_col().flex_shrink_0().children(wishes).children(graph).into_any_element())
+}
+
+/// None while Dreepy is off or the sidebar is collapsed.
+fn boost(window: &mut Window, cx: &mut App, open: fn(&mut App)) -> Option<AnyElement> {
     let collapsed = *cx.global::<Models>().sidebar_collapsed.read(cx);
     let v = state::view().filter(|v| v.enabled)?;
     if collapsed {

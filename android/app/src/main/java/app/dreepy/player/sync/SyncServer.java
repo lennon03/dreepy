@@ -77,7 +77,8 @@ public final class SyncServer {
     private final Events events;
     private final SecureRandom random = new SecureRandom();
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
-    private final Object writing = new Object();
+    // for all instances: the link writes into a folder through one of its own
+    private static final Object writing = new Object();
     private ServerSocket server;
     private ThreadPoolExecutor pool;
     private String code;
@@ -353,6 +354,16 @@ public final class SyncServer {
                 left -= n;
             }
             out.flush();
+        }
+    }
+
+    /** A new file from a paired computer over the link: whole or not at all, and never over another. */
+    public void take(String path, InputStream in, long length) throws IOException {
+        if (!safe(path)) throw new IOException("not a name for a song");
+        try {
+            receive(path, false, in, length);
+        } catch (Failure e) {
+            throw new IOException(e.getMessage());
         }
     }
 

@@ -3,7 +3,8 @@
 //!
 //! The audio math and processing are all in `dreepy-core`. Here: which values go into it (`state`), measuring songs without
 //! tags (`measure`), Atmos files (`atmos`), sync with the phone (`sync`, over the `dreepy-sync` crate), head
-//! tracking with the phone (`head`), ReplayGain into the files (`tags`) and the settings page (`ui`).
+//! tracking with the phone (`head`), ReplayGain into the files (`tags`), the wishlist with its watched folder
+//! (`wishlist`) and the settings page (`ui`).
 
 mod atmos;
 mod head;
@@ -16,6 +17,7 @@ mod tags;
 #[cfg(test)]
 mod tests;
 pub mod ui;
+mod wishlist;
 
 use std::path::Path;
 
@@ -31,11 +33,13 @@ use crate::{
 pub fn init() {
     state::load(crate::paths::data_dir());
     link::load(&crate::paths::data_dir());
+    wishlist::load(&crate::paths::data_dir());
     add_provider(Box::new(atmos::AtmosProvider));
 }
 
-/// The player is up: the link with the phone starts.
+/// The player is up: the link with the phone and the watched folder start.
 pub fn ready(cx: &mut gpui::App) {
+    wishlist::ready(cx);
     link::ready(cx);
 }
 

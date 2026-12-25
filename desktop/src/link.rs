@@ -17,6 +17,8 @@ use dreepy_sync::{
     link::{Keys, LINK_PORT, Link, LinkTrouble, pair},
     matching::{Meta, pairs},
     merge::{Entry, Loudness, merge},
+    push::{self, Sent},
+    wishlist::{self as wishes, Wish},
 };
 use gpui::App;
 use serde::{Deserialize, Serialize};
@@ -33,7 +35,7 @@ use crate::{
     },
 };
 
-use super::{atmos, measure};
+use super::{atmos, measure, wishlist};
 
 /// How often the data goes both ways while the phone is there.
 const SYNC_EVERY: Duration = Duration::from_secs(600);
@@ -52,6 +54,10 @@ struct Saved {
     own_plays: HashMap<PathBuf, u32>,
     /// The phone's own plays, as of the last sync.
     phone_plays: HashMap<PathBuf, u32>,
+    /// The wishes both had after the last sync.
+    wish_base: BTreeSet<String>,
+    /// Songs that went to the phone: one removed there is not sent again.
+    sent: BTreeSet<PathBuf>,
 }
 
 /// What the page draws.
@@ -85,6 +91,10 @@ struct Shared {
     /// For the next tick of the app.
     play: Option<Play>,
     likes_changed: bool,
+    /// Sync at this time, sooner than the usual one.
+    due: Option<Instant>,
+    /// New songs are going to the phone.
+    pushing: bool,
 }
 
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
@@ -150,6 +160,16 @@ pub fn address_of(text: &str) -> Option<SocketAddr> {
     parse_address(&with_port)
 }
 
+/// Something the phone should hear of changed.
+pub fn sync_soon() {
+    sync_in(Duration::ZERO);
+}
+
+pub fn sync_in(wait: Duration) {
+    let at = Instant::now() + wait;
+    with(|s| s.due = Some(s.due.map_or(at, |d| d.max(at))));
+}
+
 // ---------- the app's side ----------
 
 /// Called once the player is up.
@@ -212,6 +232,7 @@ fn tick(cx: &mut App, counter: &mut PlayCounter, passed: f64) {
             save(s);
         });
     }
+    wishlist::tick(cx);
     let (play, likes) = with(|s| (s.play.take(), std::mem::take(&mut s.likes_changed)));
     if let Some(play) = play {
         let items: Vec<QueueItemData> =
@@ -229,8 +250,15 @@ fn tick(cx: &mut App, counter: &mut PlayCounter, passed: f64) {
     // drawn again only when the page would look different
     let now = status();
     let now = format!(
-        "{:?}{}{}{:?}{}{:?}{:?}",
-        now.paired, now.connected, now.pairing, now.number, now.syncing, now.message, now.sound,
+        "{:?}{}{}{:?}{}{:?}{:?}{}",
+        now.paired,
+        now.connected,
+        now.pairing,
+        now.number,
+        now.syncing,
+        now.message,
+        now.sound,
+        wishlist::revision(),
     );
     if now != counter.drawn {
         counter.drawn = now;
@@ -253,7 +281,8 @@ fn keep_connected() {
             std::thread::sleep(Duration::from_secs(1));
             continue;
         };
-        if synced.is_none_or(|t| t.elapsed() >= SYNC_EVERY) {
+        let due = with(|s| s.due.take_if(|at| *at <= Instant::now()).is_some());
+        if due || synced.is_none_or(|t| t.elapsed() >= SYNC_EVERY) {
             match sync_data(&link) {
                 Ok(summary) => {
                     synced = Some(Instant::now());
@@ -335,6 +364,9 @@ pub fn start_pairing(address: String) {
                     s.saved.keys = Some(paired.keys);
                     s.saved.phone_name = paired.phone_name.clone();
                     s.saved.address = to.to_string();
+                    // what an earlier pairing had in common says nothing about this phone
+                    s.saved.wish_base.clear();
+                    s.saved.sent.clear();
                     s.link = link_of(&s.saved);
                     s.status.message = Some(format!("Paired with {}.", paired.phone_name));
                     save(s);
@@ -354,6 +386,8 @@ pub fn unpair() {
     with(|s| {
         s.saved.keys = None;
         s.saved.liked_base.clear();
+        s.saved.wish_base.clear();
+        s.saved.sent.clear();
         s.link = None;
         s.status = Status::default();
         save(s);
@@ -462,15 +496,30 @@ fn phone_songs(link: &Link) -> anyhow::Result<Vec<Value>> {
     Ok(data["songs"].as_array().cloned().unwrap_or_default())
 }
 
-/// Both ways: loudness that is missing, play counts, likes. Gives a line about it.
+/// The phone's wishlist, when it has one that is on. An older app says nothing, which is not the same as an empty list.
+fn phone_wishes(data: &Value) -> Option<Vec<Wish>> {
+    let list = &data["wishlist"];
+    if list["on"] != true {
+        return None;
+    }
+    let items = list["items"].as_array()?;
+    Some(items.iter().filter_map(|w| serde_json::from_value::<Wish>(w.clone()).ok()).filter(Wish::valid).collect())
+}
+
+/// Both ways: loudness that is missing, play counts, likes, the wishlist. Gives a line about it.
 fn sync_data(link: &Link) -> anyhow::Result<String> {
-    let there: Vec<Entry> = phone_songs(link)?.iter().map(phone_entry).collect();
+    let data = ask(link, json!({"op": "data"}))?;
+    let there: Vec<Entry> =
+        data["songs"].as_array().map(|a| a.iter().map(phone_entry).collect()).unwrap_or_default();
     let rows = library()?;
     let saved = with(|s| s.saved.clone());
     let here: Vec<Entry> = rows.iter().map(|r| entry(r, &saved)).collect();
     let by_id: HashMap<i64, &Row> = rows.iter().map(|r| (r.id, r)).collect();
     let base: BTreeSet<i64> = rows.iter().filter(|r| saved.liked_base.contains(&r.path)).map(|r| r.id).collect();
     let m = merge(&here, &there, &base);
+    let wished = wishlist::for_phone()
+        .zip(phone_wishes(&data))
+        .map(|(mine, theirs)| wishes::merge(&mine, &theirs, &saved.wish_base));
 
     ask(
         link,
@@ -481,8 +530,14 @@ fn sync_data(link: &Link) -> anyhow::Result<String> {
             "plays": m.phone.other_plays.iter().map(|(id, n)| json!({"id": id, "n": n})).collect::<Vec<_>>(),
             "like": m.phone.like,
             "unlike": m.phone.unlike,
+            "wishAdd": wished.as_ref().map(|w| w.add_there.as_slice()).unwrap_or_default(),
+            "wishRemove": wished.as_ref().map(|w| w.remove_there.as_slice()).unwrap_or_default(),
         }),
     )?;
+    let wish_base = wished.map(|w| {
+        wishlist::apply_merge(w.add_here, &w.remove_here);
+        w.base
+    });
 
     for (id, l) in &m.computer.loudness {
         if let Some(key) = by_id.get(id).and_then(|r| measure::key(&r.path, None)) {
@@ -508,9 +563,94 @@ fn sync_data(link: &Link) -> anyhow::Result<String> {
         }
         s.saved.liked_base = liked;
         s.likes_changed |= changed;
+        if let Some(base) = wish_base {
+            s.saved.wish_base = base;
+        }
         save(s);
     });
+    if data["receive"] == true && wishlist::send_to_phone() {
+        push_new(link.clone(), there.into_iter().map(|e| e.meta).collect());
+    }
     Ok(format!("Synced: {} songs are on both.", m.matched))
+}
+
+// ---------- new songs to the phone ----------
+
+/// Sends the wished songs the phone has not got, on a thread of its own: the connection goes on meanwhile.
+fn push_new(link: Link, phone: Vec<Meta>) {
+    if with(|s| std::mem::replace(&mut s.pushing, true)) {
+        return;
+    }
+    std::thread::spawn(move || {
+        match send_wished(&link, &phone) {
+            Ok(0) => {}
+            Ok(n) => {
+                say(match n {
+                    1 => "Sent 1 new song to the phone.".to_string(),
+                    n => format!("Sent {n} new songs to the phone."),
+                });
+                // for the loudness and likes of what arrived
+                sync_in(Duration::from_secs(20));
+            }
+            Err(e) => say(format!("Songs did not go to the phone: {e:#}")),
+        }
+        with(|s| s.pushing = false);
+    });
+}
+
+fn send_wished(link: &Link, phone: &[Meta]) -> anyhow::Result<usize> {
+    let Some(list) = wishlist::for_phone().filter(|l| !l.is_empty()) else { return Ok(0) };
+    let pool = with(|s| s.pool.clone()).ok_or_else(|| anyhow::anyhow!("the library is not open yet"))?;
+    let songs: Vec<(PathBuf, wishes::SongName)> = crate::RUNTIME
+        .block_on(async move { wishlist::library_songs(&pool).await })?
+        .into_iter()
+        .map(|s| (s.path, s.names))
+        .collect();
+    let rows = library()?;
+    let here: Vec<Meta> = rows.iter().map(|r| r.meta.clone()).collect();
+    let paired: BTreeSet<&Path> = pairs(&here, phone).into_iter().map(|(c, _, _)| rows[c].path.as_path()).collect();
+    let on_phone = (0..songs.len()).filter(|&i| paired.contains(songs[i].0.as_path())).collect();
+    let sent = with(|s| s.saved.sent.clone());
+
+    let mut request = |message: Value| link.request(&message, Duration::from_secs(60));
+    let mut copied = 0;
+    let mut result = Ok(());
+    for i in push::wanted(&list, &songs, &on_phone, &sent) {
+        let path = &songs[i].0;
+        // switched off, or unpaired, meanwhile
+        if !wishlist::send_to_phone() || with(|s| s.saved.keys.as_ref() != Some(&link.keys)) {
+            break;
+        }
+        let Some(inside) = wishlist::inside_library(path) else { continue };
+        if !dreepy_sync::paths::safe_path(&inside) {
+            continue;
+        }
+        say(format!("Sending {inside} to the phone…"));
+        match push::send(path, &inside, &mut request) {
+            Ok(outcome) => {
+                copied += usize::from(outcome == Sent::Copied);
+                for other in push::companions(path) {
+                    if let Some(inside) = wishlist::inside_library(&other) {
+                        // lyrics and covers are extras: a song without them has still arrived
+                        let _ = push::send(&other, &inside, &mut request);
+                    }
+                }
+                with(|s| {
+                    s.saved.sent.insert(path.clone());
+                    save(s);
+                });
+            }
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+        }
+    }
+    // what arrived is read into the phone's library, also when a later one failed
+    if copied > 0 {
+        ask(link, json!({"op": "file.done"}))?;
+    }
+    result.map(|()| copied)
 }
 
 async fn set_likes(pool: &SqlitePool, like: &[i64], unlike: &[i64]) -> sqlx::Result<()> {

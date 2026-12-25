@@ -152,7 +152,7 @@ fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
         loaded = loaded,
         folders = folders,
         folder = folder,
-        link = { LinkPanel(graph.link) },
+        link = { LinkPanel(graph.link, folders) },
         state = if (notice != null && state.error == null) state.copy(error = notice) else state,
         onFolder = {
             notice = null
@@ -170,13 +170,13 @@ fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
     )
 }
 
-private class PickToWrite : ActivityResultContracts.OpenDocumentTree() {
+internal class PickToWrite : ActivityResultContracts.OpenDocumentTree() {
     override fun createIntent(context: Context, input: Uri?): Intent = super.createIntent(context, input).addFlags(
         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
     )
 }
 
-private fun mayWrite(context: Context, tree: Uri) =
+internal fun mayWrite(context: Context, tree: Uri) =
     context.contentResolver.persistedUriPermissions.any { it.isWritePermission && it.uri == tree }
 
 /** Which phone this is: the computer remembers its answers per phone and folder. */

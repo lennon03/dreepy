@@ -119,6 +119,27 @@ or size and no clicking on things.
 Tried in a debug build under Xvfb with the dummy audio device, which has no clock: how closely the picture keeps up with the
 sound, and the frame rate on a real graphics card, have not been checked.
 
+## Wishlist
+
+Settings, Dreepy, Wishlist (and "Wishlist" at the bottom of the sidebar once switched on). Off by default; while off nothing
+is sent anywhere. The Android app's wishlist, here: an artist's releases and songs from Deezer's public catalogue with what
+the library has marked, a list of what you wish for, and searches that open in the browser to buy it. Dreepy downloads no
+music itself.
+
+- **With the phone**: while linked, the list is the same on both (`docs/next/LINK.md`).
+- **Bought music**: choose the folder purchases download to (outside the library). About every 15 seconds, a file there
+  whose tags match a wish, unchanged for 20 seconds, is copied into a library folder (`artist/album/file`); the download
+  stays and nothing is overwritten. Zip archives are not unpacked.
+- **To the phone**: what was wished for and has arrived is sent over the link by itself, once the phone takes songs.
+
+The list is in `dreepy-wishlist.json` in the player's data folder, the covers in `dreepy-covers`.
+
+## Playlists from other players
+
+Settings, Dreepy, Sync, "Import playlists…": M3U and M3U8 files, such as Mornye's exports. Each becomes a playlist (named
+after the file) of the songs the library has, found by the end of their path, else by artist and title; one of the same name
+gets what it lacks. Songs that are not in the library are counted and left out. A sync then takes the playlists to the phone.
+
 ## Sync with the phone
 
 Settings, Dreepy, Sync. The phone's end is the Android app's Sync screen (its server is unchanged): type the address and code

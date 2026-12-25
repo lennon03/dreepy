@@ -37,7 +37,7 @@ class AppGraph(context: Context) {
     val libraryMode = LibraryMode(context)
     val player: Player = PlayerImpl(context, scope, library, sound, heads, room, usb, libraryMode)
 
-    val link = LinkHost(context.applicationContext, scope, library, player, sound, libraryMode)
+    val link = LinkHost(context.applicationContext, scope, library, player, sound, libraryMode, wishlist)
 
     val tags = TagWriter(context.applicationContext, scope, library, SafTagFiles(context))
 

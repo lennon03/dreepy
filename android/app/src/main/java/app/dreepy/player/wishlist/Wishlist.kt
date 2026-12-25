@@ -70,6 +70,15 @@ data class Wish(
     val owned: Boolean = false,
 )
 
+/** The list as a paired computer works on it; `Wishlist`, or a fake in tests. */
+interface RemoteWishlist {
+    val isOn: Boolean
+    /** As the two sides write a wish: key, artist, title, album ("" for a release), cover, page, added. */
+    fun wire(): JSONArray
+    /** What the computer added and removed. */
+    fun merge(add: JSONArray, remove: List<String>)
+}
+
 sealed interface Discography {
     data class Found(val artist: String, val releases: List<Release>) : Discography
     /** The source has no artist of this name. */
@@ -93,7 +102,7 @@ class Wishlist internal constructor(
     private val http: Get,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
-) {
+) : RemoteWishlist {
     constructor(context: Context, songs: StateFlow<List<Song>>, scope: CoroutineScope) :
         this(context.filesDir, File(context.cacheDir, "wishcovers"), songs, scope, Get(::httpGet))
 
@@ -135,6 +144,42 @@ class Wishlist internal constructor(
         list.update { it.filterNot { w -> w.key == key } }
         save()
     }
+
+    override val isOn: Boolean
+        get() = on.value
+
+    override fun wire(): JSONArray = JSONArray(list.value.map(::written))
+
+    override fun merge(add: JSONArray, remove: List<String>) {
+        if (!on.value) return
+        val coming = List(add.length()) { add.optJSONObject(it) }.mapNotNull { it?.let(::sent) }
+        if (coming.isEmpty() && remove.isEmpty()) return
+        list.update { have ->
+            val kept = have.filterNot { it.key in remove }
+            val keys = kept.map { it.key }.toHashSet()
+            (kept + coming.filter { keys.add(it.key) }).sortedByDescending { it.addedAt }
+        }
+        save()
+    }
+
+    /** A wish another device wrote, checked as one from the source is; null when it is not one. */
+    private fun sent(o: JSONObject): Wish? {
+        val w = read(o) ?: return null
+        val texts = listOf(w.artist, w.title, w.album.orEmpty(), w.coverUrl.orEmpty(), w.pageUrl.orEmpty())
+        if (!KEY.matches(w.key) || w.artist.isBlank() || w.title.isBlank() || texts.any { it.length > 2000 }) return null
+        return w.copy(coverUrl = w.coverUrl?.takeIf(::picture), pageUrl = w.pageUrl?.takeIf(::page))
+    }
+
+    private fun read(o: JSONObject): Wish? {
+        val key = o.optString("key").ifEmpty { return null }
+        return Wish(
+            key, o.optString("artist"), o.optString("title"), o.optString("album").ifEmpty { null },
+            o.optString("cover").ifEmpty { null }, o.optString("page").ifEmpty { null }, o.optLong("added"),
+        )
+    }
+
+    private fun written(w: Wish): JSONObject = JSONObject().put("key", w.key).put("artist", w.artist).put("title", w.title)
+        .put("album", w.album ?: "").put("cover", w.coverUrl ?: "").put("page", w.pageUrl ?: "").put("added", w.addedAt)
 
     /** A web search for where to buy it, to open in the browser. */
     fun storeSearch(wish: Wish): String =
@@ -272,13 +317,7 @@ class Wishlist internal constructor(
 
     private fun load(): Pair<Boolean, List<Wish>> = try {
         val o = JSONObject(file.readFully().decodeToString())
-        o.optBoolean("enabled") to o.objects("wishes").map {
-            Wish(
-                it.getString("key"), it.getString("artist"), it.getString("title"),
-                it.optString("album").ifEmpty { null }, it.optString("cover").ifEmpty { null },
-                it.optString("page").ifEmpty { null }, it.optLong("added"),
-            )
-        }
+        o.optBoolean("enabled") to o.objects("wishes").mapNotNull(::read)
     } catch (_: IOException) {
         false to emptyList()
     } catch (_: JSONException) {
@@ -287,14 +326,10 @@ class Wishlist internal constructor(
 
     @Synchronized
     private fun save() {
-        val wishes = list.value.map {
-            JSONObject().put("key", it.key).put("artist", it.artist).put("title", it.title).put("album", it.album ?: "")
-                .put("cover", it.coverUrl ?: "").put("page", it.pageUrl ?: "").put("added", it.addedAt)
-        }
         var out: java.io.FileOutputStream? = null
         try {
             out = file.startWrite()
-            out.write(JSONObject().put("enabled", on.value).put("wishes", JSONArray(wishes)).toString().encodeToByteArray())
+            out.write(JSONObject().put("enabled", on.value).put("wishes", wire()).toString().encodeToByteArray())
             file.finishWrite(out)
         } catch (e: IOException) {
             out?.let(file::failWrite)
@@ -305,6 +340,7 @@ class Wishlist internal constructor(
     private companion object {
         const val API = "https://api.deezer.com"
         const val PAGES = 8
+        private val KEY = Regex("(release|track):[0-9]{1,20}")
         private val EXTRAS = Regex("\\s*[(\\[][^)\\]]*(remaster|deluxe|edition|version|feat\\.|expanded|anniversary)[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE)
         private val MARKS = Regex("\\p{Mn}+")
         private val OTHER = Regex("[^\\p{L}\\p{N}]+")
