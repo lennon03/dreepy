@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.player
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.dreepy.player.usb.UsbUi
+import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import app.dreepy.player.ui.common.softShadow
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -136,6 +140,15 @@ import androidx.compose.ui.semantics.stateDescription
 import app.dreepy.player.ui.common.sideInsets
 
 private const val HANDLE_MS = 1000L
+
+/** What the DAC is driven at while Dreepy drives one; null otherwise. */
+val LocalDac = staticCompositionLocalOf<StateFlow<UsbUi>?> { null }
+
+/** The file's bit depth and rate against the DAC's: "File 24/96 → DAC 32/96 kHz". A lossy file has no bit depth. */
+fun dacText(song: Song, dacRate: Int, dacBits: Int): String {
+    val file = listOfNotNull(song.bits?.toString(), song.sampleRate?.let(::khz)).joinToString("/").ifEmpty { "?" }
+    return "File $file → DAC $dacBits/${khz(dacRate)}\u00a0kHz"
+}
 
 /** The file's kind, as a badge: "FLAC 24/96". */
 fun formatText(song: Song, pure: Boolean, binaural: Boolean): String = listOfNotNull(
@@ -420,6 +433,7 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
                     val measuring = state.measuring
                     // a tap trades what the file is for where the sound goes, and back
                     val toOutput = prefs.badgeOutput && state.output.isNotBlank()
+                    val dac = LocalDac.current?.collectAsStateWithLifecycle()?.value?.takeIf { it.active }?.status
                     Row(
                         Modifier.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .10f))
                             .clickable(onClickLabel = if (toOutput) "Show the file type" else "Show the sound output", role = Role.Button, enabled = measuring == null) { prefs.badgeOutput = !toOutput }
@@ -428,7 +442,7 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
                     ) {
                         if (measuring == null) Icon(if (toOutput) Ic.Headphones else Ic.WaveLow, size = 11.dp, color = Color.White.copy(alpha = .62f))
                         Text(
-                            if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else if (toOutput) state.output else formatText(t, state.pure, state.binaural),
+                            if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else if (toOutput) dac?.let { dacText(t, it.rate, it.bits) } ?: state.output else formatText(t, state.pure, state.binaural),
                             fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .62f), maxLines = 1,
                         )
                     }
