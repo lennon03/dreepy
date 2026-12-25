@@ -7,7 +7,7 @@ index 75d8806..e793dc4 100644
                              }),
                      )
 -                    .child(self.replaygain_button.clone())
-+                    .children(crate::dreepy::shows_replaygain().then(|| self.replaygain_button.clone()))
++                    .children((!crate::dreepy::takes_over()).then(|| self.replaygain_button.clone()))
                      .child(
                          div()
                              .h(px(24.0))
@@ -20,7 +20,7 @@ index 09d73f6..50c7fa0 100644
                  },
              )
 -            .child({
-+            .children(crate::dreepy::shows_replaygain().then(|| {
++            .children((!crate::dreepy::takes_over()).then(|| {
                  let settings = self.settings.clone();
                  label(
                      "playback-rg-fallback-preamp",

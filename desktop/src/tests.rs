@@ -31,6 +31,7 @@ use crate::{
         configure_dummy_device, engine_lock, engine_playing, run_to_eof, write_wav_f32,
     },
     playback::thread::audio_engine::EngineCycleResult,
+    settings::equalizer::{EqBandKind, EqBandSettings, EqualizerSettings},
     test_support::TestDir,
 };
 
@@ -121,6 +122,41 @@ fn what_reaches_the_device_is_what_the_level_math_says() {
     let got = 20.0 * (rms(&planes[0][FRAMES / 2..]) / (0.1 / 2f64.sqrt())).log10();
     assert!((got - want).abs() < 0.05, "{got} dB is not {want} dB");
     assert!(state::audible());
+}
+
+#[test]
+fn hummingbirds_equalizer_does_nothing_while_dreepy_is_on() {
+    let t = fresh("dreepy-their-eq");
+    let path = t.dir.join("sine.wav");
+    write_wav_f32(&path, RATE, 2, &sine(0.01, FRAMES));
+    let theirs = EqualizerSettings {
+        enabled: true,
+        bands: vec![EqBandSettings { kind: EqBandKind::Bell, frequency: 1000.0, gain_db: 24.0, q: 1.0, enabled: true }],
+        ..Default::default()
+    };
+    // how much louder than the file the end of it reaches the device, dB
+    let gain = |eq: &EqualizerSettings| {
+        configure_dummy_device(RATE, "F32", 2);
+        let capture = dummy::install_capture();
+        let mut engine = engine_playing(&path);
+        engine.set_equalizer(eq);
+        run_to_eof(&mut engine, 100_000);
+        engine.stop();
+        dummy::uninstall_capture();
+        let planes = capture.lock().unwrap().clone();
+        20.0 * (rms(&planes[0][FRAMES / 2..]) / (0.01 / 2f64.sqrt())).log10()
+    };
+
+    state::set_enabled(false);
+    assert!((gain(&theirs) - 24.0).abs() < 0.5);
+    state::set_enabled(true);
+    state::update(|s| s.preamp_db = -12.0);
+    // the song's loudness is taken before, so that both plays that are compared know it
+    crate::test_support::register_test_media_providers();
+    measure::adopt(measure::key(&path, None).unwrap(), measure::measure(&path).unwrap());
+    let without = gain(&EqualizerSettings::default());
+    let with = gain(&theirs);
+    assert!((with - without).abs() < 0.05, "{with} dB is not {without} dB");
 }
 
 #[test]

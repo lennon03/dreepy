@@ -32,3 +32,9 @@ mod wishlist;
 
 pub use page::DreepySettings;
 pub use sidebar_graph::sidebar_graph;
+
+/// Dreepy's page shows its Equalizer tab, for Hummingbird's "Open Equalizer" while Dreepy is on.
+pub fn show_equalizer(cx: &mut gpui::App) {
+    session::session(cx).tab = session::Tab::Equalizer;
+    cx.refresh_windows();
+}

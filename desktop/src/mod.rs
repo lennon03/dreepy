@@ -115,9 +115,10 @@ pub fn opened(path: Option<&Path>) {
     state::set_opened(path);
 }
 
-/// Upstream's ReplayGain button and pre-amp do nothing while Dreepy is on, which evens out the volume itself.
-pub fn shows_replaygain() -> bool {
-    !state::enabled()
+/// While Dreepy is on it stands in for Hummingbird's equalizer and ReplayGain options: it evens out the volume and has an
+/// equalizer of its own, so theirs are hidden and their equalizer does nothing. Their settings are kept.
+pub fn takes_over() -> bool {
+    state::enabled()
 }
 
 /// Upstream is about to apply `gain` as ReplayGain. Gives what it should apply: while Dreepy is on, the song's gain is part

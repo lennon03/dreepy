@@ -44,6 +44,7 @@ hook lines, so a failing one is a matter of putting the line in its new place.
 | `09-phone-link` | `ui/app.rs` | starts the link with the phone once the player is up |
 | `10-library-mode` | `device_controller.rs`, `thread.rs`, `cpal.rs` | nothing to an output that is not headphones |
 | `11-replaygain-options` | `ui/controls.rs`, `ui/settings/playback.rs` | hides their ReplayGain button and pre-amp while Dreepy is on |
+| `12-hummingbird-equalizer` | `dsp/equalizer.rs`, `audio_engine.rs`, `ui/settings.rs`, `ui/global_actions.rs` | their equalizer does nothing and is hidden while Dreepy is on |
 
 The dependencies on `core/` and `sync/` are added by `build.sh` with `cargo add`, so upstream's `Cargo.toml` needs no patch. Upstream's
 output and bit-perfect code are unchanged, but for Library mode's silence in the shared output's callback.
@@ -64,6 +65,8 @@ output and bit-perfect code are unchanged, but for Library mode's silence in the
   upstream's stream stays at full, so a boost cannot clip before the volume turns it down. A volume change is heard after
   the output buffer (about 0.1 to 0.2 s), not at once.
 - **The computer's volume is not read.** It is taken to be at 100 %. With exact headphone specs, keep it there.
+- **Dreepy's equalizer stands in for Hummingbird's.** While Dreepy is on theirs does nothing and its settings section is
+  hidden ("Open Equalizer" opens Dreepy's tab). Its bands are kept for when Dreepy is off.
 - **ReplayGain is part of the level math** while Dreepy is on, so upstream applies none of its own, and its ReplayGain
   button and fallback pre-amp are hidden. Tags decide the gain; the mode saved in upstream's button still says which tags
   (Album and Auto pick the album's, else the track's), so to change that, switch Dreepy off for a moment.

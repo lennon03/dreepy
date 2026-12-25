@@ -1,0 +1,77 @@
+diff --git a/src/playback/dsp/equalizer.rs b/src/playback/dsp/equalizer.rs
+index 09a02c3..d32e0e6 100644
+--- a/src/playback/dsp/equalizer.rs
++++ b/src/playback/dsp/equalizer.rs
+@@ -362,6 +362,7 @@ pub struct EqualizerProcessor {
+     bands: Vec<BandRuntime>,
+     states: Vec<Vec<BiquadState>>, // [band][channel]
+     enabled: bool,
++    bypassed: bool,
+     compensate: bool,
+     comp: CompGain,
+     smoothing_coeff: f64,
+@@ -377,6 +378,7 @@ impl EqualizerProcessor {
+             bands: Vec::new(),
+             states: Vec::new(),
+             enabled: false,
++            bypassed: false,
+             compensate: false,
+             comp: CompGain::default(),
+             smoothing_coeff: smoothing_coeff(sample_rate),
+@@ -387,7 +389,15 @@ impl EqualizerProcessor {
+ 
+     /// Whether the EQ currently alters the signal, false while bypassed or all bands are off.
+     pub fn audible(&self) -> bool {
+-        self.enabled && self.bands.iter().any(|band| band.enabled)
++        !self.bypassed && self.enabled && self.bands.iter().any(|band| band.enabled)
++    }
++
++    /// Dreepy: the processor keeps its bands but does nothing while bypassed, and starts clean afterwards.
++    pub fn set_bypassed(&mut self, bypassed: bool) {
++        if bypassed != self.bypassed {
++            self.bypassed = bypassed;
++            self.reset();
++        }
+     }
+ 
+     pub fn set_config(&mut self, config: &EqualizerSettings) {
+diff --git a/src/playback/thread/audio_engine.rs b/src/playback/thread/audio_engine.rs
+index 05e8129..edbb968 100644
+--- a/src/playback/thread/audio_engine.rs
++++ b/src/playback/thread/audio_engine.rs
+@@ -971,6 +971,7 @@ impl AudioEngine {
+     ///
+     /// Returns a result indicating whether to continue, handle EOF, or handle errors.
+     pub fn process_cycle(&mut self) -> EngineCycleResult {
++        self.eq.set_bypassed(crate::dreepy::takes_over());
+         self.poll();
+         if self.state != EngineState::Playing {
+             return EngineCycleResult::NothingToDo;
+diff --git a/src/ui/global_actions.rs b/src/ui/global_actions.rs
+index 3c9eaf7..9090b6e 100644
+--- a/src/ui/global_actions.rs
++++ b/src/ui/global_actions.rs
+@@ -358,6 +358,10 @@ fn open_settings(_: &Settings, cx: &mut App) {
+ }
+ 
+ fn open_equalizer(_: &OpenEqualizer, cx: &mut App) {
++    if crate::dreepy::takes_over() {
++        crate::dreepy::ui::show_equalizer(cx);
++        return open_settings_window_with_section(cx, SettingsSectionKind::Dreepy);
++    }
+     open_settings_window_with_section(cx, SettingsSectionKind::Equalizer);
+ }
+ 
+diff --git a/src/ui/settings.rs b/src/ui/settings.rs
+index 5dadcd9..525b886 100644
+--- a/src/ui/settings.rs
++++ b/src/ui/settings.rs
+@@ -353,7 +353,7 @@ impl Render for SettingsWindow {
+             .child(self.render_section_item(SettingsSectionKind::Interface, cx))
+             .child(self.render_section_item(SettingsSectionKind::Library, cx))
+             .child(self.render_section_item(SettingsSectionKind::Playback, cx))
+-            .child(self.render_section_item(SettingsSectionKind::Equalizer, cx))
++            .children((!crate::dreepy::takes_over()).then(|| self.render_section_item(SettingsSectionKind::Equalizer, cx)))
+             .child(self.render_section_item(SettingsSectionKind::Dreepy, cx))
+             .child(self.render_section_item(SettingsSectionKind::Services, cx));
+ 
