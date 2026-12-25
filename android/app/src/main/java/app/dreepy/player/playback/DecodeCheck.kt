@@ -7,6 +7,8 @@ package app.dreepy.player.playback
 object DecodeCheck {
     @Volatile var ratio = 0.0
         private set
+    /** Which decoder, the width it says and the width it gives. */
+    @Volatile var decoder = ""
     private var owner: Any? = null
     private var firstUs = -1L
     private var frames = 0L

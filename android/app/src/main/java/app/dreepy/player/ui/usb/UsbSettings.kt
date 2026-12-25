@@ -389,6 +389,7 @@ internal fun figures(ui: UsbUi, playerPure: Boolean, live: String = ""): String 
         add("speed: $speed, skipped: ${s?.skipped ?: "-"} frames")
         val given = DecodeCheck.ratio
         add("decoder: " + if (given > 0) String.format(Locale.US, "%.0f%% of the sound it is fed", given * 100) else "play a few seconds")
+        if (DecodeCheck.decoder.isNotEmpty()) add(DecodeCheck.decoder)
         if (live.isNotEmpty()) add(live)
         add("note: ${ui.note ?: "-"}")
         d?.report?.takeIf { it.isNotEmpty() }?.let(::add)
