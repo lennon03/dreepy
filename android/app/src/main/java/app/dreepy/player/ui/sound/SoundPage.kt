@@ -45,13 +45,27 @@ import androidx.compose.ui.semantics.Role
 
 private const val SHOWN = 4 // the rest are on the Volume boost page
 
-/** Where the settings open: the sound at a glance, and the way to every other page. */
+/** Where the settings open: the way to everything, the sound as one group of it. */
 @Composable
 fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
     val now = rememberNow(graph)
     val s = now.s
     val held by graph.sound.holdOriginal.collectAsStateWithLifecycle()
     VolumeWarning(graph, now)
+    SectionTitle("Library and devices")
+    Card {
+        NavRow("Library", icon = Ic.Books) { go(Page.LIBRARY) }
+        Divider()
+        NavRow("Sync with computer", icon = Ic.Refresh) { go(Page.SYNC) }
+        Divider()
+        val usb by graph.usb.ui.collectAsStateWithLifecycle()
+        NavRow("USB DAC", if (usb.on) "On" else "Off", Ic.Plug) { go(Page.USB) }
+    }
+    SectionTitle("Look")
+    Card {
+        NavRow("Appearance", icon = Ic.Palette) { go(Page.LOOK) }
+    }
+    SectionTitle("Sound")
     Card {
         PreviewCard(graph, now, { go(Page.LOUDNESS) }, original = held)
         Divider()
@@ -69,7 +83,6 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
         }
     }
     HoldButton(graph)
-    SectionTitle("Sound")
     Card {
         ProfileRow(graph, now)
         Divider()
@@ -84,15 +97,10 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
         NavRow("Volume boost", icon = Ic.ChartLine, on = s.volumeEqEnabled, onSwitch = { v -> graph.sound.update { it.copy(volumeEqEnabled = v) } }) { go(Page.BOOST) }
         Divider()
         NavRow("Spatial audio", spatialModeName(cleanSpatialMode(s.spatialMode)).removePrefix("Headphones (").removeSuffix(")"), Ic.Cube) { go(Page.SPATIAL) }
-        Divider()
-        val usb by graph.usb.ui.collectAsStateWithLifecycle()
-        NavRow("USB DAC", if (usb.on) "On" else "Off", Ic.Plug) { go(Page.USB) }
     }
-    SectionTitle("App")
+    SectionTitle("More")
     Card {
-        NavRow("Library", icon = Ic.Books) { go(Page.LIBRARY) }
-        Divider()
-        NavRow("Appearance", icon = Ic.Palette) { go(Page.LOOK) }
+        NavRow("Guide", icon = Ic.Book) { go(Page.GUIDE) }
         Divider()
         NavRow("Export and reset", icon = Ic.Download) { go(Page.EXPORT) }
         Divider()
@@ -100,7 +108,7 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
         Divider()
         NavRow("Advanced", icon = Ic.Settings) { go(Page.ADVANCED) }
         Divider()
-        NavRow("Guide", icon = Ic.Book) { go(Page.GUIDE) }
+        NavRow("About", icon = Ic.Music) { go(Page.ABOUT) }
     }
 }
 
