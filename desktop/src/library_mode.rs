@@ -93,7 +93,10 @@ impl State {
 #[cfg(not(test))]
 mod store {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
 
     static STATE: Mutex<State> = Mutex::new(State { on: false, device: None, verdict: None });
     /// What the audio callback reads: it may not wait.
