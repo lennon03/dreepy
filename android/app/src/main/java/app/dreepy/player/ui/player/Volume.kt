@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import androidx.compose.runtime.withFrameNanos
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -60,8 +62,12 @@ interface PlayerVolume {
     val level: Float
     /** How many steps the range has. */
     val steps: Int
+    /** Why more volume than this is not given; null while it is. */
+    val over: String? get() = null
     fun set(level: Float)
 }
+
+private val WARNING = Color(0xFFFF453A)
 
 /** A swipe at least this fast (bar widths a second) sends the volume on its way; slower, it stays where it was left. */
 private const val FLICK = .6f
@@ -88,7 +94,10 @@ internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier, loose: Float, s
             }
         }, iconSize = 18.dp, color = if (muted) Color.White else Color.White.copy(alpha = .7f))
         VolumeTrack(volume, loose, Modifier.weight(1f))
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Ic.Volume, size = 18.dp, color = Color.White.copy(alpha = .7f)) }
+        val over = volume.over
+        val context = LocalContext.current
+        if (over != null) IconBtn(Ic.AlertTriangle, "Volume warning", { Toast.makeText(context, over, Toast.LENGTH_LONG).show() }, iconSize = 20.dp, color = WARNING)
+        else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Ic.Volume, size = 18.dp, color = Color.White.copy(alpha = .7f)) }
     }
 }
 
