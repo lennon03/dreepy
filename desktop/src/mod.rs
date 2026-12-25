@@ -3,7 +3,7 @@
 //!
 //! The audio math and processing are all in `dreepy-core`. Here: which values go into it (`state`), measuring songs without
 //! tags (`measure`), Atmos files (`atmos`), sync with the phone (`sync`, over the `dreepy-sync` crate), head
-//! tracking with the phone (`head`) and the settings page (`ui`).
+//! tracking with the phone (`head`), ReplayGain into the files (`tags`) and the settings page (`ui`).
 
 mod atmos;
 mod head;
@@ -11,6 +11,7 @@ mod link;
 mod measure;
 mod state;
 mod sync;
+mod tags;
 #[cfg(test)]
 mod tests;
 pub mod ui;

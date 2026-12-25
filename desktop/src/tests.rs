@@ -6,6 +6,7 @@ use std::{
     fs::File,
     io::{BufRead, BufReader, Write},
     net::UdpSocket,
+    path::Path,
     process::{Command, Stdio},
     sync::{
         Arc, Mutex, MutexGuard,
@@ -35,7 +36,7 @@ use crate::{
 use super::{
     atmos,
     head::{self, Status},
-    measure, state, ui,
+    measure, state, tags, ui,
 };
 
 const RATE: u32 = 48_000;
@@ -619,4 +620,54 @@ fn with_the_android_fake_phone() {
     until("the phone's goodbye", || matches!(head::status(), Status::Off(Some(_))));
     until("the plain render", || !head::tracking());
     assert!(phone.wait().unwrap().success());
+}
+
+/// The same song as a FLAC file, from `core`'s fixtures.
+const FLAC: &[u8] = include_bytes!("testdata/tone.flac");
+
+#[test]
+fn measured_songs_get_tags_only_when_asked_and_play_as_loud_after() {
+    let t = fresh("dreepy-write-tags");
+    let path = t.dir.path().join("tone.flac");
+    std::fs::write(&path, FLAC).unwrap();
+    let key = measure::key(&path, None).unwrap();
+    let measured = measure::measure(&path).unwrap();
+    measure::adopt(key, measured);
+    assert_eq!(measure::songs(), [path.clone()]);
+
+    // off: nothing is touched
+    assert!(!state::view().unwrap().write_replay_gain);
+    state::set_track(Some(&path), &Metadata::default());
+    state::set_track(Some(Path::new("/elsewhere.flac")), &Metadata::default());
+    tags::step(&path);
+    assert_eq!(std::fs::read(&path).unwrap(), FLAC);
+
+    state::set_track(Some(&path), &Metadata::default());
+    let before = state::view().unwrap().result.replay_gain_db;
+    // the worker may take the song as well: it must leave the one that plays
+    state::set_write_gain(true);
+    tags::step(&path);
+    assert_eq!(std::fs::read(&path).unwrap(), FLAC, "the song that plays is left alone");
+
+    state::set_track(Some(Path::new("/elsewhere.flac")), &Metadata::default());
+    until("the tags", || tags::status().written == 1);
+    assert_ne!(std::fs::read(&path).unwrap(), FLAC);
+    // the measurement moved to the file as it is now, so what was prepared before the write plays as before
+    state::set_track(Some(&path), &Metadata::default());
+    assert!((state::view().unwrap().result.replay_gain_db - before).abs() < 0.01);
+    // and with the tags read back, also without what was kept
+    std::fs::remove_file(t.dir.path().join("dreepy-measured.json")).ok();
+    measure::load(t.dir.path());
+    let tagged = Metadata {
+        replaygain_track_gain: Some(5.0),
+        ..Metadata::default()
+    };
+    state::set_track(Some(Path::new("/elsewhere.flac")), &Metadata::default());
+    state::set_track(Some(&path), &tagged);
+    assert!((state::view().unwrap().result.replay_gain_db - before).abs() < 0.01);
+
+    // the setting is kept
+    state::load(t.dir.path().to_path_buf());
+    assert!(state::view().unwrap().write_replay_gain);
+    state::set_write_gain(false);
 }

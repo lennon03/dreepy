@@ -54,6 +54,12 @@ output and bit-perfect code are unchanged.
 - **The computer's volume is not read.** It is taken to be at 100 %. With exact headphone specs, keep it there.
 - **ReplayGain is part of the level math** while Dreepy is on, so upstream applies none of its own. Tags decide the gain;
   upstream's Album and Auto modes pick the album tags.
+- **ReplayGain into the files** (Tools, off unless switched on): what was measured is written into the songs' own tags
+  (`core/src/tagwrite`: FLAC, Ogg Vorbis, Opus with `R128_TRACK_GAIN`, MP3, M4A; track gain and peak, there is no album
+  measurement). Tags are only added; a copy beside the file is checked and renamed over it. A file with track gain tags,
+  a link, a read-only file or anything unexpected is left as it is. The song that plays waits. Upstream reads
+  `R128_TRACK_GAIN` without the 5 dB to -18 LUFS: Dreepy goes by its own `DREEPY_*` tags instead, but with Dreepy off
+  such an Opus file plays 5 dB quieter. The phone sync sees a written file as a changed one.
 - **Songs without tags** play with a fixed guess the first time and are measured in the background for the next
   (`dreepy-measured.json` in the player's data folder). A gain never changes while a song plays.
 - **Atmos** (E-AC-3 JOC in `.m4a` / `.mp4`): upstream's Symphonia reads the file, upstream OpenJOC (unpatched) decodes it.

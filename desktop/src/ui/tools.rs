@@ -12,7 +12,10 @@ use gpui::{
 };
 
 use crate::{
-    dreepy::state::{self, VOLUME_LIMIT_PERCENT, View},
+    dreepy::{
+        state::{self, VOLUME_LIMIT_PERCENT, View},
+        tags,
+    },
     ui::components::{button::ButtonIntent, segmented_control::segmented_control},
 };
 
@@ -24,7 +27,7 @@ use super::{
     logic::{Undo, level_text, low_db, round_to, signed_db},
     session::{MagicRun, session},
     widgets::{
-        LINE, btn, column, confirm, eased, edit, edit_value, fold_cap, hint, line, message,
+        LINE, btn, check, column, confirm, eased, edit, edit_value, fold_cap, hint, line, message,
         primary, replace_settings, text, title,
     },
 };
@@ -35,7 +38,43 @@ pub fn render(v: &View, cx: &mut App) -> AnyElement {
     column()
         .child(magic(v, cx))
         .child(files(cx))
+        .child(gain_tags(v))
         .into_any_element()
+}
+
+/// Writing what was measured into the songs' tags: off unless switched on here.
+fn gain_tags(v: &View) -> impl IntoElement {
+    let now = tags::status();
+    let mut out = column()
+        .child(title("ReplayGain in your files"))
+        .child(check(
+            "dreepy-write-gain",
+            "Write ReplayGain into music files",
+            v.write_replay_gain,
+            |on, cx| {
+                state::set_write_gain(on);
+                cx.refresh_windows();
+            },
+        ))
+        .child(hint(
+            "This changes your music files: the loudness measured here is added to their tags (FLAC, Ogg, Opus, \
+             MP3, M4A). The audio stays as it is, and files with ReplayGain already are not touched. A synced phone \
+             sees a written file as changed.",
+        ));
+    if now.written > 0 || now.waiting > 0 {
+        out = out.child(hint(format!(
+            "{} written, {} waiting (the song that plays waits for the next one).",
+            now.written, now.waiting
+        )));
+    }
+    if !now.left.is_empty() {
+        out = out.child(text(format!("Not written: {}", now.left.len())));
+        for (path, why) in now.left.iter().take(10) {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            out = out.child(hint(format!("{}: {why}", name.to_string_lossy())));
+        }
+    }
+    out
 }
 
 /// Fits the groups of the active profile: the values, or why there are none.
