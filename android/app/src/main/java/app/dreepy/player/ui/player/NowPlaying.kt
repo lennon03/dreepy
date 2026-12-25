@@ -413,6 +413,7 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
             Box(Modifier.fillMaxWidth().then(moved).then(fading).padding(top = if (short) 2.dp else 8.dp).zIndex(1f)) {
                 SeekBar(
                     env.act.library, t, position, state.playing, prefs.seekBars, state.measuring == null, short,
+                    loose = prefs.seekLoose,
                     onSeek = { env.act.player.seek(it) },
                 ) {
                     // what is being worked out takes the place of what the file is, so that nothing moves
@@ -456,7 +457,7 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
                     "Pure: set the volume on the DAC", Modifier.fillMaxWidth().then(fading).padding(12.dp),
                     fontSize = 12.sp, color = Color.White.copy(alpha = .75f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                else VolumeRow(volume, fading, prefs.volumeLoose)
+                else VolumeRow(volume, fading)
             }
             Row(Modifier.fillMaxWidth().then(fading).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceAround) {
                 Foot(Ic.Microphone2, "Lyrics", short, on = mode == "lyrics") {
