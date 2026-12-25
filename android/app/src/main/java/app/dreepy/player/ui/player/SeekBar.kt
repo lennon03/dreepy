@@ -1,5 +1,11 @@
 package app.dreepy.player.ui.player
 
+import kotlin.math.exp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.heightIn
 import kotlin.math.abs
@@ -66,6 +72,9 @@ import app.dreepy.player.ui.common.keySteps
 
 private const val WAVE_SEC = .5
 private const val MOST_BARS = 140
+/** A swipe at least this fast (dp a second) keeps the bars running; no faster than the second is taken. */
+private const val FLICK_DP = 250f
+private const val MOST_DP = 1400f
 // white on any cover's colours: what has played is bright, what comes is not
 private val PLAYED = Color.White.copy(alpha = .92f)
 private val AHEAD = Color.White.copy(alpha = .28f)
@@ -147,6 +156,8 @@ fun SeekBar(
     small: Boolean,
     /** From the sides to the times (and the line). */
     inset: Dp = 24.dp,
+    /** How far a swipe of the bars carries on: 0 they stop with the finger, 1 they run until touched. */
+    loose: Float = 0f,
     onSeek: (Double) -> Unit,
     badge: @Composable () -> Unit,
 ) {
@@ -193,6 +204,11 @@ fun SeekBar(
     val now by rememberUpdatedState(duration to per)
     val seek by rememberUpdatedState(onSeek)
     val line = !bars
+    val slack by rememberUpdatedState(loose)
+    val scope = rememberCoroutineScope()
+    // the bars running on after a swipe; not held in state: nothing is drawn from it
+    val coast = remember(song.id) { arrayOfNulls<Job>(1) }
+    DisposableEffect(song.id) { onDispose { coast[0]?.cancel() } }
     val height = if (line) 30.dp else if (small) 52.dp else 72.dp
 
     Column(Modifier.fillMaxWidth()) {
@@ -210,13 +226,30 @@ fun SeekBar(
                         val down = awaitFirstDown()
                         val (dur, step) = now
                         val from = at()
+                        // a finger stops running bars, and the song goes to where they stand
+                        val caught = coast[0]?.isActive == true
+                        coast[0]?.cancel()
+                        coast[0] = null
+                        fun land(sec: Double) {
+                            sought = Sought(sec, System.nanoTime())
+                            clock = sec
+                            scrub = null
+                            seek(sec)
+                        }
                         if (dur <= 0) return@awaitEachGesture
                         // a vertical swipe is the sheet's
                         var startX = down.position.x
                         val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
                             change.consume()
                             startX = change.position.x
-                        } ?: return@awaitEachGesture
+                        }
+                        if (first == null) {
+                            if (caught) scrub?.let(::land)
+                            return@awaitEachGesture
+                        }
+                        val speed = VelocityTracker()
+                        speed.addPosition(down.uptimeMillis, down.position)
+                        speed.addPosition(first.uptimeMillis, first.position)
                         fun to(x: Float): Double {
                             val moved = (x - startX) / density
                             // the bars go with the finger; along the line, the playhead does
@@ -226,10 +259,34 @@ fun SeekBar(
                         scrub = to(first.position.x)
                         val ok = horizontalDrag(down.id) { change ->
                             change.consume()
+                            speed.addPosition(change.uptimeMillis, change.position)
                             scrub = to(change.position.x)
                         }
-                        if (ok) scrub?.let { sought = Sought(it, System.nanoTime()); clock = it; seek(it) }
-                        scrub = null
+                        val left = scrub
+                        val swipe = speed.calculateVelocity().x / density
+                        if (ok && left != null && !line && slack > 0f && abs(swipe) > FLICK_DP) {
+                            // by the clock, not an animation: with the phone's animations off that would jump to the end
+                            coast[0] = scope.launch {
+                                var run = -swipe.coerceIn(-MOST_DP, MOST_DP).toDouble() * step / 8
+                                var sec: Double = left
+                                var last = withFrameNanos { it }
+                                val slowest = FLICK_DP / 4.0 * step / 8
+                                val tau = if (slack >= 1f) Double.POSITIVE_INFINITY else .3 + 2.0 * slack / (1 - slack)
+                                while (abs(run) > slowest) {
+                                    val frame = withFrameNanos { it }
+                                    val dt = ((frame - last) / 1e9).coerceIn(0.0, .05)
+                                    last = frame
+                                    // short of the very end, which would go on to the next song
+                                    val top = max(0.0, dur - 2)
+                                    sec = (sec + run * dt).coerceIn(0.0, max(top, left))
+                                    scrub = sec
+                                    if (sec <= 0 || sec >= top) break
+                                    run *= exp(-dt / tau)
+                                }
+                                land(sec)
+                            }
+                        } else if (ok && left != null) land(left)
+                        else scrub = null
                     }
                 },
         ) {

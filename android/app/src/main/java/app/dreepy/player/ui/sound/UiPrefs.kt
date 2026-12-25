@@ -112,15 +112,15 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
         get() = tintState
         set(v) { tintState = v; prefs.edit().putBoolean("tint", v).apply() }
 
-    private var looseState by mutableStateOf(prefs.getFloat("volumeLoose", .65f))
+    private var looseState by mutableStateOf(prefs.getFloat("seekLoose", 1f))
     private var fadeCloseState by mutableStateOf(prefs.getBoolean("closeFade", false))
     private var badgeState by mutableStateOf(prefs.getBoolean("badgeOutput", false))
     private var homeState by mutableStateOf(prefs.getBoolean("homeFirst", true))
     private var artistState by mutableStateOf(prefs.getBoolean("artistWeb", true))
-    /** How far a flick of the volume slider glides on: 0 it stops with the finger. */
-    var volumeLoose: Float
+    /** How far a swipe of the song's loudness bars carries on: 0 they stop with the finger, 1 they run until touched. */
+    var seekLoose: Float
         get() = looseState
-        set(v) { looseState = v; prefs.edit().putFloat("volumeLoose", v).apply() }
+        set(v) { looseState = v; prefs.edit().putFloat("seekLoose", v).apply() }
     /** Now Playing leaves by fading; false: it shrinks into the mini player. */
     var closeFade: Boolean
         get() = fadeCloseState
