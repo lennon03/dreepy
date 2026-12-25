@@ -49,6 +49,10 @@ data class UsbUi(
     val pure: Boolean = false,
     /** "DAC at full, volume in Dreepy" (our driver only). */
     val full: Boolean = false,
+    /** The DAC's own preamp, on top of the file: never above 0 dB. */
+    val preampDb: Double = 0.0,
+    /** The DAC's own volume limit, in percent of the volume's way from -64 to 0 dB. */
+    val limit: Int = 100,
     /** The song of the player goes to the DAC. */
     val active: Boolean = false,
     /** Why it does not, while the setting is on. */

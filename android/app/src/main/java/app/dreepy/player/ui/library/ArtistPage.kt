@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.border
@@ -109,7 +110,8 @@ private fun ArtistSheet(env: Env, a: Artist, currentId: Long?, playing: Boolean)
     Box(Modifier.fillMaxSize().background(tint)) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalDock.current + 16.dp)) {
             item(key = "hero") {
-                Box(Modifier.fillMaxWidth().height(heroHeight)) {
+                // clipped: the picture lags behind the list and would otherwise show again over what follows
+                Box(Modifier.fillMaxWidth().height(heroHeight).clipToBounds()) {
                     if (banner != null) Image(
                         banner, null,
                         // it moves at half the list's pace, as if behind it

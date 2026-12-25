@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.usb
 
+import app.dreepy.player.ui.sound.NumberRow
+import app.dreepy.player.usb.DacGain
+import androidx.compose.ui.graphics.Color
+import app.dreepy.player.ui.common.DangerButton
 import app.dreepy.player.ui.common.Pick
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
@@ -83,6 +87,8 @@ fun UsbSettings(graph: AppGraph) {
         onVolume = usb::setDacVolume,
         onFollow = usb::setFollow,
         onFull = usb::setFull,
+        onPreamp = usb::setDacPreamp,
+        onLimit = usb::setDacLimit,
     )
 }
 
@@ -118,6 +124,8 @@ fun UsbCard(
     onVolume: (Double) -> Unit,
     onFollow: (Boolean) -> Unit,
     onFull: (Boolean) -> Unit = {},
+    onPreamp: (Double) -> Unit = {},
+    onLimit: (Int) -> Unit = {},
 ) {
     var asking by remember { mutableStateOf<Asking?>(null) }
     var details by remember { mutableStateOf(false) }
@@ -174,6 +182,13 @@ fun UsbCard(
             }
             if (asking is Asking.Route) loudWarning("Change route")
             Divider()
+            NumberRow("DAC preamp", ui.preampDb, DacGain.PREAMP_MIN..0.0, 0.5, onPreamp, "Only for the DAC, and only downwards", 1, "dB")
+            Divider()
+            NumberRow(
+                "DAC volume limit", ui.limit.toDouble(), DacGain.LIMIT_MIN.toDouble()..100.0, 1.0, { onLimit(it.roundToInt()) },
+                "Only for the DAC. At 0 dB and 100% the samples are not touched", 0, "%",
+            )
+            Divider()
             val pure = ui.pure || asking == Asking.Pure
             Line(
                 "Pure", "File samples go to the DAC unprocessed",
@@ -185,8 +200,8 @@ fun UsbCard(
             if (asking == Asking.Pure) {
                 Warning(
                     "Turn your DAC or amplifier down first.",
-                    "No loudness matching, equalizer, boost, ReplayGain, volume limit or player volume: Dreepy cannot turn " +
-                        "anything down. $LIMITS A playing song will pause.",
+                    "No loudness matching, equalizer, boost, ReplayGain, the phone's volume limit or player volume. Only the " +
+                        "DAC preamp and DAC limit above still apply. $LIMITS A playing song will pause.",
                     "Turn on Pure",
                     confirm,
                 ) { asking = null }
@@ -218,9 +233,12 @@ fun UsbCard(
             Divider()
             if (driven && volume != null) {
                 Line("DAC volume", "${volume.db.roundToInt()}\u00a0dB. Volume keys move it too")
+                // the thumb stays under the finger while the DAC catches up
+                var dragged by remember { mutableStateOf<Float?>(null) }
                 Slider(
-                    value = volume.db.toFloat(),
-                    onValueChange = { onVolume(it.toDouble()) },
+                    value = dragged ?: volume.db.toFloat(),
+                    onValueChange = { dragged = it; onVolume(it.toDouble()) },
+                    onValueChangeFinished = { dragged = null },
                     valueRange = volume.min.toFloat()..volume.max.toFloat(),
                     modifier = Modifier.padding(horizontal = 16.dp).semantics { contentDescription = "DAC volume" },
                 )
@@ -287,7 +305,7 @@ internal fun now(ui: UsbUi, playerPure: Boolean): Pair<String, String>? {
 internal fun pureNow(ui: UsbUi, playerPure: Boolean): String {
     if (!ui.active) return "Only while playing to the DAC."
     if (!playerPure) return "Not for this song: Atmos plays processed."
-    val skipped = "Skipped: equalizer, boost, ReplayGain, preamp, loudness, volume limit, player volume, spatial."
+    val skipped = "Skipped: equalizer, boost, ReplayGain, preamp, loudness, volume limit, player volume, spatial. The DAC’s own preamp and limit still apply."
     val s = ui.status
     return when {
         s?.turnedDown == true -> "$skipped Not bit-perfect: turned down for the DAC at full."
@@ -363,10 +381,19 @@ private fun <T> Choice(label: String, current: String, options: List<Pair<T, Str
 @Composable
 private fun Warning(bold: String, text: String, go: String, onGo: () -> Unit, onCancel: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(16.dp, 4.dp, 16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(bold, color = Dreepy.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        // red whatever the accent is: this one is about ears
+        val red = Color(0xFFE5152F)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(red).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("YOU’LL FRY YOUR EARS", color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black)
+            Text("Unplug your headphones first.", color = Color.White, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(bold, color = red, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Text(text, color = Dreepy.text2, fontSize = 13.sp, lineHeight = 18.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onGo) { Text(go) }
+            DangerButton(onGo, red) { Text(go) }
             SoftButton(onCancel) { Text("Cancel") }
         }
     }

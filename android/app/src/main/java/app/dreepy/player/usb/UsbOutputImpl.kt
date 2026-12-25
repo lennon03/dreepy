@@ -1,5 +1,9 @@
 package app.dreepy.player.usb
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -40,10 +44,12 @@ class UsbOutputImpl internal constructor(
     context: Context,
     private val scope: CoroutineScope,
     private val mixer: MixerRoute,
+    /** Where the DAC's volume is written. Unconfined: there and then, as the tests want it. */
+    private val writer: CoroutineDispatcher = Dispatchers.Unconfined,
     driverFactory: (DacDriver.Events) -> DacDriver,
 ) : UsbOutput {
     constructor(context: Context, scope: CoroutineScope) :
-        this(context, scope, AndroidMixer(context.applicationContext), { UpstreamDriver(context.applicationContext, it) })
+        this(context, scope, AndroidMixer(context.applicationContext), Dispatchers.IO.limitedParallelism(1), { UpstreamDriver(context.applicationContext, it) })
 
     private val context = context.applicationContext
     private val prefs = this.context.getSharedPreferences("usb", Context.MODE_PRIVATE)
@@ -81,6 +87,8 @@ class UsbOutputImpl internal constructor(
             route = RouteChoice.entries.firstOrNull { it.id == prefs.getString("route", null) } ?: RouteChoice.AUTO,
             pure = prefs.getBoolean("pure", false),
             full = prefs.getBoolean("full", false),
+            preampDb = DacGain.preamp(prefs.getFloat("preamp", 0f).toDouble()),
+            limit = DacGain.limit(prefs.getInt("limit", 100)),
         ),
     )
     val ui: StateFlow<UsbUi> = state
@@ -164,6 +172,7 @@ class UsbOutputImpl internal constructor(
                 return normal(driven, reason, ask)
             }
             s.sourceBits = format.bits
+            gain = DacGain.factor(now.preampDb, now.limit, dacMoves())
             val sink = Sink(s, format, now.pure)
             s.owner = sink
             state.value = state.value.copy(active = true, note = null, needsPermission = false)
@@ -251,6 +260,9 @@ class UsbOutputImpl internal constructor(
         return made
     }
 
+    /** The DAC's preamp and limit as one factor; read by the playback thread. */
+    @Volatile private var gain = 1f
+
     private inner class Sink(private val of: Session, override val format: PcmFormat, override val pure: Boolean) : AudioSink {
         override val description =
             "USB: ${of.name}, " + if (of.mixer != null) "Android's bit-perfect mixer route" else "Dreepy's USB driver"
@@ -280,6 +292,8 @@ class UsbOutputImpl internal constructor(
                 floats[2 * i + 1] = floats[i]
                 floats[2 * i] = floats[i]
             }
+            val by = gain
+            if (by != 1f) for (i in 0 until out) floats[i] *= by
             return of.stream.write(this.pcm, Pcm.convert(floats, out, this.pcm, of.bits))
         }
 
@@ -356,6 +370,11 @@ class UsbOutputImpl internal constructor(
     private fun publish() {
         val active = state.value.active
         val volume = driver.volume()
+        // over the ceiling (a new limit, or a level left from before one): down to it, never up
+        val top = volume?.let { ceiling(it) }
+        cap = top ?: Int.MAX_VALUE
+        if (top != null && driver.level() > top) driver.choose(top)
+        gain = DacGain.factor(state.value.preampDb, state.value.limit, dacMoves())
         val q = driver.level()
         val db = if (state.value.follow && active && session?.mixer == null && volume != null) q / 256.0 else null
         val before = levelState.value.dacDb
@@ -373,28 +392,71 @@ class UsbOutputImpl internal constructor(
     /** A new one for each level, so whoever watches the flow hears of it. */
     private inner class Remote(val volume: DacVolume, val q: Int) : RemoteVolume {
         override val max get() = volume.steps()
-        override fun current() = synchronized(lock) { volume.index(driver.level()) }
-        override fun set(index: Int) = synchronized(lock) { if (driver.volume() === volume) chosen(volume.at(index)) }
-        override fun step(direction: Int) = synchronized(lock) {
-            if (driver.volume() === volume) chosen(volume.step(driver.level(), direction))
+        override fun current() = volume.index(target())
+        override fun set(index: Int) {
+            if (driver.volume() === volume) ask(volume.at(index))
+        }
+        override fun step(direction: Int) {
+            if (driver.volume() === volume) ask(volume.step(target(), direction))
         }
     }
 
-    private fun chosen(q: Int) {
+    // Writing the DAC's volume takes USB transfers that block, so nothing on screen waits for one and none takes the
+    // lock: what was asked for last is kept here and written by one writer, and what it had not got to yet is skipped.
+    private class Ask(val q: Int)
+
+    private val asked = AtomicReference<Ask?>(null)
+    private val writing = AtomicBoolean(false)
+
+    /** The limit on the DAC's volume as last worked out, for readers that take no lock. */
+    @Volatile private var cap = Int.MAX_VALUE
+
+    /** Where the DAC is, or is on its way to. */
+    private fun target() = asked.get()?.q ?: driver.level()
+
+    private fun ask(q: Int) {
+        asked.set(Ask(minOf(q, cap)))
+        send()
+    }
+
+    private fun send() {
+        if (!writing.compareAndSet(false, true)) return
+        scope.launch(writer) {
+            try {
+                while (true) {
+                    val next = asked.get() ?: break
+                    synchronized(lock) { if (driver.volume() != null) chosen(next.q) }
+                    asked.compareAndSet(next, null)
+                }
+            } finally {
+                writing.set(false)
+            }
+            if (asked.get() != null) send()
+        }
+    }
+
+    /** The DAC's volume is what plays the sound's level: our driver, a volume control, and not "DAC at full". */
+    private fun dacMoves() = session?.mixer == null && driver.volume() != null && !state.value.full
+
+    /** The limit on the DAC's volume; null where the samples carry it instead. */
+    private fun ceiling(volume: DacVolume): Int? =
+        if (dacMoves() && state.value.limit < 100) volume.snap(DacGain.ceilingDb(state.value.limit)) else null
+
+    private fun chosen(asked: Int) {
+        val q = driver.volume()?.let { ceiling(it) }?.let { minOf(it, asked) } ?: asked
         driver.choose(q)
         publish()
     }
 
-    override fun volumeKey(direction: Int): Boolean = synchronized(lock) {
+    override fun volumeKey(direction: Int): Boolean {
         val volume = driver.volume() ?: return false
-        chosen(volume.step(driver.level(), direction))
-        true
+        ask(volume.step(target(), direction))
+        return true
     }
 
     /** The settings' slider. */
-    fun setDacVolume(db: Double) = synchronized(lock) {
-        driver.volume()?.let { chosen(it.snap(db)) }
-        Unit
+    fun setDacVolume(db: Double) {
+        driver.volume()?.let { ask(it.snap(db)) }
     }
 
     // ---------- the settings ----------
@@ -403,7 +465,8 @@ class UsbOutputImpl internal constructor(
         state.value = next(state.value)
         val now = state.value
         prefs.edit().putBoolean("on", now.on).putString("device", now.device).putBoolean("follow", now.follow)
-            .putString("route", now.route.id).putBoolean("pure", now.pure).putBoolean("full", now.full).apply()
+            .putString("route", now.route.id).putBoolean("pure", now.pure).putBoolean("full", now.full)
+            .putFloat("preamp", now.preampDb.toFloat()).putInt("limit", now.limit).apply()
     }
 
     fun setOn(on: Boolean) {
@@ -454,6 +517,16 @@ class UsbOutputImpl internal constructor(
         synchronized(lock) { driver.holdFull(full) }
         change { it.copy(full = full) }
         if (state.value.on) player?.reopenOutput()
+    }
+
+    fun setDacPreamp(db: Double) = synchronized(lock) {
+        change { it.copy(preampDb = DacGain.preamp(db)) }
+        publish()
+    }
+
+    fun setDacLimit(percent: Int) = synchronized(lock) {
+        change { it.copy(limit = DacGain.limit(percent)) }
+        scope.launch(writer) { synchronized(lock) { publish() } }
     }
 
     fun setFollow(follow: Boolean) = synchronized(lock) {
@@ -529,7 +602,7 @@ class UsbOutputImpl internal constructor(
             dropped = s.stream.framesDropped(),
             written = s.stream.framesWritten(),
             queued = s.stream.queued(),
-            turnedDown = s.mixer == null && driver.turnsDown(),
+            turnedDown = gain != 1f || (s.mixer == null && driver.turnsDown()),
         )
     }
 }

@@ -136,6 +136,11 @@ private fun Pressed(
 fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
     Pressed(onClick, modifier, enabled, Dreepy.primary, Dreepy.primaryText, 16.dp, content)
 
+/** The thing a warning is about, in the warning's own red. */
+@Composable
+fun DangerButton(onClick: () -> Unit, color: Color, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+    Pressed(onClick, modifier, true, color, Color.White, 16.dp, content)
+
 /** Something else to do. */
 @Composable
 fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
@@ -322,7 +327,7 @@ fun <T> Pick(
 fun MoreMenu(label: String, items: List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconBtn(Ic.DotsVertical, label, { open = true }, color = Dreepy.text2)
+        IconBtn(Ic.Dots, label, { open = true }, color = Dreepy.text2)
         DropList(open, { open = false }) { for ((name, run) in items) DropItem(name, { open = false; run() }) }
     }
 }

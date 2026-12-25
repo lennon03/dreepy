@@ -1,5 +1,7 @@
 package app.dreepy.player.usb
 
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import android.app.Application
 import android.content.Context
 import android.os.Looper
@@ -94,6 +96,14 @@ class UsbOutputTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val mixer = FakeMixer()
     private lateinit var driver: FakeDriver
+    /** Holds the DAC's volume writes back while `slow`, as a DAC that takes its time does. */
+    private val waiting = ArrayDeque<Runnable>()
+    private var slow = false
+    private val writer = object : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (slow) waiting.add(block) else block.run()
+        }
+    }
     private lateinit var usb: UsbOutputImpl
     private val told = mutableListOf<String>()
     private val cd = PcmFormat(44100, 2, 16)
@@ -105,7 +115,7 @@ class UsbOutputTest {
         usb = fresh()
     }
 
-    private fun fresh() = UsbOutputImpl(context, CoroutineScope(Dispatchers.Main.immediate), mixer) { FakeDriver(context, it).also { d -> driver = d } }.also {
+    private fun fresh() = UsbOutputImpl(context, CoroutineScope(Dispatchers.Main.immediate), mixer, writer) { FakeDriver(context, it).also { d -> driver = d } }.also {
         val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
             if (method.name == "pause" || method.name == "reopenOutput") told += method.name
             null
@@ -221,6 +231,23 @@ class UsbOutputTest {
         assertEquals("never restored or raised by us", -22.0, usb.ui.value.status!!.volume!!.db, 0.0)
         usb.setDacVolume(6.0)
         assertEquals("never above 0 dB", 0.0, usb.ui.value.status!!.volume!!.db, 0.0)
+    }
+
+    @Test
+    fun aSlowDacGetsOnlyWhereTheSliderEndedUp() {
+        on(RouteChoice.DRIVER)
+        usb.open(cd)
+        val remote = usb.remoteVolume.value!!
+        val before = driver.now
+        slow = true
+        for (i in 0..remote.max) remote.set(i)
+        remote.set(remote.max - 4)
+        assertEquals("the screen does not wait", remote.max - 4, remote.current())
+        assertEquals(before, driver.now)
+        assertEquals("one write on its way, not one for each move", 1, waiting.size)
+        slow = false
+        waiting.removeFirst().run()
+        assertEquals(-8 * 256, driver.now)
     }
 
     @Test

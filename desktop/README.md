@@ -64,7 +64,8 @@ output and bit-perfect code are unchanged.
 ## Head tracking with the phone
 
 Settings, Dreepy, Head tracking. The phone's end is the Android app (Settings, Spatial audio, Head tracking with the computer): type the address and code it shows,
-put the phone on your head (on the headphones' band, say), look ahead and press "I'm facing straight ahead". Atmos songs
+put the phone on your head (on the headphones' band, say), look ahead and press "I'm facing straight ahead". Beside the three dials a head wears the phone the way the two choices
+above say, and turns as yours does, so a wrong choice is seen at once. Atmos songs
 played for headphones then stay where they are when you turn; other songs, and Atmos in stereo, play as always. The protocol
 is in `docs/next/SYNC_AND_HEAD.md`; the math and datagrams are `core/src/head.rs`, the client `src/head.rs`, the page
 `src/ui/head.rs`.
@@ -89,6 +90,17 @@ is in `docs/next/SYNC_AND_HEAD.md`; the math and datagrams are `core/src/head.rs
 
 The short queue has not run on a real sound device: if it crackles, the two numbers are at the top of `src/head.rs`.
 Screenshot: `screenshots/desktop-head.png` (against `android/tools/head-phone`, under Xvfb).
+
+## 3D view
+
+Settings, Dreepy, 3D view: the song that plays, in the Studio or the Living room, from the room or from above. Drag turns the
+room, the wheel comes closer. `core/src/view` draws the pictures on the processor (no shaders, the same code as the Android
+app); `src/ui/view.rs` reads the song on a thread of its own (Atmos: 7.1.4 and the objects' positions; anything else: the
+first two channels) and shows them. Unlike the web view there is no Ring look, no sound-kind logos, no per-object loudness
+or size and no clicking on things.
+
+Tried in a debug build under Xvfb with the dummy audio device, which has no clock: how closely the picture keeps up with the
+sound, and the frame rate on a real graphics card, have not been checked.
 
 ## Sync with the phone
 

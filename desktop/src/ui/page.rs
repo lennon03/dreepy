@@ -21,7 +21,7 @@ use crate::{
 use super::{
     ear, equalizer, gear, head, markers, room,
     session::{Confirm, Tab, session},
-    phone, sound, sync, tools,
+    phone, sound, sync, tools, view as view3d,
     widgets::{check, column, set_enabled},
 };
 
@@ -102,6 +102,7 @@ impl Render for DreepySettings {
             .option(Tab::Sync, "Sync")
             .option(Tab::Head, "Head tracking")
             .option(Tab::Phone, "Phone")
+            .option(Tab::View, "3D view")
             .selected(tab)
             .on_change(|tab, _, cx| {
                 leave(cx);
@@ -119,6 +120,7 @@ impl Render for DreepySettings {
             Tab::Sync => sync::render(window, cx),
             Tab::Head => head::render(&view, window, cx),
             Tab::Phone => phone::render(&view, window, cx),
+            Tab::View => view3d::render(window, cx),
         };
         let confirm = session(cx).confirm.clone();
 

@@ -295,15 +295,15 @@ private fun PageRow(
             Art(cell, current, 96, (morph?.cover ?: Modifier).size(size.cover.dp), small = true, spot, tap)
         }
         Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(start = if (numbered) 0.dp else 14.dp, end = 4.dp), spot = spot, plain = true)
-        End(cell, picked, onMenu, 44.dp, end, marks, flat = true)
+        End(cell, picked, onMenu, 44.dp, end, marks)
     }
 }
 
 @Composable
-private fun RowScope.End(cell: Cell, picked: Boolean?, onMenu: (() -> Unit)?, size: Dp, end: (@Composable RowScope.() -> Unit)?, marks: Marks, flat: Boolean = false) {
+private fun RowScope.End(cell: Cell, picked: Boolean?, onMenu: (() -> Unit)?, size: Dp, end: (@Composable RowScope.() -> Unit)?, marks: Marks) {
     when {
         end != null -> end()
         picked != null -> Mark(picked, marks, Modifier.padding(horizontal = 10.dp))
-        onMenu != null -> IconBtn(if (flat) Ic.Dots else Ic.DotsVertical, "More for ${cell.title}", onMenu, size = size, color = Dreepy.text2)
+        onMenu != null -> IconBtn(Ic.Dots, "More for ${cell.title}", onMenu, size = size, color = Dreepy.text2)
     }
 }

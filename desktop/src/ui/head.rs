@@ -1,7 +1,11 @@
 //! The "Head tracking" sub page: connect to the phone, "I'm facing straight ahead", how the phone sits on the head, a
 //! picture of where the head is, and the delay.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::{
+    cell::RefCell,
+    f32::consts::{FRAC_PI_2, TAU},
+    sync::Arc,
+};
 
 use dreepy_core::{
     head::{Facing, Mounting},
@@ -9,7 +13,7 @@ use dreepy_core::{
 };
 use gpui::{
     AnyElement, App, Div, IntoElement, ParentElement, PathBuilder, Pixels, Point, SharedString,
-    Styled, Window, canvas, div, point, px, rgb, rgba,
+    RenderImage, Styled, Window, canvas, div, img, point, px, rgb, rgba,
 };
 
 use crate::dreepy::{
@@ -19,6 +23,7 @@ use crate::dreepy::{
 
 use super::{
     sync::field,
+    view::picture,
     widgets::{LINE, btn, card, column, hint, line, pick, primary, row, text, title},
 };
 
@@ -101,8 +106,11 @@ pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
             format!("{:.0}° {}", value.abs(), if value > 0.0 { positive } else { negative }).into()
         }
     };
+    let mounting_now = v.mounting;
     let meters = line()
         .gap(px(20.0))
+        // the head with the phone where the choices below put it, turning as the head turns
+        .children(phone_picture(mounting_now, yaw, pitch, roll, window))
         // from above the nose points up, and a turn to the left is anticlockwise
         .child(meter("From above", said(yaw, "left", "right"), yaw, -FRAC_PI_2, -1.0))
         // from the right side the nose points right; looking up is anticlockwise
@@ -161,6 +169,29 @@ fn direction(f: Facing) -> SharedString {
         Facing::Down => "Down",
     }
     .into()
+}
+
+thread_local! {
+    /// The last picture of the head, and what it shows.
+    static PHONE: RefCell<Option<(PhoneKey, Arc<RenderImage>)>> = const { RefCell::new(None) };
+}
+
+type PhoneKey = (Facing, Facing, [i32; 3]);
+
+/// The head with the phone on it, drawn again only when something moved by a degree.
+fn phone_picture(mounting: Mounting, yaw: f64, pitch: f64, roll: f64, window: &mut Window) -> Option<gpui::Img> {
+    let angles = [yaw, pitch, roll].map(|a| a.round() as i32);
+    let key = (mounting.screen(), mounting.top(), angles);
+    PHONE.with_borrow_mut(|cached| {
+        if cached.as_ref().is_none_or(|(k, _)| *k != key) {
+            let [y, p, r] = angles.map(|a| a as f32);
+            let new = picture(dreepy_core::view::phone_picture(mounting, y, p, r, 320, 320), 320, 320)?;
+            if let Some((_, old)) = cached.replace((key, new)) {
+                window.drop_image(old).ok();
+            }
+        }
+        cached.as_ref().map(|(_, image)| img(image.clone()).size(px(160.0)))
+    })
 }
 
 /// A circle with a needle: where the head points in one plane. `zero` is the needle's angle at 0 (clockwise from the right,

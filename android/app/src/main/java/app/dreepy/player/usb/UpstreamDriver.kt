@@ -45,12 +45,12 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
     private var connection: UsbDeviceConnection? = null
     private var profile: DacProfile? = null
     private var report = ""
-    private var volume: DacVolume? = null
+    @Volatile private var volume: DacVolume? = null
     private val app = AppVolume(::set)
     private var holds = false
     /** The feature unit channel that answered the last read: 0 the master, 1 the left. */
     private var answers = 0
-    private var level = 0
+    @Volatile private var level = 0
     private var rateConfirmed = false
 
     /** The native log's last lines, for Diagnostics, and its word for the rate. */

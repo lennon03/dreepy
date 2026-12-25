@@ -24,6 +24,7 @@ mod session;
 mod sidebar_graph;
 mod sound;
 mod sync;
+mod view;
 mod tools;
 mod track;
 mod widgets;

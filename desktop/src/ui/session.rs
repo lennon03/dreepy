@@ -26,6 +26,7 @@ pub enum Tab {
     Sync,
     Head,
     Phone,
+    View,
 }
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
