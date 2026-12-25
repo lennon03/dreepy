@@ -43,6 +43,7 @@ hook lines, so a failing one is a matter of putting the line in its new place.
 | `08-head-tracking` | `audio_engine.rs` | less audio queued ahead while the head is tracked (two questions to ask) |
 | `09-phone-link` | `ui/app.rs` | starts the link with the phone once the player is up |
 | `10-library-mode` | `device_controller.rs`, `thread.rs`, `cpal.rs` | nothing to an output that is not headphones |
+| `11-replaygain-options` | `ui/controls.rs`, `ui/settings/playback.rs` | hides their ReplayGain button and pre-amp while Dreepy is on |
 
 The dependencies on `core/` and `sync/` are added by `build.sh` with `cargo add`, so upstream's `Cargo.toml` needs no patch. Upstream's
 output and bit-perfect code are unchanged, but for Library mode's silence in the shared output's callback.
@@ -63,8 +64,9 @@ output and bit-perfect code are unchanged, but for Library mode's silence in the
   upstream's stream stays at full, so a boost cannot clip before the volume turns it down. A volume change is heard after
   the output buffer (about 0.1 to 0.2 s), not at once.
 - **The computer's volume is not read.** It is taken to be at 100 %. With exact headphone specs, keep it there.
-- **ReplayGain is part of the level math** while Dreepy is on, so upstream applies none of its own. Tags decide the gain;
-  upstream's Album and Auto modes pick the album tags.
+- **ReplayGain is part of the level math** while Dreepy is on, so upstream applies none of its own, and its ReplayGain
+  button and fallback pre-amp are hidden. Tags decide the gain; the mode saved in upstream's button still says which tags
+  (Album and Auto pick the album's, else the track's), so to change that, switch Dreepy off for a moment.
 - **ReplayGain into the files** (Tools, off unless switched on): what was measured is written into the songs' own tags
   (`core/src/tagwrite`: FLAC, Ogg Vorbis, Opus with `R128_TRACK_GAIN`, MP3, M4A; track gain and peak, there is no album
   measurement). Tags are only added; a copy beside the file is checked and renamed over it. A file with track gain tags,

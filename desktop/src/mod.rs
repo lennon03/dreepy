@@ -115,6 +115,11 @@ pub fn opened(path: Option<&Path>) {
     state::set_opened(path);
 }
 
+/// Upstream's ReplayGain button and pre-amp do nothing while Dreepy is on, which evens out the volume itself.
+pub fn shows_replaygain() -> bool {
+    !state::enabled()
+}
+
 /// Upstream is about to apply `gain` as ReplayGain. Gives what it should apply: while Dreepy is on, the song's gain is part
 /// of Dreepy's level math, so upstream applies none.
 pub fn replaygain(gain: f64, settings: &ReplayGainSettings, hint: ReplayGainAutoHint) -> f64 {

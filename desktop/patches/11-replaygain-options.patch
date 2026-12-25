@@ -1,0 +1,35 @@
+diff --git a/src/ui/controls.rs b/src/ui/controls.rs
+index 75d8806..e793dc4 100644
+--- a/src/ui/controls.rs
++++ b/src/ui/controls.rs
+@@ -1005,7 +1005,7 @@ impl Render for SecondaryControls {
+                                 ));
+                             }),
+                     )
+-                    .child(self.replaygain_button.clone())
++                    .children(crate::dreepy::shows_replaygain().then(|| self.replaygain_button.clone()))
+                     .child(
+                         div()
+                             .h(px(24.0))
+diff --git a/src/ui/settings/playback.rs b/src/ui/settings/playback.rs
+index 09d73f6..50c7fa0 100644
+--- a/src/ui/settings/playback.rs
++++ b/src/ui/settings/playback.rs
+@@ -571,7 +571,7 @@ impl Render for PlaybackSettings {
+                     )
+                 },
+             )
+-            .child({
++            .children(crate::dreepy::shows_replaygain().then(|| {
+                 let settings = self.settings.clone();
+                 label(
+                     "playback-rg-fallback-preamp",
+@@ -599,7 +599,7 @@ impl Render for PlaybackSettings {
+                             });
+                         }),
+                 )
+-            })
++            }))
+             .child(
+                 label(
+                     "playback-prevent-idle",
