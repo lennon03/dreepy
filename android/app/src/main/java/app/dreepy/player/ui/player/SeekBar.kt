@@ -237,6 +237,8 @@ fun SeekBar(
                             seek(sec)
                         }
                         if (dur <= 0) return@awaitEachGesture
+                        // along the thin line the playhead is where the finger is: a tap goes there, a drag takes it along
+                        fun under(x: Float) = ((x / density - inset.value) / max(1f, size.width / density - 2 * inset.value) * dur).coerceIn(0.0, dur)
                         // a vertical swipe is the sheet's
                         var startX = down.position.x
                         val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
@@ -245,6 +247,8 @@ fun SeekBar(
                         }
                         if (first == null) {
                             if (caught) scrub?.let(::land)
+                            // lifted where it was put down
+                            else if (line && currentEvent.changes.none { it.pressed || it.isConsumed }) land(under(down.position.x))
                             return@awaitEachGesture
                         }
                         val speed = VelocityTracker()
@@ -252,8 +256,8 @@ fun SeekBar(
                         speed.addPosition(first.uptimeMillis, first.position)
                         fun to(x: Float): Double {
                             val moved = (x - startX) / density
-                            // the bars go with the finger; along the line, the playhead does
-                            val sec = if (line) from + moved * dur / max(1f, size.width / density - 2 * inset.value) else from - moved * step / 8
+                            // the bars go with the finger
+                            val sec = if (line) under(x) else from - moved * step / 8
                             return sec.coerceIn(0.0, dur)
                         }
                         scrub = to(first.position.x)

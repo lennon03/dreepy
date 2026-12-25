@@ -141,6 +141,8 @@ import app.dreepy.player.ui.common.sideInsets
 
 private const val HANDLE_MS = 1000L
 
+private fun spatialText(binaural: Boolean) = if (binaural) "Atmos binaural" else "Atmos"
+
 /** What the DAC is driven at while Dreepy drives one; null otherwise. */
 val LocalDac = staticCompositionLocalOf<StateFlow<UsbUi>?> { null }
 
@@ -151,13 +153,13 @@ fun dacText(song: Song, dacRate: Int, dacBits: Int): String {
 }
 
 /** The file's kind, as a badge: "FLAC 24/96". */
-fun formatText(song: Song, pure: Boolean, binaural: Boolean): String = listOfNotNull(
+fun formatText(song: Song, pure: Boolean, binaural: Boolean, atmos: Boolean = true): String = listOfNotNull(
     buildString {
         append(song.format.uppercase())
         val rate = song.sampleRate
         if (rate != null) append(if (song.bits != null) " ${song.bits}/${khz(rate)}" else " ${khz(rate)}\u00a0kHz")
     }.ifBlank { null },
-    if (song.spatial) (if (binaural) "Atmos binaural" else "Atmos") else null,
+    if (song.spatial && atmos) spatialText(binaural) else null,
     if (pure) "Pure" else null,
     if (song.capped) "capped" else null,
 ).joinToString(" · ")
@@ -434,17 +436,29 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
                     // a tap trades what the file is for where the sound goes, and back
                     val toOutput = prefs.badgeOutput && state.output.isNotBlank()
                     val dac = LocalDac.current?.collectAsStateWithLifecycle()?.value?.takeIf { it.active }?.status
-                    Row(
-                        Modifier.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .10f))
-                            .clickable(onClickLabel = if (toOutput) "Show the file type" else "Show the sound output", role = Role.Button, enabled = measuring == null) { prefs.badgeOutput = !toOutput }
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (measuring == null) Icon(if (toOutput) Ic.Headphones else Ic.WaveLow, size = 11.dp, color = Color.White.copy(alpha = .62f))
-                        Text(
-                            if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else if (toOutput) dac?.let { dacText(t, it.rate, it.bits) } ?: state.output else formatText(t, state.pure, state.binaural),
-                            fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .62f), maxLines = 1,
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .10f))
+                                .clickable(onClickLabel = if (toOutput) "Show the file type" else "Show the sound output", role = Role.Button, enabled = measuring == null) { prefs.badgeOutput = !toOutput }
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (measuring == null) Icon(if (toOutput) Ic.Headphones else Ic.WaveLow, size = 11.dp, color = Color.White.copy(alpha = .62f))
+                            Text(
+                                if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else if (toOutput) dac?.let { dacText(t, it.rate, it.bits) } ?: state.output else formatText(t, state.pure, state.binaural, atmos = false),
+                                fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .62f), maxLines = 1,
+                            )
+                        }
+                        // how an Atmos song is rendered is a tap away
+                        if (measuring == null && t.spatial) Row(
+                            Modifier.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .18f))
+                                .clickable(onClickLabel = "Spatial audio renderer", role = Role.Button) { nav.openSettings(SettingsPage.SPATIAL) }
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Ic.Cube, size = 11.dp, color = Color.White.copy(alpha = .85f))
+                            Text(spatialText(state.binaural), fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .85f), maxLines = 1)
+                        }
                     }
                 }
             }

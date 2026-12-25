@@ -53,7 +53,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.Role
 
 /** Where the settings are entered. */
-enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, USB, ADVANCED, GUIDE }
+enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, USB, ADVANCED, GUIDE, SPATIAL }
 
 /** The pages, each with the title over it. */
 enum class Page(val title: String) {
@@ -91,6 +91,7 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
         SettingsPage.USB -> Page.USB
         SettingsPage.ADVANCED -> Page.ADVANCED
         SettingsPage.GUIDE -> Page.GUIDE
+        SettingsPage.SPATIAL -> Page.SPATIAL
     }
     val context = LocalContext.current
     var stack by rememberSaveable(start) {
