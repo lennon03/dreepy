@@ -69,7 +69,10 @@ fun LookPage(go: (Page) -> Unit) {
             Segments(listOf(false to "Into mini player", true to "Fade"), ui.closeFade, { ui.closeFade = it })
         }
         Divider()
-        ValueSlider("Volume slider looseness", ui.volumeLoose.toDouble(), 0.0..1.0, { ui.volumeLoose = it.toFloat() }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), text = if (ui.volumeLoose <= 0f) "Off" else "${(ui.volumeLoose * 100).toInt()}%")
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
+            Text("Volume slider looseness", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            ValueSlider("Volume slider looseness", ui.volumeLoose.toDouble(), 0.0..1.0, { ui.volumeLoose = it.toFloat() }, Modifier, text = if (ui.volumeLoose <= 0f) "Off" else "${(ui.volumeLoose * 100).toInt()}%")
+        }
     }
     Card(Modifier.padding(top = 12.dp)) {
         SwitchRow("Fast animations", ui.fastAnimations, { ui.fastAnimations = it })
