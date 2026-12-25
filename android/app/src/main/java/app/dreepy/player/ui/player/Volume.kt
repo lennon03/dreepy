@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.player
 
+import kotlinx.coroutines.delay
+import androidx.compose.animation.core.tween
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.Canvas
@@ -56,7 +59,10 @@ interface PlayerVolume {
 }
 
 /** How far a flick carries on: none at 0, a long glide at 1. */
-private fun friction(loose: Float) = 7f - 6.4f * loose
+private fun friction(loose: Float) = 2.2f - 2f * loose
+
+/** For this long after the finger last moved the volume, a reading from elsewhere may be an old one of ours. */
+private const val ECHO_MS = 500L
 
 @Composable
 internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier, loose: Float, side: Dp = 12.dp) {
@@ -85,11 +91,18 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
     val scope = rememberCoroutineScope()
     // a change from outside (the volume keys) moves the bar; our own rounding to the steps does not
     val steps = volume.steps.coerceAtLeast(1)
-    LaunchedEffect(volume.level, steps) {
-        if (!held && !at.isRunning && (at.value * steps).roundToInt() != (volume.level * steps).roundToInt()) at.snapTo(volume.level)
+    var sentAt by remember { mutableStateOf(0L) }
+    LaunchedEffect(volume.level, steps, held, at.isRunning) {
+        if (held || at.isRunning) return@LaunchedEffect
+        // late readings of what was just set would pull the bar back: wait for the last word, then slide to it
+        delay((sentAt + ECHO_MS - SystemClock.uptimeMillis()).coerceIn(0L, ECHO_MS))
+        if ((at.value * steps).roundToInt() != (vol.level * steps).roundToInt()) at.animateTo(vol.level, tween(140))
     }
     fun send(v: Float) {
-        if ((v * steps).roundToInt() != (vol.level * steps).roundToInt()) vol.set(v)
+        if ((v * steps).roundToInt() != (vol.level * steps).roundToInt()) {
+            sentAt = SystemClock.uptimeMillis()
+            vol.set(v)
+        }
     }
     fun jump(v: Float) {
         scope.launch {

@@ -107,7 +107,7 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
         get() = tintState
         set(v) { tintState = v; prefs.edit().putBoolean("tint", v).apply() }
 
-    private var looseState by mutableStateOf(prefs.getFloat("volumeLoose", .5f))
+    private var looseState by mutableStateOf(prefs.getFloat("volumeLoose", .65f))
     private var fadeCloseState by mutableStateOf(prefs.getBoolean("closeFade", false))
     private var badgeState by mutableStateOf(prefs.getBoolean("badgeOutput", false))
     private var homeState by mutableStateOf(prefs.getBoolean("homeFirst", true))

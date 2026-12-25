@@ -37,7 +37,7 @@ fun rememberAppVolume(graph: AppGraph): PlayerVolume {
             override fun set(level: Float) {
                 val index = (level.coerceIn(0f, 1f) * levels.count).roundToInt()
                 levels.shown = index.toFloat() / levels.count.coerceAtLeast(1)
-                if (remote != null) remote.set(index) else graph.phoneVolume.set(index)
+                if (remote != null) remote.set(index) else graph.phoneVolume.ask(index)
             }
         }
     }

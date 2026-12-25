@@ -1,5 +1,6 @@
 package app.dreepy.player.sound
 
+import android.os.HandlerThread
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -55,8 +56,21 @@ class PhoneVolume(context: Context) {
 
     /** A new route has its own volume, and Android may not use it yet when it says so: look again a little later. */
     fun changed() {
+        // one reading for a burst of changes, as a slider makes them
+        main.removeCallbacks(emit)
         main.post(emit)
         main.postDelayed(emit, 500)
+    }
+
+    // for a finger on the slider: Android is asked from a thread of its own, and only for where the finger is by now
+    private val writer by lazy { Handler(HandlerThread("volume").apply { start() }.looper) }
+    @Volatile private var asked = 0
+    private val write = Runnable { set(asked) }
+
+    fun ask(index: Int) {
+        asked = index
+        writer.removeCallbacks(write)
+        writer.post(write)
     }
 
     /** The volume the slider asked for, in Android's steps. */
