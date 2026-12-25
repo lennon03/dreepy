@@ -101,6 +101,13 @@ fun UsbSettings(graph: AppGraph) {
         onLimit = usb::setDacLimit,
         onSteps = usb::setDacSteps,
         onLive = usb::live,
+        onSound = {
+            val of = graph.sound.live.value
+            fun db(v: Double) = String.format(Locale.US, "%.1f", v)
+            "level sent: ${usb.sentPeakDb()?.let { db(it) + " dBFS" } ?: "silence"}\n" +
+                "processing: ${if (graph.player.state.value.pure) "none (Pure)" else "song ${db(of.replayGainDb)}, player volume ${db(of.playerVolumeDb)}, " +
+                    "volume cap ${db(of.capCutDb)}, clipping ${db(of.clipCutDb)} dB, muted as too loud: ${if (of.silent) "yes" else "no"}"}"
+        },
     )
 }
 
@@ -140,6 +147,7 @@ fun UsbCard(
     onLimit: (Int) -> Unit = {},
     onSteps: (Int) -> Unit = {},
     onLive: () -> DriverStats? = { null },
+    onSound: () -> String = { "" },
 ) {
     var asking by remember { mutableStateOf<Asking?>(null) }
     var details by remember { mutableStateOf(false) }
@@ -287,7 +295,7 @@ fun UsbCard(
             LaunchedEffect(Unit) {
                 val meter = LiveMeter()
                 while (true) {
-                    live = onLive()?.let { meter.add(SystemClock.elapsedRealtime(), it.feedbackHz, it.transfers) } ?: ""
+                    live = onLive()?.let { meter.add(SystemClock.elapsedRealtime(), it.feedbackHz, it.transfers) + "\n" + onSound() } ?: ""
                     delay(100)
                 }
             }
@@ -389,6 +397,7 @@ internal fun figures(ui: UsbUi, playerPure: Boolean, live: String = ""): String 
         add("speed: $speed, skipped: ${s?.skipped ?: "-"} frames")
         val given = DecodeCheck.ratio
         add("decoder: " + if (given > 0) String.format(Locale.US, "%.0f%% of the sound it is fed", given * 100) else "play a few seconds")
+        if (DecodeCheck.decoder.isNotEmpty()) add(DecodeCheck.decoder)
         if (live.isNotEmpty()) add(live)
         add("note: ${ui.note ?: "-"}")
         d?.report?.takeIf { it.isNotEmpty() }?.let(::add)

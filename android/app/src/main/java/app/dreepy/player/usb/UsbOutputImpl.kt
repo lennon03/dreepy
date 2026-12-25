@@ -272,6 +272,8 @@ class UsbOutputImpl internal constructor(
 
     /** The DAC's preamp and limit as one factor; read by the playback thread. */
     @Volatile private var gain = 1f
+    /** The loudest sample lately handed to the DAC's stream, 1 being full; falls off so it tells of now. */
+    @Volatile private var peak = 0f
 
     private inner class Sink(private val of: Session, override val format: PcmFormat, override val pure: Boolean) : AudioSink {
         override val description =
@@ -304,6 +306,9 @@ class UsbOutputImpl internal constructor(
             }
             val by = gain
             if (by != 1f) for (i in 0 until out) floats[i] *= by
+            var top = peak * .9f
+            for (i in 0 until out) top = maxOf(top, kotlin.math.abs(floats[i]))
+            peak = top
             return of.stream.write(this.pcm, Pcm.convert(floats, out, this.pcm, of.bits))
         }
 
@@ -577,6 +582,9 @@ class UsbOutputImpl internal constructor(
 
     /** The driver's figures this moment, for Diagnostics. */
     fun live(): DriverStats? = synchronized(lock) { session?.takeIf { it.mixer == null }?.let { driver.stats() } }
+
+    /** The peak of what is being sent, in dBFS; null for silence. */
+    fun sentPeakDb(): Double? = peak.takeIf { it > 0 }?.let { 20 * kotlin.math.log10(it.toDouble()) }
 
     /** Looks at the DACs again. */
     fun refresh() = synchronized(lock) {

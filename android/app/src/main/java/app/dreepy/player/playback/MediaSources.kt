@@ -43,8 +43,25 @@ private fun encodingOf(format: MediaFormat): Pcm.Encoding {
 }
 
 /**
- * A file decoded by Android: MediaExtractor and MediaCodec (WAV is read as it is). Float output is asked for, so 24-bit files stay
- * exact; `bits` is the file's integer depth, for the outputs.
+ * What the samples really are. Some decoders say one width and give another (float asked for, 16-bit given), which halves
+ * the sound and plays it an octave up, twice as fast. `bytes` of output lasted `frames` by the decoder's own timestamps.
+ */
+internal fun givenEncoding(said: Pcm.Encoding, bytes: Int, frames: Long, channels: Int): Pcm.Encoding {
+    if (frames <= 0 || channels <= 0) return said
+    val each = bytes.toDouble() / (frames * channels)
+    fun near(n: Int) = kotlin.math.abs(each - n) < .1
+    return when {
+        near(said.bytes) -> said
+        near(2) -> Pcm.Encoding.S16
+        near(3) -> Pcm.Encoding.S24
+        near(4) -> Pcm.Encoding.F32
+        else -> said
+    }
+}
+
+/**
+ * A file decoded by Android: MediaExtractor and MediaCodec (WAV is read as it is). A file of 16 bits or fewer is asked for
+ * as 16-bit and anything else as float, so 24-bit files stay exact; `bits` is the file's integer depth, for the outputs.
  */
 class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
     private val extractor: MediaExtractor
@@ -55,6 +72,13 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
     private var outputDone = false
     private var skipToUs = 0L
     private var fedUs = 0L
+    /** The first output, kept until the second says how long it lasted. */
+    private var first: Raw? = null
+    private var widthKnown = false
+    private val ready = ArrayDeque<ByteArray>()
+    private var codecName = ""
+
+    private class Raw(val bytes: ByteArray, val ptsUs: Long)
     private var primed: ByteArray? = null
     private var buffer = ByteBuffer.allocate(1 shl 20)
     private var rate = 0
@@ -76,9 +100,13 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
             else {
                 val c = MediaCodec.createDecoderByType(mime)
                 codec = c
-                track.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
+                track.setInteger(
+                    MediaFormat.KEY_PCM_ENCODING,
+                    if (bits in 1..16) AudioFormat.ENCODING_PCM_16BIT else AudioFormat.ENCODING_PCM_FLOAT,
+                )
                 c.configure(track, null, null, 0)
                 c.start()
+                codecName = c.name
             }
             // the decoder says what it really gives (HE-AAC doubles the rate): look before anything is told about it
             primed = next()
@@ -97,7 +125,29 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
         return next()
     }
 
-    private fun next(): ByteArray? = codec?.let(::decode) ?: raw()
+    private fun next(): ByteArray? = ready.removeFirstOrNull() ?: codec?.let(::decode) ?: raw()
+
+    /** One decoded buffer as the player's floats; null when a seek passes over all of it. */
+    private fun take(raw: Raw): ByteArray? {
+        val floats = Pcm.toFloat(raw.bytes, raw.bytes.size, encoding)
+        if (channels > 0) DecodeCheck.add(this, fedUs, floats.size / (4L * channels), rate)
+        return trim(floats, raw.ptsUs)
+    }
+
+    /** Takes the two first buffers together, once the second has told the width of the first. */
+    private fun settle(second: Raw?) {
+        val one = first ?: return
+        first = null
+        if (second != null) {
+            val said = encoding
+            val frames = Math.round((second.ptsUs - one.ptsUs) * rate / 1e6)
+            encoding = givenEncoding(said, one.bytes.size, frames, channels)
+            widthKnown = frames > 0
+            DecodeCheck.decoder = "$codecName says $said, gives $encoding"
+        }
+        take(one)?.let(ready::add)
+        second?.let(::take)?.let(ready::add)
+    }
 
     private fun raw(): ByteArray? {
         while (true) {
@@ -143,19 +193,26 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
                 if (++idle > 1000) throw IOException("The decoder gives no sound")
                 continue
             }
-            var out: ByteArray? = null
+            var got: Raw? = null
             if (info.size > 0) {
                 val bytes = ByteArray(info.size)
                 val b = c.getOutputBuffer(o)!!
                 b.position(info.offset)
                 b.get(bytes)
-                val floats = Pcm.toFloat(bytes, bytes.size, encoding)
-                if (channels > 0) DecodeCheck.add(this, fedUs, floats.size / (4L * channels), rate)
-                out = trim(floats, info.presentationTimeUs)
+                got = Raw(bytes, info.presentationTimeUs)
             }
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
             c.releaseOutputBuffer(o, false)
-            if (out != null) return out
+            when {
+                got == null -> if (outputDone) settle(null)
+                widthKnown -> take(got)?.let { return it }
+                first == null -> {
+                    first = got
+                    if (outputDone) settle(null)
+                }
+                else -> settle(got)
+            }
+            ready.removeFirstOrNull()?.let { return it }
         }
         return null
     }
@@ -175,6 +232,8 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
 
     override fun seek(timeSec: Double) {
         primed = null
+        first = null
+        ready.clear()
         DecodeCheck.restart(this)
         val us = (timeSec * 1e6).toLong()
         extractor.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
