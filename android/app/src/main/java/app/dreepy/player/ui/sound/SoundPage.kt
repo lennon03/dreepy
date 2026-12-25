@@ -142,7 +142,7 @@ private fun HoldButton(graph: AppGraph) {
     DisposableEffect(Unit) { onDispose { graph.sound.holdOriginal.value = false } }
     val held by graph.sound.holdOriginal.collectAsStateWithLifecycle()
     Box(
-        Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+        Modifier.padding(vertical = 12.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
             .background(if (held) Dreepy.primary else Dreepy.bg2)
             .semantics { contentDescription = "Hold for original" }
             .holdable(held) { graph.sound.holdOriginal.value = it },
