@@ -11,7 +11,7 @@ use std::{
 };
 
 use dreepy_sync::{
-    watch::{self, Seen},
+    watch::{self, Seen, Waiting},
     wishlist::{self as wishes, API, Release, SongName, Track, Wish},
 };
 use gpui::App;
@@ -543,6 +543,7 @@ pub fn ready(cx: &mut App) {
 
 fn keep_looking() {
     let mut looked: Option<(Instant, u64)> = None;
+    let mut waiting = Waiting::new();
     loop {
         std::thread::sleep(Duration::from_secs(1));
         let (on, pool, revision) = with(|s| (s.saved.enabled, s.pool.clone(), s.revision));
@@ -562,12 +563,12 @@ fn keep_looking() {
             }),
             Err(e) => warn!("The wishlist could not read the library: {e}"),
         }
-        look_into_watched();
+        look_into_watched(&mut waiting);
         looked = Some((Instant::now(), with(|s| s.revision)));
     }
 }
 
-fn look_into_watched() {
+fn look_into_watched(waiting: &mut Waiting) {
     let Some((folder, into, wishes, mut seen)) = with(|s| {
         let folder = s.saved.watch.clone()?;
         let into = into_of(s)?;
@@ -577,7 +578,7 @@ fn look_into_watched() {
     }) else {
         return;
     };
-    let (arrived, problem) = watch::take(&folder, &into, &wishes, &mut seen, SystemTime::now());
+    let (arrived, problem) = watch::take(&folder, &into, &wishes, &mut seen, waiting, SystemTime::now());
     with(|s| {
         if seen != s.saved.seen {
             s.saved.seen = seen;
