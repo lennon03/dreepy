@@ -57,7 +57,7 @@ enum class SettingsPage { SOUND, LOUDNESS, LIBRARY, USB, ADVANCED, GUIDE }
 enum class Page(val title: String) {
     SOUND("Settings"), LOUDNESS("Loudness"), EAR("Set by ear"), MAGIC("Magic finder"), EQUALIZER("Equalizer"),
     BOOST("Volume boost"), SPATIAL("Spatial audio"), LIBRARY("Library"), EXPORT("Export and reset"), LAB("Loudness lab"),
-    USB("USB DAC"), LOOK("Appearance"), ADVANCED("Advanced"), ABOUT("About"), SYNC("Sync with computer"), ANIMATIONS("Animations"), GUIDE("Guide"),
+    USB("USB DAC"), LOOK("Appearance"), ADVANCED("Advanced"), ABOUT("About"), SYNC("Sync with computer"), ANIMATIONS("Animations"), GUIDE("Guide"), VIEW_3D("3D view"),
 }
 
 /**
@@ -135,7 +135,11 @@ private fun PageBody(graph: AppGraph, page: Page, go: (Page) -> Unit) {
         Page.MAGIC -> MagicPage(graph)
         Page.EQUALIZER -> EqualizerPage(graph)
         Page.BOOST -> BoostPage(graph, go)
-        Page.SPATIAL -> SpatialPage(graph)
+        Page.SPATIAL -> {
+            Card { NavRow("3D view", "The speakers in a room") { go(Page.VIEW_3D) } }
+            SpatialPage(graph)
+        }
+        Page.VIEW_3D -> View3dPage(graph)
         Page.LIBRARY -> LibraryPage(graph) { go(Page.SYNC) }
         Page.EXPORT -> ExportPage(graph)
         Page.LAB -> LabPage(graph)

@@ -279,3 +279,27 @@ class AtmosSource(context: Context, uri: String, private val decoder: AtmosDecod
         const val FRAME = 8
     }
 }
+
+/**
+ * Gives an E-AC-3 song's access units to `unit`, in order, until it says stop. False when the file holds no E-AC-3 (then
+ * nothing was given): the 3D view reads it as plain sound.
+ */
+fun forAccessUnits(context: Context, uri: String, unit: (ByteArray) -> Boolean): Boolean {
+    val (extractor, format) = openTrack(context, uri)
+    try {
+        if (format.getString(MediaFormat.KEY_MIME)?.startsWith("audio/eac3") != true) return false
+        val buffer = ByteBuffer.allocate(1 shl 18)
+        while (true) {
+            buffer.clear()
+            val n = extractor.readSampleData(buffer, 0)
+            if (n < 0) return true
+            val bytes = ByteArray(n)
+            buffer.position(0)
+            buffer.get(bytes)
+            if (!unit(bytes)) return true
+            extractor.advance()
+        }
+    } finally {
+        extractor.release()
+    }
+}
