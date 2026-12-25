@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.tween
 import android.os.SystemClock
@@ -92,11 +94,13 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
     // a change from outside (the volume keys) moves the bar; our own rounding to the steps does not
     val steps = volume.steps.coerceAtLeast(1)
     var sentAt by remember { mutableStateOf(0L) }
-    LaunchedEffect(volume.level, steps, held, at.isRunning) {
-        if (held || at.isRunning) return@LaunchedEffect
+    var gliding by remember { mutableStateOf(false) }
+    // not keyed on whether the bar is moving: the slide below would end itself the moment it began
+    LaunchedEffect(volume.level, steps, held, gliding) {
+        if (held || gliding) return@LaunchedEffect
         // late readings of what was just set would pull the bar back: wait for the last word, then slide to it
         delay((sentAt + ECHO_MS - SystemClock.uptimeMillis()).coerceIn(0L, ECHO_MS))
-        if ((at.value * steps).roundToInt() != (vol.level * steps).roundToInt()) at.animateTo(vol.level, tween(140))
+        if ((at.value * steps).roundToInt() != (vol.level * steps).roundToInt()) at.animateTo(vol.level, spring(dampingRatio = .9f, stiffness = 220f))
     }
     fun send(v: Float) {
         if ((v * steps).roundToInt() != (vol.level * steps).roundToInt()) {
@@ -110,6 +114,8 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
             send(at.value)
         }
     }
+    // the bar swells under a finger and while it glides or follows a volume key
+    val swell by animateDpAsState(if (held || gliding || at.isRunning) 13.dp else 7.dp, spring(stiffness = 500f), label = "volume bar")
     Canvas(
         modifier.height(48.dp).keySteps { way -> jump(at.value + way.toFloat() / steps) }.semantics {
             contentDescription = "Volume"
@@ -119,7 +125,7 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
             awaitEachGesture {
                 val down = awaitFirstDown()
                 // a finger stops a glide
-                val gliding = at.isRunning
+                val caught = at.isRunning
                 scope.launch { at.stop() }
                 held = true
                 val speed = VelocityTracker()
@@ -129,7 +135,7 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
                 val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, o -> change.consume(); over = o }
                 if (first == null) {
                     held = false
-                    if (!gliding && currentEvent.changes.none { it.pressed || it.isConsumed }) jump(down.position.x / size.width)
+                    if (!caught && currentEvent.changes.none { it.pressed || it.isConsumed }) jump(down.position.x / size.width)
                     return@awaitEachGesture
                 }
                 var v = (at.value + over / size.width).coerceIn(0f, 1f)
@@ -146,12 +152,17 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
                 val run = speed.calculateVelocity().x / size.width
                 held = false
                 if (ok && slack > 0f) scope.launch {
-                    at.animateDecay(run, exponentialDecay(friction(slack), .001f)) { send(value) }
+                    gliding = true
+                    try {
+                        at.animateDecay(run, exponentialDecay(friction(slack), .001f)) { send(value) }
+                    } finally {
+                        gliding = false
+                    }
                 }
             }
         },
     ) {
-        val h = 7.dp.toPx()
+        val h = swell.toPx()
         val y = (size.height - h) / 2
         val x = at.value
         drawRoundRect(Color.White.copy(alpha = .28f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))

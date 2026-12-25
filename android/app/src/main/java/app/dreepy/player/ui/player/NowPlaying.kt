@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.common.softShadow
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -134,7 +135,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.stateDescription
 import app.dreepy.player.ui.common.sideInsets
 
-private const val HANDLE_MS = 5000L
+private const val HANDLE_MS = 1000L
 
 /** The file's kind, as a badge: "FLAC 24/96". */
 fun formatText(song: Song, pure: Boolean, binaural: Boolean): String = listOfNotNull(
@@ -363,7 +364,18 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
                     Box(
                         Modifier.size(side).onGloballyPositioned { cover = it.boundsInRoot().translate(-root) }.then(toHead)
                             .swipeSongs(swipe, t.id, { env.act.player.next() }, { env.act.player.prev() }),
-                    ) { bigCover(side) }
+                    ) {
+                        // what lifts the cover off a backdrop of its own colours; it rests with it, and is not there in flight
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                alpha = ((sheet.p - .85f) / .15f).coerceIn(0f, 1f) * (1f - whole()) * (1f - traded())
+                                val small = 1f - .16f * rest.value
+                                scaleX = small
+                                scaleY = small
+                            }.softShadow(RoundedCornerShape(12.dp), strength = .55f, spread = 34.dp, drop = 16.dp),
+                        )
+                        bigCover(side)
+                    }
                 } else {
                     // leaving for the header: drawn where it was, over the panel that comes in
                     val side = with(LocalDensity.current) { cover.width.toDp() }

@@ -11,6 +11,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+private const val LEAVE_AT = .8f
+
 /** How Now Playing comes or goes. */
 enum class Way {
     /** A sheet out of the mini player: its cover grows into the big one. */
@@ -136,7 +138,8 @@ class NowSheet(private val scope: CoroutineScope) {
     fun release(vy: Float): Boolean {
         val h = reach
         val now = (from - moved / h).coerceIn(0f, 1f)
-        val open = now - vy / h * .2f > .5f
+        // leaving asks for a fifth of the way, or a flick; coming back up, for half
+        val open = now - vy / h * .2f > if (from > .5f) LEAVE_AT else .5f
         held = false
         goal = if (open) 1f else 0f
         scope.launch {
