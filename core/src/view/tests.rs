@@ -116,3 +116,25 @@ fn draws_the_head_with_the_phone() {
         &head_picture(2, 4, 40.0, 0.0, 0.0, 300, 300),
     );
 }
+
+#[test]
+#[cfg(feature = "atmos")]
+fn reads_a_real_atmos_file() {
+    let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../shared/fixtures/openjoc/joc.lifecycle.ec3")).unwrap();
+    let mdat = &file[..];
+    let view = SongView::new();
+    let ranges = crate::atmos::access_units(mdat).unwrap();
+    let units = ranges.len();
+    for r in &ranges {
+        assert!(view.push_access_unit(mdat[r.clone()].to_vec()));
+    }
+    view.finish();
+    let t = lock(&view.timeline);
+    let loud = t.frames.iter().flatten().cloned().fold(0.0f32, f32::max);
+    eprintln!("{units} units, {:.2} s, loudest band {loud}, {} objects", view_seconds(&t), t.moves.iter().filter(|m| !m.is_empty()).count());
+    assert!(units > 0 && loud > 0.0);
+}
+
+fn view_seconds(t: &Timeline) -> f64 {
+    t.frames.len() as f64 * 768.0 / f64::from(t.sample_rate.max(1))
+}

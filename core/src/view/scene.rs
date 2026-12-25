@@ -651,7 +651,12 @@ fn studio(eye: &Eye) -> Vec<Pixel> {
             [-1.0, 0.0, 0.0],
         ),
     ];
+    let from = eye.place();
     for (at, u, v, n) in planes {
+        // a wall goes when the eye is behind it
+        if dot(n, sub(from, at)) <= 0.0 {
+            continue;
+        }
         // in pieces, so that the part behind the eye's reach never stretches a triangle
         let cut = 8;
         for j in 0..cut {

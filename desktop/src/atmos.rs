@@ -87,6 +87,23 @@ pub fn is_atmos(path: &Path) -> bool {
         && File::open(path).ok().and_then(eac3_track).is_some()
 }
 
+/// Gives an Atmos song's access units to `unit`, in order, until it says stop. False (and nothing given) when the file is
+/// not an Atmos one: the 3D view reads it as plain sound.
+pub fn for_access_units(path: &Path, mut unit: impl FnMut(&[u8]) -> bool) -> bool {
+    if !is_mp4(path.extension().and_then(OsStr::to_str)) {
+        return false;
+    }
+    let Some(mut track) = File::open(path).ok().and_then(eac3_track) else {
+        return false;
+    };
+    while let Ok(Some(packet)) = track.format.next_packet() {
+        if packet.track_id == track.id && !unit(&packet.data) {
+            break;
+        }
+    }
+    true
+}
+
 pub struct AtmosProvider;
 
 impl MediaProvider for AtmosProvider {
