@@ -831,6 +831,24 @@ class LibraryImpl internal constructor(
         }
         if (local?.synced == true || !web) return@onDb local
         var text = row.webLyrics
+        // romaji kept from before Japanese was asked for gets one more look
+        val again = text != null && isRomaji(text) && db.blob(row.id, "lyrics2") == null
+        if (again) {
+            val asked = row.copy()
+            val better = try {
+                withContext(Dispatchers.IO) { searchLrclib(http, asked.title, asked.artist, asked.album, asked.duration) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null // another time
+            }
+            if (better != null) {
+                db.putBlob(row.id, "lyrics2", ByteArray(0))
+                if (isJapaneseText(better)) {
+                    change(row.id) { it.webLyrics = better }
+                    text = better
+                }
+            }
+        }
         if (text == null) {
             if (now() - row.webMiss < ASK_AGAIN_MS) return@onDb local
             val asked = row.copy()
@@ -842,10 +860,13 @@ class LibraryImpl internal constructor(
                 throw IOException("Could not reach lrclib.net", e)
             }
             change(row.id) { if (text == null) it.webMiss = now() else it.webLyrics = text }
+            if (text != null) db.putBlob(row.id, "lyrics2", ByteArray(0))
             if (text == null) return@onDb local
         }
         val found = parseLyrics(text, "web")
-        if (local != null && found?.synced != true) local else found
+        // the file's own go first unless the web has them in time, and never romaji instead of the file's Japanese
+        val own = local != null && (found?.synced != true || isRomaji(text) && local.lines.any { hasJapanese(it.text) })
+        if (own) local else found
     }
 
     /** The lyrics file next to a song. */

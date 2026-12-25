@@ -318,6 +318,30 @@ class LibraryImplTest {
     }
 
     @Test
+    fun cachedRomajiGetsAnotherLookAndTheFilesOwnStay() = runBlocking {
+        assumeTrue(Fixtures.able)
+        flac("c.flac", "Gamma")
+        flac("d.flac", "Delta", "-metadata", "lyrics=ファイルのなかのことば")
+        val lib = added()
+        val romaji = "[00:01.00]aoi tsukue no ue ni chiisana kagi wo oita"
+        val japanese = "[00:01.00]あおいつくえのうえに"
+        fun answer(text: String): (String) -> Pair<Int, String> =
+            { url -> if ("/api/get?" in url) 200 to """{"syncedLyrics":"$text","duration":2}""" else 200 to "[]" }
+        web = answer(romaji)
+        assertTrue(lib.lyrics(lib.titled("Gamma"), true)!!.lines.single().text.startsWith("aoi"))
+        // the file's Japanese is not replaced by romaji, timed or not
+        assertEquals("file", lib.lyrics(lib.titled("Delta"), true)!!.source)
+
+        // as an older version of the app kept it: without the mark
+        LibraryDb(context, "test.db").use { it.deleteBlobs(lib.titled("Gamma").id) }
+        web = answer(japanese)
+        assertEquals("あおいつくえのうえに", lib.lyrics(lib.titled("Gamma"), true)!!.lines.single().text)
+        val before = asked.size
+        lib.lyrics(lib.titled("Gamma"), true)
+        assertEquals(before, asked.size)
+    }
+
+    @Test
     fun songsAddedOneByOneAreListedKeptAndRemoved() {
         assumeTrue(Fixtures.able)
         val one = flac("loose/one.flac", "One")
