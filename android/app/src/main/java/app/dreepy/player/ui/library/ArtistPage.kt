@@ -100,6 +100,7 @@ private fun ArtistSheet(env: Env, a: Artist, currentId: Long?, playing: Boolean)
     val liked = tracks.filter { it.id in env.data.liked }
     val current = tracks.any { it.id == currentId }
     val on = current && playing
+    val disco = rememberDiscography(a.name)
     val screen = LocalConfiguration.current
     val wide = screen.screenWidthDp > screen.screenHeightDp
     val heroHeight = if (wide) (screen.screenHeightDp * .85f).dp else (screen.screenHeightDp * .62f).coerceIn(360f, 580f).dp
@@ -172,6 +173,7 @@ private fun ArtistSheet(env: Env, a: Artist, currentId: Long?, playing: Boolean)
                     }
                 }
             }
+            if (disco != null) discography(env, disco)
             if (liked.isNotEmpty()) {
                 item(key = "liked-head") { Head("Liked songs") }
                 itemsIndexed(liked, key = { _, s -> "liked${s.id}" }) { i, s -> ArtistRow(env, s, i, liked, s.id == currentId) }

@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.library
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dreepy.player.ui.theme.LocalPalette
 import app.dreepy.player.ui.common.softShadow
 import app.dreepy.player.ui.theme.LocalSongSize
@@ -101,7 +102,9 @@ fun HomePage(env: Env, currentId: Long?) {
     val home = remember(data) { homeContent(data, System.currentTimeMillis()) }
     val nav = env.nav
     val act = env.act
-    val picks = remember(home) {
+    val wishlist = LocalWishlist.current
+    val wishes = wishlist?.items?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val picks = remember(home, wishes.size) {
         buildList {
             if (home.obsessions.isNotEmpty()) add(Pick("Made for you", "Obsessions", "What you keep coming back to", Mood.FOLDS, emptyList()) { nav.go(Page.Mix(Mixes.OBSESSIONS)) })
             if (home.liked.isNotEmpty()) add(Pick("Your songs", "Liked songs", "${home.liked.size} songs", Mood.RAYS, emptyList()) { nav.go(Page.Liked) })
@@ -109,6 +112,7 @@ fun HomePage(env: Env, currentId: Long?) {
             home.artists.firstOrNull()?.let { a ->
                 add(Pick("Featuring", a.name, "Essentials", Mood.ORBS, a.albums.mapNotNull { it.artSong }.take(3)) { nav.go(Page.Mix(Mixes.ARTIST + a.name)) })
             }
+            if (wishes.isNotEmpty()) add(Pick("Want to buy", "Wishlist", "${wishes.size} wished", Mood.RAYS, emptyList()) { nav.go(Page.Wishlist) })
             add(Pick("Surprise me", "Shuffle mix", "A mix of ${minOf(data.songs.size, Mixes.SHUFFLED)} songs", Mood.TILES, emptyList()) { nav.go(Page.Mix(Mixes.SHUFFLE + System.currentTimeMillis())) })
         }
     }

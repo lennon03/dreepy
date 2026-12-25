@@ -15,6 +15,7 @@ sealed class Page {
     data class Artist(val name: String) : Page()
     data class Playlist(val id: Long) : Page()
     data object Liked : Page()
+    data object Wishlist : Page()
     /** A list the app put together: "obsessions", "most", "artist:<name>" or "shuffle:<seed>". Played or saved from its page. */
     data class Mix(val mix: String) : Page()
 }

@@ -122,16 +122,19 @@ fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
         is Page.Album -> "Album"
         is Page.Artist -> "Artist"
         is Page.Playlist, Page.Liked, is Page.Mix -> "Playlist"
+        Page.Wishlist -> "Wishlist"
     }
     Box(Modifier.fillMaxSize().ground().opaque().semantics { paneTitle = title }) {
         // right after a turn of the phone the library is built again: nothing is "gone" yet
-        if (env.data.songs.isNotEmpty()) when (page) {
+        if (page == Page.Wishlist) WishlistPage(env)
+        else if (env.data.songs.isNotEmpty()) when (page) {
             is Page.Album -> AlbumPage(env, page.key, currentId, playing)
             is Page.Artist -> env.data.artistByName[page.name]?.let { ArtistPage(env, it, currentId, playing) }
                 ?: Gone(env, "Artist", "This artist has no albums in the library.")
             is Page.Playlist -> PlaylistPage(env, page.id, currentId, playing)
             Page.Liked -> PlaylistPage(env, null, currentId, playing)
             is Page.Mix -> MixPage(env, page.mix, currentId, playing)
+            Page.Wishlist -> {}
         }
         SelectionBar(env, !env.nav.searchOpen, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
     }

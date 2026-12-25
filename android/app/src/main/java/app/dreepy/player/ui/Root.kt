@@ -1,5 +1,6 @@
 package app.dreepy.player.ui
 
+import app.dreepy.player.ui.library.LocalWishlist
 import app.dreepy.player.ui.theme.LocalSongSize
 import androidx.compose.ui.graphics.luminance
 import app.dreepy.player.ui.theme.accented
@@ -158,6 +159,7 @@ fun Root(graph: AppGraph, nav: Nav, onBackground: () -> Unit) {
         graph.library, graph.player, nav, volume, UiPrefs.of(context), onBackground,
         compare = { added -> graph.sound.update { it.copy(abIds = addToAb(it.abIds, added.map { s -> s.id })) } },
         art = graph.art,
+        wishlist = graph.wishlist,
         settingsScreen = { page, onBack -> SettingsScreen(graph, page, onBack) },
     )
 }
@@ -198,6 +200,7 @@ fun Shell(
     compute: CoroutineContext = Dispatchers.Default,
     compare: ((List<app.dreepy.player.library.Song>) -> Unit)? = null,
     art: app.dreepy.player.art.ArtistArt? = null,
+    wishlist: app.dreepy.player.wishlist.Wishlist? = null,
     settingsScreen: @Composable (SettingsPage, () -> Unit) -> Unit,
 ) {
     val dark = when (prefs.theme) {
@@ -297,6 +300,7 @@ fun Shell(
         LocalTurns provides turns,
         LocalHero provides hero,
         LocalArtistArt provides art,
+        LocalWishlist provides wishlist,
         LocalSongSize provides prefs.songSize,
     ) {
         CompositionLocalProvider(LocalGround provides rememberGround(state.current, prefs.tint)) {

@@ -140,6 +140,11 @@ class Wishlist internal constructor(
     fun storeSearch(wish: Wish): String =
         "https://duckduckgo.com/?q=" + URLEncoder.encode("${wish.artist} ${wish.title} buy download", "UTF-8")
 
+    /** The same search at a shop of its own. */
+    fun beatportSearch(wish: Wish): String = "https://www.beatport.com/search?q=" + query(wish)
+    fun melonSearch(wish: Wish): String = "https://www.melon.com/search/total/index.htm?q=" + query(wish)
+    private fun query(wish: Wish) = URLEncoder.encode("${wish.artist} ${wish.title}", "UTF-8")
+
     suspend fun discography(artist: String): Discography {
         if (!on.value) return Discography.Off
         val name = ArtistNames.normal(artist) ?: return Discography.NotFound
@@ -172,7 +177,16 @@ class Wishlist internal constructor(
 
     private fun releases(id: Long, shown: String, name: String, have: List<Song>): Discography.Found {
         val owned = have.filter { by(it, name) }.map { plain(it.album) }.toSet()
-        val releases = ask("$API/artist/$id/albums?limit=100").objects("data").map { o ->
+        // the source gives a hundred at a time and says where the next are
+        val all = ArrayList<JSONObject>()
+        var url: String? = "$API/artist/$id/albums?limit=100"
+        var pages = 0
+        while (url != null && pages++ < PAGES) {
+            val got = ask(url)
+            all += got.objects("data")
+            url = got.optString("next").takeIf { at(it, "api.deezer.com") }
+        }
+        val releases = all.distinctBy { it.optLong("id") }.map { o ->
             val title = o.getString("title")
             Release(
                 o.getLong("id"), shown, title, o.optString("record_type", "album"),
@@ -290,6 +304,7 @@ class Wishlist internal constructor(
 
     private companion object {
         const val API = "https://api.deezer.com"
+        const val PAGES = 8
         private val EXTRAS = Regex("\\s*[(\\[][^)\\]]*(remaster|deluxe|edition|version|feat\\.|expanded|anniversary)[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE)
         private val MARKS = Regex("\\p{Mn}+")
         private val OTHER = Regex("[^\\p{L}\\p{N}]+")
