@@ -38,6 +38,9 @@ import androidx.compose.foundation.background
 import app.dreepy.player.ui.common.ms
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.util.lerp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
@@ -84,6 +87,7 @@ import app.dreepy.player.ui.common.Ic
 import app.dreepy.player.ui.common.Icon
 import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.common.glass
+import app.dreepy.player.ui.common.Nav
 import app.dreepy.player.ui.sound.SettingsPage
 import androidx.compose.ui.semantics.stateDescription
 
@@ -98,9 +102,11 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet, position: () -> Po
     val library = LocalLibrary.current
     val still = LocalMotion.current.still
     Row(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth()
-            .graphicsLayer { alpha = (1f - sheet.p * 5f).coerceIn(0f, 1f) }
-            .glass(RoundedCornerShape(29.dp)).height(roomFor(58.dp, 18.sp, 18.sp)).graphicsLayer {}.progress(t.id, position).padding(start = 9.dp, end = 10.dp)
+        Modifier.fillMaxWidth()
+            .graphicsLayer {
+                alpha = if (sheet.flight.way == Way.FADE) (1f - sheet.p).coerceIn(0f, 1f) else (1f - sheet.p * 5f).coerceIn(0f, 1f)
+            }
+            .glass(RoundedCornerShape(29.dp)).height(roomFor(56.dp, 18.sp, 18.sp)).graphicsLayer {}.progress(t.id, position).padding(start = 9.dp, end = 6.dp)
             .pointerInput(sheet) {
                 val velocity = VelocityTracker()
                 detectVerticalDragGestures(
@@ -123,12 +129,12 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet, position: () -> Po
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(40.dp).onGloballyPositioned { sheet.miniArt = it.boundsInRoot() }) {
+            Box(Modifier.size(38.dp).onGloballyPositioned { sheet.miniArt = it.boundsInRoot() }) {
                 // away while it is the big cover
                 SongTurn(
-                    t, Modifier.size(40.dp).graphicsLayer { alpha = if (sheet.flight.way == Way.MINI && sheet.p > 0f) 0f else 1f },
+                    t, Modifier.size(38.dp).graphicsLayer { alpha = if (sheet.flight.way == Way.MINI && sheet.p > .2f) 0f else 1f },
                     shift = { 12.dp.toPx() }, swipe = swipe, prepare = { readCover(library, it, 96) },
-                ) { Cover(it, 96, Modifier.size(40.dp), 8.dp) }
+                ) { Cover(it, 96, Modifier.size(38.dp), 8.dp) }
             }
             SongTurn(t, shift = { 12.dp.toPx() }, swipe = swipe, wait = 40, length = 200) { s ->
                 Column(Modifier.fillMaxWidth()) {
@@ -140,8 +146,8 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet, position: () -> Po
                 }
             }
         }
-        IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = 46.dp, iconSize = 24.dp)
-        IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); env.act.player.next() }, size = 46.dp, iconSize = 26.dp, nudge = 1)
+        IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = 46.dp, iconSize = 22.dp)
+        IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); env.act.player.next() }, size = 46.dp, iconSize = 24.dp, nudge = 1)
     }
 }
 
@@ -155,7 +161,7 @@ private fun Modifier.progress(id: Long, position: () -> Position): Modifier {
             if (p.durationSec > 0) (p.timeSec / p.durationSec * width).roundToInt().coerceIn(0, width) else 0
         }
     }
-    val inset = 30.dp // past the round ends
+    val inset = 32.dp // past the round ends
     return onSizeChanged { width = it.width }.drawWithContent {
         drawContent()
         val from = inset.toPx()
@@ -166,17 +172,39 @@ private fun Modifier.progress(id: Long, position: () -> Position): Modifier {
     }
 }
 
-/** The floating tab bar: Library, Sound, Search, Queue. Icons only: the names are for screen readers. */
+/** Which tab the screen belongs to. */
+private fun hereOf(nav: Nav) = when {
+    nav.queue -> "queue"
+    nav.now -> ""
+    nav.searchOpen -> "search"
+    nav.settings != null -> "settings"
+    nav.page == null && nav.list == null && nav.home -> "home"
+    else -> "library"
+}
+
+private class TabOf(val id: String, val label: String, val icon: Ic)
+
+private val TABS = listOf(
+    TabOf("home", "Home", Ic.Home), TabOf("settings", "Settings", Ic.Settings),
+    TabOf("library", "Library", Ic.Books), TabOf("queue", "Queue", Ic.Queue),
+)
+
+private fun open(nav: Nav, id: String, hasSong: Boolean) = when (id) {
+    "home" -> nav.openHome()
+    "settings" -> nav.openSettings(SettingsPage.SOUND)
+    "library" -> nav.openLibrary()
+    else -> nav.openQueue(hasSong)
+}
+
+/**
+ * The floating tab bar: Home, Settings, Library, Queue. `shrink` (0 to 1) folds it into one round button with the tab one
+ * is on; a tap on that opens the bar again.
+ */
 @Composable
-fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier) {
+fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier, shrink: () -> Float = { 0f }, unfold: () -> Unit = {}) {
     val nav = env.nav
-    val here = when {
-        nav.queue -> "queue"
-        nav.now -> ""
-        nav.searchOpen -> "search"
-        nav.settings != null -> if (nav.settings == SettingsPage.LIBRARY || nav.settings == SettingsPage.GUIDE) "" else "sound"
-        else -> "library"
-    }
+    val here = hereOf(nav)
+    val folded by remember(shrink) { derivedStateOf { shrink() > .5f } }
     val slides = LocalMotion.current[Anim.TABS]
     val places = remember { mutableStateMapOf<String, Rect>() }
     // something was put in the queue: its tab hops and shows a dot for a second
@@ -198,58 +226,116 @@ fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier) {
         delay(1000)
         dot.animateTo(0f, tween(if (motion.still) 0 else fade))
     }
-    Row(
-        modifier.padding(horizontal = 12.dp).glass(RoundedCornerShape(28.dp)).height(56.dp).padding(horizontal = 6.dp)
-            .then(if (slides) Modifier.slidingPill(places[here]) else Modifier),
-        horizontalArrangement = Arrangement.SpaceAround,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        @Composable
-        fun Tab(id: String, label: String, icon: Ic, enabled: Boolean = true, go: () -> Unit) {
-            val on = here == id
-            val source = pressSource()
-            Box(
-                Modifier.weight(1f).widthIn(max = 72.dp).height(48.dp).onPlaced { places[id] = it.boundsInParent() }
-                    .press(source, .94f).clip(RoundedCornerShape(22.dp))
-                    .background(if (on && !slides) TabFill else Color.Transparent)
-                    .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Tab, onClick = go)
-                    .semantics { contentDescription = label; selected = on }.alpha(if (enabled) 1f else .4f),
-                contentAlignment = Alignment.Center,
-            ) {
-                val lit = remember { Animatable(if (on) 1f else 0f) }
-                val bump = remember { Animatable(1f) }
-                val length = ms(160)
-                val half = ms(100)
-                LaunchedEffect(on, slides) {
-                    val to = if (on) 1f else 0f
-                    if (!slides) lit.snapTo(to)
-                    else if (lit.value != to) {
-                        launch { lit.animateTo(to, tween(length)) }
-                        if (on) {
-                            bump.animateTo(1.08f, tween(half))
-                            bump.animateTo(1f, tween(half))
-                        } else bump.snapTo(1f)
+    Box(modifier.glass(RoundedCornerShape(30.dp)).height(TAB_BAR)) {
+        if (!folded) Row(
+            Modifier.fillMaxWidth().height(TAB_BAR).graphicsLayer { alpha = (1f - shrink() * 2f).coerceIn(0f, 1f) }.padding(horizontal = 4.dp)
+                .then(if (slides) Modifier.slidingPill(places[here]) else Modifier),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TABS.forEach { tab ->
+                val on = here == tab.id
+                val enabled = tab.id != "queue" || hasSong
+                val source = pressSource()
+                Box(
+                    Modifier.weight(1f).height(52.dp).onPlaced { places[tab.id] = it.boundsInParent() }
+                        .press(source, .94f).clip(RoundedCornerShape(26.dp))
+                        .background(if (on && !slides) TabFill else Color.Transparent)
+                        .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Tab) { open(nav, tab.id, hasSong) }
+                        .semantics { contentDescription = tab.label; selected = on }.alpha(if (enabled) 1f else .4f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val lit = remember { Animatable(if (on) 1f else 0f) }
+                    val bump = remember { Animatable(1f) }
+                    val length = ms(160)
+                    val half = ms(100)
+                    LaunchedEffect(on, slides) {
+                        val to = if (on) 1f else 0f
+                        if (!slides) lit.snapTo(to)
+                        else if (lit.value != to) {
+                            launch { lit.animateTo(to, tween(length)) }
+                            if (on) {
+                                bump.animateTo(1.08f, tween(half))
+                                bump.animateTo(1f, tween(half))
+                            } else bump.snapTo(1f)
+                        }
                     }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Icon(
+                            tab.icon,
+                            Modifier.graphicsLayer {
+                                scaleX = bump.value
+                                scaleY = scaleX
+                                if (tab.id == "queue") translationY = -hop.value * density
+                            },
+                            23.dp, tint = { lerp(TabInk, TabLit, lit.value) },
+                        )
+                        Text(tab.label, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) TabLit else TabInk, maxLines = 1)
+                    }
+                    if (tab.id == "queue") Box(
+                        Modifier.align(Alignment.Center).offset(x = 18.dp, y = (-16).dp).size(7.dp).graphicsLayer { alpha = dot.value }
+                            .clip(CircleShape).background(TabLit),
+                    )
                 }
-                Icon(
-                    icon,
-                    Modifier.graphicsLayer {
-                        scaleX = bump.value
-                        scaleY = scaleX
-                        if (id == "queue") translationY = -hop.value * density
-                    },
-                    25.dp, tint = { lerp(TabInk, TabLit, lit.value) },
-                )
-                if (id == "queue") Box(
-                    Modifier.align(Alignment.Center).offset(x = 18.dp, y = (-10).dp).size(7.dp).graphicsLayer { alpha = dot.value }
-                        .clip(CircleShape).background(TabLit),
-                )
+            }
+        } else {
+            val tab = TABS.firstOrNull { it.id == here } ?: TABS[0]
+            Box(
+                Modifier.size(TAB_BAR).clip(CircleShape).clickable(role = Role.Button, onClick = unfold)
+                    .semantics { contentDescription = "Show tabs" }.graphicsLayer { alpha = (shrink() * 2f - 1f).coerceIn(0f, 1f) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(tab.icon, size = 25.dp, color = TabLit) }
+        }
+    }
+}
+
+/** Search has its own round button beside the bar. */
+@Composable
+fun SearchButton(env: Env, modifier: Modifier = Modifier) {
+    val on = hereOf(env.nav) == "search"
+    Box(
+        modifier.size(TAB_BAR).glass(CircleShape).clickable(role = Role.Button) { env.nav.openSearch() }
+            .semantics { contentDescription = "Search"; selected = on },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Ic.Search, size = 25.dp, color = if (on) TabLit else Color.White) }
+}
+
+val TAB_BAR = 60.dp
+
+/**
+ * The floating parts' arrangement: the mini player over the tabs and the search button; folded, all three on one line. The
+ * height is that of the open form either way, so that the lists under it do not jump.
+ */
+@Composable
+fun DockLayout(shrink: () -> Float, mini: (@Composable () -> Unit)?, tabs: @Composable () -> Unit, search: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Layout(
+        contents = listOf(mini ?: {}, tabs, search),
+        modifier = modifier,
+    ) { (minis, bars, searches), constraints ->
+        val s = shrink().coerceIn(0f, 1f)
+        val side = 12.dp.roundToPx()
+        val gap = 8.dp.roundToPx()
+        val bar = TAB_BAR.roundToPx()
+        val width = constraints.maxWidth
+        val inner = width - 2 * side
+        val round = searches.first().measure(Constraints.fixed(bar, bar))
+        val tabsWide = lerp((inner - bar - gap).toFloat(), bar.toFloat(), s).roundToInt()
+        val tabsPlaced = bars.first().measure(Constraints.fixed(tabsWide, bar))
+        val miniFolded = inner - 2 * (bar + gap)
+        val miniWide = lerp(inner.toFloat(), miniFolded.toFloat(), s).roundToInt()
+        val player = minis.firstOrNull()?.measure(Constraints(minWidth = miniWide, maxWidth = miniWide))
+        val playerHigh = player?.height ?: 0
+        val height = (if (player != null) playerHigh + gap else 0) + bar
+        layout(width, height) {
+            val rowTop = height - bar
+            tabsPlaced.place(side, rowTop)
+            round.place(width - side - bar, rowTop)
+            if (player != null) {
+                val x = lerp(side.toFloat(), (side + bar + gap).toFloat(), s).roundToInt()
+                val y = lerp(0f, rowTop + (bar - playerHigh) / 2f, s).roundToInt()
+                player.place(x, y)
             }
         }
-        Tab("library", "Library", Ic.Books) { nav.openLibrary() }
-        Tab("sound", "Sound settings", Ic.Adjustments) { nav.openSettings(SettingsPage.SOUND) }
-        Tab("search", "Search", Ic.Search) { nav.openSearch() }
-        Tab("queue", "Queue", Ic.Queue, hasSong) { nav.openQueue(hasSong) }
     }
 }
 
@@ -297,7 +383,7 @@ fun MiniSlot(env: Env, state: PlayerState, sheet: NowSheet, up: Boolean, slide: 
         if (slide) rise.animateTo(to, tween(length, easing = if (up) EaseOut else FastOutLinearInEasing)) else rise.snapTo(to)
     }
     val here by remember(up) { derivedStateOf { up || rise.value > 0f } }
-    Box(modifier.height(roomFor(58.dp, 18.sp, 18.sp)).onGloballyPositioned { sheet.mini = it.boundsInRoot() }) {
+    Box(modifier.height(roomFor(56.dp, 18.sp, 18.sp)).onGloballyPositioned { sheet.mini = it.boundsInRoot() }) {
         if (here) Box(Modifier.graphicsLayer {
             val r = rise.value
             // down behind the tab bar, which is drawn over it, and off the screen

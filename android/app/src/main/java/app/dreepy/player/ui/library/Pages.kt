@@ -59,6 +59,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import app.dreepy.player.ui.common.press
+import app.dreepy.player.ui.common.pressSource
+import app.dreepy.player.ui.common.rememberCover
+import app.dreepy.player.ui.player.tintOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -106,7 +116,8 @@ fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
         // right after a turn of the phone the library is built again: nothing is "gone" yet
         if (env.data.songs.isNotEmpty()) when (page) {
             is Page.Album -> AlbumPage(env, page.key, currentId, playing)
-            is Page.Artist -> ArtistPage(env, page.name, currentId, playing)
+            is Page.Artist -> env.data.artistByName[page.name]?.let { ArtistPage(env, it, currentId, playing) }
+                ?: Gone(env, "Artist", "This artist has no albums in the library.")
             is Page.Playlist -> PlaylistPage(env, page.id, currentId, playing)
             Page.Liked -> PlaylistPage(env, null, currentId, playing)
         }
@@ -139,6 +150,8 @@ private fun Detail(
     current: Boolean,
     playing: Boolean,
     section: String,
+    /** The song whose cover colours the page. */
+    art: Song?,
     cover: @Composable () -> Unit,
     by: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
@@ -150,7 +163,7 @@ private fun Detail(
     // the cover leaves room for the first songs on any screen; a turned phone has it beside the words
     val screen = LocalConfiguration.current
     val wide = screen.screenWidthDp > screen.screenHeightDp
-    val side = if (wide) (screen.screenHeightDp * .4f).coerceIn(120f, 220f).dp else (screen.screenHeightDp * .3f).coerceIn(150f, 240f).dp
+    val side = if (wide) (screen.screenHeightDp * .4f).coerceIn(120f, 220f).dp else (screen.screenHeightDp * .31f).coerceIn(160f, 280f).dp
     val gone = if (wide) 60.dp else side + 66.dp
     // the header's cover and title take about this much before the name is out of sight
     val away by remember(state, gone) {
@@ -165,7 +178,13 @@ private fun Detail(
         val m = hero?.move
         translationY = if (m != null && m.depth == depth) (1f - hero.t.value) * 16.dp.toPx() else 0f
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    val image = rememberCover(art, 96)
+    val tint = remember(image) { image?.let(::tintOf) }
+    Column(
+        Modifier.fillMaxSize().drawBehind {
+            if (tint != null) drawRect(Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0f)), endY = size.height * .75f))
+        }.statusBarsPadding(),
+    ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             CircBtn(Ic.ArrowLeft, "Back", { nav.back() })
             Text(name, Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { this.alpha = alpha.value }, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -183,15 +202,26 @@ private fun Detail(
                 ) { cover() }
             }
             val words: @Composable (Modifier) -> Unit = { place ->
-                Column(place.then(rise)) {
-                    Text(type, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.lit)
-                    Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, maxLines = if (wide) 2 else 4, overflow = TextOverflow.Ellipsis)
+                val align = if (wide) Alignment.Start else Alignment.CenterHorizontally
+                Column(place.then(rise).fillMaxWidth(), horizontalAlignment = align) {
+                    val text = if (wide) TextAlign.Start else TextAlign.Center
+                    Text(type, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .55f))
+                    Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = text, maxLines = if (wide) 2 else 3, overflow = TextOverflow.Ellipsis)
                     by?.invoke()
-                    Text(meta, fontSize = 13.sp, color = Dreepy.text2)
-                    Row(Modifier.fillMaxWidth().widthIn(max = 480.dp).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WideBtn(Modifier.weight(1f), { if (current) env.act.player.toggle() else env.act.play(tracks) }, if (on) Ic.PlayerPause else Ic.PlayerPlay, if (on) "Pause" else "Play", primary = true, enabled = tracks.isNotEmpty())
-                        WideBtn(Modifier.weight(1f), { env.act.shuffle(tracks) }, Ic.ArrowsShuffle, "Shuffle", enabled = tracks.isNotEmpty())
-                        WideBtn(Modifier.width(48.dp), { nav.toggleSelecting() }, Ic.Check, label = "Select", enabled = tracks.isNotEmpty(), tint = if (nav.selected != null) Dreepy.lit else null)
+                    Text(meta, fontSize = 13.sp, color = Color.White.copy(alpha = .55f), textAlign = text)
+                    Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RoundAction(Ic.ArrowsShuffle, "Shuffle", tracks.isNotEmpty()) { env.act.shuffle(tracks) }
+                        val source = pressSource()
+                        Row(
+                            Modifier.height(48.dp).widthIn(min = 164.dp).alpha(if (tracks.isNotEmpty()) 1f else .45f).press(source, .97f).clip(RoundedCornerShape(24.dp)).background(Color.White)
+                                .clickable(source, LocalIndication.current, enabled = tracks.isNotEmpty(), role = Role.Button) { if (current) env.act.player.toggle() else env.act.play(tracks) }
+                                .semantics(mergeDescendants = true) { contentDescription = if (on) "Pause" else "Play" },
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(if (on) Ic.PlayerPause else Ic.PlayerPlay, size = 18.dp, color = Color(0xFF111113))
+                            Text(if (on) "Pause" else "Play", color = Color(0xFF111113), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        RoundAction(Ic.Check, "Select", tracks.isNotEmpty(), if (nav.selected != null) Dreepy.lit else Color.White) { nav.toggleSelecting() }
                     }
                 }
             }
@@ -200,7 +230,7 @@ private fun Detail(
                     picture(Modifier)
                     words(Modifier.weight(1f))
                 } else {
-                    picture(Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 18.dp))
+                    picture(Modifier.align(Alignment.CenterHorizontally).padding(top = 0.dp, bottom = 16.dp))
                     words(Modifier.padding(horizontal = 8.dp))
                 }
                 if (listing.size > 0) Row(rise.padding(start = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -233,9 +263,10 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
     Detail(
         env, "Album", a.title, "${a.year?.let { "$it • " } ?: ""}${plural(a.songs.size, "song")} • ${fmtTime(a.seconds)}", listing, currentId,
         current = a.songs.any { it.id == currentId }, playing = playing, section = "Songs",
+        art = a.artSong,
         cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 12.dp, Ic.Disc, 80.dp) },
         by = {
-            Text(a.artist, Modifier.clickable(role = Role.Button) { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 15.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.artist, Modifier.clickable(role = Role.Button) { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 18.sp, color = Dreepy.lit, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         actions = {
             val like = rememberLike(a.key)
@@ -249,35 +280,15 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
     )
 }
 
+/** A round button beside a page's Play. */
 @Composable
-private fun ArtistPage(env: Env, name: String, currentId: Long?, playing: Boolean) {
-    val a = env.data.artistByName[name] ?: return Gone(env, "Artist", "This artist has no albums in the library.")
-    val nav = env.nav
-    val sorts = nav.sorts
-    val listing = remember(env, a, sorts) { env.listings.artistAlbums("page:artist", a.albums, "Release order") }
-    val tracks = remember(listing) { listing.songs() }
-    val liked = tracks.filter { it.id in env.data.liked }
-    Detail(
-        env, "Artist", a.name, "${plural(a.albums.size, "album")} • ${plural(a.songCount, "song")}", listing, currentId,
-        current = tracks.any { it.id == currentId }, playing = playing, section = "Albums",
-        cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 1000.dp, Ic.Microphone2, 80.dp) },
-        actions = { IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.artistMenu(a) }) },
-        footer = if (liked.isEmpty()) null else ({
-            item(key = "liked-head", span = { GridItemSpan(maxLineSpan) }) {
-                Text("Liked songs", Modifier.padding(start = 8.dp, top = 24.dp, bottom = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.text2)
-            }
-            items(liked.size, key = { "liked${liked[it].id}" }, span = { GridItemSpan(maxLineSpan) }) { i ->
-                val t = liked[i]
-                val picked = nav.selected?.containsKey(t.id.toString())
-                CellView(
-                    Cell(t.title, "${t.album} • ${fmtTime(t.durationSec)}", art = t, songId = t.id, spatial = t.spatial, pick = {}), 2,
-                    current = t.id == currentId, picked = picked,
-                    onPick = { if (nav.selected != null) nav.toggleSelected(t.id.toString()) { listOf(t) } else env.act.play(liked, i) },
-                    onMenu = { nav.menu = env.act.selectable(env.act.songMenu(t, liked, i), t.id.toString()) { listOf(t) } },
-                )
-            }
-        }),
-    )
+private fun RoundAction(icon: Ic, label: String, enabled: Boolean, ink: Color = Color.White, onClick: () -> Unit) {
+    val source = pressSource()
+    Box(
+        Modifier.size(48.dp).alpha(if (enabled) 1f else .45f).press(source, .9f).clip(CircleShape).background(Color.White.copy(alpha = .14f))
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, size = 20.dp, color = ink) }
 }
 
 /** A position in the playlist goes along, since missing songs are skipped. */
@@ -309,6 +320,7 @@ private fun PlaylistPage(env: Env, id: Long?, currentId: Long?, playing: Boolean
     Detail(
         env, "Playlist", name, "${plural(songs.size, "song")} • ${fmtTime(songs.sumOf { it.durationSec })}", listing, currentId,
         current = songs.any { it.id == currentId }, playing = playing, section = "Songs",
+        art = if (id == null) null else songs.firstOrNull { it.hasArt },
         cover = {
             val art = if (id == null) null else songs.firstOrNull { it.hasArt }
             if (art != null) Cover(art, 1024, Modifier.fillMaxSize(), 12.dp)

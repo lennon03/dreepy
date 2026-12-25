@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** The phone's media volume, for the volume boost. Read only: nothing here sets it. */
+/** The phone's media volume, for the volume boost. Only the user's own slider sets it (`set`). */
 data class Volume(
     /** False when it could not be read: the boost then counts with `unreadSystemDb`. */
     val available: Boolean,
@@ -26,6 +26,8 @@ data class Volume(
     val muted: Boolean,
     val minDb: Double,
     val maxDb: Double,
+    /** The number of steps of the phone's volume. */
+    val steps: Int = 15,
 )
 
 class PhoneVolume(context: Context) {
@@ -57,6 +59,16 @@ class PhoneVolume(context: Context) {
         main.postDelayed(emit, 500)
     }
 
+    /** The volume the slider asked for, in Android's steps. */
+    fun set(index: Int) {
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, index.coerceIn(0, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0)
+        } catch (_: SecurityException) {
+            // "Do not disturb" can refuse; the slider then shows what there is
+        }
+        state.value = read()
+    }
+
     private fun read(): Volume {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val index = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -70,6 +82,7 @@ class PhoneVolume(context: Context) {
             muted = muted,
             minDb = floor,
             maxDb = db(max, max, device),
+            steps = max,
         )
     }
 

@@ -79,7 +79,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 
 /** A row of the queue: as high as its two lines need. */
 @Composable
-private fun rowHeight(): Dp = roomFor(56.dp, 20.sp, 18.sp)
+private fun rowHeight(): Dp = roomFor(62.dp, 21.sp, 19.sp)
 
 /** A song still to come, with its place in the queue. */
 class Coming(val song: Song, val index: Int)
@@ -100,19 +100,22 @@ private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Cover(song, 96, Modifier.size(42.dp))
+        Cover(song, 96, Modifier.size(48.dp), 7.dp)
         Column(Modifier.weight(1f)) {
-            Text(song.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 14.sp, lineHeight = 19.sp, color = Color.White.copy(alpha = .55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         end()
     }
 }
 
 @Composable
-private fun Heading(title: String, label: String, enabled: Boolean, onClear: () -> Unit) {
+private fun Heading(title: String, label: String, enabled: Boolean, note: String = "", onClear: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(rowHeight()).padding(start = LocalSide.current, end = (LocalSide.current - 12.dp).coerceAtLeast(0.dp)), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.weight(1f)) {
+            Text(title, Modifier.semantics { heading() }, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            if (note.isNotEmpty()) Text(note, fontSize = 13.sp, color = Color.White.copy(alpha = .55f))
+        }
         Text(
             "Clear", Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClear)
                 .semantics { contentDescription = label }.alpha(if (enabled) 1f else .4f).heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 12.dp),
@@ -176,7 +179,7 @@ private fun Rows(env: Env, state: PlayerState, history: List<Song>, modifier: Mo
                     }
                 }
                 item(key = "queue") {
-                    Heading("Queue", "Clear queue", state.queue.isNotEmpty()) {
+                    Heading("Continue playing", "Clear queue", state.queue.isNotEmpty(), note = if (coming.isEmpty()) "" else "${coming.size} songs · ${fmtTime(coming.sumOf { it.song.durationSec })}") {
                         nav.confirm = ConfirmBox("Clear the queue?", "Playback stops.", "Clear") {
                             player.clear()
                             nav.closeNow()
@@ -193,7 +196,6 @@ private fun Rows(env: Env, state: PlayerState, history: List<Song>, modifier: Mo
                         { nav.menu = env.act.queueMenu(c.song, c.index) },
                         place.reorderRow(reorder, n).background(if (reorder.from == n) Color(0xF23A3A44) else Color.Transparent),
                     ) {
-                        IconBtn(Ic.DotsVertical, "More for ${c.song.title}", { nav.menu = env.act.queueMenu(c.song, c.index) }, color = Color.White.copy(alpha = .75f))
                         DragHandle(reorder, n, coming.size, first, rowPx, "Move ${c.song.title}", { nav.menu = it }) { from, to ->
                             val a = coming.getOrNull(from)
                             val b = coming.getOrNull(to)
@@ -228,8 +230,8 @@ private fun Pill(icon: Ic, label: String, on: Boolean, modifier: Modifier, onCli
     val source = pressSource()
     val hop = if (icon == Ic.ArrowsShuffle && LocalMotion.current[Anim.ICONS]) rememberNudge(1) else null
     Box(
-        modifier.height(48.dp).press(source, .97f).clip(RoundedCornerShape(12.dp)).background(if (on) Color.Transparent else Veil)
-            .popFill(on, Color.White.copy(alpha = .85f), 12.dp)
+        modifier.height(44.dp).press(source, .97f).clip(RoundedCornerShape(22.dp)).background(if (on) Color.Transparent else Color.White.copy(alpha = .12f))
+            .popFill(on, Color.White.copy(alpha = .85f), 22.dp)
             .combinedClickable(
                 interactionSource = source, indication = LocalIndication.current, role = Role.Button,
                 onClick = { hop?.run(); onClick() }, onLongClick = onHold, onLongClickLabel = onHold?.let { "Repeat options" },

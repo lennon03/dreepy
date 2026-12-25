@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import app.dreepy.player.ui.Root
 import app.dreepy.player.ui.common.Nav
 import app.dreepy.player.ui.common.NavStore
+import app.dreepy.player.ui.sound.UiPrefs
 import app.dreepy.player.ui.theme.DreepyTheme
 
 /** Where the user is, kept while the activity is made again (a turned phone). */
@@ -30,7 +31,10 @@ class MainActivity : ComponentActivity() {
         // the volume keys move the media volume, also while nothing plays
         volumeControlStream = AudioManager.STREAM_MUSIC
         val model = ViewModelProvider(this)[NavModel::class.java]
-        val nav = model.nav ?: Nav(NavStore.Prefs(applicationContext)).also { model.nav = it }
+        val nav = model.nav ?: Nav(NavStore.Prefs(applicationContext)).also {
+            it.home = UiPrefs.of(applicationContext).homeFirst
+            model.nav = it
+        }
         setContent { DreepyTheme { Root(graph, nav) { moveTaskToBack(true) } } }
     }
 

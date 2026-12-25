@@ -35,7 +35,6 @@ enum class Anim(val key: String, val label: String, val note: String? = null, va
     BUBBLE("bubble", "Scroll bubble"),
     SEARCH("search", "Search results"),
     MESSAGES("messages", "Messages", "Errors and prompts"),
-    THEATRE("theatre", "Theatre mode"),
     SLIDES("slides", "Page slides"),
     SHEETS("sheets", "Menus and sheets"),
     SETTINGS("settings", "Settings pages"),

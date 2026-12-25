@@ -46,8 +46,9 @@ class ScreensTest {
     private var background = 0
 
     private val volume = object : PlayerVolume {
-        override var db = -12.0
-        override fun set(db: Double) { this.db = db }
+        override var level = .7f
+        override val steps = 15
+        override fun set(level: Float) { this.level = level }
     }
 
     private fun show(songs: FakeLibrary = library) {
@@ -151,26 +152,6 @@ class ScreensTest {
         shot("playlist")
         act { nav.editing = true }
         shot("playlist-edit")
-    }
-
-    @Test
-    fun theatreMode() {
-        playing()
-        show()
-        act { nav.openNow() }
-        compose.onAllNodesWithContentDescription("More")[1].performClick() // the library's is under it
-        compose.waitForIdle()
-        compose.onNodeWithText("Theatre mode").performClick()
-        compose.mainClock.advanceTimeBy(1500)
-        compose.onNodeWithContentDescription("Exit theatre mode").assertExists()
-        shot("theatre-lyrics")
-        compose.onNodeWithContentDescription("Theatre queue").performClick()
-        shot("theatre-queue")
-        compose.onNodeWithContentDescription("Album art").performClick()
-        shot("theatre-art")
-        act { dispatcher!!.onBackPressed() }
-        compose.onNodeWithContentDescription("Exit theatre mode").assertDoesNotExist()
-        assertTrue(nav.now) // Now Playing stays under it
     }
 
     @Test

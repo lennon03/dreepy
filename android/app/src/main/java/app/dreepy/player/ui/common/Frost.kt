@@ -55,7 +55,7 @@ fun Modifier.frosted(behind: Behind, tint: Color, under: () -> Color = { Color.B
         val me = mine
         if (source != null && me != null && source.isAttached && me.isAttached) {
             val at: Offset = source.localPositionOf(me, Offset.Zero)
-            val r = 20.dp.toPx()
+            val r = 30.dp.toPx()
             blur.renderEffect = BlurEffect(r, r, TileMode.Clamp)
             blur.record {
                 drawRect(under())

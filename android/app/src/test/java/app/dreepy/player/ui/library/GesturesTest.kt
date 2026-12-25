@@ -48,8 +48,9 @@ class GesturesTest {
     private val player = FakePlayer()
     private val nav = Nav()
     private val volume = object : PlayerVolume {
-        override var db = -12.0
-        override fun set(db: Double) { this.db = db }
+        override var level = .7f
+        override val steps = 15
+        override fun set(level: Float) { this.level = level }
     }
 
     private fun show(queued: Int = 0) {
@@ -157,9 +158,9 @@ class GesturesTest {
     fun theVolumeBarSets() {
         show(queued = 5)
         act { nav.openNow() }
-        compose.onNodeWithContentDescription("Player volume").performTouchInput { click(Offset(width - 1f, centerY)) }
+        compose.onNodeWithContentDescription("Volume").performTouchInput { click(Offset(width - 1f, centerY)) }
         settle()
-        assertEquals(0.0, volume.db, .6)
+        assertEquals(1f, volume.level, .05f)
     }
 
     @Test
@@ -168,7 +169,7 @@ class GesturesTest {
         act { nav.openQueue(true) }
         compose.onAllNodesWithContentDescription("Move ${library.songs.value[1].title}")[0].performTouchInput {
             down(center)
-            repeat(10) { moveBy(Offset(0f, 2 * 56f * density / 10)) }
+            repeat(10) { moveBy(Offset(0f, 2 * 62f * density / 10)) }
             up()
         }
         settle()

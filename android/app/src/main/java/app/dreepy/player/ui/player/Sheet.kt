@@ -17,8 +17,8 @@ enum class Way {
     MINI,
     /** Out of (into) the playing song's tile: the sheet stays put, cover and texts travel. */
     TILE,
-    /** The sheet leaves over the foot of the screen; the mini player comes up after it. */
-    SLIDE,
+    /** It fades out as it sinks a little; the library and the bars are there under it all along. */
+    FADE,
 }
 
 /** One journey of Now Playing, decided as it starts from one of its ends. */
@@ -66,7 +66,7 @@ class NowSheet(private val scope: CoroutineScope) {
     val travel: Float
         get() = when (flight.way) {
             Way.MINI -> if (mini.height > 0) mini.top else height
-            Way.SLIDE -> height
+            Way.FADE -> height * .25f
             else -> 0f
         }
 
@@ -74,6 +74,7 @@ class NowSheet(private val scope: CoroutineScope) {
     private val reach: Float
         get() = when (flight.way) {
             Way.TILE -> height * .55f
+            Way.FADE -> height * .5f
             else -> travel
         }.coerceAtLeast(1f)
 

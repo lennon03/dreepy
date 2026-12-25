@@ -65,8 +65,9 @@ class LooksTest {
     private val player = FakePlayer()
     private val nav = Nav()
     private val volume = object : PlayerVolume {
-        override var db = -12.0
-        override fun set(db: Double) { this.db = db }
+        override var level = .7f
+        override val steps = 15
+        override fun set(level: Float) { this.level = level }
     }
 
     private fun show(playing: Boolean = true) {
@@ -113,8 +114,6 @@ class LooksTest {
         act("$size-now") { nav.openLibrary(); nav.openNow() }
         act("$size-lyrics") { nav.lyrics = true }
         act("$size-queue") { nav.lyrics = false; nav.queue = true }
-        act("$size-theatre") { nav.queue = false; nav.theatre = true }
-        act("$size-theatre-art") { nav.theatreLyrics = false }
     }
 
     private fun menuOf(song: Song) = app.dreepy.player.ui.common.Actions(

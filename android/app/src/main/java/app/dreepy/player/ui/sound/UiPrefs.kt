@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
  */
 class UiPrefs private constructor(private val prefs: SharedPreferences) {
     private var backdropState by mutableStateOf(prefs.getBoolean("backdrop", true))
-    private var barsState by mutableStateOf(prefs.getString("seek", "bars") != "line")
+    private var barsState by mutableStateOf(prefs.getString("seek", "line") != "line")
     private var solidState by mutableStateOf(prefs.getBoolean("solid", false))
     private var fastState by mutableStateOf(prefs.getBoolean("fast", false))
     private var lyricsState by mutableStateOf(prefs.getBoolean("lyricsWeb", false))
@@ -36,7 +36,7 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
         set(v) { fastState = v; prefs.edit().putBoolean("fast", v).apply() }
     // the Animations page
     private var flightState by mutableStateOf(prefs.getBoolean("anim.flight", true))
-    private var intoTileState by mutableStateOf(prefs.getBoolean("anim.intoTile", true))
+    private var intoTileState by mutableStateOf(prefs.getBoolean("anim.intoTile", false))
     private var miniSlideState by mutableStateOf(prefs.getBoolean("anim.miniSlide", true))
     private var zoomState by mutableStateOf(prefs.getBoolean("anim.zoom", true))
     private var tintState by mutableStateOf(prefs.getBoolean("tint", false))
@@ -66,6 +66,27 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
     var tint: Boolean
         get() = tintState
         set(v) { tintState = v; prefs.edit().putBoolean("tint", v).apply() }
+
+    private var looseState by mutableStateOf(prefs.getFloat("volumeLoose", .5f))
+    private var fadeCloseState by mutableStateOf(prefs.getBoolean("closeFade", false))
+    private var homeState by mutableStateOf(prefs.getBoolean("homeFirst", true))
+    private var artistState by mutableStateOf(prefs.getBoolean("artistWeb", true))
+    /** How far a flick of the volume slider glides on: 0 it stops with the finger. */
+    var volumeLoose: Float
+        get() = looseState
+        set(v) { looseState = v; prefs.edit().putFloat("volumeLoose", v).apply() }
+    /** Now Playing leaves by fading; false: it shrinks into the mini player. */
+    var closeFade: Boolean
+        get() = fadeCloseState
+        set(v) { fadeCloseState = v; prefs.edit().putBoolean("closeFade", v).apply() }
+    /** The app opens on Home; false: on the library. */
+    var homeFirst: Boolean
+        get() = homeState
+        set(v) { homeState = v; prefs.edit().putBoolean("homeFirst", v).apply() }
+    /** Artist pictures are looked up online (only the artist's name is sent). */
+    var artistWeb: Boolean
+        get() = artistState
+        set(v) { artistState = v; prefs.edit().putBoolean("artistWeb", v).apply() }
 
     /** Look up missing lyrics on lrclib.net; off until asked for. */
     var lyricsWeb: Boolean

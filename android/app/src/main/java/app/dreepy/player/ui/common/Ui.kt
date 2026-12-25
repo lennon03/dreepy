@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -189,9 +190,10 @@ fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier {
     val clipped = clip(shape)
     // dark enough that white text reads over a white cover under it; the ground is read while drawing
     val ground = LocalGround.current
-    val filled = if (behind != null) clipped.frosted(behind, Color(0xC4222228)) { ground.value }
+    val filled = if (behind != null) clipped.frosted(behind, Color(0xA81C1C22)) { ground.value }
     else clipped.background(if (solid) Color(0xFF222226) else Color(0xF5222228))
-    return filled.border(1.dp, Color.White.copy(alpha = .09f), shape)
+    // a lit upper edge and a fainter lower one, as glass has
+    return filled.border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .20f), Color.White.copy(alpha = .05f))), shape)
 }
 
 /** On the player's coloured ground: a light veil in place of the glass, which has nothing to blur there. */

@@ -84,16 +84,15 @@ class Nav(private val store: NavStore = NavStore.None) {
     private var sortState by mutableStateOf(decodeSorts(store.read("sorts")))
     val sorts: Map<String, SortChoice> get() = sortState
 
+    /** The front page is Home rather than the library's. */
+    var home by mutableStateOf(false)
+
     /** Selecting: what is picked, with its songs. */
     var selected by mutableStateOf<Map<String, () -> List<Song>>?>(null)
     var pages by mutableStateOf(listOf<Page>())
         private set
     val page: Page? get() = pages.lastOrNull()
 
-    /** Theatre mode over everything, and its two panels (kept while the app runs). */
-    var theatre by mutableStateOf(false)
-    var theatreQueue by mutableStateOf(false)
-    var theatreLyrics by mutableStateOf(true)
     /** The search over the queue ("Add songs to queue"). */
     var adding by mutableStateOf(false)
     /** Now Playing is open. */
@@ -190,7 +189,6 @@ class Nav(private val store: NavStore = NavStore.None) {
     }
 
     private fun asked() {
-        theatre = false // what is asked for would open under it
         selected = null // it belongs to the list that was left
         menu = null
         queue = false
@@ -234,7 +232,8 @@ class Nav(private val store: NavStore = NavStore.None) {
     /** The bottom bar's Library: whatever lies over it is shut. */
     fun openLibrary() {
         // tapped on the library itself: back to its front page
-        if (settings == null && !searchOpen && !now) openList(null)
+        if (settings == null && !searchOpen && !now && !home) openList(null)
+        home = false
         selected = null
         adding = false
         menu = null
@@ -249,6 +248,13 @@ class Nav(private val store: NavStore = NavStore.None) {
         closeNow()
         pages = emptyList()
         found = 0
+    }
+
+    /** The bottom bar's Home. */
+    fun openHome() {
+        openLibrary()
+        openList(null)
+        home = true
     }
 
     /** The bottom bar's Queue: opens it from anywhere, and shuts it when it shows. */

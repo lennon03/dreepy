@@ -5,7 +5,6 @@ import app.dreepy.player.ui.common.fadedEnd
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.core.spring
 import app.dreepy.player.ui.common.LocalPace
-import app.dreepy.player.ui.common.Veil
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.activity.compose.PredictiveBackHandler
 import kotlin.math.abs
@@ -41,12 +40,7 @@ import app.dreepy.player.ui.common.pressSource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +80,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -95,10 +94,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -109,13 +105,10 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
-import app.dreepy.core.dbToPos
-import app.dreepy.core.posToDb
 import app.dreepy.player.library.Song
 import app.dreepy.player.playback.PlayerState
 import app.dreepy.player.playback.Position
 import app.dreepy.player.ui.common.Badge
-import app.dreepy.player.ui.common.CircBtn
 import app.dreepy.player.ui.common.Cover
 import app.dreepy.player.ui.common.Env
 import app.dreepy.player.ui.common.Ic
@@ -131,15 +124,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.stateDescription
 import app.dreepy.player.ui.common.sideInsets
-import app.dreepy.player.ui.common.keySteps
-
-private const val PLAYER_MIN_DB = -60.0
-
-/** The player's own volume, as the sound settings keep it. */
-interface PlayerVolume {
-    val db: Double
-    fun set(db: Double)
-}
 
 /** The file's kind, as a badge: "FLAC 24/96". */
 fun formatText(song: Song, pure: Boolean, binaural: Boolean): String = listOfNotNull(
@@ -286,17 +270,17 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                         val q = sheet.p.coerceIn(0f, 1f)
                         val there = traded()
                         // paused, it rests: only in its place, on its way to a tile or the header it is whole
-                        val small = 1f - .07f * rest.value * q * (1f - there)
+                        val small = 1f - .16f * rest.value * q * (1f - there)
                         scaleX = small
                         scaleY = small
-                        shadowElevation = 16.dp.toPx()
+                        shadowElevation = 30.dp.toPx()
                         clip = true
                         // drawn smaller, its corners would shrink with it: they stay those of what it comes from or goes to
                         shape = when {
                             cover.width <= 0f -> Round
                             q < 1f -> {
                                 val from = if (f.way == Way.TILE) f.art.width else if (f.way == Way.MINI) sheet.miniArt.width else cover.width
-                                cornerAt(if (f.way == Way.TILE) 10f else if (f.way == Way.MINI) 8f else 14f, from / cover.width, q)
+                                cornerAt(if (f.way == Way.TILE) 10f else if (f.way == Way.MINI) 6f else 12f, from / cover.width, q)
                             }
                             there > 0f -> cornerAt(8f, headAt.width / cover.width, 1f - there)
                             else -> Round
@@ -353,7 +337,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 }
             }
             if (artShows) {
-                if (mode == "art") BoxWithConstraints(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = if (wide) 12.dp else 14.dp), contentAlignment = Alignment.Center) {
+                if (mode == "art") BoxWithConstraints(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, bottom = if (wide) 12.dp else 20.dp), contentAlignment = Alignment.Center) {
                     val side = min(maxWidth, maxHeight)
                     Box(
                         Modifier.size(side).onGloballyPositioned { cover = it.boundsInRoot().translate(-root) }.then(toHead)
@@ -378,7 +362,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
     }
     // the controls keep to the foot: when the volume row leaves or comes back, they glide to their new place
     var volumePx by remember { mutableIntStateOf(0) }
-    val hasVolume = mode != "queue"
+    val hasVolume = true
     val had = remember { booleanArrayOf(hasVolume) }
     val glide = remember(hasVolume) {
         val changed = had[0] != hasVolume
@@ -400,10 +384,16 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
                 ) {
                     // what is being worked out takes the place of what the file is, so that nothing moves
                     val measuring = state.measuring
-                    Text(
-                        if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else formatText(t, state.pure, state.binaural), Modifier.clip(RoundedCornerShape(6.dp)).background(Veil).padding(horizontal = 8.dp, vertical = 1.dp),
-                        fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    )
+                    Row(
+                        Modifier.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .10f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (measuring == null) Icon(Ic.WaveLow, size = 11.dp, color = Color.White.copy(alpha = .62f))
+                        Text(
+                            if (measuring != null) "Measuring loudness… ${(measuring * 100).toInt()}%" else formatText(t, state.pure, state.binaural),
+                            fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = .62f), maxLines = 1,
+                        )
+                    }
                 }
             }
             state.loop?.let { loop ->
@@ -414,22 +404,22 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             }
             Row(
                 Modifier.fillMaxWidth().height(if (short) 62.dp else 84.dp).then(moved).then(fading),
-                horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(46.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val h = if (short) 56.dp else 72.dp
-                IconBtn(Ic.PlayerTrackPrev, "Previous track", { turns.ask(-1); env.act.player.prev() }, size = h, iconSize = 38.dp, nudge = -1)
-                IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = h, iconSize = 48.dp)
-                IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); env.act.player.next() }, size = h, iconSize = 38.dp, nudge = 1)
+                val h = if (short) 56.dp else 76.dp
+                IconBtn(Ic.PlayerTrackPrev, "Previous track", { turns.ask(-1); env.act.player.prev() }, size = h, iconSize = 42.dp, nudge = -1)
+                IconBtn(if (state.playing) Ic.PlayerPause else Ic.PlayerPlay, if (state.playing) "Pause" else "Play", { env.act.player.toggle() }, size = h, iconSize = 54.dp)
+                IconBtn(Ic.PlayerTrackNext, "Next track", { turns.ask(1); env.act.player.next() }, size = h, iconSize = 42.dp, nudge = 1)
             }
             // back from the queue it shows as the controls above it make room
             val room = Modifier.graphicsLayer { alpha = if (volumePx > 0) (1f - abs(glide.value) / volumePx).coerceIn(0f, 1f) else 1f }
-            if (mode != "queue") Box(Modifier.onSizeChanged { volumePx = it.height }.then(room)) {
+            Box(Modifier.onSizeChanged { volumePx = it.height }.then(room)) {
                 if (state.pure) Text(
                     "Pure: set the volume on the DAC", Modifier.fillMaxWidth().then(fading).padding(12.dp),
                     fontSize = 12.sp, color = Color.White.copy(alpha = .75f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                else VolumeRow(volume, fading)
+                else VolumeRow(volume, fading, prefs.volumeLoose)
             }
             Row(Modifier.fillMaxWidth().then(fading).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceAround) {
                 Foot(Ic.Microphone2, "Lyrics", short, on = mode == "lyrics") {
@@ -450,7 +440,7 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             // where the sound goes, under its button and as wide as it needs to be
             Text(
                 state.output, Modifier.fillMaxWidth().then(fading).clearAndSetSemantics {}.padding(horizontal = 24.dp).padding(bottom = if (short) 8.dp else 14.dp), fontSize = 12.sp,
-                fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = .8f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = .55f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
     }
     Box(
@@ -458,12 +448,18 @@ fun NowPlaying(env: Env, sheet: NowSheet, state: PlayerState, position: () -> Po
             .graphicsLayer {
                 val q = sheet.p
                 when (sheet.flight.way) {
-                    Way.MINI, Way.SLIDE -> {
+                    // the sheet shrinks to the mini player itself, so the bars under it are never covered
+                    Way.MINI -> {
                         translationY = (1 - q) * sheet.travel
                         if (q < 1f) {
-                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                            shape = IntoMini(q.coerceAtLeast(0f), sheet.mini)
                             clip = true
+                            alpha = (q * 5f).coerceIn(0f, 1f)
                         }
+                    }
+                    Way.FADE -> {
+                        translationY = (1 - q) * sheet.travel
+                        alpha = q.coerceIn(0f, 1f)
                     }
                     Way.TILE -> {}
                 }
@@ -581,17 +577,33 @@ private fun Foot(icon: Ic, label: String, small: Boolean, on: Boolean = false, t
             .semantics { contentDescription = label; selected = on; if (text.isNotEmpty()) stateDescription = text }.height(48.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(46.dp, if (small) 34.dp else 38.dp).popFill(on, Color.White.copy(alpha = .85f), 10.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, size = 23.dp, color = if (on) Color(0xFF222222) else Color.White.copy(alpha = .78f))
+        Box(Modifier.size(if (small) 34.dp else 38.dp).popFill(on, Color.White.copy(alpha = .85f), 19.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, size = 24.dp, color = if (on) Color(0xFF222222) else Color.White.copy(alpha = .62f))
         }
     }
 }
 
-private val Round = RoundedCornerShape(14.dp)
+private val Round = RoundedCornerShape(12.dp)
+
+/** The sheet's outline on the way down: at `q` = 0 the mini player's (the sheet's top is moved there), at 1 the screen. */
+private class IntoMini(private val q: Float, private val mini: Rect) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        if (mini.height <= 0f) return Outline.Rectangle(Rect(Offset.Zero, size))
+        val r = with(density) { 28.dp.toPx() }
+        return Outline.Rounded(
+            RoundRect(
+                left = mini.left * (1 - q), top = 0f,
+                right = size.width - (size.width - mini.right) * (1 - q),
+                bottom = mini.height + (size.height - mini.height) * q,
+                cornerRadius = CornerRadius(r),
+            ),
+        )
+    }
+}
 
 /** The big cover's corners on its way from something with `corner`, drawn at `scale` of its size; `q`: 1, in its place. */
 private fun cornerAt(corner: Float, scale: Float, q: Float) =
-    if (scale <= 0f) Round else RoundedCornerShape((corner + (14f - corner) * q).dp / (scale + (1 - scale) * q))
+    if (scale <= 0f) Round else RoundedCornerShape((corner + (12f - corner) * q).dp / (scale + (1 - scale) * q))
 
 /** What each part of `Who` does while Now Playing comes and goes. */
 private class Words(
@@ -602,6 +614,19 @@ private class Words(
     val cover: Modifier = Modifier,
 )
 
+/** The small round buttons beside the title: a faint glass disc, a finger-sized target around it. */
+@Composable
+private fun RoundBtn(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val source = pressSource()
+    Box(
+        modifier.size(44.dp).press(source, .9f).clip(CircleShape).clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f)), contentAlignment = Alignment.Center) { content() }
+    }
+}
+
 /** Red that reads on the cover's colours too. */
 private val Error = Color(0xFFFFB4AB)
 
@@ -611,7 +636,7 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
     val nav = env.nav
     val motion = LocalMotion.current
     val liked = t.id in env.data.liked
-    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 22.dp else 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val library = LocalLibrary.current
         if (compact) SongTurn(
             t, words.cover.size(56.dp).clickable(role = Role.Button) { nav.queue = false; nav.lyrics = false }.semantics { contentDescription = "Show cover" },
@@ -621,10 +646,10 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
             SongTurn(t, words.title, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
                 // a title too long for its place runs past twice, then rests
                 val runs = motion[Anim.MARQUEE] && nav.now
-                Text(it.title, Modifier.semantics { heading() }.then(if (runs) Modifier.fillMaxWidth().fadedEnd(18.dp).basicMarquee(iterations = 2, initialDelayMillis = 2000, repeatDelayMillis = 3000, velocity = 36.dp) else Modifier), fontSize = if (compact) 16.sp else 22.sp, letterSpacing = if (compact) 0.sp else (-.3).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = if (runs) TextOverflow.Clip else TextOverflow.Ellipsis)
+                Text(it.title, Modifier.semantics { heading() }.then(if (runs) Modifier.fillMaxWidth().fadedEnd(18.dp).basicMarquee(iterations = 2, initialDelayMillis = 2000, repeatDelayMillis = 3000, velocity = 36.dp) else Modifier), fontSize = if (compact) 16.sp else 23.sp, letterSpacing = if (compact) 0.sp else (-.4).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = if (runs) TextOverflow.Clip else TextOverflow.Ellipsis)
             }
             SongTurn(t, words.artist.clickable(onClickLabel = "Go to artist", role = Role.Button) { env.act.goArtist(t) }, shift = { 16.dp.toPx() }, wait = 40, length = 200) {
-                Text(it.artist, fontSize = if (compact) 13.sp else 17.sp, color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(it.artist, fontSize = if (compact) 14.sp else 19.sp, color = Color.White.copy(alpha = .62f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             state.error?.let {
                 Text(it, words.rest.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 13.sp, color = Error, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -632,68 +657,11 @@ private fun Who(env: Env, t: Song, state: PlayerState, compact: Boolean, words: 
         }
         val like = rememberLike(t.id)
         LikeRing(like, Dreepy.lit, words.rest) {
-            CircBtn(Ic.Star, if (liked) "Unlike" else "Like", { like.tap(liked); env.act.toggleLike(listOf(t.id)) }, veil = true) {
-                LikeStar(like, liked, 21.dp, Dreepy.lit, Color.White)
+            RoundBtn(if (liked) "Unlike" else "Like", { like.tap(liked); env.act.toggleLike(listOf(t.id)) }) {
+                LikeStar(like, liked, 18.dp, Dreepy.lit, Color.White)
             }
         }
-        CircBtn(Ic.DotsVertical, "More", {
-            nav.menu = env.act.songMenu(t) + listOf(null, app.dreepy.player.ui.common.MenuItem("Theatre mode", Ic.Maximize) { nav.theatre = true })
-        }, words.rest, veil = true)
+        RoundBtn("More", { nav.menu = env.act.songMenu(t) }, words.rest) { Icon(Ic.Dots, size = 18.dp, color = Color.White) }
     }
 }
 
-@Composable
-internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier, side: Dp = 12.dp) {
-    val db = volume.db
-    val muted = db <= PLAYER_MIN_DB
-    var before by remember { mutableStateOf(-40.0) }
-    Row(modifier.fillMaxWidth().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(if (muted) Ic.VolumeOff else Ic.VolumeLow, if (muted) "Unmute" else "Mute", {
-            if (muted) volume.set(before)
-            else {
-                before = db
-                volume.set(PLAYER_MIN_DB)
-            }
-        }, iconSize = 18.dp, color = if (muted) Color.White else Color.White.copy(alpha = .75f))
-        VolumeTrack(dbToPos(db, PLAYER_MIN_DB, 0.0).toFloat(), {
-            val to = posToDb(it.toDouble(), PLAYER_MIN_DB, 0.0, .5)
-            if (to > PLAYER_MIN_DB) before = to
-            volume.set(to)
-        }, Modifier.weight(1f))
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Ic.Volume, size = 18.dp, color = Color.White.copy(alpha = .75f)) }
-    }
-}
-
-/** A slim bar: a tap or a drag sets the volume. */
-@Composable
-private fun VolumeTrack(at: Float, onSet: (Float) -> Unit, modifier: Modifier = Modifier) {
-    val set by rememberUpdatedState(onSet)
-    Canvas(
-        modifier.height(48.dp).keySteps { way -> set((at + .05f * way).coerceIn(0f, 1f)) }.semantics {
-            contentDescription = "Player volume"
-            progressBarRangeInfo = ProgressBarRangeInfo(at, 0f..1f)
-            setProgress { set(it.coerceIn(0f, 1f)); true }
-        }.pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                fun to(x: Float) = set((x / size.width).coerceIn(0f, 1f))
-                // a swipe up or down is the sheet's
-                val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                if (first == null) {
-                    if (currentEvent.changes.none { it.pressed || it.isConsumed }) to(down.position.x)
-                    return@awaitEachGesture
-                }
-                to(first.position.x)
-                horizontalDrag(down.id) { change ->
-                    change.consume()
-                    to(change.position.x)
-                }
-            }
-        },
-    ) {
-        val h = 7.dp.toPx()
-        val y = (size.height - h) / 2
-        drawRoundRect(Color.White.copy(alpha = .35f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
-        if (at > 0) drawRoundRect(Color.White.copy(alpha = .78f), Offset(0f, y), Size(size.width * at.coerceAtMost(1f), h), CornerRadius(h / 2))
-    }
-}

@@ -12,6 +12,7 @@ import app.dreepy.player.ui.common.Anim
 import app.dreepy.player.ui.common.peekBack
 import app.dreepy.player.ui.common.LocalDepth
 import app.dreepy.player.ui.common.LocalHero
+import app.dreepy.player.ui.common.LocalArtistArt
 import app.dreepy.player.ui.common.HeroCover
 import app.dreepy.player.ui.common.Hero
 import app.dreepy.player.ui.player.LocalTurns
@@ -103,16 +104,22 @@ import app.dreepy.player.ui.library.LibraryScreen
 import app.dreepy.player.ui.library.SearchPage
 import app.dreepy.player.ui.player.AddSongs
 import app.dreepy.player.ui.player.BottomBar
+import app.dreepy.player.ui.player.DockLayout
+import app.dreepy.player.ui.player.SearchButton
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import app.dreepy.player.ui.player.Flight
 import app.dreepy.player.ui.player.MiniSlot
 import app.dreepy.player.ui.player.Way
 import app.dreepy.player.ui.player.NowPlaying
 import app.dreepy.player.ui.player.NowSheet
 import app.dreepy.player.ui.player.PlayerVolume
+import app.dreepy.player.ui.player.rememberAppVolume
 import app.dreepy.player.ui.sound.SettingsPage
 import app.dreepy.player.ui.sound.SettingsScreen
 import app.dreepy.player.ui.sound.UiPrefs
-import app.dreepy.player.ui.theatre.Theatre
 import app.dreepy.player.ui.sound.addToAb
 import app.dreepy.player.ui.theme.Dreepy
 import kotlin.coroutines.CoroutineContext
@@ -131,16 +138,11 @@ import androidx.compose.ui.text.style.TextOverflow
 @Composable
 fun Root(graph: AppGraph, nav: Nav, onBackground: () -> Unit) {
     val context = LocalContext.current
-    val settings by graph.sound.settings.collectAsStateWithLifecycle()
-    val volume = remember(graph) {
-        object : PlayerVolume {
-            override val db: Double get() = settings.playerVolumeDb
-            override fun set(db: Double) = graph.sound.update { it.copy(playerVolumeDb = db) }
-        }
-    }
+    val volume = rememberAppVolume(graph)
     Shell(
         graph.library, graph.player, nav, volume, UiPrefs.of(context), onBackground,
         compare = { added -> graph.sound.update { it.copy(abIds = addToAb(it.abIds, added.map { s -> s.id })) } },
+        art = graph.art,
         settingsScreen = { page, onBack -> SettingsScreen(graph, page, onBack) },
     )
 }
@@ -180,6 +182,7 @@ fun Shell(
     onBackground: () -> Unit,
     compute: CoroutineContext = Dispatchers.Default,
     compare: ((List<app.dreepy.player.library.Song>) -> Unit)? = null,
+    art: app.dreepy.player.art.ArtistArt? = null,
     settingsScreen: @Composable (SettingsPage, () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -199,10 +202,7 @@ fun Shell(
     // a menu kept over a turn of the phone would act through the screen that is gone
     LaunchedEffect(Unit) { nav.menu = null }
     LaunchedEffect(hasSong) {
-        if (!hasSong) {
-            nav.noSong()
-            nav.theatre = false
-        }
+        if (!hasSong) nav.noSong()
     }
     // long enough to read, and longer where the phone asks for more time
     val access = LocalAccessibilityManager.current
@@ -212,6 +212,26 @@ fun Shell(
     // nothing open: the app goes to the background, it does not finish. The screens over this one register later and go first
     BackHandler { if (!nav.back()) onBackground() }
 
+    // scrolling a list down folds the tabs away beside the mini player; scrolling back up brings them back
+    var folded by remember { mutableStateOf(false) }
+    val fold = remember { Animatable(0f) }
+    val threshold = with(LocalDensity.current) { 48.dp.toPx() }
+    val scrolls = remember(threshold) {
+        object : NestedScrollConnection {
+            private var run = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val dy = consumed.y
+                if (dy != 0f) {
+                    run = if ((dy < 0) != (run < 0)) dy else run + dy
+                    if (run < -threshold) folded = true else if (run > threshold) folded = false
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    val foldMs = if (rememberMotion(prefs)[Anim.TABS]) 280 else 0
+    LaunchedEffect(folded) { fold.animateTo(if (folded) 1f else 0f, tween(foldMs, easing = EaseOut)) }
+    LaunchedEffect(nav.list, nav.inside, nav.pages.size, nav.settings, nav.searchOpen, nav.home, nav.now) { folded = false }
     val motion = rememberMotion(prefs)
     val hero = remember { Hero() }
     val turns = remember { Turns() }
@@ -234,7 +254,8 @@ fun Shell(
         val art = spot?.let { tiles.rect(it.art) }
         val screen = tiles.anchor?.size
         when {
-            closing && !motion.intoTile -> Flight(if (motion.miniSlide) Way.SLIDE else Way.MINI, closing)
+            closing && prefs.closeFade -> Flight(Way.FADE, closing)
+            closing && !motion.intoTile -> Flight(Way.MINI, closing)
             art != null && screen != null -> Flight(
                 Way.TILE, closing, spot, art, tiles.rect(spot.title), tiles.rect(spot.artist),
                 // closing, the library grows back into place; opening, it comes forward around the tile, past the screen
@@ -254,13 +275,14 @@ fun Shell(
         LocalTiles provides tiles,
         LocalTurns provides turns,
         LocalHero provides hero,
+        LocalArtistArt provides art,
     ) {
         CompositionLocalProvider(LocalGround provides rememberGround(state.current, prefs.tint)) {
             LaunchedEffect(nav.now && hasSong) { sheet.settle(nav.now && hasSong) }
             val playerThere by remember { derivedStateOf { sheet.held || sheet.running || sheet.p > 0f } }
-            // the mini player waits while the sheet that leaves over it is still there
+            // closing into a tile, the mini player waits until the cover has landed there
             val leaving by remember {
-                derivedStateOf { sheet.flight.closing && sheet.flight.way != Way.MINI && sheet.p > .02f }
+                derivedStateOf { sheet.flight.closing && sheet.flight.way == Way.TILE && sheet.p > .02f }
             }
             // a turned phone is low: the mini player and the tabs share one line
             val screen = LocalConfiguration.current
@@ -293,7 +315,7 @@ fun Shell(
                                 }
                             },
                         ) {
-                            Box(Modifier.fillMaxSize().onPlaced { tiles.anchor = it }) {
+                            Box(Modifier.fillMaxSize().nestedScroll(scrolls).onPlaced { tiles.anchor = it }) {
                                 Box(Modifier.fillMaxSize().sideInsets()) {
                                     Main(env, nav, scan, folders.isEmpty(), currentId, state.playing, hasSong, settingsScreen)
                                 }
@@ -313,25 +335,26 @@ fun Shell(
                                 Modifier.align(Alignment.BottomCenter).onSizeChanged { dockPx = it.height }.navigationBarsPadding().sideInsets().padding(top = 6.dp, bottom = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                // over Now Playing and theatre mode they are drawn there instead
-                                if (!nav.now && !nav.theatre) Notices(nav)
-                                if (low) Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (hasSong) MiniSlot(env, state, sheet, !leaving, motion.miniSlide, { position.value }, Modifier.weight(1f))
+                                // over Now Playing they are drawn there instead
+                                if (!nav.now) Notices(nav)
+                                val mini: (@Composable () -> Unit)? = if (!hasSong) null else ({
+                                    MiniSlot(env, state, sheet, !leaving, motion.miniSlide, { position.value }, Modifier.fillMaxWidth())
+                                })
+                                if (low) Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    mini?.let { Box(Modifier.weight(1f)) { it() } }
                                     BottomBar(env, hasSong, Modifier.weight(1f))
-                                } else {
-                                    if (hasSong) MiniSlot(env, state, sheet, !leaving, motion.miniSlide, { position.value }, Modifier.fillMaxWidth())
-                                    BottomBar(env, hasSong, Modifier.fillMaxWidth())
-                                }
+                                    SearchButton(env)
+                                } else DockLayout(
+                                    { fold.value }, mini,
+                                    { BottomBar(env, hasSong, Modifier.fillMaxWidth(), { fold.value }) { folded = false } },
+                                    { SearchButton(env) },
+                                )
                             } }
                         }
                     }
                     if (hasSong && (nav.now || playerThere)) NowPlaying(env, sheet, state, { position.value }, history, volume, prefs)
-                    val theatreFade = if (motion[Anim.THEATRE]) ms(220) else 0
-                    AnimatedVisibility(nav.theatre && hasSong, enter = fadeIn(tween(theatreFade)), exit = fadeOut(tween(theatreFade))) {
-                        Theatre(env, state, history, { position.value }, volume, prefs)
-                    }
                     AddSongs(env)
-                    if (nav.now || nav.theatre) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().sideInsets().padding(bottom = 8.dp)) { Notices(nav) }
+                    if (nav.now) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().sideInsets().padding(bottom = 8.dp)) { Notices(nav) }
                     }
                     CompositionLocalProvider(LocalBehind provides underSheets) { Sheets(nav, act, data) }
                 }
@@ -430,7 +453,8 @@ private fun Main(
         val move = remember(depth) {
             val from = before[0]
             before[0] = depth
-            if (pages && from >= 0 && depth >= 0) hero.decide(from, depth, tiles) else null
+            // an artist's page is a picture of its own: nothing flies into it
+            if (pages && from >= 0 && depth >= 0 && nav.page !is Page.Artist) hero.decide(from, depth, tiles) else null
         }
         val forth = ms(320)
         val back = ms(260)

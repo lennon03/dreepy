@@ -61,8 +61,9 @@ class MotionTest {
     private val player = FakePlayer()
     private val nav = Nav()
     private val volume = object : PlayerVolume {
-        override var db = -12.0
-        override fun set(db: Double) { this.db = db }
+        override var level = .7f
+        override val steps = 15
+        override fun set(level: Float) { this.level = level }
     }
 
     private fun show() {

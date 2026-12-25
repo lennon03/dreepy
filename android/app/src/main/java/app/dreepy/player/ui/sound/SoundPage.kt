@@ -137,25 +137,3 @@ internal fun LabelSwitch(text: String, label: String, checked: Boolean, onChange
     }
 }
 
-/** How the player looks (web/android/shell/SoundRows.svelte). */
-@Composable
-fun LookPage(go: (Page) -> Unit) {
-    val ui = UiPrefs.of(LocalContext.current)
-    Card {
-        SwitchRow("Album art behind the player", ui.backdrop, { ui.backdrop = it })
-        Divider()
-        SwitchRow("Album colour behind the library", ui.tint, { ui.tint = it })
-        Divider()
-        SwitchRow("Reduce glass effects", ui.solid, { ui.solid = it })
-        Divider()
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Seek bar", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Segments(listOf(true to "Loudness bars", false to "Thin line"), ui.seekBars, { ui.seekBars = it })
-        }
-    }
-    Card(Modifier.padding(top = 12.dp)) {
-        SwitchRow("Fast animations", ui.fastAnimations, { ui.fastAnimations = it })
-        Divider()
-        NavRow("Animations") { go(Page.ANIMATIONS) }
-    }
-}

@@ -9,7 +9,7 @@
 
 - Drag down to close, swipe up for the queue.
 - Swipe the cover sideways to change song.
-- “More” has “Theatre mode”.
+- Turn the phone to see the cover beside the controls.
 
 ## Queue
 

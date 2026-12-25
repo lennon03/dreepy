@@ -1,0 +1,147 @@
+package app.dreepy.player.ui.player
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.dreepy.player.ui.common.Ic
+import app.dreepy.player.ui.common.Icon
+import app.dreepy.player.ui.common.IconBtn
+import app.dreepy.player.ui.common.keySteps
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/**
+ * The volume the slider moves: the phone's media volume (what its volume keys move), or the DAC's while Dreepy drives one.
+ * The player's preamp and the rest of the sound settings stay in Settings.
+ */
+interface PlayerVolume {
+    /** 0..1 of the whole range. */
+    val level: Float
+    /** How many steps the range has. */
+    val steps: Int
+    fun set(level: Float)
+}
+
+/** How far a flick carries on: none at 0, a long glide at 1. */
+private fun friction(loose: Float) = 7f - 6.4f * loose
+
+@Composable
+internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier, loose: Float, side: Dp = 12.dp) {
+    val muted = volume.level <= 0f
+    var before by remember { mutableStateOf(.3f) }
+    Row(modifier.fillMaxWidth().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(if (muted) Ic.VolumeOff else Ic.VolumeLow, if (muted) "Unmute" else "Mute", {
+            if (muted) volume.set(before)
+            else {
+                before = volume.level
+                volume.set(0f)
+            }
+        }, iconSize = 18.dp, color = if (muted) Color.White else Color.White.copy(alpha = .7f))
+        VolumeTrack(volume, loose, Modifier.weight(1f))
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Ic.Volume, size = 18.dp, color = Color.White.copy(alpha = .7f)) }
+    }
+}
+
+/** A slim bar. A tap jumps there; a drag pushes it from where it is, and a flick lets it glide on until it is touched. */
+@Composable
+private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier = Modifier) {
+    val vol by rememberUpdatedState(volume)
+    val slack by rememberUpdatedState(loose)
+    val at = remember { Animatable(volume.level.coerceIn(0f, 1f)).apply { updateBounds(0f, 1f) } }
+    var held by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // a change from outside (the volume keys) moves the bar; our own rounding to the steps does not
+    val steps = volume.steps.coerceAtLeast(1)
+    LaunchedEffect(volume.level, steps) {
+        if (!held && !at.isRunning && (at.value * steps).roundToInt() != (volume.level * steps).roundToInt()) at.snapTo(volume.level)
+    }
+    fun send(v: Float) {
+        if ((v * steps).roundToInt() != (vol.level * steps).roundToInt()) vol.set(v)
+    }
+    fun jump(v: Float) {
+        scope.launch {
+            at.snapTo(v.coerceIn(0f, 1f))
+            send(at.value)
+        }
+    }
+    Canvas(
+        modifier.height(48.dp).keySteps { way -> jump(at.value + way.toFloat() / steps) }.semantics {
+            contentDescription = "Volume"
+            progressBarRangeInfo = ProgressBarRangeInfo(at.value, 0f..1f)
+            setProgress { jump(it); true }
+        }.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                // a finger stops a glide
+                val gliding = at.isRunning
+                scope.launch { at.stop() }
+                held = true
+                val speed = VelocityTracker()
+                speed.addPosition(down.uptimeMillis, down.position)
+                var over = 0f
+                // a swipe up or down is the sheet's
+                val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, o -> change.consume(); over = o }
+                if (first == null) {
+                    held = false
+                    if (!gliding && currentEvent.changes.none { it.pressed || it.isConsumed }) jump(down.position.x / size.width)
+                    return@awaitEachGesture
+                }
+                var v = (at.value + over / size.width).coerceIn(0f, 1f)
+                speed.addPosition(first.uptimeMillis, first.position)
+                jump(v)
+                var last = first.position.x
+                val ok = horizontalDrag(down.id) { change ->
+                    change.consume()
+                    speed.addPosition(change.uptimeMillis, change.position)
+                    v = (v + (change.position.x - last) / size.width).coerceIn(0f, 1f)
+                    last = change.position.x
+                    jump(v)
+                }
+                val run = speed.calculateVelocity().x / size.width
+                held = false
+                if (ok && slack > 0f) scope.launch {
+                    at.animateDecay(run, exponentialDecay(friction(slack), .001f)) { send(value) }
+                }
+            }
+        },
+    ) {
+        val h = 7.dp.toPx()
+        val y = (size.height - h) / 2
+        val x = at.value
+        drawRoundRect(Color.White.copy(alpha = .28f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
+        if (x > 0) drawRoundRect(Color.White.copy(alpha = .88f), Offset(0f, y), Size(size.width * x, h), CornerRadius(h / 2))
+    }
+}

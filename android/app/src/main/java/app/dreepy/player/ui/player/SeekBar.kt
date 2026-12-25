@@ -68,7 +68,7 @@ private const val WAVE_SEC = .5
 private const val MOST_BARS = 140
 // white on any cover's colours: what has played is bright, what comes is not
 private val PLAYED = Color.White.copy(alpha = .92f)
-private val AHEAD = Color.White.copy(alpha = .36f)
+private val AHEAD = Color.White.copy(alpha = .28f)
 
 /** The waveforms that have grown in once: they are simply there the next time. */
 private val grown = HashSet<Long>()
@@ -236,7 +236,7 @@ fun SeekBar(
                 val rest = size.height
                 if (line) {
                     val edge = inset.toPx()
-                    val h = 7.dp.toPx()
+                    val h = 8.dp.toPx()
                     val w = size.width - 2 * edge
                     val played = if (duration > 0) (at / duration * w).toFloat() else 0f
                     drawRoundRect(AHEAD, Offset(edge, (rest - h) / 2), Size(w, h), CornerRadius(h / 2))
