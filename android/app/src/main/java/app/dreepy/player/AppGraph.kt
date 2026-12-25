@@ -14,6 +14,7 @@ import app.dreepy.player.sound.PhoneVolume
 import app.dreepy.player.sound.RoomStore
 import app.dreepy.player.sound.SoundStore
 import app.dreepy.player.usb.UsbOutputImpl
+import app.dreepy.player.wishlist.Wishlist
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,7 @@ class AppGraph(context: Context) {
     val room = RoomStore(context)
     val art: ArtistArt = ArtistArtImpl(context)
     val library: Library = LibraryImpl(context, scope)
+    val wishlist = Wishlist(context, library.songs, scope)
     val libraryMode = LibraryMode(context)
     val player: Player = PlayerImpl(context, scope, library, sound, heads, room, usb, libraryMode)
 

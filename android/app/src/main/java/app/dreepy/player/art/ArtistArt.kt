@@ -164,7 +164,7 @@ object ArtistNames {
     }
 }
 
-private fun httpGet(url: String, limit: Int): Pair<Int, ByteArray> {
+internal fun httpGet(url: String, limit: Int): Pair<Int, ByteArray> {
     val c = URL(url).openConnection() as HttpURLConnection
     try {
         c.connectTimeout = 5000

@@ -61,6 +61,14 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
         else "Never on the speaker: only Bluetooth, wired or USB.",
         Modifier.padding(horizontal = 16.dp), style = Hint,
     )
+    val wishing by graph.wishlist.enabled.collectAsStateWithLifecycle()
+    Card {
+        SwitchRow("Wishlist", wishing, { graph.wishlist.setEnabled(it) })
+    }
+    Text(
+        "Lists what else your artists have released, from Deezer, for you to wish for. Sends the artist's name.",
+        Modifier.padding(horizontal = 16.dp), style = Hint,
+    )
     SectionTitle("Library and devices")
     Card {
         NavRow("Library", icon = Ic.Books) { go(Page.LIBRARY) }
