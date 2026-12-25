@@ -1,0 +1,60 @@
+diff --git a/src/playback/thread.rs b/src/playback/thread.rs
+--- a/src/playback/thread.rs
++++ b/src/playback/thread.rs
+@@ -249,6 +249,10 @@
+             }
+         }
+ 
++        if self.engine.state() == EngineState::Playing && crate::dreepy::library_refuses() {
++            self.pause();
++        }
++
+         if self.engine.state() == EngineState::Playing {
+             if self.play_audio() {
+                 self.no_progress_cycles = 0;
+diff --git a/src/playback/thread/device_controller.rs b/src/playback/thread/device_controller.rs
+--- a/src/playback/thread/device_controller.rs
++++ b/src/playback/thread/device_controller.rs
+@@ -392,6 +392,9 @@
+         };
+ 
+         self.stream = Some(stream);
++        let uid = device.get_uid().unwrap_or_default();
++        let chosen = self.selected_device.as_ref() == Some(&uid);
++        crate::dreepy::output_opened(uid, device.get_name().unwrap_or_default(), chosen);
+         self.current_format = Some(opened_format.clone());
+         self.failed_request = failed_request;
+         self.device_name = device.get_name().ok().map(Arc::from);
+@@ -472,6 +475,7 @@
+     /// Start playback on the current stream.
+     pub fn play(&mut self) -> Result<(), DeviceError> {
+         self.idle_pause_at = None;
++        crate::dreepy::look_at_output();
+         let stream = self.stream.as_mut().ok_or(DeviceError::NoStream)?;
+         stream.play()?;
+         Ok(())
+@@ -522,6 +526,10 @@
+         input: &mut ChannelConsumers<f64>,
+     ) -> Result<usize, DeviceError> {
+         let stream = self.stream.as_mut().ok_or(DeviceError::NoStream)?;
++        // Library mode: nothing goes to an output that is not known to be private
++        if !crate::dreepy::may_play() {
++            return Ok(0);
++        }
+         let count = stream.consume_from(input)?;
+         Ok(count)
+     }
+diff --git a/src/devices/builtin/cpal.rs b/src/devices/builtin/cpal.rs
+--- a/src/devices/builtin/cpal.rs
++++ b/src/devices/builtin/cpal.rs
+@@ -296,6 +296,10 @@
+ 
+             let target = target_gain.load(Ordering::Relaxed);
+             ramp.apply(data, channels, target);
++            // Library mode: what is already queued is silent once the output is not private
++            if !crate::dreepy::may_play() {
++                data.fill(<T as cpal::Sample>::EQUILIBRIUM);
++            }
+         },
+         move |err: cpal::Error| {
+             warn!("cpal stream error: {err}");

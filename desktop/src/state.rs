@@ -23,7 +23,7 @@ use tracing::warn;
 
 use crate::media::metadata::Metadata;
 
-use super::{atmos, head, measure, tags};
+use super::{atmos, head, library_mode, measure, tags};
 
 /// The computer's volume is not read on the desktop: the boost follows the player's volume, the computer is taken to be at
 /// 100 %. So the "volume limit" starts at 100, where it never cuts.
@@ -42,6 +42,8 @@ struct Saved {
     head_top: String,
     /// Measured ReplayGain goes into the music files' tags.
     write_replay_gain: bool,
+    /// Only headphones may be played to.
+    library_mode: bool,
 }
 
 impl Default for Saved {
@@ -54,6 +56,7 @@ impl Default for Saved {
             head_screen: String::new(),
             head_top: String::new(),
             write_replay_gain: false,
+            library_mode: false,
         }
     }
 }
@@ -82,6 +85,7 @@ struct State {
     head_address: String,
     mounting: Mounting,
     write_replay_gain: bool,
+    library_mode: bool,
     volume_db: f64,
     prefer_album: bool,
     song: Option<Song>,
@@ -126,6 +130,7 @@ pub struct View {
     pub head_address: String,
     pub mounting: Mounting,
     pub write_replay_gain: bool,
+    pub library_mode: bool,
     /// The last thing that went wrong, for the page to show.
     pub problem: Option<String>,
 }
@@ -148,6 +153,7 @@ pub fn view() -> Option<View> {
             head_address: st.head_address.clone(),
             mounting: st.mounting,
             write_replay_gain: st.write_replay_gain,
+            library_mode: st.library_mode,
             problem: st.problem.clone(),
         }
     })
@@ -187,6 +193,7 @@ pub fn load(data_dir: PathBuf) {
         head_address: saved.head_address,
         mounting,
         write_replay_gain: saved.write_replay_gain,
+        library_mode: saved.library_mode,
         volume_db: 0.0,
         prefer_album: false,
         song: None,
@@ -197,6 +204,7 @@ pub fn load(data_dir: PathBuf) {
         no_cap: false,
         problem: None,
     });
+    library_mode::set(saved.library_mode);
     if saved.write_replay_gain {
         tags::all();
     }
@@ -211,6 +219,7 @@ fn save(st: &mut State) {
         head_screen: st.mounting.screen().name().into(),
         head_top: st.mounting.top().name().into(),
         write_replay_gain: st.write_replay_gain,
+        library_mode: st.library_mode,
     };
     let write = || -> anyhow::Result<()> {
         std::fs::create_dir_all(&st.data_dir)?;
@@ -559,6 +568,14 @@ pub fn writes_gain() -> bool {
 /// True for the song that is being decoded.
 pub fn playing(path: &Path) -> bool {
     with(|st| st.song.as_ref().is_some_and(|s| s.path == path)).unwrap_or(false)
+}
+
+pub fn set_library_mode(on: bool) {
+    with(|st| {
+        st.library_mode = on;
+        save(st);
+    });
+    library_mode::set(on);
 }
 
 pub fn set_write_gain(on: bool) {
