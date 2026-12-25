@@ -188,8 +188,8 @@ private fun hereOf(nav: Nav) = when {
 private class TabOf(val id: String, val label: String, val icon: Ic)
 
 private val TABS = listOf(
-    TabOf("home", "Home", Ic.Home), TabOf("settings", "Settings", Ic.Settings),
-    TabOf("library", "Library", Ic.Books), TabOf("queue", "Queue", Ic.Queue),
+    TabOf("home", "Home", Ic.Home), TabOf("library", "Library", Ic.Books),
+    TabOf("queue", "Queue", Ic.Queue), TabOf("settings", "Settings", Ic.Settings),
 )
 
 private fun open(nav: Nav, id: String, hasSong: Boolean) = when (id) {

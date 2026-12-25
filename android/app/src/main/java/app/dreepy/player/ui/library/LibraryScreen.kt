@@ -127,7 +127,8 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, home: Boolean,
                 listing.title, Modifier.weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleLarge.copy(color = Dreepy.text), autoSize = TextAutoSize.StepBased(15.sp, 20.sp, 1.sp),
             ) else Text(if (home) "Home" else "Library", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.glass(RoundedCornerShape(23.dp)).padding(horizontal = 4.dp)) {
+            // settings are a tab below; Home has nothing left to offer up here
+            if (listing != null || !home) Row(Modifier.glass(RoundedCornerShape(23.dp)).padding(horizontal = 4.dp)) {
                 if (listing == null) if (!home) {
                     IconBtn(Ic.ArrowsShuffle, "Shuffle all", { env.act.shuffle(env.listings.listing(ListId.TRACKS, emptyList()).songs()) }, enabled = env.data.songs.isNotEmpty())
                     IconBtn(Ic.Plus, "Add playlist", { nav.nameBox = NameBox(null) })
@@ -136,7 +137,6 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, home: Boolean,
                     if (listing.sorts.isNotEmpty()) IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) })
                     IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) })
                 }
-                IconBtn(Ic.Settings, "All settings", { nav.openSettings(SettingsPage.SOUND) })
             }
         }
         if (scan.running && env.data.songs.isNotEmpty()) Text("Scanning… ${scan.done} / ${if (scan.total > 0) scan.total.toString() else "?"}", Modifier.padding(start = 16.dp, bottom = 8.dp), fontSize = 13.sp, color = Dreepy.text2)
