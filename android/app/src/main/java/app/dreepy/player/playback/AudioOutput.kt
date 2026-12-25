@@ -26,6 +26,13 @@ interface AudioSink {
     /** Waits until everything written has played. */
     fun drain()
     fun close()
+
+    /** False for a sink that only ever sends to its own device (our USB driver). Library mode checks the others. */
+    val canReachSpeaker: Boolean get() = true
+    /** The `AudioDeviceInfo` type the sound goes to now; null while Android has not said. From any thread. */
+    fun routedType(): Int? = null
+    /** Silences the sink without stopping it. From any thread. */
+    fun mute(on: Boolean) {}
 }
 
 /** `paused`: the song loads but waits for a press of play (the output just changed: never loud by itself). */

@@ -32,6 +32,10 @@
             android:name=".playback.MeasureService"
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaProcessing" />
+        <service
+            android:name=".link.LinkService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 
     <!-- a USB DAC for Dreepy's own driver; phones without USB host still install -->
@@ -54,6 +58,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- asked when the USB DAC output is switched on, and in Advanced: playback must not be stopped in the background -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- the link with a paired computer: a service while it is on (connectedDevice needs one of the change permissions) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <!-- the USB DAC's mixer attributes -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 </manifest>

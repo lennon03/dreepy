@@ -215,3 +215,46 @@ fn the_lab_adds_its_gain() {
     assert!(heard(&p, 1000.0).abs() < 0.01);
     assert!(p.is_transparent());
 }
+
+#[test]
+fn apply_now_is_whole_from_the_next_sample() {
+    let loud = result(0.0);
+    // the same filters, so only the gains differ
+    let mut quiet = loud.clone();
+    quiet.replay_gain_db -= 12.0;
+    quiet.player_volume_db -= 8.0;
+    let p = Shared::new(SR, 2);
+    p.apply(&loud, ALL);
+    let block = sine(1000.0, 4800);
+    let run = |p: &Shared| {
+        let (mut a, mut b) = (block.clone(), block.clone());
+        p.process_planar(&mut [&mut a, &mut b]);
+        a
+    };
+    run(&p);
+    let was = run(&p);
+    // a second, plain apply before the audio side looks does not bring the ramp back
+    p.apply_now(&quiet, ALL);
+    p.apply(&quiet, ALL);
+    let now = run(&p);
+    let factor = 10f64.powf(-20.0 / 20.0);
+    for (i, (n, w)) in now.iter().zip(&was).enumerate() {
+        assert!((n - w * factor).abs() < 1e-6, "sample {i}: {n} against {}", w * factor);
+    }
+}
+
+#[test]
+fn apply_now_between_other_filters_never_comes_near_the_louder_level() {
+    let p = Shared::new(SR, 2);
+    p.apply(&result(0.0), ALL);
+    let block = sine(1000.0, 4800);
+    let run = |p: &Shared| {
+        let (mut a, mut b) = (block.clone(), block.clone());
+        p.process_planar(&mut [&mut a, &mut b]);
+        a.iter().fold(0.0f64, |m, v| m.max(v.abs()))
+    };
+    run(&p);
+    let loud = run(&p);
+    p.apply_now(&result(-20.0), ALL);
+    assert!(run(&p) < loud / 4.0);
+}

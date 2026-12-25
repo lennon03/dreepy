@@ -7,8 +7,10 @@ import app.dreepy.core.LevelInput
 import app.dreepy.core.MathResult
 import app.dreepy.core.Settings
 import app.dreepy.core.TrackLevel
+import app.dreepy.core.combinedResponseDb
 import app.dreepy.core.computeLevel
 import app.dreepy.core.forkBuiltin
+import app.dreepy.core.logFreqs
 import app.dreepy.core.originalLevel
 import app.dreepy.core.settingsFromJson
 import app.dreepy.core.settingsToJson
@@ -30,6 +32,7 @@ import kotlinx.coroutines.launch
 
 /** Android's host volume limit: the phone's volume is never cut by the app. */
 private const val VOLUME_WARN_LIMIT = 100.0
+private val FREQS by lazy { logFreqs(96u, 20.0, 20000.0) }
 
 /** What the player knows about the song, for the level math. */
 data class PlayContext(
@@ -115,6 +118,38 @@ class SoundStore(context: Context, private val scope: CoroutineScope, private va
             to.copy(playerVolumeDb = to.playerVolumeDb + switchCutDb(from, to, live.value.capCutDb))
         }
         save()
+    }
+
+    /**
+     * A change from the paired computer. Nobody at the phone asked for it just now, so at no frequency does it come out
+     * louder than before: what it would add is taken off the app's volume.
+     */
+    fun changeRemote(change: (Settings) -> Settings) {
+        stored.update { from ->
+            val changed = forkBuiltin(change(from), "p" + System.currentTimeMillis().toString(36))
+            var to = changed.copy(playerVolumeDb = changed.playerVolumeDb + switchCutDb(from, changed, live.value.capCutDb))
+            // in steps: while the volume cap or the clip protection holds the level, the first decibels change nothing
+            var steps = 0
+            var louder = louderBy(from, to)
+            while (louder > 0.01 && to.playerVolumeDb > -60 && steps++ < 40) {
+                to = to.copy(playerVolumeDb = (to.playerVolumeDb - maxOf(louder, 0.5)).coerceAtLeast(-60.0))
+                louder = louderBy(from, to)
+            }
+            // where even that does not do it, nothing changes
+            if (louder > 0.05 && to.playerVolumeDb > -60) from else to
+        }
+        save()
+    }
+
+    /** The most `to` is above `from` at any frequency now, dB: the level and the equalizer together. */
+    fun louderBy(from: Settings, to: Settings): Double {
+        val n = Now(phone.volume.value, usb.value, context.value, boostOverride.value, Triple(holdOriginal.value, measuring.value, follow.value))
+        fun response(s: Settings): List<Double> {
+            val r = compute(s, n)
+            val eq = combinedResponseDb(r.fixed + r.groups.flatMap { it.filters }, FREQS, n.context.sampleRate)
+            return eq.map { it + r.finalLevelDb }
+        }
+        return response(to).zip(response(from)).maxOf { (a, b) -> a - b }
     }
 
     /** An imported file replaces everything. */

@@ -38,6 +38,12 @@ class MainActivity : ComponentActivity() {
         setContent { DreepyTheme { Root(graph, nav) { moveTaskToBack(true) } } }
     }
 
+    // a service may only be started from the front: the link with the computer comes back when the app is opened
+    override fun onStart() {
+        super.onStart()
+        graph.link.resume()
+    }
+
     override fun onStop() {
         super.onStop()
         graph.sound.flush()

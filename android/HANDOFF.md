@@ -46,11 +46,13 @@ and sheets (Android 12+); the pinch morph between densities; the narrower animat
 ## Known gaps against the old app
 - No Isolation tab: the core's Atmos decoder cannot solo objects or speakers (the web uses a patched OpenJOC, which the
   new apps do not take). It needs a core change first.
-- No gapless playback, on purpose. Each song is its own load: the old sound closes, the next song's gain is taken, then its
-  sink opens (on a DAC, the stream). Gapless needs the next song chosen and measured ahead, the processor's gain switched
-  at the exact sample, positions and events held back to the audible boundary, the choice undone when the queue, shuffle or
-  repeat changes, and encoder delay trimmed. That rewrites the rules that keep a gain still while its song plays and
-  touches when the DAC stream closes.
+- Gapless playback: the next song is prepared on the same sink when the rules allow (`PlayerCore.follower`, `Engine`); else,
+  and on a DAC when the format differs, it loads as before. Encoder delay is whatever Android's decoder trims. Not yet heard
+  on a device.
+- Library mode (`playback/LibraryMode.kt`): the route is checked before every written piece; only a phone can show that no
+  sound reaches the speaker when headphones are pulled. The computer has no such mode.
+- Artist banners (TheAudioDB) and the wishlist (Deezer) were written without reaching either service: check real answers.
+- The link with a computer: `docs/next/LINK.md`.
 - Selection bar, the pages' top buttons: no blur (they lie inside what would be blurred).
 - "Compare songs" adds the song that plays, the queue, or a song from its menu; it has no song or playlist picker of its own.
 - Theatre mode: no long press on the title for its menu, and the screen may sleep.

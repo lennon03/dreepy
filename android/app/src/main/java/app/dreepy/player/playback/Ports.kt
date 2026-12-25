@@ -35,6 +35,14 @@ interface Deck {
     fun setLoop(loop: Loop?)
     /** The loudness lab's profile arrived for the song that plays. */
     fun setProfile(token: Int, profile: LoudnessProfile?)
+    /**
+     * Makes the song after the one loaded as [forToken] ready, to follow it without a gap, with [context] as its level. It is
+     * taken only if it fits the output the current song plays on; otherwise nothing happens and the song loads as usual at
+     * the end. When it becomes the audible one, `EngineListener.advanced` comes with [token].
+     */
+    fun prepareNext(forToken: Int, token: Int, spec: LoadSpec, context: PlayContext) {}
+    /** Nothing follows without a gap. If its sound is already on the way to the output, it is taken back. */
+    fun cancelNext() {}
     fun close()
 }
 

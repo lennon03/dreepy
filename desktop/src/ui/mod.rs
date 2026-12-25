@@ -17,6 +17,7 @@ mod level_slider;
 mod logic;
 mod markers;
 mod page;
+mod phone;
 mod preview;
 pub(super) mod room;
 mod session;

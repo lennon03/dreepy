@@ -72,13 +72,33 @@ class FakeDeck : Deck {
     val loads = mutableListOf<Pair<Int, LoadSpec>>()
     val calls = mutableListOf<String>()
     val last get() = loads.last()
-    override fun load(token: Int, spec: LoadSpec) { loads += token to spec; calls += "load" }
+    override fun load(token: Int, spec: LoadSpec) { loads += token to spec; calls += "load"; next = null }
     override fun play() { calls += "play" }
     override fun pause() { calls += "pause" }
     override fun seek(timeSec: Double) { calls += "seek $timeSec" }
     override fun setLoop(loop: Loop?) {}
     override fun setProfile(token: Int, profile: LoudnessProfile?) {}
     override fun close() { calls += "close" }
+
+    class Prepared(val forToken: Int, val token: Int, val spec: LoadSpec, val context: PlayContext)
+    /** The song made ready now; null after a cancel or a load. */
+    var next: Prepared? = null
+    var cancels = 0
+    override fun prepareNext(forToken: Int, token: Int, spec: LoadSpec, context: PlayContext) {
+        next = Prepared(forToken, token, spec, context)
+    }
+    override fun cancelNext() {
+        cancels++
+        next = null
+    }
+
+    /** The prepared song is what is heard now. */
+    fun goOver() {
+        val n = next!!
+        next = null
+        loads += n.token to n.spec
+        listener!!.advanced(n.token, n.spec.song!!.durationSec)
+    }
 
     /** The deck says the last load opened and, unless it was asked not to play, plays. */
     fun started(held: Boolean = false) {

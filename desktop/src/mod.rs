@@ -7,6 +7,7 @@
 
 mod atmos;
 mod head;
+mod link;
 mod measure;
 mod state;
 mod sync;
@@ -24,7 +25,13 @@ use crate::{
 /// Called once at startup, before upstream's media providers are added: the Atmos provider must be asked first.
 pub fn init() {
     state::load(crate::paths::data_dir());
+    link::load(&crate::paths::data_dir());
     add_provider(Box::new(atmos::AtmosProvider));
+}
+
+/// The player is up: the link with the phone starts.
+pub fn ready(cx: &mut gpui::App) {
+    link::ready(cx);
 }
 
 /// Upstream's engine asks before it decodes more: kept short while the head is tracked.

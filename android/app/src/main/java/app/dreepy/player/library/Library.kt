@@ -53,6 +53,8 @@ interface Library {
 
     /** The song counts as played (rules in PlayCounting). */
     suspend fun recordPlay(songId: Long)
+    /** The play count as a sync with a computer makes it. */
+    suspend fun setPlays(songId: Long, plays: Int) {}
     suspend fun saveMeasurement(songId: Long, m: Measurement)
 
     /** The loudness lab's analysis, as `loudnessProfileToJson` writes it. */

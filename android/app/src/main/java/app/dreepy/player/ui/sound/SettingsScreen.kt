@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.sound
 
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import app.dreepy.player.ui.common.Anim
@@ -61,6 +63,22 @@ enum class Page(val title: String) {
 }
 
 /**
+ * The page the settings were last on, with the way back from it, kept over restarts. Opened at the root, they reopen there;
+ * opened at a page of their own (a menu's link), they open at that page.
+ */
+object LastSettings {
+    private fun prefs(context: Context) = context.getSharedPreferences("settingsPage", Context.MODE_PRIVATE)
+
+    fun save(context: Context, stack: List<Page>) = prefs(context).edit().putString("stack", stack.joinToString(",") { it.name }).apply()
+
+    /** The pages to open the root with: the root first, then where one was. Pages that no longer exist are left out. */
+    fun restore(context: Context): List<Page> {
+        val kept = prefs(context).getString("stack", null).orEmpty().split(',').mapNotNull { n -> Page.entries.firstOrNull { it.name == n } }
+        return if (kept.firstOrNull() == Page.SOUND) kept else listOf(Page.SOUND) + kept
+    }
+}
+
+/**
  * All the settings: the Sound page and its pages. It handles Back inside itself and calls `onBack` when Back leaves the page
  * it was entered at.
  */
@@ -74,12 +92,16 @@ fun SettingsScreen(graph: AppGraph, start: SettingsPage, onBack: () -> Unit) {
         SettingsPage.ADVANCED -> Page.ADVANCED
         SettingsPage.GUIDE -> Page.GUIDE
     }
-    var stack by rememberSaveable(start) { mutableStateOf(first.name) }
+    val context = LocalContext.current
+    var stack by rememberSaveable(start) {
+        mutableStateOf((if (first == Page.SOUND) LastSettings.restore(context) else listOf(first)).joinToString(",") { it.name })
+    }
     val pages = stack.split(',').map(Page::valueOf)
+    LaunchedEffect(stack) { LastSettings.save(context, pages) }
     val page = pages.last()
     fun go(next: Page) { stack = "$stack,${next.name}" }
     fun back() { if (pages.size > 1) stack = pages.dropLast(1).joinToString(",") { it.name } else onBack() }
-    EarSession.attach(androidx.compose.ui.platform.LocalContext.current)
+    EarSession.attach(context)
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     // the page follows a Back gesture; the next one starts where it belongs
     val peek = peekBack(true) { back() }
