@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.usb
 
+import app.dreepy.player.playback.DecodeCheck
+import app.dreepy.player.usb.LiveMeter
+import app.dreepy.player.usb.DriverStats
+import android.os.SystemClock
 import java.util.Locale
 import android.widget.Toast
 import android.os.Build
@@ -96,6 +100,7 @@ fun UsbSettings(graph: AppGraph) {
         onPreamp = usb::setDacPreamp,
         onLimit = usb::setDacLimit,
         onSteps = usb::setDacSteps,
+        onLive = usb::live,
     )
 }
 
@@ -134,6 +139,7 @@ fun UsbCard(
     onPreamp: (Double) -> Unit = {},
     onLimit: (Int) -> Unit = {},
     onSteps: (Int) -> Unit = {},
+    onLive: () -> DriverStats? = { null },
 ) {
     var asking by remember { mutableStateOf<Asking?>(null) }
     var details by remember { mutableStateOf(false) }
@@ -276,11 +282,20 @@ fun UsbCard(
         }
         if (details) {
             val context = LocalContext.current
+            // watched ten times a second while this is open
+            var live by remember { mutableStateOf("") }
+            LaunchedEffect(Unit) {
+                val meter = LiveMeter()
+                while (true) {
+                    live = onLive()?.let { meter.add(SystemClock.elapsedRealtime(), it.feedbackHz, it.transfers) } ?: ""
+                    delay(100)
+                }
+            }
             Text(
                 "Copy diagnostics",
                 Modifier.fillMaxWidth().clickable(role = Role.Button) {
                     context.getSystemService(ClipboardManager::class.java)
-                        .setPrimaryClip(ClipData.newPlainText("Dreepy diagnostics", figures(ui, playerPure)))
+                        .setPrimaryClip(ClipData.newPlainText("Dreepy diagnostics", figures(ui, playerPure, live)))
                     // Android 13 and on says so itself
                     if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                 }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -290,7 +305,7 @@ fun UsbCard(
             )
             SelectionContainer {
                 Text(
-                    figures(ui, playerPure),
+                    figures(ui, playerPure, live),
                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     color = Dreepy.text2,
                     fontSize = 11.sp,
@@ -343,7 +358,7 @@ internal fun pureNow(ui: UsbUi, playerPure: Boolean): String {
 }
 
 /** The figures to read out when something is wrong. */
-internal fun figures(ui: UsbUi, playerPure: Boolean): String {
+internal fun figures(ui: UsbUi, playerPure: Boolean, live: String = ""): String {
     val s = ui.status
     val d = s?.driver
     val m = s?.mixer
@@ -372,6 +387,9 @@ internal fun figures(ui: UsbUi, playerPure: Boolean): String {
         add("sent: ${s?.written ?: "-"} frames, waiting: ${s?.queued ?: "-"}")
         val speed = s?.speed?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f%% of real time", it * 100) } ?: "play a few seconds"
         add("speed: $speed, skipped: ${s?.skipped ?: "-"} frames")
+        val given = DecodeCheck.ratio
+        add("decoder: " + if (given > 0) String.format(Locale.US, "%.0f%% of the sound it is fed", given * 100) else "play a few seconds")
+        if (live.isNotEmpty()) add(live)
         add("note: ${ui.note ?: "-"}")
         d?.report?.takeIf { it.isNotEmpty() }?.let(::add)
     }.joinToString("\n")

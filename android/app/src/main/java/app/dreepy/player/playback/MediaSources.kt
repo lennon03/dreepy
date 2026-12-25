@@ -54,6 +54,7 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
     private var inputDone = false
     private var outputDone = false
     private var skipToUs = 0L
+    private var fedUs = 0L
     private var primed: ByteArray? = null
     private var buffer = ByteBuffer.allocate(1 shl 20)
     private var rate = 0
@@ -124,7 +125,8 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
                         c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         inputDone = true
                     } else {
-                        c.queueInputBuffer(i, 0, n, extractor.sampleTime, 0)
+                        fedUs = extractor.sampleTime
+                        c.queueInputBuffer(i, 0, n, fedUs, 0)
                         extractor.advance()
                     }
                 }
@@ -147,7 +149,9 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
                 val b = c.getOutputBuffer(o)!!
                 b.position(info.offset)
                 b.get(bytes)
-                out = trim(Pcm.toFloat(bytes, bytes.size, encoding), info.presentationTimeUs)
+                val floats = Pcm.toFloat(bytes, bytes.size, encoding)
+                if (channels > 0) DecodeCheck.add(this, fedUs, floats.size / (4L * channels), rate)
+                out = trim(floats, info.presentationTimeUs)
             }
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
             c.releaseOutputBuffer(o, false)
@@ -171,6 +175,7 @@ class MediaSource(context: Context, uri: String, bits: Int) : PcmSource {
 
     override fun seek(timeSec: Double) {
         primed = null
+        DecodeCheck.restart(this)
         val us = (timeSec * 1e6).toLong()
         extractor.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         codec?.flush()

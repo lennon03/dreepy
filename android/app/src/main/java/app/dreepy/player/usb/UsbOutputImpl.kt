@@ -575,6 +575,9 @@ class UsbOutputImpl internal constructor(
 
     // ---------- what there is ----------
 
+    /** The driver's figures this moment, for Diagnostics. */
+    fun live(): DriverStats? = synchronized(lock) { session?.takeIf { it.mixer == null }?.let { driver.stats() } }
+
     /** Looks at the DACs again. */
     fun refresh() = synchronized(lock) {
         val driverProblem = driver.problem()
