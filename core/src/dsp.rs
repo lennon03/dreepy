@@ -195,6 +195,7 @@ pub struct Chain {
     convolution_on: bool,
     /// Nothing has been processed since creation or a reset: the next targets are taken at once.
     fresh: bool,
+    jumping: bool,
 }
 
 impl Chain {
@@ -212,6 +213,7 @@ impl Chain {
             convolver: None,
             convolution_on: true,
             fresh: true,
+            jumping: false,
         }
     }
 
@@ -230,6 +232,9 @@ impl Chain {
             if !keep {
                 s.index = None;
                 s.gain_db.to(0.0, frames, delay);
+                if frames == 0 {
+                    s.compute(rate);
+                }
             }
         }
         for (i, w) in wanted.iter().enumerate() {
@@ -261,8 +266,15 @@ impl Chain {
         }
     }
 
+    /// The next targets are taken at once, from the next sample on, and the filters keep what they heard: for a song that
+    /// follows the one before without a gap.
+    pub fn jump(&mut self) {
+        self.jumping = true;
+    }
+
     pub fn set_targets(&mut self, t: &Targets) {
-        let frames = if self.fresh { 0 } else { self.frames(RAMP) };
+        let at_once = self.fresh || std::mem::take(&mut self.jumping);
+        let frames = if at_once { 0 } else { self.frames(RAMP) };
         let cut_first = t.cut_db < self.cut_db; // more cut: cut now, boosts after
         let (boost_delay, cut_delay) = if cut_first { (frames, 0) } else { (0, frames) };
         Self::retarget(&mut self.slots, &t.filters, self.channels, self.rate, frames, boost_delay);
@@ -401,6 +413,8 @@ struct Mail {
     convolver: Option<Option<Box<Convolver>>>,
     convolution_enabled: Option<bool>,
     reset: bool,
+    /// The targets waiting are to be taken without a ramp.
+    jump: bool,
     /// A convolver the audio side gave back, to be freed here.
     old: Option<Box<Convolver>>,
 }
@@ -459,6 +473,15 @@ impl Shared {
         lock(&self.mail).targets = Some(t);
     }
 
+    /// `apply`, taken whole with the next sample. It stays so even when another `apply` replaces it before it is picked up.
+    pub fn apply_now(&self, result: &MathResult, options: ApplyOptions) {
+        let t = Targets::of(result, options);
+        lock(&self.wanted).targets = Some(t.clone());
+        let mut mail = lock(&self.mail);
+        mail.targets = Some(t);
+        mail.jump = true;
+    }
+
     pub fn set_lab(&self, stage: Option<LabStage>, ramp_sec: f64) {
         lock(&self.wanted).lab = stage.clone();
         lock(&self.mail).lab = Some((stage, ramp_sec));
@@ -506,6 +529,9 @@ impl Shared {
         }
         if let Some(on) = mail.convolution_enabled.take() {
             chain.set_convolution_enabled(on);
+        }
+        if std::mem::take(&mut mail.jump) {
+            chain.jump();
         }
         let targets = mail.targets.take();
         let lab = mail.lab.take();

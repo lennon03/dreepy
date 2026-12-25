@@ -41,6 +41,11 @@ impl Processor {
         self.shared.apply(&result, options);
     }
 
+    /// Like `apply`, but whole from the next sample on, with the filters' state kept: a song following without a gap.
+    pub fn apply_now(&self, result: MathResult, options: ApplyOptions) {
+        self.shared.apply_now(&result, options);
+    }
+
     /// The loudness lab's gain and filters (`LabPlayback.tick`), reached over `ramp_sec`; None = off.
     pub fn set_lab(&self, stage: Option<LabStage>, ramp_sec: f64) {
         self.shared.set_lab(stage, ramp_sec);

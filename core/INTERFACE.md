@@ -46,7 +46,7 @@ processor.apply(result, ApplyOptions())                           // and draw th
 
 ## Processing
 
-`Processor(sampleRate, channels)`: `apply`, `setLab`, `setImpulseResponse`, `setConvolutionEnabled`, `reset`,
+`Processor(sampleRate, channels)`: `apply`, `applyNow` (no ramp: a song following without a gap), `setLab`, `setImpulseResponse`, `setConvolutionEnabled`, `reset`,
 `isTransparent`, `process(bytes)`. From C++ use `processor.handle()` with `dreepy_processor_process_f32` (in place, no
 copies, never blocks on the settings thread); link `libdreepy_core.so`.
 
