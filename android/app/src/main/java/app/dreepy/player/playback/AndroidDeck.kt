@@ -15,10 +15,12 @@ import app.dreepy.core.flatAtDb
 import app.dreepy.core.spatialHrtfId
 import app.dreepy.player.library.Song
 import app.dreepy.player.sound.HeadModels
+import app.dreepy.player.sound.PlayContext
 import app.dreepy.player.sound.Room
 import app.dreepy.player.sound.RoomStore
 import app.dreepy.player.sound.SoundStore
 import java.io.IOException
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -67,6 +69,7 @@ class AndroidDeck(
     private val external: (token: Int, Boolean) -> Unit,
 ) : Deck, EngineListener {
     private val context = context.applicationContext
+    private val app get() = this.context
     private val main = Handler(Looper.getMainLooper())
     private val engine = Engine(this)
     override var listener: EngineListener? = null
@@ -87,9 +90,19 @@ class AndroidDeck(
     private var timeSec = 0.0
     private var rate = 48000.0
 
+    /** What the song loaded now plays on: the next one must fit it to follow without a gap. */
+    private class OnOutput(val token: Int, val format: PcmFormat, val pure: Boolean, val external: Boolean, val spatial: Boolean)
+
+    @Volatile private var onOutput: OnOutput? = null
+    /** Set while the chain already processes the next song and the one before is still heard. Guarded by `lock`. */
+    private var chainContext: PlayContext? = null
+    /** Counts `cancelNext` and loads, so a source opened for an older plan is dropped. */
+    @Volatile private var plan = 0
+    private val opener = Executors.newSingleThreadExecutor { Thread(it, "dreepy-next").apply { isDaemon = true } }
+
     init {
         // any change of what the chain does: the level for what plays now is taken, never a stale one
-        scope.launch { sound.live.collect { withChain { it.processor.apply(sound.levelFor(sound.context.value), APPLY) } } }
+        scope.launch { sound.live.collect { withChain { it.processor.apply(sound.levelFor(chainContext ?: sound.context.value), APPLY) } } }
         scope.launch(Dispatchers.Default) {
             combine(room.room, sound.holdOriginal, ::Pair).collect { (r, hold) ->
                 val now = synchronized(lock) { chain } ?: return@collect
@@ -123,8 +136,53 @@ class AndroidDeck(
         p.setConvolutionEnabled(wav != null && !binaural && !hold)
     }
 
+    override fun prepareNext(forToken: Int, token: Int, spec: LoadSpec, context: PlayContext) {
+        val mine = ++plan
+        val song = spec.song ?: return
+        opener.execute {
+            val on = onOutput?.takeIf { it.token == forToken } ?: return@execute
+            if (mine != plan || (spec.render != null) != on.spatial) return@execute
+            var source: PcmSource? = null
+            try {
+                val opened = if (spec.render != null) atmosSource(app, heads, song, spec.render) else MediaSource(app, song.uri, song.bits ?: 0)
+                source = opened
+                val native = opened.format
+                val upmix = native.channels == 1 && room.room.value.on
+                val format = if (upmix) native.copy(channels = 2) else native
+                // a DAC's stream was opened for one format; the phone's own output takes any depth
+                val fits = format.sampleRate == on.format.sampleRate && format.channels == on.format.channels &&
+                    (!on.pure && !on.external || format.bits == on.format.bits) && !(on.pure && upmix)
+                if (!fits || mine != plan) {
+                    opened.close()
+                    return@execute
+                }
+                val rate = format.sampleRate.toDouble()
+                engine.prepare(
+                    forToken,
+                    Next(token, opened, upmix, switch = { switchLevel(context.copy(sampleRate = rate)) }, revert = { switchLevel(null) }),
+                )
+            } catch (e: Exception) {
+                Log.w("Dreepy", "the next song is not ready ahead", e)
+                source?.close()
+            }
+        }
+    }
+
+    override fun cancelNext() {
+        plan++
+        engine.cancelNext()
+    }
+
+    /** On the playback thread, between two samples: the chain takes the other song's level at once (null: the current one). */
+    private fun switchLevel(to: PlayContext?): Unit = synchronized(lock) {
+        chainContext = to
+        chain?.processor?.applyNow(sound.levelFor(to ?: sound.context.value), APPLY)
+    }
+
     override fun load(token: Int, spec: LoadSpec) {
+        plan++
         synchronized(lock) {
+            chainContext = null
             chain = null
             this.token = token
             labProfile = spec.profile
@@ -178,6 +236,7 @@ class AndroidDeck(
                 }
                 labStage(0.0)
             }
+            onOutput = OnOutput(token, format, out.pure, offered != null, spec.render != null).takeIf { song != null }
             return Opened(source, out, made, upmix, held)
         } catch (e: Throwable) {
             sink?.close()
@@ -218,7 +277,10 @@ class AndroidDeck(
     override fun seek(timeSec: Double) = engine.seek(timeSec)
     override fun setLoop(loop: Loop?) = engine.setLoop(loop)
     override fun close() {
+        plan++
+        onOutput = null
         synchronized(lock) {
+            chainContext = null
             chain = null
             token = -1
         }
@@ -241,6 +303,16 @@ class AndroidDeck(
     override fun failed(token: Int, error: Throwable) {
         Log.w("Dreepy", "playback failed", error)
         main.post { listener?.failed(token, error) }
+    }
+    override fun advanced(token: Int, durationSec: Double) {
+        onOutput?.let { onOutput = OnOutput(token, it.format, it.pure, it.external, it.spatial) }
+        this.token = token
+        timeSec = 0.0
+        main.post {
+            // the player now publishes this song's level itself
+            synchronized(lock) { chainContext = null }
+            listener?.advanced(token, durationSec)
+        }
     }
     override fun sinkGone(token: Int, timeSec: Double) {
         main.post { listener?.sinkGone(token, timeSec) }

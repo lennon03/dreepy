@@ -50,6 +50,15 @@ class PlayerCore(
     private var allJob: Job? = null
 
     private var token = 0
+    /** Every load and every song made ready gets its own. */
+    private var tokens = 0
+    /** The song made ready to follow the one playing without a gap. */
+    private var plan: Plan? = null
+    private var planJob: Job? = null
+    private var planning: Long? = null
+
+    private class Plan(val index: Int, val songId: Long, val token: Int, val frozen: Frozen, val context: PlayContext)
+
     /** The song the deck has loaded (or is loading with a set gain). */
     private var loadedId: Long? = null
     private var loadJob: Job? = null
@@ -84,7 +93,18 @@ class PlayerCore(
             }
         }
         scope.launch { sound.spatialMode.drop(1).collect(::spatialModeChanged) }
-        scope.launch { combine(sound.lab, sound.convolution, ::Pair).drop(1).collect { publishContext() } }
+        scope.launch {
+            combine(sound.lab, sound.convolution, ::Pair).drop(1).collect {
+                publishContext()
+                planNext()
+            }
+        }
+    }
+
+    private fun newToken(): Int {
+        token = ++tokens
+        forgetPlan()
+        return token
     }
 
     // ---------- restore ----------
@@ -159,7 +179,7 @@ class PlayerCore(
 
     override fun clear() {
         saved = null
-        token++
+        newToken()
         loadJob?.cancel()
         measureJob?.cancel()
         deck.close()
@@ -249,6 +269,7 @@ class PlayerCore(
         val ok = loop?.takeIf { it.startSec.isFinite() && it.endSec.isFinite() && it.endSec > it.startSec }
         stateFlow.update { it.copy(loop = ok) }
         deck.setLoop(ok)
+        planNext()
     }
 
     // ---------- the test song ----------
@@ -258,7 +279,7 @@ class PlayerCore(
         if (loadedId != null) resumeAt = positionFlow.value.timeSec
         loadJob?.cancel()
         loadedId = null
-        val t = ++token
+        val t = newToken()
         stateFlow.update { it.copy(testing = true, loading = true, measuring = null, pure = false, binaural = false, error = null) }
         external = false
         // the test song is made at the reference loudness, so it counts as a song with no gain to apply
@@ -270,7 +291,7 @@ class PlayerCore(
 
     override fun stopTestSong() {
         if (!stateFlow.value.testing) return
-        token++
+        newToken()
         deck.close()
         focus.abandon()
         external = false
@@ -306,7 +327,7 @@ class PlayerCore(
 
     private fun load(index: Int, autoplay: Boolean) {
         val queued = queue.items.getOrNull(index) ?: return
-        val t = ++token
+        val t = newToken()
         loadJob?.cancel()
         val at = if (index == queue.index && resumeAt > 0) resumeAt else 0.0
         resumeAt = 0.0
@@ -444,6 +465,7 @@ class PlayerCore(
         countMissing()
         analysis.wantHead(mode)
         measureAhead()
+        planNext()
         val song = queue.current ?: return
         val f = frozen ?: return
         if (!song.spatial || loadedId != song.id || rules.playRender(mode) == f.render) return
@@ -484,6 +506,92 @@ class PlayerCore(
         } else advance(auto = true, skipping = true)
     }
 
+    // ---------- the next song without a gap ----------
+
+    /**
+     * The queue position whose song may follow the current one without a gap; null: it loads the usual way at the end. That
+     * needs its gain to be known, the same kind of song (Atmos or not, headphones or not), and no loudness lab or A-B loop.
+     * Whether the output can go on unchanged is the deck's to decide.
+     */
+    private fun follower(): Pair<Int, Song>? {
+        val state = stateFlow.value
+        val now = frozen ?: return null
+        val current = queue.current ?: return null
+        if (state.testing || state.loading || state.loop != null || sound.lab.value != Lab.NONE || loadedId != current.id) return null
+        val index = queue.peek() ?: return null
+        val song = queue.items[index]
+        if (song.spatial != current.spatial) return null
+        if (!song.spatial && song.trackGainDb == null && !song.unread) return null
+        val render = if (song.spatial) rules.playRender(sound.spatialMode.value) else null
+        if ((render != null && render != "stereo") != now.binaural) return null
+        return index to song
+    }
+
+    /** Brings the deck's prepared song in line with what would play next. */
+    private fun planNext() {
+        val (index, listed) = follower() ?: return dropPlan()
+        if (listed.unread) {
+            // its gain is in the file: read it, then look again
+            if (planning == listed.id) return
+            dropPlan()
+            planning = listed.id
+            planJob = scope.launch {
+                try {
+                    library.ensureRead(listed.id)
+                } catch (_: SecurityException) {
+                } catch (_: IOException) {
+                }
+            }
+            return
+        }
+        val render = if (listed.spatial) rules.playRender(sound.spatialMode.value) else null
+        val gain = Gains.freeze(listed, rules, render)
+        val context = PlayContext(track = gain.level, peakDb = Gains.peak(gain, rules, Lab.NONE, sound.convolution.value))
+        val was = plan
+        if (was != null && was.index == index && was.songId == listed.id && was.context == context) return
+        dropPlan()
+        val p = Plan(index, listed.id, ++tokens, gain, context)
+        plan = p
+        deck.prepareNext(token, p.token, LoadSpec(listed, render, gain.binaural, autoplay = true), context)
+    }
+
+    private fun forgetPlan() {
+        plan = null
+        planJob?.cancel()
+        planning = null
+    }
+
+    private fun dropPlan() {
+        val had = plan != null
+        forgetPlan()
+        if (had) deck.cancelNext()
+    }
+
+    override fun advanced(token: Int, durationSec: Double) {
+        // older than the song loaded now: nothing to do
+        if (token <= this.token) return
+        val p = plan?.takeIf { it.token == token && queue.items.getOrNull(it.index)?.id == it.songId }
+        // the queue changed while the deck was already going over: load what really follows
+        if (p == null) return advance(auto = true, skipping = false)
+        forgetPlan()
+        this.token = token
+        queue.advanceTo(p.index)
+        val song = queue.current ?: return
+        loadedId = song.id
+        frozen = p.frozen
+        profile = null
+        fails = 0
+        resumeAt = 0.0
+        lastHistoryId = null
+        positionFlow.value = Position(0.0, if (durationSec > 0) durationSec else song.durationSec)
+        stateFlow.update { it.copy(binaural = p.frozen.binaural, error = null) }
+        publishContext()
+        publish()
+        measureAhead()
+        scope.launch { analysis.waveform(song) }
+        queue.items.getOrNull(queue.index + 1)?.let { next -> scope.launch { analysis.waveform(next) } }
+    }
+
     // ---------- the deck's events ----------
 
     override fun opened(token: Int, durationSec: Double, output: String, pure: Boolean, held: Boolean) {
@@ -491,6 +599,7 @@ class PlayerCore(
         if (held) wantsPlay = false
         positionFlow.update { it.copy(durationSec = if (durationSec > 0) durationSec else it.durationSec) }
         stateFlow.update { it.copy(loading = false, output = output, pure = pure) }
+        planNext()
     }
 
     override fun playing(token: Int) {
@@ -546,7 +655,7 @@ class PlayerCore(
     /** The next song that needs a gain or a peak: the current one, then those after it, then the earlier ones. */
     private fun nextToMeasure(): Pair<Song, String?>? {
         val at = queue.index
-        val order = listOfNotNull(queue.current) + queue.items.drop(at + 1) + queue.items.take(maxOf(0, at))
+        val order = listOfNotNull(queue.current, queue.peek()?.let(queue.items::getOrNull)) + queue.items.drop(at + 1) + queue.items.take(maxOf(0, at))
         val render = rules.playRender(sound.spatialMode.value)
         for (song in order) {
             val r = if (song.spatial) render else null
@@ -593,6 +702,7 @@ class PlayerCore(
 
     private fun publish() {
         stateFlow.update { it.copy(queue = queue.items, index = queue.index, shuffle = queue.shuffle, repeat = queue.repeat, heard = queue.heardPositions()) }
+        planNext()
     }
 
     private fun Song.with(m: Measurement) = copy(
