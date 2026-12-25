@@ -3,21 +3,26 @@
 //!
 //! The audio math and processing are all in `dreepy-core`. Here: which values go into it (`state`), measuring songs without
 //! tags (`measure`), Atmos files (`atmos`), sync with the phone (`sync`, over the `dreepy-sync` crate), head
-//! tracking with the phone (`head`) and the settings page (`ui`).
+//! tracking with the phone (`head`), ReplayGain into the files (`tags`) and the settings page (`ui`).
 
 mod atmos;
 mod head;
+mod library_mode;
 mod link;
 mod measure;
 mod state;
 mod sync;
+mod tags;
 #[cfg(test)]
 mod tests;
 pub mod ui;
 
 use std::path::Path;
 
+use cntp_i18n::I18nString;
+
 use crate::{
+    toasts::{Toast, emit_toast},
     media::{lookup_table::add_provider, metadata::Metadata},
     settings::replaygain::{ReplayGainAutoHint, ReplayGainMode, ReplayGainSettings},
 };
@@ -42,6 +47,31 @@ pub fn hold_decode(queued: usize) -> bool {
 /// Upstream's engine asks before it moves audio to the device.
 pub fn hold_device(in_device: usize, waiting: usize) -> bool {
     head::hold_device(in_device, waiting)
+}
+
+/// Upstream opened an output (`chosen`: the one picked in the settings, not the default).
+pub fn output_opened(uid: String, name: String, chosen: bool) {
+    library_mode::opened(library_mode::Opened { uid, name, chosen });
+}
+
+/// Upstream is about to start the output again.
+pub fn look_at_output() {
+    library_mode::check();
+}
+
+/// Library mode: may audio go to the output? Called on the audio thread too.
+pub fn may_play() -> bool {
+    library_mode::may_play()
+}
+
+/// Asked while a song plays: true when Library mode refuses the output. The player then pauses; the notice says why.
+pub fn library_refuses() -> bool {
+    let Some((name, why)) = library_mode::refused() else {
+        return false;
+    };
+    let text = format!("Library mode: not playing to {name}, {why}. Connect headphones.");
+    emit_toast(Toast::warning(I18nString::Owned(text.into())));
+    true
 }
 
 /// The output stream was (re)made.

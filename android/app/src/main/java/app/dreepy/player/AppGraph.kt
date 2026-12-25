@@ -13,11 +13,14 @@ import app.dreepy.player.sound.HeadModels
 import app.dreepy.player.sound.PhoneVolume
 import app.dreepy.player.sound.RoomStore
 import app.dreepy.player.sound.SoundStore
+import app.dreepy.player.tags.SafTagFiles
+import app.dreepy.player.tags.TagWriter
 import app.dreepy.player.usb.UsbOutputImpl
 import app.dreepy.player.wishlist.Wishlist
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The app's parts, one of each, made once in the Application. */
@@ -36,7 +39,11 @@ class AppGraph(context: Context) {
 
     val link = LinkHost(context.applicationContext, scope, library, player, sound, libraryMode)
 
+    val tags = TagWriter(context.applicationContext, scope, library, SafTagFiles(context))
+
     init {
+        // the song that plays and the next one are left until the player has moved on
+        tags.start(player.state.map { s -> listOfNotNull(s.current?.id, s.queue.getOrNull(s.index + 1)?.id).toSet() })
         usb.attach(player)
         scope.launch { room.load() }
         scope.launch(Dispatchers.IO) { heads.refresh() }

@@ -72,6 +72,24 @@ data class LyricLine(val timeSec: Double?, val text: String)
 @Immutable
 data class Lyrics(val lines: List<LyricLine>, val synced: Boolean, val source: String)
 
+/** A song whose loudness was measured here, so that it can be written into its tags. */
+data class TagTarget(
+    val songId: Long, val name: String, val folderUri: String, val folderName: String,
+    /** Added on its own, not through a folder. */
+    val single: Boolean,
+    val dirDocId: String, val uri: String, val size: Long, val modified: Long,
+    val gainDb: Double, val lufs: Double?, val peakDb: Double?, val channels: Int?,
+)
+
+/** What became of writing a song's file anew. */
+sealed interface Rewrite {
+    /** Written; the song's uri now. */
+    data class Done(val uri: String) : Rewrite
+    /** This file is left as it is for good (until it changes). */
+    data class Left(val reason: String) : Rewrite
+    data class Retry(val reason: String) : Rewrite
+}
+
 /** What measuring a song found (playback decodes, the library keeps it). Null fields leave what is stored. */
 data class Measurement(
     val trackGainDb: Double? = null,

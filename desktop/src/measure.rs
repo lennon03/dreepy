@@ -73,6 +73,25 @@ pub fn key(path: &Path, render: Option<&str>) -> Option<String> {
     ))
 }
 
+/// The songs measured so far that are still as they were then (not the Atmos renders).
+pub fn songs() -> Vec<PathBuf> {
+    let keys: Vec<String> = with_cache(|c| c.results.keys().cloned().collect());
+    keys.iter()
+        .filter_map(|k| {
+            let path = Path::new(k.strip_suffix('|')?.rsplitn(3, '|').nth(2)?);
+            (key(path, None).as_deref() == Some(k)).then(|| path.to_path_buf())
+        })
+        .collect()
+}
+
+/// The file was rewritten with the same sound (tags): its measurement is that of the new file.
+pub fn moved(old: &str, new: String) {
+    if let Some(result) = get(old) {
+        with_cache(|c| c.results.remove(old));
+        keep(new, result);
+    }
+}
+
 /// What the paired phone measured, where nothing is known here.
 pub fn adopt(key: String, result: SongLoudness) {
     if get(&key).is_none() {
@@ -97,7 +116,10 @@ pub fn request(path: &Path, key: String) {
             .spawn(move || {
                 for (path, key) in rx {
                     match measure(&path) {
-                        Ok(result) => keep(key, result),
+                        Ok(result) => {
+                            keep(key, result);
+                            super::tags::request(&path);
+                        }
                         Err(e) => {
                             warn!("could not measure {}: {e}", path.display());
                             with_cache(|c| c.queued.remove(&key));

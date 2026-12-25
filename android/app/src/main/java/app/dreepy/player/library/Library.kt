@@ -57,6 +57,14 @@ interface Library {
     suspend fun setPlays(songId: Long, plays: Int) {}
     suspend fun saveMeasurement(songId: Long, m: Measurement)
 
+    /** The measured songs that have not been written into their tags, nor found unfit for it. */
+    suspend fun tagTargets(): List<TagTarget> = emptyList()
+    /**
+     * Runs `write` on a song's file while no scan runs, and keeps the song as the same one (measured level, waveform,
+     * playlists) under the file's new size and date. Null: the song is gone.
+     */
+    suspend fun rewriteFile(songId: Long, write: suspend (TagTarget) -> Rewrite): Rewrite? = null
+
     /** The loudness lab's analysis, as `loudnessProfileToJson` writes it. */
     suspend fun loudnessProfile(songId: Long): String?
     suspend fun saveLoudnessProfile(songId: Long, json: String)
