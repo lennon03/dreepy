@@ -31,6 +31,10 @@ data class UsbStatus(
     val queued: Int,
     /** "DAC at full": the sound is turned down in the app. */
     val turnedDown: Boolean = false,
+    /** Frames jumped over because the DAC got louder. */
+    val skipped: Long = 0,
+    /** Sound that left against the clock: 1 is right, 0 not measured yet. */
+    val speed: Double = 0.0,
 ) {
     /** The file's 16 or 24-bit samples arrive as they are. A float holds 24 bits, so a 32-bit file does not. */
     val exact: Boolean get() = (sourceBits == 16 || sourceBits == 24) && bits >= sourceBits

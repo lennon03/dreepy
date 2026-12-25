@@ -1,5 +1,10 @@
 package app.dreepy.player.ui.usb
 
+import java.util.Locale
+import android.widget.Toast
+import android.os.Build
+import android.content.ClipboardManager
+import android.content.ClipData
 import app.dreepy.player.usb.STEP_CHOICES
 import app.dreepy.player.ui.sound.NumberRow
 import app.dreepy.player.usb.DacGain
@@ -270,6 +275,19 @@ fun UsbCard(
             Chevron(details)
         }
         if (details) {
+            val context = LocalContext.current
+            Text(
+                "Copy diagnostics",
+                Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                    context.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("Dreepy diagnostics", figures(ui, playerPure)))
+                    // Android 13 and on says so itself
+                    if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
             SelectionContainer {
                 Text(
                     figures(ui, playerPure),
@@ -352,6 +370,8 @@ internal fun figures(ui: UsbUi, playerPure: Boolean): String {
         }
         add("underruns: ${d?.underruns ?: m?.underruns ?: "-"}, ran empty: ${s?.starved ?: "-"}, dropped: ${s?.dropped ?: "-"}")
         add("sent: ${s?.written ?: "-"} frames, waiting: ${s?.queued ?: "-"}")
+        val speed = s?.speed?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f%% of real time", it * 100) } ?: "play a few seconds"
+        add("speed: $speed, skipped: ${s?.skipped ?: "-"} frames")
         add("note: ${ui.note ?: "-"}")
         d?.report?.takeIf { it.isNotEmpty() }?.let(::add)
     }.joinToString("\n")

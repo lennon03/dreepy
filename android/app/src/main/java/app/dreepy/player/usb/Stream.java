@@ -21,7 +21,11 @@ public final class Stream {
     private final byte[] chunk;
     private final Thread thread;
     private boolean playing, started, draining, closed, starving, lost;
-    private long written, dropped;
+    private long written, dropped, skipped;
+    /** For [speed]: when this run of playing began, and where the count stood once it had settled. */
+    private final int rate;
+    private long since, markAt, markFrames;
+    java.util.function.LongSupplier clock = System::nanoTime;
     private int starved;
 
     /** `rate` frames a second of `frameBytes` each. Holds two seconds; starts once 0.4 s are there; write() waits above 0.65 s. */
@@ -29,6 +33,7 @@ public final class Stream {
         this.out = out;
         this.listener = listener;
         this.frameBytes = frameBytes;
+        this.rate = rate;
         prefill = rate * 2 / 5 * frameBytes;
         high = rate * 13 / 20 * frameBytes;
         ring = new Ring(rate * 2 * frameBytes);
@@ -80,6 +85,8 @@ public final class Stream {
     public synchronized void drop() {
         if (closed) return;
         written += ring.size();
+        skipped += ring.size() / frameBytes;
+        since = 0;
         out.pause();
         out.flush();
         ring.clear();
@@ -91,6 +98,7 @@ public final class Stream {
     public synchronized void play() {
         if (closed || playing) return;
         playing = true;
+        since = 0;
         draining = false;
         out.play();
         notifyAll();
@@ -109,6 +117,7 @@ public final class Stream {
         out.flush();
         ring.clear();
         written = 0;
+        since = 0;
         started = draining = false;
         if (playing) out.play();
         notifyAll();
@@ -153,6 +162,32 @@ public final class Stream {
         return dropped;
     }
 
+    /** Frames thrown away mid-song by [drop]: heard as a jump forward. */
+    public synchronized long framesSkipped() {
+        return skipped;
+    }
+
+    /**
+     * How fast the sound has been leaving against the clock, 1 being right; 0 until a few seconds of one run are there.
+     * The first second of a run is left out: that is the output filling its buffer.
+     */
+    public synchronized double speed() {
+        if (closed || !playing || draining || since == 0 || markAt == 0) return 0;
+        double seconds = (clock.getAsLong() - markAt) / 1e9;
+        return seconds < 3 ? 0 : (framesPlayed() - markFrames) / (double) rate / seconds;
+    }
+
+    private void measure() {
+        long now = clock.getAsLong();
+        if (since == 0) {
+            since = now;
+            markAt = 0;
+        } else if (markAt == 0 && now - since >= 1_000_000_000L) {
+            markAt = now;
+            markFrames = framesPlayed();
+        }
+    }
+
     private void run() {
         while (true) {
             boolean gone = false;
@@ -170,10 +205,12 @@ public final class Stream {
                         else {
                             ring.skip(took);
                             written += took;
+                            measure();
                         }
                     }
                 } else if (playing && started && !draining && !starving) {
                     starving = true;
+                    since = 0;
                     starved++;
                     started = false; // fills up again before it goes on
                 }

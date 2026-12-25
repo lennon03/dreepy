@@ -620,6 +620,8 @@ class UsbOutputImpl internal constructor(
             written = s.stream.framesWritten(),
             queued = s.stream.queued(),
             turnedDown = gain != 1f || (s.mixer == null && driver.turnsDown()),
+            skipped = s.stream.framesSkipped(),
+            speed = s.stream.speed(),
         )
     }
 }

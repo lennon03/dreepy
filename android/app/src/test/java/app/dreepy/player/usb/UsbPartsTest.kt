@@ -192,6 +192,28 @@ class StreamTest {
     }
 
     @Test
+    fun speedIsMeasuredAgainstTheClockAndSkipsAreCounted() {
+        val time = java.util.concurrent.atomic.AtomicLong(1)
+        stream.clock = java.util.function.LongSupplier { time.get() }
+        stream.play()
+        stream.write(ByteArray(2000), 2000) // 500 frames
+        until("out") { fake.bytes().size == 2000 }
+        assertEquals("not yet measured", 0.0, stream.speed(), 0.0)
+        time.addAndGet(1_000_000_000)
+        stream.write(ByteArray(2000), 2000)
+        until("out") { fake.bytes().size == 4000 }
+        time.addAndGet(4_000_000_000)
+        val speed = stream.speed()
+        assertTrue("some sound over four seconds, far under real time: $speed", speed >= 0 && speed < 1)
+        stream.pause()
+        assertEquals(0.0, stream.speed(), 0.0)
+        stream.write(second, 1200)
+        stream.drop()
+        assertEquals(300, stream.framesSkipped())
+        stream.close()
+    }
+
+    @Test
     fun writeTakesEverythingAndNeverBlocksWhilePaused() {
         repeat(8) { assertTrue(stream.write(second, 1200)) }
         assertEquals(2000, stream.queued())
