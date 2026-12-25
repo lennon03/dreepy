@@ -27,7 +27,7 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
     private var lookState by mutableStateOf(ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.DARK)
     private var fineState by mutableStateOf(prefs.getBoolean("fineType", true))
     private var solidBarState by mutableStateOf(prefs.getBoolean("solidBar", false))
-    /** The bottom bar in the page's own colour instead of glass. */
+    /** The bottom bar and the mini player in the page's own colour instead of glass. */
     var solidBar: Boolean
         get() = solidBarState
         set(v) { solidBarState = v; prefs.edit().putBoolean("solidBar", v).apply() }

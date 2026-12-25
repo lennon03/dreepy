@@ -81,7 +81,7 @@ fun LookPage(go: (Page) -> Unit) {
         Divider()
         SwitchRow("Album pages in the cover's colour", ui.coverTheme, { ui.coverTheme = it })
         Divider()
-        SwitchRow("Solid bottom bar", ui.solidBar, { ui.solidBar = it })
+        SwitchRow("Translucent bottom bar and mini player", !ui.solidBar, { ui.solidBar = !it })
     }
     Card(Modifier.padding(top = 12.dp)) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

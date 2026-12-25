@@ -112,7 +112,7 @@ fun MiniPlayer(env: Env, state: PlayerState, sheet: NowSheet, position: () -> Po
             .graphicsLayer {
                 alpha = if (sheet.flight.way == Way.FADE) (1f - sheet.p).coerceIn(0f, 1f) else (1f - sheet.p * 5f).coerceIn(0f, 1f)
             }
-            .glass(RoundedCornerShape(29.dp)).height(roomFor(56.dp, 18.sp, 18.sp)).graphicsLayer {}.progress(t.id, position).padding(start = 9.dp, end = 6.dp)
+            .barSurface(RoundedCornerShape(29.dp)).height(roomFor(56.dp, 18.sp, 18.sp)).graphicsLayer {}.progress(t.id, position).padding(start = 9.dp, end = 6.dp)
             .pointerInput(sheet) {
                 val velocity = VelocityTracker()
                 detectVerticalDragGestures(
