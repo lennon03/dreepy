@@ -49,6 +49,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -326,7 +328,15 @@ fun SeekBar(
                         }
                         // they thin out towards the sides
                         val near = (min(x + bar, size.width - x) / 28.dp.toPx()).coerceIn(0f, 1f)
-                        drawRoundRect(if (x + bar / 2 < mid) PLAYED else AHEAD, Offset(x, middle - h / 2), Size(bar, h), CornerRadius(bar / 2), alpha = near)
+                        fun DrawScope.one(color: Color) =
+                            drawRoundRect(color, Offset(x, middle - h / 2), Size(bar, h), CornerRadius(bar / 2), alpha = near)
+                        // the middle is where the song is: the bar that lies on it is white up to there
+                        if (x + bar <= mid) one(PLAYED)
+                        else if (x >= mid) one(AHEAD)
+                        else {
+                            clipRect(right = mid) { one(PLAYED) }
+                            clipRect(left = mid) { one(AHEAD) }
+                        }
                         i++
                     }
                 } else {
