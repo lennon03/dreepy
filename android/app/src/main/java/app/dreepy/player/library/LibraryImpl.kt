@@ -718,6 +718,10 @@ class LibraryImpl internal constructor(
         }
     }
 
+    override suspend fun setPlays(songId: Long, plays: Int) = onDb {
+        change(songId) { it.plays = plays }
+    }
+
     override suspend fun saveMeasurement(songId: Long, m: Measurement) = onDb {
         change(songId) { r ->
             m.channels?.let { r.channels = it }

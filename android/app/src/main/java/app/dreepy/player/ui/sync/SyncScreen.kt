@@ -152,6 +152,7 @@ fun SyncScreen(graph: AppGraph, onBack: () -> Unit) {
         loaded = loaded,
         folders = folders,
         folder = folder,
+        link = { LinkPanel(graph.link) },
         state = if (notice != null && state.error == null) state.copy(error = notice) else state,
         onFolder = {
             notice = null
@@ -198,6 +199,8 @@ fun SyncPage(
     onRetry: () -> Unit,
     onAllow: () -> Unit,
     onBack: () -> Unit,
+    /** The lasting link's panel, below the library sync. */
+    link: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().semantics { paneTitle = "Sync with computer" }) {
         TopBar("Sync with computer", onBack)
@@ -220,6 +223,7 @@ fun SyncPage(
                     Hint("Keep this screen open. Use the same Wi-Fi, not a guest network.", Side)
                 }
             }
+            link()
         }
     }
 }

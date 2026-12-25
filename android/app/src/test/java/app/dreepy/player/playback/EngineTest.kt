@@ -33,8 +33,12 @@ class EngineTest {
         override val pure = true
         val got = mutableListOf<Int>()
         private var frames = 0L
+        /** Writing stops here until `goOn`, so a test can get a word in at a known place. */
+        var holdAt = Int.MAX_VALUE
+        val goOn = java.util.concurrent.CountDownLatch(1)
         override fun write(pcm: ByteArray, bytes: Int): Boolean {
             if (got.size >= failAfter) return false
+            if (got.size >= holdAt) goOn.await(5, TimeUnit.SECONDS)
             for (i in 0 until bytes / 4) got.add(Pcm.get(pcm, i).toInt())
             frames += bytes / 4
             return true
@@ -156,9 +160,11 @@ class EngineTest {
         // long enough that the cancel arrives while it is written and not heard
         loadWithNext(sink, Ramp(1900, first = 1000), reverted = reverted)
         engine.setLoop(null)
+        sink.holdAt = 700
         engine.play()
         while (sink.got.size < 700) Thread.onSpinWait()
         engine.cancelNext()
+        sink.goOn.countDown()
         waitFor("ended")
         assertEquals(1, reverted.size)
         // nothing was heard of anything yet, so the first song is read again from its start, and nothing follows it
