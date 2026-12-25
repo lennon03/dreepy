@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.player
 
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.PointerEventPass
 import app.dreepy.player.ui.theme.accented
 import app.dreepy.player.ui.theme.Recolour
 import app.dreepy.player.ui.theme.DarkPalette
@@ -130,6 +134,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.stateDescription
 import app.dreepy.player.ui.common.sideInsets
 
+private const val HANDLE_MS = 5000L
+
 /** The file's kind, as a badge: "FLAC 24/96". */
 fun formatText(song: Song, pure: Boolean, binaural: Boolean): String = listOfNotNull(
     buildString {
@@ -203,6 +209,7 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
 
     val queueOpen by rememberUpdatedState(nav.queue)
     val swipe = remember { Swipe() }
+    var touches by remember { mutableIntStateOf(0) }
     val library = LocalLibrary.current
     val turns = LocalTurns.current
     // cover, lyrics and queue trade places: 0 the cover, 1 a panel. The big cover is what becomes the header's small one
@@ -525,7 +532,9 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
                     }
                 }
             }
-            .semantics { contentDescription = "Now Playing" },
+            .semantics { contentDescription = "Now Playing" }
+            // any finger, whatever it is for, brings the handle back; it is only watched, never taken
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); touches++ } },
     ) {
         // out of a tile the background itself comes and goes; the sheet brings it along otherwise
         val behind = Modifier.graphicsLayer {
@@ -541,7 +550,16 @@ private fun PlayerSheet(env: Env, sheet: NowSheet, state: PlayerState, position:
                 Modifier.align(Alignment.CenterHorizontally).width(96.dp).height(if (short) 18.dp else 28.dp).graphicsLayer { alpha = shown() }
                     .clickable(role = Role.Button) { nav.closeNow() }.semantics { contentDescription = "Collapse" },
                 contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(40.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = .4f))) }
+            ) {
+                // the handle shows how to leave, then gets out of the way; where it was still closes
+                val hint = remember { Animatable(1f) }
+                LaunchedEffect(touches, nav.now) {
+                    hint.animateTo(1f, tween(150))
+                    delay(HANDLE_MS)
+                    hint.animateTo(0f, tween(500))
+                }
+                Box(Modifier.size(40.dp, 5.dp).graphicsLayer { alpha = hint.value }.clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = .4f)))
+            }
 
             if (wide) Row(Modifier.weight(1f)) {
                 stage(Modifier.weight(1f).fillMaxHeight())
