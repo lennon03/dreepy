@@ -1,5 +1,9 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.border
+import app.dreepy.player.ui.theme.LocalSongSize
 import app.dreepy.player.ui.theme.accented
 import app.dreepy.player.ui.theme.Recolour
 import app.dreepy.player.ui.theme.DarkPalette
@@ -97,7 +101,7 @@ private fun ArtistSheet(env: Env, a: Artist, currentId: Long?, playing: Boolean)
     val on = current && playing
     val screen = LocalConfiguration.current
     val wide = screen.screenWidthDp > screen.screenHeightDp
-    val heroHeight = if (wide) (screen.screenHeightDp * .85f).dp else (screen.screenHeightDp * .52f).coerceIn(320f, 480f).dp
+    val heroHeight = if (wide) (screen.screenHeightDp * .85f).dp else (screen.screenHeightDp * .62f).coerceIn(360f, 580f).dp
     val list = rememberLazyListState()
     val gone = with(LocalDensity.current) { (heroHeight - 130.dp).toPx() }
     val away by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > gone } }
@@ -112,47 +116,46 @@ private fun ArtistSheet(env: Env, a: Artist, currentId: Long?, playing: Boolean)
                         Modifier.fillMaxSize().graphicsLayer { if (list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * .5f },
                         contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
                     ) else Box(Modifier.fillMaxSize().background(Dreepy.bg2), contentAlignment = Alignment.Center) { Icon(Ic.Microphone2, size = 96.dp, color = Dreepy.textOff) }
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(0f to Color.Black.copy(alpha = .25f), .22f to Color.Transparent, .55f to tint.copy(alpha = .10f), .82f to tint.copy(alpha = .82f), 1f to tint),
-                        ),
-                    )
+                    // the picture runs out into the page's colour over its lower half
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .50f to tint.copy(alpha = 0f), .66f to tint.copy(alpha = .62f), .80f to tint.copy(alpha = .94f), 1f to tint)))
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            a.name, Modifier.semantics { heading() }, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.ExtraBold,
+                            a.name, Modifier.semantics { heading() }, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold,
                             color = Color.White, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        Text("${plural(a.albums.size, "album")} • ${plural(a.songCount, "song")}", fontSize = 13.sp, color = Color.White.copy(alpha = .62f))
-                        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Disc(Ic.Dots, "More") { nav.menu = env.act.artistMenu(a) }
+                        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Disc(Ic.Info, "More") { nav.menu = env.act.artistMenu(a) }
                             val source = pressSource()
                             Box(
-                                Modifier.size(68.dp).press(source, .93f).clip(CircleShape).background(Color.White)
+                                Modifier.size(72.dp).press(source, .93f).clip(CircleShape).background(Color.White)
                                     .clickable(source, LocalIndication.current, role = Role.Button) { if (current) env.act.player.toggle() else env.act.play(tracks) }
                                     .semantics { contentDescription = if (on) "Pause" else "Play" },
                                 contentAlignment = Alignment.Center,
                             ) { Icon(if (on) Ic.PlayerPause else Ic.PlayerPlay, size = 30.dp, color = Color(0xFF111113)) }
-                            Disc(Ic.ArrowsShuffle, "Shuffle") { env.act.shuffle(tracks) }
+                            val all = tracks.map { it.id }
+                            val starred = env.act.allLiked(all)
+                            Disc(if (starred) Ic.StarFilled else Ic.Star, if (starred) "Unlike all" else "Like all") { env.act.toggleLike(all) }
                         }
                     }
                 }
             }
             if (latest != null) item(key = "latest") {
                 Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = .10f))
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = .08f))
+                        .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(22.dp))
                         .clickable(role = Role.Button) { nav.go(Page.Album(latest.key)) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Cover(latest.artSong, 256, Modifier.size(86.dp), 8.dp, Ic.Disc, 40.dp)
+                    Cover(latest.artSong, 256, Modifier.size(96.dp), 9.dp, Ic.Disc, 40.dp)
                     Column(Modifier.weight(1f)) {
                         Text(latest.year?.let { "Latest release · $it" } ?: "Latest release", fontSize = 12.sp, color = Color.White.copy(alpha = .6f))
-                        Text(latest.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(latest.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(plural(latest.songs.size, "song"), fontSize = 13.sp, color = Color.White.copy(alpha = .6f))
                     }
                     Disc(Ic.PlayerPlay, "Play ${latest.title}") { env.act.play(latest.songs) }
                 }
             }
-            item(key = "top-head") { Head("Top songs") }
+            item(key = "top-head") { Head("Top songs", chevron = true) }
             itemsIndexed(top, key = { _, s -> "top${s.id}" }) { i, s -> ArtistRow(env, s, i, top, s.id == currentId) }
             item(key = "albums-head") { Head("Albums") }
             item(key = "albums") {
@@ -175,14 +178,17 @@ private fun ArtistSheet(env: Env, a: Artist, currentId: Long?, playing: Boolean)
         Box(Modifier.fillMaxWidth().background(tint.copy(alpha = .94f * bar)).statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
             CircBtn(Ic.ArrowLeft, "Back", { nav.back() }, Modifier.align(Alignment.CenterStart))
             Text(a.name, Modifier.align(Alignment.Center).padding(horizontal = 60.dp).graphicsLayer { alpha = bar }, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            CircBtn(Ic.DotsVertical, "Artist options", { nav.menu = env.act.artistMenu(a) }, Modifier.align(Alignment.CenterEnd))
+            CircBtn(Ic.Dots, "Artist options", { nav.menu = env.act.artistMenu(a) }, Modifier.align(Alignment.CenterEnd))
         }
     }
 }
 
 @Composable
-private fun Head(title: String) {
-    Text(title, Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+private fun Head(title: String, chevron: Boolean = false) {
+    Row(Modifier.padding(start = 20.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, Modifier.semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (chevron) Icon(Ic.ChevronRight, size = 17.dp, color = Dreepy.text2)
+    }
 }
 
 /** A round button on the picture's colours. */
@@ -200,17 +206,23 @@ private fun Disc(icon: Ic, label: String, onClick: () -> Unit) {
 @Composable
 private fun ArtistRow(env: Env, song: Song, at: Int, list: List<Song>, current: Boolean) {
     val source = pressSource()
+    val size = LocalSongSize.current
     val menu = { env.nav.menu = env.act.songMenu(song, list, at) }
+    val rule = Color.White.copy(alpha = .11f)
     Row(
-        Modifier.fillMaxWidth().height(60.dp).press(source, .985f)
+        Modifier.fillMaxWidth().height(size.row.dp).press(source, .985f)
             .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = { env.act.play(list, at) }, onLongClick = menu, onLongClickLabel = "More")
+            .drawBehind {
+                val from = (20 + size.cover + 14).dp.toPx()
+                drawLine(rule, Offset(from, this.size.height - .5.dp.toPx()), Offset(this.size.width - 12.dp.toPx(), this.size.height - .5.dp.toPx()), 1.dp.toPx())
+            }
             .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Cover(song, 96, Modifier.size(46.dp), 7.dp)
+        Cover(song, 96, Modifier.size(size.cover.dp), 7.dp)
         Column(Modifier.weight(1f)) {
-            Text(song.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (current) Dreepy.lit else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(song.album.ifEmpty { null }, song.year?.toString()).joinToString(" · "), fontSize = 13.sp, color = Color.White.copy(alpha = .6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, fontSize = size.title.sp, fontWeight = FontWeight.Normal, color = if (current) Dreepy.lit else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(song.album.ifEmpty { null }, song.year?.toString()).joinToString(" · "), fontSize = size.sub.sp, color = Color.White.copy(alpha = .6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconBtn(Ic.Dots, "More for ${song.title}", menu, color = Color.White.copy(alpha = .7f))
     }

@@ -1,5 +1,10 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import app.dreepy.player.ui.theme.LocalSongSize
 import app.dreepy.player.ui.common.roomFor
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
@@ -63,6 +68,14 @@ import app.dreepy.player.ui.common.Ic
 import app.dreepy.player.ui.common.Icon
 import app.dreepy.player.ui.common.IconBtn
 import app.dreepy.player.ui.theme.Dreepy
+
+/**
+ * The rows of an album's or playlist's page: no boxes, a hairline under each, the dots lying down. `numbered`: the song's
+ * number stands where a cover would; `liked` songs carry a small star.
+ */
+class PageRows(val numbered: Boolean, val liked: Set<Long>)
+
+val LocalPageRows = androidx.compose.runtime.compositionLocalOf<PageRows?> { null }
 
 /** The parts of a cell that travel on their own between two densities. */
 class CellMorph(val cover: Modifier, val words: Modifier)
@@ -156,7 +169,7 @@ private fun Mark(on: Boolean, marks: Marks, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Texts(cell: Cell, current: Boolean, modifier: Modifier, titleSize: Int = 15, subSize: Int = 13, sub: Boolean = true, spot: Spot? = null) {
+private fun Texts(cell: Cell, current: Boolean, modifier: Modifier, titleSize: Int = LocalSongSize.current.title, subSize: Int = LocalSongSize.current.sub, sub: Boolean = true, spot: Spot? = null, plain: Boolean = false) {
     val tiles = LocalTiles.current
     // these travel with the cover
     fun part(set: (LayoutCoordinates) -> Unit): Modifier = if (spot == null || tiles == null) Modifier else Modifier
@@ -165,7 +178,7 @@ private fun Texts(cell: Cell, current: Boolean, modifier: Modifier, titleSize: I
     Column(modifier) {
         Text(
             cell.title, part { spot?.title = it }, color = if (current) Dreepy.lit else Dreepy.text, fontSize = titleSize.sp, lineHeight = (titleSize + 5).sp,
-            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (plain) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (sub && (cell.sub.isNotEmpty() || cell.spatial)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -207,10 +220,11 @@ fun CellView(
         }
     }
     val source = pressSource()
+    val page = LocalPageRows.current
     val base = modifier.fillMaxWidth().press(source, if (level <= 1) .97f else .985f)
         // while it morphs, its cover reaches outside the cell
         .then(if (morph == null) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier)
-        .background(if (picked == true) PickedFill else if (current && level >= 2) CurrentFill else Color.Transparent)
+        .background(if (picked == true) PickedFill else if (current && level >= 2 && !(level == 2 && page != null)) CurrentFill else Color.Transparent)
         .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = pick, onLongClick = onMenu, onLongClickLabel = onMenu?.let { "More" })
         .semantics {
             if (picked != null) selected = picked
@@ -231,6 +245,7 @@ fun CellView(
         scaleX = marks.shrink?.value ?: if (picked == true) PICKED_SIZE else 1f
         scaleY = scaleX
     }
+    val size = LocalSongSize.current
     when (level) {
         0, 1 -> Box(base) {
             Column(Modifier.fillMaxWidth().padding(4.dp)) {
@@ -239,23 +254,56 @@ fun CellView(
             }
             if (picked != null) Mark(picked, marks, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
-        2 -> Row(base.height(roomFor(64.dp, 20.sp, 18.sp)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Art(cell, current, 96, (morph?.cover ?: Modifier).size(48.dp), small = true, spot, tap)
+        2 -> if (page != null) PageRow(page, cell, current, picked, onMenu, base, end, marks, morph, spot, tap) else Row(base.height(roomFor(size.row.dp, (size.title + 5).sp, (size.sub + 5).sp, around = 8.dp)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Art(cell, current, 96, (morph?.cover ?: Modifier).size(size.cover.dp), small = true, spot, tap)
             Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(start = 14.dp, end = 4.dp), spot = spot)
             End(cell, picked, onMenu, 44.dp, end, marks)
         }
-        else -> Row(base.height(roomFor(48.dp, 20.sp, 18.sp, around = 8.dp)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(end = 4.dp), if (level == 4) 14 else 15)
+        else -> Row(base.height(roomFor((size.row - 12).coerceAtLeast(40).dp, (size.title + 5).sp, (size.sub + 5).sp, around = 4.dp)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(end = 4.dp), if (level == 4) size.title - 1 else size.title)
             End(cell, picked, onMenu.takeIf { level == 3 }, 40.dp, end, marks)
         }
     }
 }
 
+/** One row of a page's list, see [PageRows]. */
 @Composable
-private fun RowScope.End(cell: Cell, picked: Boolean?, onMenu: (() -> Unit)?, size: Dp, end: (@Composable RowScope.() -> Unit)?, marks: Marks) {
+private fun PageRow(
+    page: PageRows, cell: Cell, current: Boolean, picked: Boolean?, onMenu: (() -> Unit)?, base: Modifier,
+    end: (@Composable RowScope.() -> Unit)?, marks: Marks, morph: CellMorph?, spot: Spot?, tap: Tap?,
+) {
+    val size = LocalSongSize.current
+    val numbered = page.numbered && cell.number != null
+    val rule = Dreepy.ink.copy(alpha = .13f)
+    // where the words start: the line begins there too
+    val inset = if (numbered) 52.dp else 8.dp + size.cover.dp + 14.dp + 12.dp
+    Row(
+        base.height(roomFor((size.row - 2).dp, (size.title + 5).sp, (size.sub + 5).sp, around = 8.dp)).drawBehind {
+            drawLine(rule, Offset(inset.toPx(), this.size.height - .5.dp.toPx()), Offset(this.size.width - 12.dp.toPx(), this.size.height - .5.dp.toPx()), 1.dp.toPx())
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val star = cell.songId != null && cell.songId in page.liked
+        if (numbered) {
+            Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) { if (star) Icon(Ic.StarFilled, size = 9.dp, color = Dreepy.text2) }
+            Box((morph?.cover ?: Modifier).width(34.dp), contentAlignment = Alignment.Center) {
+                if (current) Icon(Ic.WaveLow, size = 16.dp, color = Dreepy.text, label = "Playing")
+                else Text(cell.number.toString(), color = Dreepy.text2, fontSize = size.title.sp)
+            }
+        } else {
+            Spacer(Modifier.width(20.dp))
+            Art(cell, current, 96, (morph?.cover ?: Modifier).size(size.cover.dp), small = true, spot, tap)
+        }
+        Texts(cell, current, Modifier.weight(1f).then(morph?.words ?: Modifier).padding(start = if (numbered) 0.dp else 14.dp, end = 4.dp), spot = spot, plain = true)
+        End(cell, picked, onMenu, 44.dp, end, marks, flat = true)
+    }
+}
+
+@Composable
+private fun RowScope.End(cell: Cell, picked: Boolean?, onMenu: (() -> Unit)?, size: Dp, end: (@Composable RowScope.() -> Unit)?, marks: Marks, flat: Boolean = false) {
     when {
         end != null -> end()
         picked != null -> Mark(picked, marks, Modifier.padding(horizontal = 10.dp))
-        onMenu != null -> IconBtn(Ic.DotsVertical, "More for ${cell.title}", onMenu, size = size, color = Dreepy.text2)
+        onMenu != null -> IconBtn(if (flat) Ic.Dots else Ic.DotsVertical, "More for ${cell.title}", onMenu, size = size, color = Dreepy.text2)
     }
 }

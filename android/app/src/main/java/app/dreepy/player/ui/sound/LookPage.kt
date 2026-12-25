@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.theme.SongSize
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.SolidColor
@@ -71,6 +72,11 @@ fun LookPage(go: (Page) -> Unit) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Type", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Segments(listOf(true to "Fine", false to "Bold"), ui.fineType, { ui.fineType = it })
+        }
+        Divider()
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Song size", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Segments(SongSize.entries.map { it to it.label }, ui.songSize, { ui.songSize = it })
         }
         Divider()
         SwitchRow("Album pages in the cover's colour", ui.coverTheme, { ui.coverTheme = it })

@@ -1,5 +1,7 @@
 package app.dreepy.player.ui.library
 
+import app.dreepy.player.ui.common.softShadow
+import app.dreepy.player.ui.theme.LocalSongSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberUpdatedState
 import app.dreepy.player.ui.theme.Recolour
@@ -162,6 +164,10 @@ private fun Detail(
     by: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     footer: (androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit)? = null,
+    /** An album: numbered rows, nothing over them. */
+    numbered: Boolean = false,
+    /** A star after the name. */
+    starred: Boolean = false,
 ) {
     val nav = env.nav
     val state = rememberLazyGridState()
@@ -169,7 +175,7 @@ private fun Detail(
     // the cover leaves room for the first songs on any screen; a turned phone has it beside the words
     val screen = LocalConfiguration.current
     val wide = screen.screenWidthDp > screen.screenHeightDp
-    val side = if (wide) (screen.screenHeightDp * .4f).coerceIn(120f, 220f).dp else (screen.screenHeightDp * .31f).coerceIn(160f, 280f).dp
+    val side = if (wide) (screen.screenHeightDp * .4f).coerceIn(120f, 220f).dp else minOf(screen.screenWidthDp * .66f, screen.screenHeightDp * .34f).coerceIn(160f, 300f).dp
     val gone = if (wide) 60.dp else side + 66.dp
     // the header's cover and title take about this much before the name is out of sight
     val away by remember(state, gone) {
@@ -204,23 +210,27 @@ private fun Detail(
         }
         val tracks = listing.songs()
         val on = current && playing
+        CompositionLocalProvider(LocalPageRows provides PageRows(numbered, env.data.liked)) {
         ZoomList(listing, nav, currentId, Modifier.weight(1f), state, header = {
             val picture: @Composable (Modifier) -> Unit = { place ->
                 Box(
-                    place.size(side)
+                    place.padding(top = 14.dp).size(side)
                         .onGloballyPositioned { if (tiles != null) hero?.placed(depth, it, tiles) }
                         // the flying picture stands for it
-                        .graphicsLayer { this.alpha = if (hero?.move?.depth == depth) 0f else 1f },
+                        .graphicsLayer { this.alpha = if (hero?.move?.depth == depth) 0f else 1f }
+                        .softShadow(RoundedCornerShape(8.dp), .30f, 24.dp, 10.dp),
                 ) { cover() }
             }
             val words: @Composable (Modifier) -> Unit = { place ->
                 val align = if (wide) Alignment.Start else Alignment.CenterHorizontally
                 Column(place.then(rise).fillMaxWidth(), horizontalAlignment = align) {
                     val text = if (wide) TextAlign.Start else TextAlign.Center
-                    Text(type, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.text2)
-                    Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = text, maxLines = if (wide) 2 else 3, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(name, Modifier.weight(1f, fill = false).semantics { heading() }, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, textAlign = text, maxLines = if (wide) 2 else 3, overflow = TextOverflow.Ellipsis)
+                        if (starred) Icon(Ic.StarFilled, size = 13.dp, color = Dreepy.text2)
+                    }
                     by?.invoke()
-                    Text(meta, fontSize = 13.sp, color = Dreepy.text2, textAlign = text)
+                    Text(meta, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.text2, textAlign = text)
                     Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         RoundAction(Ic.ArrowsShuffle, "Shuffle", tracks.isNotEmpty()) { env.act.shuffle(tracks) }
                         val source = pressSource()
@@ -245,13 +255,22 @@ private fun Detail(
                     picture(Modifier.align(Alignment.CenterHorizontally).padding(top = 0.dp, bottom = 16.dp))
                     words(Modifier.padding(horizontal = 8.dp))
                 }
-                if (listing.size > 0) Row(rise.padding(start = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(section, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.text2)
-                    IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) })
-                    IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) })
-                } else Spacer(Modifier.height(16.dp))
+                // the list begins at a hairline, with nothing between it and the buttons
+                if (listing.size > 0) Box(rise.padding(start = 12.dp, end = 12.dp, top = 18.dp).fillMaxWidth().height(1.dp).background(Dreepy.ink.copy(alpha = .13f)))
+                else Spacer(Modifier.height(16.dp))
             }
-        }, footer = footer)
+        }, footer = {
+            footer?.invoke(this)
+            // sorting and the view are asked for after the songs, out of the way of the first ones
+            if (listing.size > 0) item(key = "order", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(section, Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Dreepy.textOff)
+                    IconBtn(Ic.Selector, "Sort", { nav.menu = sortMenu(env, listing) }, color = Dreepy.text2)
+                    IconBtn(Ic.LayoutGrid, "View", { nav.menu = viewMenu(env, listing) }, color = Dreepy.text2)
+                }
+            }
+        })
+        }
     }
     }
     }
@@ -267,7 +286,7 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
         env.listings.ownListing("page:album", "Songs", "Track number", a.songs, { it }, { it.id }, cell = { t, list, i ->
             val base = env.listings.songCell(t, list, i)
             Cell(
-                base.title, "${if (discs) "Disc ${t.discNo ?: 1} • " else ""}${if (t.artist != a.artist) "${t.artist} • " else ""}${fmtTime(t.durationSec)}",
+                base.title, listOfNotNull("Disc ${t.discNo ?: 1}".takeIf { discs }, t.artist.takeIf { it != a.artist }).joinToString(" • "),
                 number = t.trackNo ?: (a.songs.indexOf(t) + 1), songId = t.id, spatial = t.spatial, songs = base.songs, menu = base.menu, pick = base.pick,
             )
         })
@@ -278,9 +297,10 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
         env, "Album", a.title, "${a.year?.let { "$it • " } ?: ""}${plural(a.songs.size, "song")} • ${fmtTime(a.seconds)}", listing, currentId,
         current = a.songs.any { it.id == currentId }, playing = playing, section = "Songs",
         art = a.artSong,
-        cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 12.dp, Ic.Disc, 80.dp) },
+        cover = { Cover(a.artSong, 1024, Modifier.fillMaxSize(), 8.dp, Ic.Disc, 80.dp) },
+        numbered = true, starred = liked,
         by = {
-            Text(a.artist, Modifier.clickable(role = Role.Button) { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 18.sp, color = Dreepy.lit, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.artist, Modifier.clickable(role = Role.Button) { nav.go(Page.Artist(a.artist)) }.padding(vertical = 2.dp), fontSize = 17.sp, color = Dreepy.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         actions = {
             val like = rememberLike(a.key)
@@ -289,7 +309,7 @@ private fun AlbumPage(env: Env, key: String, currentId: Long?, playing: Boolean)
                     LikeStar(like, liked, 20.dp, Dreepy.lit, Dreepy.text)
                 }
             }
-            IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.albumMenu(a) })
+            IconBtn(Ic.Dots, "More", { nav.menu = env.act.albumMenu(a) })
         },
     )
 }
@@ -344,7 +364,7 @@ private fun PlaylistPage(env: Env, id: Long?, currentId: Long?, playing: Boolean
         },
         actions = if (p == null) null else ({
             IconBtn(Ic.Pencil, "Edit playlist", { nav.editing = true })
-            IconBtn(Ic.DotsVertical, "More", { nav.menu = env.act.playlistMenu(p, songs) })
+            IconBtn(Ic.Dots, "More", { nav.menu = env.act.playlistMenu(p, songs) })
         }),
     )
     if (nav.editing && p != null) Editing(env, p, rows, name, id == null)
@@ -356,7 +376,8 @@ private fun Editing(env: Env, p: Playlist, rows: List<Entry>, name: String, like
     val nav = env.nav
     val list = rememberLazyListState()
     val reorder = rememberReorder(list)
-    val row = roomFor(64.dp, 20.sp, 18.sp)
+    val song = LocalSongSize.current
+    val row = roomFor(song.row.dp, (song.title + 5).sp, (song.sub + 5).sp, around = 8.dp)
     val rowPx = with(LocalDensity.current) { row.toPx() }
     val peek = peekBack(nav.menu == null && nav.confirm == null && nav.nameBox == null) { nav.back() }
     Column(Modifier.fillMaxSize().graphicsLayer {

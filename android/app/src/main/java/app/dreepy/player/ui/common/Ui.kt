@@ -190,7 +190,8 @@ fun IconBtn(
 fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier {
     val solid = LocalSolid.current
     val behind = LocalBehind.current.takeIf { canFrost && !solid }
-    val clipped = clip(shape)
+    // on light, what floats casts a faint shadow
+    val clipped = (if (LocalPalette.current.light) softShadow(shape) else this).clip(shape)
     // dark enough that white text reads over a white cover under it; the ground is read while drawing
     val ground = LocalGround.current
     val palette = LocalPalette.current

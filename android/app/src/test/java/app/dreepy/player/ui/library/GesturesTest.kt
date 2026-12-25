@@ -169,7 +169,7 @@ class GesturesTest {
         act { nav.openQueue(true) }
         compose.onAllNodesWithContentDescription("Move ${library.songs.value[1].title}")[0].performTouchInput {
             down(center)
-            repeat(10) { moveBy(Offset(0f, 2 * 62f * density / 10)) }
+            repeat(10) { moveBy(Offset(0f, 2 * 54f * density / 10)) }
             up()
         }
         settle()

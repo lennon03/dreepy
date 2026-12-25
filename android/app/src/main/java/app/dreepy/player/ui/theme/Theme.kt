@@ -60,12 +60,13 @@ val LightPalette = Palette(
     primary = Color(0xFF2B62B5), primaryText = Color(0xFFFFFFFF), lit = Color(0xFF1563D8), toggled = Color(0xFF2F78E0),
     rowCurrent = Color(0xFFEFEFF3), rowSelected = Color(0xFFD9E6FF),
     good = Color(0xFF1F7F4C), warn = Color(0xFF8A6A00), error = Color(0xFFB92B2B),
-    track = Color(0xFFD5D5DC), ink = Color.Black, glass = Color(0xBFF5F5F8), glassSolid = Color(0xFFF2F2F5),
+    track = Color(0xFFD5D5DC), ink = Color.Black, glass = Color(0x80FAFAFC), glassSolid = Color(0xFFF2F2F5),
 )
 
-/** The app's own blue, and the other accents offered. */
+/** Red unless another is chosen; blue is what the palettes themselves are drawn in. */
 const val BLUE = 0xFF6EA8FF.toInt()
-val ACCENTS = listOf(BLUE, 0xFFE3B23C.toInt(), 0xFFE952DE.toInt(), 0xFF7AFDD6.toInt(), 0xFFFD1E5D.toInt())
+const val RED = 0xFFFD1E5D.toInt()
+val ACCENTS = listOf(RED, BLUE, 0xFFE3B23C.toInt(), 0xFFE952DE.toInt(), 0xFF7AFDD6.toInt())
 
 /** The palette with another accent. It is darkened on light, or lightened on dark, as far as it takes to be read. */
 fun Palette.accented(accent: Int): Palette {
@@ -96,6 +97,15 @@ fun coverPalette(ground: Color): Palette {
 }
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
+
+/** How large a song is in a list: the row's and the cover's height (dp), the title's and the line under it (sp). */
+enum class SongSize(val label: String, val row: Int, val cover: Int, val title: Int, val sub: Int) {
+    SMALL("Small", 48, 36, 13, 12),
+    MEDIUM("Medium", 54, 42, 14, 12),
+    BIG("Big", 64, 48, 16, 14),
+}
+
+val LocalSongSize = staticCompositionLocalOf { SongSize.MEDIUM }
 
 /** The colours in force where this is read. */
 object Dreepy {

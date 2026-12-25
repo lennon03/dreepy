@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.sound
 
+import app.dreepy.player.ui.theme.SongSize
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -37,10 +38,14 @@ class UiPrefs private constructor(private val prefs: SharedPreferences) {
     var coverTheme: Boolean
         get() = takeState
         set(v) { takeState = v; prefs.edit().putBoolean("coverTheme", v).apply() }
-    private var accentState by mutableStateOf(prefs.getInt("accent", app.dreepy.player.ui.theme.BLUE))
+    private var accentState by mutableStateOf(prefs.getInt("accent", app.dreepy.player.ui.theme.RED))
     var accent: Int
         get() = accentState
         set(v) { accentState = v; prefs.edit().putInt("accent", v).apply() }
+    private var sizeState by mutableStateOf(SongSize.entries.firstOrNull { it.name == prefs.getString("songSize", null) } ?: SongSize.MEDIUM)
+    var songSize: SongSize
+        get() = sizeState
+        set(v) { sizeState = v; prefs.edit().putString("songSize", v.name).apply() }
     private var barsState by mutableStateOf(prefs.getString("seek", "line") != "line")
     private var solidState by mutableStateOf(prefs.getBoolean("solid", false))
     private var fastState by mutableStateOf(prefs.getBoolean("fast", false))

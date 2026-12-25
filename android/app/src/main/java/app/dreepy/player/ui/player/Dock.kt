@@ -241,11 +241,11 @@ fun BottomBar(env: Env, hasSong: Boolean, modifier: Modifier = Modifier, shrink:
                     val row = measurable.measure(Constraints.fixed(open[0], constraints.maxHeight))
                     layout(constraints.maxWidth, row.height) {
                         val at = places[there]?.center?.x
-                        val to = if (at != null) (TAB_BAR.toPx() / 2 - at) * shrink().coerceIn(0f, 1f) else 0f
+                        val to = if (at != null) (TAB_BAR.toPx() / 2 - ROW_SIDE.toPx() - at) * shrink().coerceIn(0f, 1f) else 0f
                         row.place(to.roundToInt(), 0)
                     }
                 }
-                .height(TAB_BAR).padding(horizontal = 4.dp)
+                .height(TAB_BAR).padding(horizontal = ROW_SIDE)
                 .then(if (slides) Modifier.slidingPill(places[here]) { 1f - shrink() * 2f } else Modifier)
                 .then(if (folded) Modifier.clearAndSetSemantics {} else Modifier),
             horizontalArrangement = Arrangement.SpaceAround,
@@ -316,6 +316,7 @@ fun SearchButton(env: Env, modifier: Modifier = Modifier) {
 }
 
 val TAB_BAR = 60.dp
+private val ROW_SIDE = 4.dp
 
 /**
  * The floating parts' arrangement: the mini player over the tabs and the search button; folded, all three on one line. The

@@ -1,5 +1,7 @@
 package app.dreepy.player.ui
 
+import app.dreepy.player.ui.theme.LocalSongSize
+import androidx.compose.ui.graphics.luminance
 import app.dreepy.player.ui.theme.accented
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.view.WindowCompat
@@ -295,6 +297,7 @@ fun Shell(
         LocalTurns provides turns,
         LocalHero provides hero,
         LocalArtistArt provides art,
+        LocalSongSize provides prefs.songSize,
     ) {
         CompositionLocalProvider(LocalGround provides rememberGround(state.current, prefs.tint)) {
             LaunchedEffect(nav.now && hasSong) { sheet.settle(nav.now && hasSong) }
@@ -358,7 +361,9 @@ fun Shell(
                             Box(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dock + 20.dp).drawBehind {
                                     val c = ground.value
-                                    drawRect(Brush.verticalGradient(0f to c.copy(alpha = 0f), .45f to c.copy(alpha = .78f), 1f to c.copy(alpha = .96f)))
+                                    // on light the fade stays thin, so that what is under the glass shows through it
+                                    val (mid, foot) = if (c.luminance() > .7f) .3f to .55f else .78f to .96f
+                                    drawRect(Brush.verticalGradient(0f to c.copy(alpha = 0f), .45f to c.copy(alpha = mid), 1f to c.copy(alpha = foot)))
                                 },
                             )
                             CompositionLocalProvider(LocalBehind provides underDock) { Column(

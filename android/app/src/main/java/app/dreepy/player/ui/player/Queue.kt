@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.player
 
+import app.dreepy.player.ui.theme.LocalSongSize
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.PaddingValues
@@ -79,7 +80,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 
 /** A row of the queue: as high as its two lines need. */
 @Composable
-private fun rowHeight(): Dp = roomFor(62.dp, 21.sp, 19.sp)
+private fun rowHeight(): Dp = LocalSongSize.current.let { roomFor(it.row.dp, (it.title + 5).sp, (it.sub + 5).sp, around = 8.dp) }
 
 /** A song still to come, with its place in the queue. */
 class Coming(val song: Song, val index: Int)
@@ -100,10 +101,11 @@ private fun SongRow(song: Song, sub: String, onPick: () -> Unit, onMenu: (() -> 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Cover(song, 96, Modifier.size(48.dp), 7.dp)
+        val size = LocalSongSize.current
+        Cover(song, 96, Modifier.size(size.cover.dp), 7.dp)
         Column(Modifier.weight(1f)) {
-            Text(song.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 14.sp, lineHeight = 19.sp, color = Color.White.copy(alpha = .55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, fontSize = size.title.sp, lineHeight = (size.title + 5).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = size.sub.sp, lineHeight = (size.sub + 5).sp, color = Color.White.copy(alpha = .55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         end()
     }

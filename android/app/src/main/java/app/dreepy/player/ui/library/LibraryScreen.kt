@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.library
 
+import app.dreepy.player.ui.theme.LocalSongSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -155,7 +156,7 @@ private fun Screen(env: Env, list: ListId?, inside: List<String>, home: Boolean,
 @Composable
 private fun Front(env: Env, hasSong: Boolean) {
     val nav = env.nav
-    val row = roomFor(54.dp, 24.sp, around = 16.dp)
+    val row = roomFor((LocalSongSize.current.row - 6).coerceAtMost(54).dp, 22.sp, around = 14.dp)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current)) {
         items(ListId.entries, key = { it.name }) { l ->
             val source = pressSource()

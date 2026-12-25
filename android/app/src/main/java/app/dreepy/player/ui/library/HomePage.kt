@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.library
 
+import app.dreepy.player.ui.theme.LocalPalette
+import app.dreepy.player.ui.common.softShadow
+import app.dreepy.player.ui.theme.LocalSongSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -178,7 +181,7 @@ private fun Section(title: String, more: (() -> Unit)? = null) {
 private fun PickCard(pick: Pick) {
     val source = pressSource()
     Box(
-        Modifier.size(232.dp, 292.dp).press(source, .97f).clip(RoundedCornerShape(16.dp))
+        Modifier.size(232.dp, 292.dp).press(source, .97f).softShadow(RoundedCornerShape(16.dp), lift(), 18.dp, 6.dp).clip(RoundedCornerShape(16.dp))
             .clickable(source, LocalIndication.current, role = Role.Button, onClick = pick.opens)
             .semantics { contentDescription = "${pick.title}, ${pick.sub}" },
     ) {
@@ -203,7 +206,7 @@ private fun Albums(env: Env, albums: List<Album>) {
         items(albums, key = { it.key }) { a ->
             val source = pressSource()
             Column(Modifier.width(150.dp).press(source, .96f).clickable(source, LocalIndication.current, role = Role.Button) { env.nav.go(Page.Album(a.key)) }) {
-                Cover(a.artSong, 512, Modifier.size(150.dp), 10.dp, Ic.Disc, 56.dp)
+                Cover(a.artSong, 512, Modifier.size(150.dp).softShadow(RoundedCornerShape(10.dp), lift(), 10.dp, 3.dp), 10.dp, Ic.Disc, 56.dp)
                 Text(a.title, Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(a.artist, fontSize = 13.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -228,17 +231,22 @@ private fun SongColumns(env: Env, songs: List<Song>, currentId: Long?) {
 @Composable
 private fun HomeRow(env: Env, song: Song, at: Int, list: List<Song>, current: Boolean) {
     val source = pressSource()
+    val size = LocalSongSize.current
     val menu = { env.nav.menu = env.act.songMenu(song, list, at) }
     Row(
-        Modifier.fillMaxWidth().height(58.dp).press(source, .985f)
+        Modifier.fillMaxWidth().height(size.row.dp).press(source, .985f)
             .combinedClickable(interactionSource = source, indication = LocalIndication.current, onClick = { env.act.play(list, at) }, onLongClick = menu, onLongClickLabel = "More"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Cover(song, 96, Modifier.size(46.dp), 7.dp)
+        Cover(song, 96, Modifier.size(size.cover.dp), 7.dp)
         Column(Modifier.weight(1f)) {
-            Text(song.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (current) Dreepy.lit else Dreepy.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist, fontSize = 13.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, fontSize = size.title.sp, fontWeight = FontWeight.Medium, color = if (current) Dreepy.lit else Dreepy.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist, fontSize = size.sub.sp, color = Dreepy.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconBtn(Ic.Dots, "More for ${song.title}", menu, color = Dreepy.text2)
     }
 }
+
+/** How dark Home's shadows are: faint on light, a little more where the ground is dark already. */
+@Composable
+private fun lift() = if (LocalPalette.current.light) .14f else .35f

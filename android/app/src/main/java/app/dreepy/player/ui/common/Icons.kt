@@ -20,6 +20,7 @@ enum class Ic(val filled: Boolean, vararg val paths: String) {
     ChevronRight(false, "M9 6l6 6l-6 6"),
     CirclePlus(false, "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M9 12h6", "M12 9v6"),
     Disc(false, "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M7 12a5 5 0 0 1 5 -5", "M12 17a5 5 0 0 0 5 -5"),
+    Info(false, "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 8h.01", "M11 12h1v4h1"),
     Dots(false, "M5 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M17 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"),
     Home(true, "M11.3 3.3a1 1 0 0 1 1.4 0l8 7.5a1 1 0 0 1 .3 .7v8a1.5 1.5 0 0 1 -1.5 1.5h-4.5v-5.5a1 1 0 0 0 -1 -1h-4a1 1 0 0 0 -1 1v5.5h-4.5a1.5 1.5 0 0 1 -1.5 -1.5v-8a1 1 0 0 1 .3 -.7z"),
     DotsVertical(false, "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M11 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M11 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"),
