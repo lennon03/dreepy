@@ -1,0 +1,12 @@
+diff --git a/src/ui/app.rs b/src/ui/app.rs
+index af03ed1..6abbf33 100644
+--- a/src/ui/app.rs
++++ b/src/ui/app.rs
+@@ -585,6 +585,7 @@ pub fn run() -> anyhow::Result<()> {
+             playback_interface.pause();
+         }
+         cx.set_global(playback_interface);
++        crate::dreepy::ready(cx);
+ 
+         let toast_layer_entity = ToastLayer::new(cx, toast_receiver);
+         toast_layer

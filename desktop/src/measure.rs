@@ -73,6 +73,13 @@ pub fn key(path: &Path, render: Option<&str>) -> Option<String> {
     ))
 }
 
+/// What the paired phone measured, where nothing is known here.
+pub fn adopt(key: String, result: SongLoudness) {
+    if get(&key).is_none() {
+        keep(key, result);
+    }
+}
+
 pub fn get(key: &str) -> Option<SongLoudness> {
     with_cache(|c| c.results.get(key).copied())
 }

@@ -41,6 +41,7 @@ hook lines, so a failing one is a matter of putting the line in its new place.
 | `06-test-access` | `playback.rs`, `playback/tests.rs` | lets our tests use their engine harness |
 | `07-sidebar-graph` | `ui/library/sidebar.rs` | the boost picture at the bottom of the sidebar |
 | `08-head-tracking` | `audio_engine.rs` | less audio queued ahead while the head is tracked (two questions to ask) |
+| `09-phone-link` | `ui/app.rs` | starts the link with the phone once the player is up |
 
 The dependencies on `core/` and `sync/` are added by `build.sh` with `cargo add`, so upstream's `Cargo.toml` needs no patch. Upstream's
 output and bit-perfect code are unchanged.

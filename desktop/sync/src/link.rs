@@ -213,7 +213,7 @@ fn counter(last: u64) -> u64 {
 pub struct Link {
     pub address: SocketAddr,
     pub keys: Keys,
-    last: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    last: std::sync::Arc<std::sync::Mutex<u64>>,
 }
 
 impl Link {
@@ -223,9 +223,12 @@ impl Link {
 
     /// Sends `message` sealed and gives the phone's sealed answer.
     pub fn request(&self, message: &Value, patience: Duration) -> Result<Value> {
-        use std::sync::atomic::Ordering::SeqCst;
         for attempt in 0..2 {
-            let t = self.last.fetch_update(SeqCst, SeqCst, |l| Some(counter(l))).map(counter).unwrap_or(1);
+            let t = {
+                let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+                *last = counter(*last);
+                *last
+            };
             let mut plain = t.to_be_bytes().to_vec();
             serde_json::to_writer(&mut plain, message)?;
             let body = seal(&self.keys.send, &format!("dreepy-link c2s {}", self.keys.peer), &plain)?;
@@ -241,7 +244,8 @@ impl Link {
                 // our clock went back: go on from what the phone has seen
                 409 if attempt == 0 => {
                     let seen = fields(&answer).get("last").and_then(|s| s.parse().ok()).unwrap_or(0u64);
-                    self.last.fetch_max(seen, SeqCst);
+                    let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+                    *last = seen.max(*last);
                 }
                 _ => bail!("The phone could not do that (HTTP {status})."),
             }
@@ -314,7 +318,7 @@ mod with_the_phones_server {
         }
         // a computer whose clock went back catches up
         let again = Link::new(address, paired.keys.clone());
-        again.last.store(0, std::sync::atomic::Ordering::SeqCst);
+        *again.last.lock().unwrap() = 0;
         assert!(again.request(&ask, patience).is_ok());
         // no key, no answer
         let mut wrong = paired.keys.clone();
