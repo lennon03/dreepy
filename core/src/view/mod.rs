@@ -61,6 +61,17 @@ impl SongView {
         self.push_samples(&samples, sample_rate);
     }
 
+    /// The next sound given is the song's from `at_sample` on: the view follows the player instead of reading the whole
+    /// song to get there. What lay before is forgotten. For an Atmos song, the first sample of an access unit.
+    pub fn restart(&self, at_sample: u64, sample_rate: u32) {
+        #[cfg(feature = "atmos")]
+        {
+            *lock(&self.decoder) = None;
+        }
+        *lock(&self.meter) = None;
+        lock(&self.timeline).restart(at_sample, sample_rate);
+    }
+
     /// How far into the song the view is known, in seconds.
     pub fn known_seconds(&self) -> f64 {
         let t = lock(&self.timeline);

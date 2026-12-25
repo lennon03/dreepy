@@ -280,26 +280,41 @@ class AtmosSource(context: Context, uri: String, private val decoder: AtmosDecod
     }
 }
 
-/**
- * Gives an E-AC-3 song's access units to `unit`, in order, until it says stop. False when the file holds no E-AC-3 (then
- * nothing was given): the 3D view reads it as plain sound.
- */
-fun forAccessUnits(context: Context, uri: String, unit: (ByteArray) -> Boolean): Boolean {
-    val (extractor, format) = openTrack(context, uri)
-    try {
-        if (format.getString(MediaFormat.KEY_MIME)?.startsWith("audio/eac3") != true) return false
-        val buffer = ByteBuffer.allocate(1 shl 18)
-        while (true) {
-            buffer.clear()
-            val n = extractor.readSampleData(buffer, 0)
-            if (n < 0) return true
-            val bytes = ByteArray(n)
-            buffer.position(0)
-            buffer.get(bytes)
-            if (!unit(bytes)) return true
-            extractor.advance()
+/** An E-AC-3 song's access units, one after the other from any place in the song: what the 3D view is fed. */
+class AccessUnits private constructor(private val extractor: MediaExtractor) : AutoCloseable {
+    private val buffer = ByteBuffer.allocate(1 shl 18)
+
+    /** Goes to the unit that holds `timeSec`; gives its first sample. */
+    fun seek(timeSec: Double): Long {
+        val unit = (timeSec.coerceAtLeast(0.0) * 48000 / UNIT).toLong()
+        extractor.seekTo(unit * UNIT * 1_000_000 / 48000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        return Math.round(extractor.sampleTime.coerceAtLeast(0) * 48000 / 1e6 / UNIT) * UNIT
+    }
+
+    /** Null after the last one. */
+    fun next(): ByteArray? {
+        buffer.clear()
+        val n = extractor.readSampleData(buffer, 0)
+        if (n < 0) return null
+        val bytes = ByteArray(n)
+        buffer.position(0)
+        buffer.get(bytes)
+        extractor.advance()
+        return bytes
+    }
+
+    override fun close() = extractor.release()
+
+    companion object {
+        /** Samples in one access unit. */
+        private const val UNIT = 1536L
+
+        /** Null when the file holds no E-AC-3: the view then reads it as plain sound. */
+        fun open(context: Context, uri: String): AccessUnits? {
+            val (extractor, format) = openTrack(context, uri)
+            if (format.getString(MediaFormat.KEY_MIME)?.startsWith("audio/eac3") == true) return AccessUnits(extractor)
+            extractor.release()
+            return null
         }
-    } finally {
-        extractor.release()
     }
 }
