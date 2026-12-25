@@ -138,3 +138,19 @@ fn reads_a_real_atmos_file() {
 fn view_seconds(t: &Timeline) -> f64 {
     t.frames.len() as f64 * 768.0 / f64::from(t.sample_rate.max(1))
 }
+
+#[test]
+fn a_restarted_view_knows_the_song_from_there_on() {
+    let view = SongView::new();
+    view.restart(48_000 * 60, 48_000);
+    assert!((view.known_seconds() - 60.0).abs() < 0.02);
+    let tone: Vec<f32> = (0..96_000)
+        .map(|i| (i as f32 * 0.13).sin() * 0.5)
+        .collect();
+    view.push_samples(&tone, 48_000);
+    assert!(view.known_seconds() > 60.9);
+    let t = lock(&view.timeline);
+    let at = |s: f64| t.frames[(s * 48_000.0) as usize / song::HOP].iter().sum::<f32>();
+    assert_eq!(at(30.0), 0.0);
+    assert!(at(60.5) > 0.05);
+}

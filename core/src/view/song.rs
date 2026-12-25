@@ -107,6 +107,8 @@ pub struct Timeline {
     pub stereo: bool,
     second: Vec<[f32; NCH]>,
     sum: [f32; NCH],
+    /// The sample the decoder's first one is, after a restart.
+    start: u64,
 }
 
 impl Timeline {
@@ -134,7 +136,21 @@ impl Timeline {
         }
     }
 
-    pub fn add_move(&mut self, object: usize, m: Move) {
+    /// Empties the timeline up to `at_sample`. The loudest second stays, so that the lamps keep their scale.
+    pub fn restart(&mut self, at_sample: u64, sample_rate: u32) {
+        self.sample_rate = sample_rate;
+        self.start = at_sample;
+        self.frames.clear();
+        self.frames
+            .resize((at_sample / HOP as u64) as usize, [0.0; NCH * NB]);
+        self.moves.clear();
+        self.second.clear();
+        self.sum = [0.0; NCH];
+    }
+
+    /// `m.at` counts from the decoder's first sample.
+    pub fn add_move(&mut self, object: usize, mut m: Move) {
+        m.at += self.start;
         if object >= SLOTS {
             return;
         }

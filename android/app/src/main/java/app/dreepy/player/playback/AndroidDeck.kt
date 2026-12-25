@@ -45,6 +45,19 @@ fun atmosSource(context: Context, heads: HeadModels, song: Song, render: String)
     }
 }
 
+/**
+ * The Atmos source for listening: binaural decoding is too slow for one phone core, so it is read ahead, on several
+ * cores when the phone has them.
+ */
+fun playingAtmosSource(context: Context, heads: HeadModels, song: Song, render: String): PcmSource {
+    val cores = Runtime.getRuntime().availableProcessors()
+    val workers = if (spatialHrtfId(render) == null || song.durationSec <= 0) 1 else (cores / 2).coerceIn(1, 3)
+    return AheadSource(
+        workers, { atmosSource(context, heads, song, render) },
+        onThread = { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO) },
+    )
+}
+
 /** The core's processor as the engine's chain. */
 class ProcessorChain(val processor: Processor, private val closing: (ProcessorChain) -> Unit) : Chain {
     override fun process(pcm: ByteArray): ByteArray = processor.process(pcm)
@@ -145,7 +158,7 @@ class AndroidDeck(
             if (mine != plan || (spec.render != null) != on.spatial) return@execute
             var source: PcmSource? = null
             try {
-                val opened = if (spec.render != null) atmosSource(app, heads, song, spec.render) else MediaSource(app, song.uri, song.bits ?: 0)
+                val opened = if (spec.render != null) playingAtmosSource(app, heads, song, spec.render) else MediaSource(app, song.uri, song.bits ?: 0)
                 source = opened
                 val native = opened.format
                 val upmix = native.channels == 1 && room.room.value.on
@@ -198,7 +211,7 @@ class AndroidDeck(
         val song = spec.song
         val source = when {
             song == null -> TestSource()
-            spec.render != null -> atmosSource(context, heads, song, spec.render)
+            spec.render != null -> playingAtmosSource(context, heads, song, spec.render)
             else -> MediaSource(context, song.uri, song.bits ?: 0)
         }
         var sink: AudioSink? = null

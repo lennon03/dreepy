@@ -38,32 +38,63 @@ import app.dreepy.core.SongView
 import app.dreepy.core.SpatialView
 import app.dreepy.core.spatialCamera
 import app.dreepy.player.AppGraph
+import app.dreepy.player.playback.AccessUnits
 import app.dreepy.player.playback.MediaSource
-import app.dreepy.player.playback.forAccessUnits
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
-/** Reads a song into the view: access units for Atmos, the first two channels of anything else. */
-private suspend fun feed(context: Context, uri: String, view: SongView) {
+/** How much of the song the view reads ahead of the player, and how far behind it may be before it jumps there. */
+private const val AHEAD_SEC = 6.0
+private const val BEHIND_SEC = 1.0
+
+/**
+ * Keeps the view known around the place the player is at, until cancelled: reading from the song's start would take a
+ * phone longer than the listener waits. `at` says where the player is.
+ */
+private suspend fun feed(context: Context, uri: String, view: SongView, at: () -> Double) {
     val job = currentCoroutineContext()
-    val atmos = runInterruptible(Dispatchers.IO) {
-        forAccessUnits(context, uri) { job.ensureActive(); view.pushAccessUnit(it) }
-    }
-    if (atmos) return view.finish()
     withContext(Dispatchers.IO) {
-        MediaSource(context, uri, 0).use { source ->
-            val channels = source.format.channels
-            val rate = source.format.sampleRate
-            while (true) {
-                ensureActive()
-                val pcm = source.read() ?: break
-                view.pushStereo(if (channels == 2) pcm else firstTwo(pcm, channels), rate.toUInt())
+        val units = AccessUnits.open(context, uri)
+        if (units != null) {
+            units.use { follow(view, at, { sec -> units.seek(sec) to 48000 }) { units.next()?.let(view::pushAccessUnit) == true } }
+        } else {
+            MediaSource(context, uri, 0).use { source ->
+                val channels = source.format.channels
+                val rate = source.format.sampleRate
+                follow(view, at, { sec -> source.seek(sec); Math.round(sec * rate) to rate }) {
+                    val pcm = source.read()
+                    if (pcm != null) view.pushStereo(if (channels == 2) pcm else firstTwo(pcm, channels), rate.toUInt())
+                    pcm != null
+                }
             }
+        }
+        job.ensureActive()
+    }
+}
+
+/** `seek` gives the sample it landed on and the rate; `more` gives the view the next piece, false after the last. */
+private suspend fun follow(view: SongView, at: () -> Double, seek: (Double) -> Pair<Long, Int>, more: () -> Boolean) {
+    var from = -1.0
+    var ended = false
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val now = at()
+        val known = view.knownSeconds()
+        if (from < 0 || now < from - 0.1 || now > known + BEHIND_SEC && !ended) {
+            val (sample, rate) = seek((now - 0.1).coerceAtLeast(0.0))
+            view.restart(sample.toULong(), rate.toUInt())
+            from = sample.toDouble() / rate
+            ended = false
+        } else if (ended || known > now + AHEAD_SEC) {
+            delay(100)
+        } else if (!more()) {
+            view.finish()
+            ended = true
         }
     }
 }
@@ -96,10 +127,11 @@ fun View3dPage(graph: AppGraph) {
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
     var unreadable by remember(uri) { mutableStateOf(false) }
 
+    val heard by rememberUpdatedState(position.timeSec)
     LaunchedEffect(uri) {
         if (uri == null) return@LaunchedEffect
         try {
-            feed(context, uri, song)
+            feed(context, uri, song) { heard }
         } catch (e: java.io.IOException) {
             unreadable = true
         } catch (e: SecurityException) {
