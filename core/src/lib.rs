@@ -26,6 +26,7 @@ pub mod spatial;
 pub mod taper;
 pub mod types;
 mod util;
+pub mod view;
 
 pub use api::*;
 pub use objects::*;
