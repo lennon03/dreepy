@@ -89,6 +89,7 @@ class UsbOutputImpl internal constructor(
             full = prefs.getBoolean("full", false),
             preampDb = DacGain.preamp(prefs.getFloat("preamp", 0f).toDouble()),
             limit = DacGain.limit(prefs.getInt("limit", 100)),
+            steps = prefs.getInt("steps", DEFAULT_STEPS).takeIf { it in STEP_CHOICES } ?: DEFAULT_STEPS,
         ),
     )
     val ui: StateFlow<UsbUi> = state
@@ -384,20 +385,22 @@ class UsbOutputImpl internal constructor(
             if (r.drop) session?.stream?.drop()
         }
         levelState.value = UsbLevel(active, db)
-        remote.value = if (volume == null) null else remote.value?.takeIf { it is Remote && it.volume === volume && it.q == q }
-            ?: Remote(volume, q)
+        val steps = state.value.steps
+        remote.value = if (volume == null) null else remote.value?.takeIf { it is Remote && it.volume === volume && it.q == q && it.steps == steps }
+            ?: Remote(volume, q, steps)
         state.value = state.value.copy(status = status())
     }
 
     /** A new one for each level, so whoever watches the flow hears of it. */
-    private inner class Remote(val volume: DacVolume, val q: Int) : RemoteVolume {
-        override val max get() = volume.steps()
-        override fun current() = volume.index(target())
+    private inner class Remote(val volume: DacVolume, val q: Int, val steps: Int) : RemoteVolume {
+        private val marks = volume.`in`(steps)
+        override val max get() = marks.steps()
+        override fun current() = marks.index(target())
         override fun set(index: Int) {
-            if (driver.volume() === volume) ask(volume.at(index))
+            if (driver.volume() === volume) ask(marks.at(index))
         }
         override fun step(direction: Int) {
-            if (driver.volume() === volume) ask(volume.step(target(), direction))
+            if (driver.volume() === volume) ask(marks.step(target(), direction))
         }
     }
 
@@ -450,7 +453,7 @@ class UsbOutputImpl internal constructor(
 
     override fun volumeKey(direction: Int): Boolean {
         val volume = driver.volume() ?: return false
-        ask(volume.step(target(), direction))
+        ask(volume.`in`(state.value.steps).step(target(), direction))
         return true
     }
 
@@ -466,7 +469,7 @@ class UsbOutputImpl internal constructor(
         val now = state.value
         prefs.edit().putBoolean("on", now.on).putString("device", now.device).putBoolean("follow", now.follow)
             .putString("route", now.route.id).putBoolean("pure", now.pure).putBoolean("full", now.full)
-            .putFloat("preamp", now.preampDb.toFloat()).putInt("limit", now.limit).apply()
+            .putFloat("preamp", now.preampDb.toFloat()).putInt("limit", now.limit).putInt("steps", now.steps).apply()
     }
 
     fun setOn(on: Boolean) {
@@ -527,6 +530,11 @@ class UsbOutputImpl internal constructor(
     fun setDacLimit(percent: Int) = synchronized(lock) {
         change { it.copy(limit = DacGain.limit(percent)) }
         scope.launch(writer) { synchronized(lock) { publish() } }
+    }
+
+    fun setDacSteps(steps: Int) = synchronized(lock) {
+        change { it.copy(steps = steps) }
+        publish()
     }
 
     fun setFollow(follow: Boolean) = synchronized(lock) {

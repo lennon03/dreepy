@@ -224,11 +224,11 @@ class UsbOutputTest {
         assertNotNull(usb.open(cd))
         assertEquals(-20.0, usb.ui.value.status!!.volume!!.db, 0.0)
         assertTrue(usb.volumeKey(-1))
-        assertEquals(-22.0, usb.ui.value.status!!.volume!!.db, 0.0)
+        assertEquals("a fifteenth of the way", -24.0, usb.ui.value.status!!.volume!!.db, 0.0)
         usb.setOn(false)
         on(RouteChoice.DRIVER)
         usb.open(cd)
-        assertEquals("never restored or raised by us", -22.0, usb.ui.value.status!!.volume!!.db, 0.0)
+        assertEquals("never restored or raised by us", -24.0, usb.ui.value.status!!.volume!!.db, 0.0)
         usb.setDacVolume(6.0)
         assertEquals("never above 0 dB", 0.0, usb.ui.value.status!!.volume!!.db, 0.0)
     }
@@ -241,8 +241,8 @@ class UsbOutputTest {
         val before = driver.now
         slow = true
         for (i in 0..remote.max) remote.set(i)
-        remote.set(remote.max - 4)
-        assertEquals("the screen does not wait", remote.max - 4, remote.current())
+        remote.set(remote.max - 2)
+        assertEquals("the screen does not wait", remote.max - 2, remote.current())
         assertEquals(before, driver.now)
         assertEquals("one write on its way, not one for each move", 1, waiting.size)
         slow = false
@@ -263,9 +263,10 @@ class UsbOutputTest {
         on(RouteChoice.DRIVER)
         usb.open(cd)
         val remote = usb.remoteVolume.value!!
-        assertEquals(remote.max - 10, remote.current())
+        assertEquals(16, remote.max)
+        assertEquals(remote.max - 5, remote.current())
         remote.step(1)
-        assertEquals(remote.max - 9, usb.remoteVolume.value!!.current())
+        assertEquals(remote.max - 4, usb.remoteVolume.value!!.current())
         usb.setOn(false)
         assertNull(usb.remoteVolume.value)
     }

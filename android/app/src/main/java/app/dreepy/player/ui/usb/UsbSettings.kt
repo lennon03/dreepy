@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.usb
 
+import app.dreepy.player.usb.STEP_CHOICES
 import app.dreepy.player.ui.sound.NumberRow
 import app.dreepy.player.usb.DacGain
 import androidx.compose.ui.graphics.Color
@@ -89,6 +90,7 @@ fun UsbSettings(graph: AppGraph) {
         onFull = usb::setFull,
         onPreamp = usb::setDacPreamp,
         onLimit = usb::setDacLimit,
+        onSteps = usb::setDacSteps,
     )
 }
 
@@ -126,6 +128,7 @@ fun UsbCard(
     onFull: (Boolean) -> Unit = {},
     onPreamp: (Double) -> Unit = {},
     onLimit: (Int) -> Unit = {},
+    onSteps: (Int) -> Unit = {},
 ) {
     var asking by remember { mutableStateOf<Asking?>(null) }
     var details by remember { mutableStateOf(false) }
@@ -188,6 +191,10 @@ fun UsbCard(
                 "DAC volume limit", ui.limit.toDouble(), DacGain.LIMIT_MIN.toDouble()..100.0, 1.0, { onLimit(it.roundToInt()) },
                 "Only for the DAC. At 0 dB and 100% the samples are not touched", 0, "%",
             )
+            Divider()
+            Line("Volume steps", "Presses from silent to full") {
+                Choice("Volume steps", "${ui.steps}", STEP_CHOICES.map { it to "$it" }, ui.steps, onSteps)
+            }
             Divider()
             val pure = ui.pure || asking == Asking.Pure
             Line(

@@ -11,13 +11,23 @@ public final class DacVolume {
 
     private static final int STEP = 2 * 256, FLOOR = -64 * 256;
 
-    private final int min, res, top, bottom, stride;
+    private final int min, res, top, bottom, stride, max;
+
+    /** The same control with `count` presses from its bottom to its top, as nearly as the DAC's own steps allow. */
+    public DacVolume in(int count) {
+        return new DacVolume(min, max, res, Math.max(1, Math.round((float) (top - bottom) / Math.max(1, count) / res)) * res);
+    }
 
     public DacVolume(int min, int max, int res) {
+        this(min, max, res, Math.max(1, Math.round((float) STEP / Math.max(1, res))) * Math.max(1, res));
+    }
+
+    private DacVolume(int min, int max, int res, int stride) {
+        this.max = max;
         this.min = min;
         this.res = Math.max(1, res);
         top = down(Math.max(min, Math.min(0, max)));
-        stride = Math.max(1, Math.round((float) STEP / this.res)) * this.res;
+        this.stride = stride;
         // the slider and the keys end at -64 dB (where the DAC goes lower, that is silence enough)
         bottom = Math.max(min, Math.min(top, down(FLOOR)));
     }

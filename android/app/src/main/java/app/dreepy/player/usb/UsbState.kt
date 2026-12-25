@@ -38,6 +38,9 @@ data class UsbStatus(
     val bitPerfect: Boolean get() = exact && confirmed && !turnedDown
 }
 
+const val DEFAULT_STEPS = 15
+val STEP_CHOICES = listOf(15, 30, 60)
+
 /** What the settings page shows. */
 @Immutable
 data class UsbUi(
@@ -53,6 +56,8 @@ data class UsbUi(
     val preampDb: Double = 0.0,
     /** The DAC's own volume limit, in percent of the volume's way from -64 to 0 dB. */
     val limit: Int = 100,
+    /** Presses of a volume key, or marks of the slider, from the bottom of the DAC's volume to its top. */
+    val steps: Int = DEFAULT_STEPS,
     /** The song of the player goes to the DAC. */
     val active: Boolean = false,
     /** Why it does not, while the setting is on. */
