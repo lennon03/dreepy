@@ -103,13 +103,13 @@ fun HomePage(env: Env, currentId: Long?) {
     val act = env.act
     val picks = remember(home) {
         buildList {
-            if (home.obsessions.isNotEmpty()) add(Pick("Made for you", "Obsessions", "What you keep coming back to", Mood.FOLDS, emptyList()) { act.play(home.obsessions) })
+            if (home.obsessions.isNotEmpty()) add(Pick("Made for you", "Obsessions", "What you keep coming back to", Mood.FOLDS, emptyList()) { nav.go(Page.Mix(Mixes.OBSESSIONS)) })
             if (home.liked.isNotEmpty()) add(Pick("Your songs", "Liked songs", "${home.liked.size} songs", Mood.RAYS, emptyList()) { nav.go(Page.Liked) })
-            if (home.mostPlayed.isNotEmpty()) add(Pick("All time", "Most played", "Your top songs, in order", Mood.PEAKS, emptyList()) { act.play(home.mostPlayed) })
+            if (home.mostPlayed.isNotEmpty()) add(Pick("All time", "Most played", "Your top songs, in order", Mood.PEAKS, emptyList()) { nav.go(Page.Mix(Mixes.MOST)) })
             home.artists.firstOrNull()?.let { a ->
-                add(Pick("Featuring", a.name, "Essentials", Mood.ORBS, a.albums.mapNotNull { it.artSong }.take(3)) { nav.go(Page.Artist(a.name)) })
+                add(Pick("Featuring", a.name, "Essentials", Mood.ORBS, a.albums.mapNotNull { it.artSong }.take(3)) { nav.go(Page.Mix(Mixes.ARTIST + a.name)) })
             }
-            add(Pick("Surprise me", "Shuffle all", "${data.songs.size} songs", Mood.TILES, emptyList()) { act.shuffle(data.songs) })
+            add(Pick("Surprise me", "Shuffle mix", "A mix of ${minOf(data.songs.size, Mixes.SHUFFLED)} songs", Mood.TILES, emptyList()) { nav.go(Page.Mix(Mixes.SHUFFLE + System.currentTimeMillis())) })
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current + 16.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -129,7 +129,7 @@ fun HomePage(env: Env, currentId: Long?) {
         }
         if (home.obsessions.isNotEmpty()) item(key = "obsessions") {
             Column {
-                Section("Your obsessions") { act.play(home.obsessions) }
+                Section("Your obsessions") { nav.go(Page.Mix(Mixes.OBSESSIONS)) }
                 SongColumns(env, home.obsessions, currentId)
             }
         }

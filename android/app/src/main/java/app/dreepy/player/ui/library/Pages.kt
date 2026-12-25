@@ -1,5 +1,8 @@
 package app.dreepy.player.ui.library
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.dreepy.player.ui.common.softShadow
 import app.dreepy.player.ui.theme.LocalSongSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -118,7 +121,7 @@ fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
     val title = when (page) {
         is Page.Album -> "Album"
         is Page.Artist -> "Artist"
-        is Page.Playlist, Page.Liked -> "Playlist"
+        is Page.Playlist, Page.Liked, is Page.Mix -> "Playlist"
     }
     Box(Modifier.fillMaxSize().ground().opaque().semantics { paneTitle = title }) {
         // right after a turn of the phone the library is built again: nothing is "gone" yet
@@ -128,9 +131,35 @@ fun DetailPage(env: Env, page: Page, currentId: Long?, playing: Boolean) {
                 ?: Gone(env, "Artist", "This artist has no albums in the library.")
             is Page.Playlist -> PlaylistPage(env, page.id, currentId, playing)
             Page.Liked -> PlaylistPage(env, null, currentId, playing)
+            is Page.Mix -> MixPage(env, page.mix, currentId, playing)
         }
         SelectionBar(env, !env.nav.searchOpen, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDock.current + 4.dp))
     }
+}
+
+@Composable
+private fun MixPage(env: Env, id: String, currentId: Long?, playing: Boolean) {
+    // as it was when the page was opened: playing from it must not reorder it under the finger
+    val mix = remember(id) { Mixes.of(env.data, id, System.currentTimeMillis()) } ?: return Gone(env, "Playlist", "There is nothing in this mix.")
+    val sorts = env.nav.sorts
+    val listing = remember(env, mix, sorts) {
+        env.listings.ownListing("page:mix", "Songs", "Mix order", mix.songs.withIndex().toList(), { it.value }, { it.index }, cell = { r, list, i ->
+            env.listings.songCell(r.value, list, i, "${r.value.artist} • ${fmtTime(r.value.durationSec)}")
+        })
+    }
+    var saved by rememberSaveable(id) { mutableStateOf(false) }
+    Detail(
+        env, "Playlist", mix.name, "${plural(mix.songs.size, "song")} • ${fmtTime(mix.songs.sumOf { it.durationSec })}", listing, currentId,
+        current = mix.songs.any { it.id == currentId }, playing = playing, section = "Songs",
+        art = null,
+        cover = { MoodArt(mix.mood, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))) },
+        actions = {
+            IconBtn(if (saved) Ic.Check else Ic.Plus, if (saved) "Saved to playlists" else "Save as playlist", {
+                if (!saved) env.act.createPlaylist(mix.name, mix.songs.map { it.id })
+                saved = true
+            })
+        },
+    )
 }
 
 @Composable
