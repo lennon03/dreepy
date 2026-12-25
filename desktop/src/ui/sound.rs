@@ -6,7 +6,13 @@ use gpui::{
     Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::dreepy::state::{self, View};
+use crate::{
+    dreepy::{
+        library_mode,
+        state::{self, View},
+    },
+    ui::components::{callout::callout, icons::ALERT_CIRCLE},
+};
 
 use super::{
     groups,
@@ -14,7 +20,7 @@ use super::{
     preview,
     session::session,
     widgets::{
-        btn, card, column, confirm, edit_value, hint, line, pick, replace_settings, row, text,
+        btn, card, check, column, confirm, edit_value, hint, line, pick, replace_settings, row, text,
         text_field,
     },
 };
@@ -23,11 +29,28 @@ pub const MAX_FILTERS: usize = 32;
 
 pub fn render(v: &View, window: &mut Window, cx: &mut App) -> AnyElement {
     column()
+        .child(library(v))
         .child(preview::render(v, window, cx))
         .child(now(v))
         .child(profiles(v, true, window, cx))
         .child(groups::render(v, cx))
         .into_any_element()
+}
+
+// ---------- Library mode ----------
+
+fn library(v: &View) -> impl IntoElement {
+    card()
+        .child(check("dreepy-library-mode", "Library mode", v.library_mode, |on, cx| {
+            state::set_library_mode(on);
+            cx.refresh_windows();
+        }))
+        .child(hint("Never plays out of speakers: only headphones over Bluetooth, a cable or USB."))
+        .children(library_mode::playing_to().map(|name| hint(format!("Allowed now: {name}"))))
+        .children(
+            library_mode::refused()
+                .map(|(name, why)| callout(format!("Refused: {name}, {why}.")).icon(ALERT_CIRCLE)),
+        )
 }
 
 // ---------- profiles ----------

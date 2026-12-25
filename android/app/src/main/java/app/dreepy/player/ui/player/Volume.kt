@@ -1,5 +1,10 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import androidx.compose.runtime.withFrameNanos
+import kotlin.math.abs
+import kotlinx.coroutines.Job
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import kotlinx.coroutines.delay
@@ -57,11 +62,21 @@ interface PlayerVolume {
     val level: Float
     /** How many steps the range has. */
     val steps: Int
+    /** Why more volume than this is not given; null while it is. */
+    val over: String? get() = null
     fun set(level: Float)
 }
 
-/** How far a flick carries on: none at 0, a long glide at 1. */
-private fun friction(loose: Float) = 2.2f - 2f * loose
+private val WARNING = Color(0xFFFF453A)
+
+/** A swipe at least this fast (bar widths a second) sends the volume on its way; slower, it stays where it was left. */
+private const val FLICK = .6f
+
+/**
+ * How fast it then travels, in bar widths a second, until it is touched or reaches the end. Steady and unhurried whatever
+ * the swipe, so that there is time to stop it: from silent to full takes over two seconds even at the loosest.
+ */
+private fun cruise(loose: Float) = .12f + .33f * loose
 
 /** For this long after the finger last moved the volume, a reading from elsewhere may be an old one of ours. */
 private const val ECHO_MS = 500L
@@ -79,11 +94,14 @@ internal fun VolumeRow(volume: PlayerVolume, modifier: Modifier, loose: Float, s
             }
         }, iconSize = 18.dp, color = if (muted) Color.White else Color.White.copy(alpha = .7f))
         VolumeTrack(volume, loose, Modifier.weight(1f))
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Ic.Volume, size = 18.dp, color = Color.White.copy(alpha = .7f)) }
+        val over = volume.over
+        val context = LocalContext.current
+        if (over != null) IconBtn(Ic.AlertTriangle, "Volume warning", { Toast.makeText(context, over, Toast.LENGTH_LONG).show() }, iconSize = 20.dp, color = WARNING)
+        else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Ic.Volume, size = 18.dp, color = Color.White.copy(alpha = .7f)) }
     }
 }
 
-/** A slim bar. A tap jumps there; a drag pushes it from where it is, and a flick lets it glide on until it is touched. */
+/** A slim bar. A tap jumps there; a drag pushes it from where it is, and a flick sets it going until it is touched. */
 @Composable
 private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier = Modifier) {
     val vol by rememberUpdatedState(volume)
@@ -94,6 +112,7 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
     // a change from outside (the volume keys) moves the bar; our own rounding to the steps does not
     val steps = volume.steps.coerceAtLeast(1)
     var sentAt by remember { mutableStateOf(0L) }
+    var glide by remember { mutableStateOf<Job?>(null) }
     var gliding by remember { mutableStateOf(false) }
     // not keyed on whether the bar is moving: the slide below would end itself the moment it began
     LaunchedEffect(volume.level, steps, held, gliding) {
@@ -125,7 +144,9 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
             awaitEachGesture {
                 val down = awaitFirstDown()
                 // a finger stops a glide
-                val caught = at.isRunning
+                val caught = gliding
+                glide?.cancel()
+                gliding = false
                 scope.launch { at.stop() }
                 held = true
                 val speed = VelocityTracker()
@@ -150,15 +171,26 @@ private fun VolumeTrack(volume: PlayerVolume, loose: Float, modifier: Modifier =
                     jump(v)
                 }
                 val run = speed.calculateVelocity().x / size.width
-                held = false
-                if (ok && slack > 0f) scope.launch {
+                if (ok && slack > 0f && abs(run) > FLICK) {
+                    // before the finger counts as gone, or one frame would be drawn as if nothing went on
                     gliding = true
-                    try {
-                        at.animateDecay(run, exponentialDecay(friction(slack), .001f)) { send(value) }
-                    } finally {
+                    val way = if (run > 0) 1f else -1f
+                    val pace = cruise(slack)
+                    // by the clock, not an animation: with the phone's animations off that would land at the end at once
+                    glide = scope.launch {
+                        var last = withFrameNanos { it }
+                        while (true) {
+                            val now = withFrameNanos { it }
+                            val step = way * pace * ((now - last) / 1e9f).coerceIn(0f, .05f)
+                            last = now
+                            at.snapTo((at.value + step).coerceIn(0f, 1f))
+                            send(at.value)
+                            if (at.value <= 0f || at.value >= 1f) break
+                        }
                         gliding = false
                     }
                 }
+                held = false
             }
         },
     ) {

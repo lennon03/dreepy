@@ -38,6 +38,12 @@ Tags: `media/Tags.java`, then Matroska and raw E-AC-3 readers here, then Android
 `mediaPermission()` before adding or rescanning a folder; the player calls `ensureRead()` before it plays or measures a
 song. Grouping, sorting, search, lyrics parsing and the play counting rule are pure (`LibraryViews`, `PlayCounting`).
 
+## ReplayGain into the files (`tags/`)
+Off unless switched on (Library settings). `core/src/tagwrite` writes the tags (FLAC, Ogg Vorbis, Opus, MP3, M4A; only
+additions, checked), `TagWriter` swaps the file in picked folders (new file beside it, read back, renamed; the old one is
+removed last). Songs added one by one, mono and multichannel songs are left. Writing needs the folder's write permission
+("Allow" opens the picker again). A written file is a changed one to the phone sync. Not tried with a real storage provider.
+
 ## Rules
 - Only `android/` changes. `core/` and `web/` are read only; ask for core additions through the head thread.
 - The contract files change only by adding; say so in the report.

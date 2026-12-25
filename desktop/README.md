@@ -42,18 +42,35 @@ hook lines, so a failing one is a matter of putting the line in its new place.
 | `07-sidebar-graph` | `ui/library/sidebar.rs` | the boost picture at the bottom of the sidebar |
 | `08-head-tracking` | `audio_engine.rs` | less audio queued ahead while the head is tracked (two questions to ask) |
 | `09-phone-link` | `ui/app.rs` | starts the link with the phone once the player is up |
+| `10-library-mode` | `device_controller.rs`, `thread.rs`, `cpal.rs` | nothing to an output that is not headphones |
 
 The dependencies on `core/` and `sync/` are added by `build.sh` with `cargo add`, so upstream's `Cargo.toml` needs no patch. Upstream's
-output and bit-perfect code are unchanged.
+output and bit-perfect code are unchanged, but for Library mode's silence in the shared output's callback.
 
 ## How it behaves
 
+- **Library mode** (Sound, off unless switched on, also works with Dreepy off): music only goes to headphones over
+  Bluetooth, a cable or USB (`src/library_mode.rs`). Another output is refused by name, the player pauses and says why;
+  nothing is queued to it, and what was already queued is silenced. What the system says decides: its form (headphones and
+  headsets pass, speakers, TVs, cars do not), then the socket in use; a USB or Bluetooth device that states neither passes
+  unless its name says speaker; anything else is refused. So a USB DAC the system calls a speaker is refused (often so on
+  Windows), as are virtual outputs (EasyEffects, combined sinks) and, in exclusive mode on Linux, the built-in socket.
+  Linux asks `pw-dump` (PipeWire only; without it everything is refused), macOS `system_profiler`, Windows Core Audio.
+  When headphones are pulled out, the sound server may move to the speakers a moment before the change is seen (on Linux
+  tens of milliseconds, expected; on Windows and macOS the look is repeated every quarter and whole second plus its own
+  time). Tried only with made-up device lists, never on sound hardware.
 - **The boost follows the player's volume.** While Dreepy is on, it applies the volume itself (before the device stage) and
   upstream's stream stays at full, so a boost cannot clip before the volume turns it down. A volume change is heard after
   the output buffer (about 0.1 to 0.2 s), not at once.
 - **The computer's volume is not read.** It is taken to be at 100 %. With exact headphone specs, keep it there.
 - **ReplayGain is part of the level math** while Dreepy is on, so upstream applies none of its own. Tags decide the gain;
   upstream's Album and Auto modes pick the album tags.
+- **ReplayGain into the files** (Tools, off unless switched on): what was measured is written into the songs' own tags
+  (`core/src/tagwrite`: FLAC, Ogg Vorbis, Opus with `R128_TRACK_GAIN`, MP3, M4A; track gain and peak, there is no album
+  measurement). Tags are only added; a copy beside the file is checked and renamed over it. A file with track gain tags,
+  a link, a read-only file or anything unexpected is left as it is. The song that plays waits. Upstream reads
+  `R128_TRACK_GAIN` without the 5 dB to -18 LUFS: Dreepy goes by its own `DREEPY_*` tags instead, but with Dreepy off
+  such an Opus file plays 5 dB quieter. The phone sync sees a written file as a changed one.
 - **Songs without tags** play with a fixed guess the first time and are measured in the background for the next
   (`dreepy-measured.json` in the player's data folder). A gain never changes while a song plays.
 - **Atmos** (E-AC-3 JOC in `.m4a` / `.mp4`): upstream's Symphonia reads the file, upstream OpenJOC (unpatched) decodes it.

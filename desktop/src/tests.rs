@@ -6,6 +6,7 @@ use std::{
     fs::File,
     io::{BufRead, BufReader, Write},
     net::UdpSocket,
+    path::Path,
     process::{Command, Stdio},
     sync::{
         Arc, Mutex, MutexGuard,
@@ -29,13 +30,15 @@ use crate::{
     playback::tests::harness::{
         configure_dummy_device, engine_lock, engine_playing, run_to_eof, write_wav_f32,
     },
+    playback::thread::audio_engine::EngineCycleResult,
     test_support::TestDir,
 };
 
 use super::{
     atmos,
     head::{self, Status},
-    measure, state, ui,
+    library_mode::{self, Opened, Output, judge, refusal},
+    measure, state, tags, ui,
 };
 
 const RATE: u32 = 48_000;
@@ -619,4 +622,196 @@ fn with_the_android_fake_phone() {
     until("the phone's goodbye", || matches!(head::status(), Status::Off(Some(_))));
     until("the plain render", || !head::tracking());
     assert!(phone.wait().unwrap().success());
+}
+
+/// The same song as a FLAC file, from `core`'s fixtures.
+const FLAC: &[u8] = include_bytes!("testdata/tone.flac");
+
+#[test]
+fn measured_songs_get_tags_only_when_asked_and_play_as_loud_after() {
+    let t = fresh("dreepy-write-tags");
+    let path = t.dir.path().join("tone.flac");
+    std::fs::write(&path, FLAC).unwrap();
+    let key = measure::key(&path, None).unwrap();
+    let measured = measure::measure(&path).unwrap();
+    measure::adopt(key, measured);
+    assert_eq!(measure::songs(), [path.clone()]);
+
+    // off: nothing is touched
+    assert!(!state::view().unwrap().write_replay_gain);
+    state::set_track(Some(&path), &Metadata::default());
+    state::set_track(Some(Path::new("/elsewhere.flac")), &Metadata::default());
+    tags::step(&path);
+    assert_eq!(std::fs::read(&path).unwrap(), FLAC);
+
+    state::set_track(Some(&path), &Metadata::default());
+    let before = state::view().unwrap().result.replay_gain_db;
+    // the worker may take the song as well: it must leave the one that plays
+    state::set_write_gain(true);
+    tags::step(&path);
+    assert_eq!(std::fs::read(&path).unwrap(), FLAC, "the song that plays is left alone");
+
+    state::set_track(Some(Path::new("/elsewhere.flac")), &Metadata::default());
+    until("the tags", || tags::status().written == 1);
+    assert_ne!(std::fs::read(&path).unwrap(), FLAC);
+    // the measurement moved to the file as it is now, so what was prepared before the write plays as before
+    state::set_track(Some(&path), &Metadata::default());
+    assert!((state::view().unwrap().result.replay_gain_db - before).abs() < 0.01);
+    // and with the tags read back, also without what was kept
+    std::fs::remove_file(t.dir.path().join("dreepy-measured.json")).ok();
+    measure::load(t.dir.path());
+    let tagged = Metadata {
+        replaygain_track_gain: Some(5.0),
+        ..Metadata::default()
+    };
+    state::set_track(Some(Path::new("/elsewhere.flac")), &Metadata::default());
+    state::set_track(Some(&path), &tagged);
+    assert!((state::view().unwrap().result.replay_gain_db - before).abs() < 0.01);
+
+    // the setting is kept
+    state::load(t.dir.path().to_path_buf());
+    assert!(state::view().unwrap().write_replay_gain);
+    state::set_write_gain(false);
+}
+
+// ---------- Library mode (made-up outputs; the dummy device) ----------
+
+fn output(name: &str, form: &str, bus: &str, port: &str) -> Output {
+    let [name, form, bus, port] = [name, form, bus, port].map(str::to_owned);
+    Output { name, form, bus, port }
+}
+
+#[test]
+fn only_headphones_are_private() {
+    let allowed = [
+        output("Laptop", "internal", "pci", "analog-output-headphones"),
+        output("Buds", "headset", "bluetooth", "headset-output"),
+        output("Cans", "headphone", "bluetooth", "headphone-output"),
+        output("Aid", "hearing-aid", "bluetooth", ""),
+        output("Some DAC", "", "usb", "analog-output"),
+        output("Some DAC", "", "usb", "iec958-stereo-output"),
+        output("Buds", "", "bluetooth", ""),
+    ];
+    for o in &allowed {
+        assert_eq!(refusal(o), None, "{o:?}");
+    }
+    let refused = [
+        output("Laptop", "internal", "pci", "analog-output-speaker"),
+        output("Laptop", "internal", "pci", "analog-output-lineout"),
+        output("Monitor", "internal", "pci", "hdmi-output-0"),
+        output("Room box", "speaker", "bluetooth", "speaker-output"),
+        output("Car", "car", "bluetooth", ""),
+        output("Telly", "tv", "usb", ""),
+        output("USB Speakers", "", "usb", "analog-output"),
+        output("Desk", "speaker", "usb", "analog-output"),
+        output("Virtual sink", "", "", ""),
+        output("Something", "", "pci", ""),
+    ];
+    for o in &refused {
+        assert!(refusal(o).is_some(), "{o:?}");
+    }
+    assert!(judge(&[], "Unknown").why.is_some());
+    // two places at once: one speaker is enough
+    let both = [allowed[0].clone(), refused[3].clone()];
+    assert_eq!(judge(&both, "x").name, "Room box");
+}
+
+/// What `pw-dump` says, cut down to what is read: a laptop's card, a Bluetooth speaker, and our stream.
+fn pipewire(route: &str, default: &str, link_to: Option<u32>) -> serde_json::Value {
+    let mut objects = vec![
+        serde_json::json!({"id": 30, "type": "PipeWire:Interface:Device", "info": {
+            "props": {"device.bus": "pci", "device.api": "alsa", "device.form-factor": "internal"},
+            "params": {"Route": [
+                {"direction": "Input", "device": 4, "name": "analog-input-mic"},
+                {"direction": "Output", "device": 4, "name": route}]}}}),
+        serde_json::json!({"id": 40, "type": "PipeWire:Interface:Node", "info": {"props": {
+            "media.class": "Audio/Sink", "node.name": "card", "node.description": "Built-in Audio",
+            "device.id": 30, "card.profile.device": 4}}}),
+        serde_json::json!({"id": 41, "type": "PipeWire:Interface:Node", "info": {"props": {
+            "media.class": "Audio/Sink", "node.name": "bluez_output.x", "node.description": "Room box",
+            "device.api": "bluez5", "device.form-factor": "speaker"}}}),
+        serde_json::json!({"id": 50, "type": "PipeWire:Interface:Client", "info": {"props": {"pipewire.sec.pid": 7}}}),
+        serde_json::json!({"id": 51, "type": "PipeWire:Interface:Node", "info": {"props": {
+            "media.class": "Stream/Output/Audio", "client.id": 50}}}),
+        serde_json::json!({"id": 60, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
+            "metadata": [{"subject": 0, "key": "default.audio.sink", "value": {"name": default}}]}),
+    ];
+    if let Some(to) = link_to {
+        objects.push(serde_json::json!({"id": 70, "type": "PipeWire:Interface:Link",
+            "info": {"output-node-id": 51, "input-node-id": to}}));
+    }
+    serde_json::Value::Array(objects)
+}
+
+#[test]
+fn pipewire_says_where_the_sound_goes() {
+    let any = Opened::default();
+    let verdict = |dump, device: &Opened| judge(&library_mode::parse_pipewire(&dump, 7, device), "opened").why;
+    let phones = "analog-output-headphones";
+    assert_eq!(verdict(pipewire(phones, "card", None), &any), None);
+    // unplugged: the card moves to its speaker
+    assert!(verdict(pipewire("analog-output-speaker", "card", None), &any).is_some());
+    // the default is a Bluetooth speaker; a chosen card with headphones is what is asked about instead
+    assert!(verdict(pipewire(phones, "bluez_output.x", None), &any).is_some());
+    let chosen = Opened { uid: "pipewire:card".into(), name: "Built-in Audio".into(), chosen: true };
+    assert_eq!(verdict(pipewire(phones, "bluez_output.x", None), &chosen), None);
+    // wherever our stream is linked counts, also when the user moved it
+    assert!(verdict(pipewire(phones, "card", Some(41)), &chosen).is_some());
+    assert_eq!(verdict(pipewire(phones, "bluez_output.x", Some(40)), &any), None);
+    assert!(verdict(pipewire(phones, "card", Some(999)), &any).is_some());
+    assert!(verdict(serde_json::json!([]), &any).is_some());
+}
+
+#[test]
+fn mac_says_where_the_sound_goes() {
+    let report = |source: &str, transport: &str| {
+        serde_json::json!({"SPAudioDataType": [{"_items": [{"_name": "Out", "coreaudio_default_audio_output_device": "spaudio_yes",
+            "coreaudio_output_source": source, "coreaudio_device_transport": format!("coreaudio_device_type_{transport}")}]}]})
+    };
+    let why = |r| judge(&library_mode::parse_mac(&r, &Opened::default()), "Out").why;
+    assert_eq!(why(report("Headphones", "builtin")), None);
+    assert!(why(report("MacBook Speakers", "builtin")).is_some());
+    assert_eq!(why(report("", "bluetooth")), None);
+    assert!(why(report("", "hdmi")).is_some());
+    assert!(why(serde_json::json!({})).is_some());
+}
+
+#[test]
+fn library_mode_lets_nothing_reach_a_speaker() {
+    let t = fresh("dreepy-library");
+    state::set_enabled(false);
+    let path = t.dir.join("sine.wav");
+    write_wav_f32(&path, RATE, 2, &sine(0.1, 8192));
+    library_mode::set_fake_outputs(vec![output("Laptop speakers", "speaker", "pci", "")]);
+    state::set_library_mode(true);
+
+    configure_dummy_device(RATE, "F32", 2);
+    let capture = dummy::install_capture();
+    let mut engine = engine_playing(&path);
+    for _ in 0..200 {
+        // the short file is decoded to its end meanwhile; the harness is told as the player would be
+        if engine.process_cycle() == EngineCycleResult::SourceEof {
+            engine.finish_playback();
+        }
+        std::thread::sleep(Duration::from_micros(200));
+    }
+    assert!(capture.lock().unwrap().iter().all(Vec::is_empty), "something reached the speaker");
+    assert!(super::library_refuses());
+    assert!(library_mode::refused().is_some());
+
+    // headphones are plugged in: it plays, every sample
+    library_mode::set_fake_outputs(vec![output("Cans", "headphone", "usb", "")]);
+    library_mode::check();
+    assert!(!super::library_refuses());
+    run_to_eof(&mut engine, 100_000);
+    engine.stop();
+    dummy::uninstall_capture();
+    assert_eq!(capture.lock().unwrap()[0].len(), 8192);
+
+    // the choice is kept; switched off, any output plays
+    state::load(t.dir.path().to_path_buf());
+    assert!(library_mode::on() && state::view().unwrap().library_mode);
+    state::set_library_mode(false);
+    library_mode::set_fake_outputs(Vec::new());
+    assert!(library_mode::may_play());
 }

@@ -25,7 +25,7 @@ import java.io.IOException
 import java.nio.file.Files
 
 /** A folder on disk standing in for a picked tree; document ids are paths inside it ("" for the root). */
-private class DiskSource(val root: File) : MusicSource {
+internal class DiskSource(val root: File) : MusicSource {
     var granted = false
     var released = false
     val opened = ArrayList<String>()
@@ -47,7 +47,7 @@ private class DiskSource(val root: File) : MusicSource {
     }
 }
 
-private class FakeIndex : SongIndex {
+internal class FakeIndex : SongIndex {
     var rows: List<IndexRow> = emptyList()
     var missing: String? = null
     override fun missingPermission() = missing
@@ -315,6 +315,30 @@ class LibraryImplTest {
         // an unreachable lrclib.net keeps the plain lyrics a file has
         web = { throw IOException("offline") }
         assertEquals("inside", lib.lyrics(lib.titled("Beta"), true)!!.lines.single().text)
+    }
+
+    @Test
+    fun cachedRomajiGetsAnotherLookAndTheFilesOwnStay() = runBlocking {
+        assumeTrue(Fixtures.able)
+        flac("c.flac", "Gamma")
+        flac("d.flac", "Delta", "-metadata", "lyrics=ファイルのなかのことば")
+        val lib = added()
+        val romaji = "[00:01.00]aoi tsukue no ue ni chiisana kagi wo oita"
+        val japanese = "[00:01.00]あおいつくえのうえに"
+        fun answer(text: String): (String) -> Pair<Int, String> =
+            { url -> if ("/api/get?" in url) 200 to """{"syncedLyrics":"$text","duration":2}""" else 200 to "[]" }
+        web = answer(romaji)
+        assertTrue(lib.lyrics(lib.titled("Gamma"), true)!!.lines.single().text.startsWith("aoi"))
+        // the file's Japanese is not replaced by romaji, timed or not
+        assertEquals("file", lib.lyrics(lib.titled("Delta"), true)!!.source)
+
+        // as an older version of the app kept it: without the mark
+        LibraryDb(context, "test.db").use { it.deleteBlobs(lib.titled("Gamma").id) }
+        web = answer(japanese)
+        assertEquals("あおいつくえのうえに", lib.lyrics(lib.titled("Gamma"), true)!!.lines.single().text)
+        val before = asked.size
+        lib.lyrics(lib.titled("Gamma"), true)
+        assertEquals(before, asked.size)
     }
 
     @Test

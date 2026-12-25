@@ -1,5 +1,6 @@
 package app.dreepy.player.ui.player
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,7 +18,13 @@ import kotlinx.coroutines.delay
 fun rememberAppVolume(graph: AppGraph): PlayerVolume {
     val phone by graph.sound.volume.collectAsStateWithLifecycle()
     val dac by graph.usb.remoteVolume.collectAsStateWithLifecycle()
+    val live by graph.sound.live.collectAsStateWithLifecycle()
     val levels = remember { Levels() }
+    levels.over = when {
+        live.silent -> "Over your volume limit: the sound is cut."
+        live.capCutDb < -0.05 -> "Above your volume limit: it gets no louder, Dreepy holds it at the limit."
+        else -> null
+    }
     val remote = dac
     LaunchedEffect(phone, remote) {
         if (remote == null) {
@@ -34,6 +41,7 @@ fun rememberAppVolume(graph: AppGraph): PlayerVolume {
         object : PlayerVolume {
             override val level: Float get() = levels.shown
             override val steps: Int get() = levels.count
+            override val over: String? get() = levels.over
             override fun set(level: Float) {
                 val index = (level.coerceIn(0f, 1f) * levels.count).roundToInt()
                 levels.shown = index.toFloat() / levels.count.coerceAtLeast(1)
@@ -46,4 +54,5 @@ fun rememberAppVolume(graph: AppGraph): PlayerVolume {
 private class Levels {
     var shown by mutableFloatStateOf(0f)
     var count by mutableIntStateOf(15)
+    var over by mutableStateOf<String?>(null)
 }

@@ -165,10 +165,13 @@ fun SeekBar(
         val from = reported(position.timeSec, clock, sought, System.nanoTime())
         if (from.arrived) sought = null
         clock = from.sec
+        val before = sought
         if (!playing) return@LaunchedEffect
         val start = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
+            // the finger let go somewhere else: this run is from before, and would draw the old place once more
+            if (sought !== before) break
             val ahead = (now - start) / 1e9
             clock = from.sec + min(.25, ahead)
             if (ahead >= .25) break
