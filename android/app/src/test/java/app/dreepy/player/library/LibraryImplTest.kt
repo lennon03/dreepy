@@ -25,7 +25,7 @@ import java.io.IOException
 import java.nio.file.Files
 
 /** A folder on disk standing in for a picked tree; document ids are paths inside it ("" for the root). */
-private class DiskSource(val root: File) : MusicSource {
+internal class DiskSource(val root: File) : MusicSource {
     var granted = false
     var released = false
     val opened = ArrayList<String>()
@@ -47,7 +47,7 @@ private class DiskSource(val root: File) : MusicSource {
     }
 }
 
-private class FakeIndex : SongIndex {
+internal class FakeIndex : SongIndex {
     var rows: List<IndexRow> = emptyList()
     var missing: String? = null
     override fun missingPermission() = missing

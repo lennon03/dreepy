@@ -3,6 +3,9 @@ package app.dreepy.player.ui.sound
 import app.dreepy.player.ui.common.open
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -109,6 +112,7 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
             }
         }
     }
+    TagSection(graph)
     SectionTitle("Sync")
     Card {
         SetRow("Sync with a computer", sub = "Over Wi-Fi") { SoftButton(onClick = onSync) { Text("Sync") } }
@@ -116,6 +120,48 @@ fun LibraryPage(graph: AppGraph, onSync: () -> Unit) {
     SectionTitle("Lyrics")
     val ui = UiPrefs.of(context)
     Card { SwitchRow("Look up missing lyrics online", ui.lyricsWeb, { ui.lyricsWeb = it }, "Sends the title, artist, album and length to lrclib.net") }
+}
+
+/** Writing the measured loudness into the files: off unless switched on here. */
+@Composable
+private fun TagSection(graph: AppGraph) {
+    val t by graph.tags.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var asked by remember { mutableStateOf<String?>(null) } // the folder the picker was opened for
+    var wrong by remember { mutableStateOf(false) }
+    // the picker is the only way to the right to write; it has to be the same folder
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        wrong = uri.toString() != asked
+        if (!wrong) {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            graph.tags.retry()
+        }
+    }
+    SectionTitle("ReplayGain")
+    Card {
+        SwitchRow("Write ReplayGain into files", t.enabled, graph.tags::setEnabled, "Changes your music files: adds the measured loudness to their tags")
+        if (t.enabled && (t.working || t.written > 0)) {
+            Divider()
+            SetRow(if (t.working) "Writing…" else "Done", sub = "${plural(t.written, "file")} written")
+        }
+        if (t.enabled) t.locked.forEach { folder ->
+            Divider()
+            SetRow(folder.name, sub = if (wrong && asked == folder.uri) "Pick this same folder" else "Dreepy may only read it") {
+                SoftButton(onClick = {
+                    asked = folder.uri
+                    val tree = Uri.parse(folder.uri)
+                    allow.open(context, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
+                }) { Text("Allow") }
+            }
+        }
+        if (t.enabled && t.left.isNotEmpty()) SelectionContainer {
+            Text(
+                "Not written:\n" + t.left.takeLast(20).joinToString("\n") { "• $it" },
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = Hint,
+            )
+        }
+    }
 }
 
 /** "Measure all songs": songs are otherwise measured when they are played or queued. */

@@ -740,6 +740,41 @@ class LibraryImpl internal constructor(
         }
     }
 
+    private fun target(r: SongRow): TagTarget? {
+        val folder = folderRows[r.folderId] ?: return null
+        val gain = r.trackGain ?: return null
+        // only what was measured here; an Atmos song's level is that of one render, so it has no tag
+        if (!r.measured || r.spatial || r.unread) return null
+        return TagTarget(
+            r.id, r.path.substringAfterLast('/'), folder.uri, folder.name, folder.uri == SINGLES_URI, r.dirDocId, r.uri,
+            r.size, r.mtime, gain, r.loudness, r.peakDb, r.channels,
+        )
+    }
+
+    // the mark goes with the blobs when a file changes, so a changed file is looked at again
+    override suspend fun tagTargets(): List<TagTarget> = onDb { rows.values.mapNotNull(::target).filter { db.blob(it.songId, "tagged") == null } }
+
+    override suspend fun rewriteFile(songId: Long, write: suspend (TagTarget) -> Rewrite): Rewrite? {
+        loaded.join()
+        return scanLock.withLock {
+            val target = onDb { rows[songId]?.let(::target) } ?: return@withLock null
+            val result = write(target)
+            val now = (result as? Rewrite.Done)?.let { done -> withContext(Dispatchers.IO) { runCatching { source.stat(Uri.parse(done.uri)) }.getOrNull() } }
+            onDb {
+                val row = rows[songId] ?: return@onDb
+                if (result is Rewrite.Done && now != null) {
+                    row.uri = result.uri
+                    row.size = now.size
+                    row.mtime = now.modified
+                    db.put(row)
+                    publishSong(row)
+                }
+                if (result !is Rewrite.Retry) db.putBlob(songId, "tagged", ByteArray(0))
+            }
+            result
+        }
+    }
+
     override suspend fun loudnessProfile(songId: Long): String? = onDb { db.blob(songId, "profile")?.toString(Charsets.UTF_8) }
 
     override suspend fun saveLoudnessProfile(songId: Long, json: String) = onDb {
