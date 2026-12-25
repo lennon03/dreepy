@@ -452,6 +452,31 @@ pub fn active_loudness_lab(settings: Settings) -> Option<LoudnessLab> {
     loudness::active_lab(settings.loudness_lab, settings.eq_enabled, settings.volume_eq_enabled)
 }
 
+// ---------- ReplayGain tags ----------
+
+/// What became of writing tags.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum TagResult {
+    Written,
+    /// The file is left as it is, for good: it has tags already, or is not one that can be written safely.
+    Skipped { reason: String },
+    /// Reading or writing failed: worth another try.
+    Failed { reason: String },
+}
+
+/// Writes `source` with the ReplayGain tags added to `dest` (which must not exist) and checks the result. `source` is
+/// only read. `gain_db` is to -18 LUFS, `peak_db` the true peak in dBFS.
+#[uniffi::export]
+pub fn write_gain_tags(source: String, dest: String, gain_db: f64, lufs: Option<f64>, peak_db: Option<f64>) -> TagResult {
+    use crate::tagwrite::{Gain, TagError, write_copy};
+    let gain = Gain { gain_db, lufs, peak_db };
+    match write_copy(source.as_ref(), dest.as_ref(), &gain) {
+        Ok(()) => TagResult::Written,
+        Err(e @ TagError::Io(_)) => TagResult::Failed { reason: e.to_string() },
+        Err(e) => TagResult::Skipped { reason: e.to_string() },
+    }
+}
+
 // ---------- Atmos ----------
 
 /// The choices that are always there.

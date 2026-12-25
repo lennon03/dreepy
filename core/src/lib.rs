@@ -23,6 +23,7 @@ pub mod objects;
 pub mod profiles;
 pub mod settings;
 pub mod spatial;
+pub mod tagwrite;
 pub mod taper;
 pub mod types;
 mod util;
