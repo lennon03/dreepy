@@ -77,6 +77,8 @@ class UsbOutputImpl internal constructor(
     private var quietUntil = 0L
     private var opening = false
     private var held = false
+    /** The rate our driver last set the DAC to. */
+    private var driverRate = 0
     private var followed: Heard? = null
 
     private val state = MutableStateFlow(
@@ -233,8 +235,11 @@ class UsbOutputImpl internal constructor(
                 if (Formats.choose(driver.formats(), format.sampleRate, format.bits)?.bits == it.bits) return null
             }
         }
-        closeStream() // the DAC itself stays claimed over a change of rate
+        closeStream()
         quietUntil = SystemClock.elapsedRealtime() + 3000
+        // some DACs say yes to a new rate and go on at the old one, which plays the song too fast: a change of rate
+        // starts from a fresh claim
+        if (driver.holds(dac) && driverRate != format.sampleRate) driver.close()
         driver.open(dac)?.let { return it }
         val formats = driver.formats()
         val chosen = Formats.choose(formats, format.sampleRate, format.bits) ?: return if (formats.isEmpty()) {
@@ -243,6 +248,7 @@ class UsbOutputImpl internal constructor(
             Formats.why(formats, format.sampleRate, format.bits, driver.name)
         }
         driver.configure(format.sampleRate, chosen.bits)?.let { return "${driver.name}: $it" }
+        driverRate = format.sampleRate
         session = session(driver.output(format.sampleRate, chosen.bits), null, dac.id, driver.name, chosen)
         needed = driver.name
         return null
@@ -252,7 +258,10 @@ class UsbOutputImpl internal constructor(
         lateinit var made: Session
         val stream = Stream(out, format.rate, 2 * Pcm.bytes(format.bits), object : Stream.Listener {
             override fun gone() {
-                main.post { if (synchronized(lock) { session === made }) lost("The sound could no longer go to the DAC") }
+                val instead = driver.wrongRate()?.takeIf { mixer == null }
+                val why = if (instead == null) "The sound could no longer go to the DAC"
+                else "The DAC stayed at ${Formats.khz(instead)} for a ${Formats.khz(format.rate)} song, so Dreepy stopped"
+                main.post { if (synchronized(lock) { session === made }) lost(why) }
             }
 
             override fun routed() = mixer?.routed() ?: true // our driver: there is nowhere else it could go

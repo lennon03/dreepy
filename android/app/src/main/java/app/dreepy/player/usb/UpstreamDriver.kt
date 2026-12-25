@@ -52,6 +52,7 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
     private var answers = 0
     @Volatile private var level = 0
     private var rateConfirmed = false
+    @Volatile private var askedInstead: Int? = null
 
     /** The native log's last lines, for Diagnostics, and its word for the rate. */
     private val log = ArrayDeque<String>()
@@ -208,6 +209,7 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
 
     override fun prepare(rate: Int, bits: Int): String? {
         rateConfirmed = false
+        askedInstead = null
         synchronized(log) { readBack = null }
         val got = NativeUsbAudioBridge.prepareCaptureStream(rate, bits).getOrElse { return it.message ?: "the stream would not open" }
         if (got.channels != 2 || got.dacBitResolution != bits) {
@@ -245,9 +247,11 @@ class UpstreamDriver(private val context: Context, private val events: DacDriver
         if (device != null) NativeUsbAudioBridge.stopStream()
     }
 
-    override fun output(rate: Int, bits: Int): Output = GainOutput(EngineOutput(this, rate, bits), bits, app::gain)
+    override fun output(rate: Int, bits: Int): Output = GainOutput(EngineOutput(this, rate, bits) { askedInstead = it }, bits, app::gain)
 
     override fun volume() = volume
+
+    override fun wrongRate() = askedInstead
     override fun level() = app.heard ?: level
 
     override fun holdFull(on: Boolean): Boolean {

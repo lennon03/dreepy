@@ -16,6 +16,7 @@ class EngineOutputTest {
         var armed = true
         var prepares = 0
         var stops = 0
+        var feedback = 0
 
         override fun prepare(rate: Int, bits: Int): String? {
             prepares++
@@ -32,7 +33,10 @@ class EngineOutputTest {
             return data.size
         }
 
-        override fun telemetry() = StreamTelemetry(captureMode = armed, capturePrefilling = held < 150, bufferedMs = held.toDouble())
+        override fun telemetry() = StreamTelemetry(
+            captureMode = armed, capturePrefilling = held < 150, bufferedMs = held.toDouble(),
+            streaming = feedback > 0, usingFeedback = feedback > 0, feedbackHz = feedback,
+        )
 
         override fun stop() {
             stops++
@@ -86,4 +90,30 @@ class EngineOutputTest {
         output.flush()
         assertEquals(0, output.played())
     }
+
+    @Test
+    fun aDacThatStaysAtAnotherRateIsStopped() {
+        var told = 0
+        val wary = EngineOutput(engine, 1000, 16) { told = it }
+        engine.feedback = 1088 // a 48 kHz clock under a 44.1 kHz song, to scale
+        var sent = 0
+        repeat(20) {
+            engine.held = 0
+            val n = wary.write(song, song.size)
+            if (n > 0) sent += n / 4
+        }
+        assertEquals(-1, wary.write(song, song.size))
+        assertEquals(1088, told)
+        assertTrue("about a second was tried first: $sent frames", sent in 1000..1500)
+    }
+
+    @Test
+    fun aDacClockThatIsOnlySlightlyOffPlaysOn() {
+        engine.feedback = 1001
+        repeat(20) {
+            engine.held = 0
+            assertTrue(output.write(song, song.size) > 0)
+        }
+    }
+
 }

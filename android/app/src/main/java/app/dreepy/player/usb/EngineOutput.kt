@@ -25,7 +25,15 @@ private const val HIGH_MS = 185
  * buffer that runs low or high by adding or leaving out a frame: it is kept between those bounds here, a pause stops it
  * and keeps what had not been heard, and it was armed by whoever made this.
  */
-class EngineOutput(private val engine: DacEngine, private val rate: Int, private val bits: Int) : Output {
+class EngineOutput(
+    private val engine: DacEngine,
+    private val rate: Int,
+    private val bits: Int,
+    /** The DAC goes on asking for another rate than the song's: it would play too fast or too slow. */
+    private val wrongRate: (Int) -> Unit = {},
+) : Output {
+    /** Frames sent since the DAC began asking for another rate. */
+    private var offFrames = 0L
     private val frame = 2 * Pcm.bytes(bits)
     private val code = Pcm.bytes(bits) - 1 // 16, 24 packed, 32: upstream's capture formats 1, 2, 3
     private val high = rate * HIGH_MS / 1000
@@ -100,12 +108,20 @@ class EngineOutput(private val engine: DacEngine, private val rate: Int, private
         if (stopped) return 0
         val t = engine.telemetry()
         if (!t.captureMode && !t.streaming) return -1 // the engine gave up (the transfers would not start)
+        // a DAC's own clock is off by a few hundredths of a percent; two hundredths of the rate is another rate
+        val off = t.streaming && t.usingFeedback && t.feedbackHz > 0 && kotlin.math.abs(t.feedbackHz - rate) > rate / 50
+        if (!off) offFrames = 0
+        else if (offFrames >= rate) { // for a whole second of sound, so not a stray answer
+            wrongRate(t.feedbackHz)
+            return -1
+        }
         val room = high - held(t)
         if (room <= 0 || !replay(room)) return 0
         val n = minOf((length / frame).toLong(), room).toInt()
         if (n <= 0 || !send(data, 0, n)) return 0
         keep(data, 0, n * frame)
         pushed += n
+        if (off) offFrames += n
         silence = 0
         return n * frame
     }

@@ -62,6 +62,8 @@ interface DacDriver {
 
     /** Null: the DAC held has no volume control, or none is held. */
     fun volume(): DacVolume?
+    /** The rate the DAC played at when it would not take the song's; null while it does. */
+    fun wrongRate(): Int? = null
 
     /** 1/256 dB, as the DAC said it back. */
     fun level(): Int
