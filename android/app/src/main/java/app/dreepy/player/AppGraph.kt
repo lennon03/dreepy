@@ -5,6 +5,7 @@ import app.dreepy.player.art.ArtistArt
 import app.dreepy.player.art.ArtistArtImpl
 import app.dreepy.player.library.Library
 import app.dreepy.player.library.LibraryImpl
+import app.dreepy.player.playback.LibraryMode
 import app.dreepy.player.playback.Player
 import app.dreepy.player.playback.PlayerImpl
 import app.dreepy.player.sound.HeadModels
@@ -27,7 +28,8 @@ class AppGraph(context: Context) {
     val room = RoomStore(context)
     val art: ArtistArt = ArtistArtImpl(context)
     val library: Library = LibraryImpl(context, scope)
-    val player: Player = PlayerImpl(context, scope, library, sound, heads, room, usb)
+    val libraryMode = LibraryMode(context)
+    val player: Player = PlayerImpl(context, scope, library, sound, heads, room, usb, libraryMode)
 
     init {
         usb.attach(player)

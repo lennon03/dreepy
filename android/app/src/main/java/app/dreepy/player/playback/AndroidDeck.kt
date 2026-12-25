@@ -67,6 +67,7 @@ class AndroidDeck(
     private val heads: HeadModels,
     private val outputs: OutputProvider,
     private val external: (token: Int, Boolean) -> Unit,
+    private val libraryMode: LibraryMode,
 ) : Deck, EngineListener {
     private val context = context.applicationContext
     private val app get() = this.context
@@ -217,7 +218,7 @@ class AndroidDeck(
             }
             // the sound just left the DAC's driver: it waits for a press of play
             val held = offered?.paused ?: ((outputs as? UsbOutput)?.takeHold() == true)
-            val out = offered?.sink ?: TrackSink(format)
+            val out = libraryMode.guard(offered?.sink ?: TrackSink(format))
             sink = out
             main.post { external(token, offered != null) }
             rate = format.sampleRate.toDouble()

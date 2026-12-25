@@ -85,5 +85,11 @@ class TrackSink(override val format: PcmFormat) : AudioSink {
         while (framesPlayed() < written && SystemClock.elapsedRealtime() < until) Thread.sleep(10)
     }
 
+    override fun routedType(): Int? = track.routedDevice?.type
+
+    override fun mute(on: Boolean) {
+        track.setVolume(if (on) 0f else 1f)
+    }
+
     override fun close() = track.release()
 }

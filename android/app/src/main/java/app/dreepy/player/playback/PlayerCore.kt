@@ -16,7 +16,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -37,6 +39,7 @@ class PlayerCore(
     private val focus: Focus,
     private val now: () -> Long = System::currentTimeMillis,
     random: Random = Random.Default,
+    private val privacy: StateFlow<LibraryModeState> = MutableStateFlow(LibraryModeState()),
 ) : Player, EngineListener {
     private val queue = QueueModel<Song>(random)
     private val stateFlow = MutableStateFlow(PlayerState())
@@ -90,6 +93,15 @@ class PlayerCore(
                 publish()
                 countMissing()
                 measureAhead()
+            }
+        }
+        scope.launch {
+            privacy.map { it.blocked }.distinctUntilChanged().collect { blocked ->
+                if (!blocked) stateFlow.update { if (it.error == LibraryMode.NOTICE) it.copy(error = null) else it }
+                else if (stateFlow.value.playing || wantsPlay) {
+                    pause()
+                    stateFlow.update { it.copy(error = LibraryMode.NOTICE) }
+                }
             }
         }
         scope.launch { sound.spatialMode.drop(1).collect(::spatialModeChanged) }
@@ -222,10 +234,10 @@ class PlayerCore(
         val song = queue.current ?: return
         resumeOnGain = false
         if (loadedId != song.id) {
-            if (loadJob?.isActive == true && loadedId == null) wantsPlay = focus.request() else load(queue.index, true)
+            if (loadJob?.isActive == true && loadedId == null) wantsPlay = mayPlay() else load(queue.index, true)
             return
         }
-        if (!focus.request()) return
+        if (!mayPlay()) return
         wantsPlay = true
         deck.play()
     }
@@ -275,6 +287,10 @@ class PlayerCore(
     // ---------- the test song ----------
 
     override fun playTestSong() {
+        if (privacy.value.blocked) {
+            stateFlow.update { it.copy(error = LibraryMode.NOTICE) }
+            return
+        }
         pause()
         if (loadedId != null) resumeAt = positionFlow.value.timeSec
         loadJob?.cancel()
@@ -307,6 +323,15 @@ class PlayerCore(
         load(queue.index, false)
     }
 
+    /** Library mode first (nothing may start on the speaker), then audio focus. Says why not. */
+    private fun mayPlay(): Boolean {
+        if (privacy.value.blocked) {
+            stateFlow.update { it.copy(error = LibraryMode.NOTICE) }
+            return false
+        }
+        return focus.request()
+    }
+
     // ---------- audio focus ----------
 
     /** `transient`: it comes back (a call, a notification sound). */
@@ -336,7 +361,7 @@ class PlayerCore(
         loadedId = null
         frozen = null
         profile = null
-        wantsPlay = autoplay && focus.request()
+        wantsPlay = autoplay && mayPlay()
         positionFlow.value = Position(at, queued.durationSec)
         stateFlow.update { it.copy(loading = true, playing = false, testing = false, measuring = null, pure = false, binaural = false) }
         publish()

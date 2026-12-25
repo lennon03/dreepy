@@ -19,16 +19,17 @@ class PlayerImpl private constructor(private val core: PlayerCore) : Player by c
     companion object {
         operator fun invoke(
             context: Context, scope: CoroutineScope, library: Library, sound: SoundStore, heads: HeadModels, room: RoomStore,
-            outputs: OutputProvider,
+            outputs: OutputProvider, libraryMode: LibraryMode,
         ): PlayerImpl {
             val app = context.applicationContext
             // the player volume starts at full once per launch: loudness is set by the preamp, the gear and the volume cap
             if (sound.settings.value.playerVolumeDb != START_MAX_PLAYER_DB) sound.replace(sound.settings.value.copy(playerVolumeDb = START_MAX_PLAYER_DB))
             lateinit var core: PlayerCore
-            val deck = AndroidDeck(app, scope, sound, room, heads, outputs) { token, external -> core.outputIsExternal(token, external) }
+            val deck = AndroidDeck(app, scope, sound, room, heads, outputs, { token, external -> core.outputIsExternal(token, external) }, libraryMode)
             val focus = SystemFocus(app, { core.focusLost(it) }, { core.focusGained() })
             core = PlayerCore(
                 scope, library, StoreSound(sound, room, scope), CoreRules(heads), deck, AndroidAnalysis(app, scope, library, heads), focus,
+                privacy = libraryMode.state,
             )
             val prefs = app.getSharedPreferences("playback", Context.MODE_PRIVATE)
             SavedPlayback.decode(prefs.getString("saved", null))?.let(core::restore)

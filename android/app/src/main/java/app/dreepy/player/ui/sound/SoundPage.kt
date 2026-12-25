@@ -52,6 +52,15 @@ fun SoundPage(graph: AppGraph, go: (Page) -> Unit) {
     val s = now.s
     val held by graph.sound.holdOriginal.collectAsStateWithLifecycle()
     VolumeWarning(graph, now)
+    val library by graph.libraryMode.state.collectAsStateWithLifecycle()
+    Card(Modifier.padding(bottom = 4.dp)) {
+        SwitchRow("Library mode", library.enabled, { graph.libraryMode.setEnabled(it) })
+    }
+    Text(
+        if (library.blocked) "Never on the speaker. Connect headphones or Bluetooth to play."
+        else "Never on the speaker: only Bluetooth, wired or USB.",
+        Modifier.padding(horizontal = 16.dp), style = Hint,
+    )
     SectionTitle("Library and devices")
     Card {
         NavRow("Library", icon = Ic.Books) { go(Page.LIBRARY) }

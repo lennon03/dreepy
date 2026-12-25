@@ -261,6 +261,13 @@ class UsbOutputImpl internal constructor(
 
         private val mine get() = of.owner === this
 
+        // our driver sends to the DAC or nowhere; Android's mixer route could fall back to the speaker
+        override val canReachSpeaker = of.mixer != null
+        override fun routedType(): Int = if (of.mixer?.routed() != false) AudioDeviceInfo.TYPE_USB_DEVICE else AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        override fun mute(on: Boolean) {
+            if (on && mine) of.stream.pause()
+        }
+
         override fun write(pcm: ByteArray, bytes: Int): Boolean {
             if (!mine) return false
             val count = bytes / 4
